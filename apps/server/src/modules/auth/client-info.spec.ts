@@ -51,6 +51,19 @@ describe('clientInfoOf', () => {
       expect(r.device).toEqual({ os: 'Android 14', type: 'mobile', name: 'google Pixel 8' });
     });
 
+    it('a browser hint refines the same OS (Windows 11) but cannot swap it for another', () => {
+      const win11 = clientInfoOf(
+        req({ 'user-agent': CHROME, 'x-device-os': 'Windows 11' }),
+        locator,
+      );
+      expect(win11.device).toMatchObject({ browser: 'Chrome', os: 'Windows 11' });
+      const other = clientInfoOf(
+        req({ 'user-agent': CHROME, 'x-device-os': 'Android 14' }),
+        locator,
+      );
+      expect(other.device?.os).toBe('Windows');
+    });
+
     it('a real browser user agent wins over the headers; bad types are ignored', () => {
       const r = clientInfoOf(
         req({ 'user-agent': CHROME, 'x-device-os': 'Android 14', 'x-device-type': 'toaster' }),

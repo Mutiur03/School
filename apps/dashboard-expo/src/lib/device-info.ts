@@ -45,3 +45,43 @@ export function nativeDeviceHeaders(platform: PlatformLike): Record<string, stri
     'X-Device-Type': type,
   };
 }
+
+interface UserAgentDataLike {
+  platform?: string;
+  mobile?: boolean;
+  getHighEntropyValues?: (hints: string[]) => Promise<{ platformVersion?: string; model?: string }>;
+}
+
+/**
+ * Web (Chromium only): the user agent still says "Windows NT 10.0" on Windows 11 and freezes the
+ * macOS version, so ask for the real platform version and, on Android, the device model. Firefox
+ * and Safari have no `userAgentData`; they send nothing and the server uses the user agent alone.
+ */
+export async function webDeviceHeaders(
+  nav: { userAgentData?: UserAgentDataLike } | undefined = globalThis.navigator as
+    { userAgentData?: UserAgentDataLike } | undefined,
+): Promise<Record<string, string>> {
+  const uad = nav?.userAgentData;
+  if (!uad?.getHighEntropyValues) return {};
+  try {
+    const { platformVersion = '', model = '' } = await uad.getHighEntropyValues([
+      'platformVersion',
+      'model',
+    ]);
+    const parts = platformVersion.split('.').map((n) => Number.parseInt(n, 10));
+    const [major = 0, minor = 0] = parts;
+    let os = '';
+    // Microsoft: platformVersion 13+ is Windows 11, 1–12 is Windows 10.
+    if (uad.platform === 'Windows' && major > 0) os = major >= 13 ? 'Windows 11' : 'Windows 10';
+    else if (uad.platform === 'macOS' && major > 0) os = `macOS ${major}.${minor}`;
+    else if (uad.platform === 'Android' && major > 0) os = `Android ${major}`;
+    const name = clean(model, 50);
+    return { ...(os ? { 'X-Device-Os': os } : {}), ...(name ? { 'X-Device-Name': name } : {}) };
+  } catch {
+    return {};
+  }
+}
+
+let webHeaders: Promise<Record<string, string>> | null = null;
+/** Same answer for the whole page life, so ask the browser once. */
+export const cachedWebDeviceHeaders = () => (webHeaders ??= webDeviceHeaders());

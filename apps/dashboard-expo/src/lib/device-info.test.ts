@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { nativeDeviceHeaders } from './device-info';
+import { nativeDeviceHeaders, webDeviceHeaders } from './device-info';
 
 test('android: brand + model, release as OS, no doubled brand', () => {
   assert.deepEqual(
@@ -47,5 +47,45 @@ test('web sends nothing; odd characters are stripped', () => {
       constants: { Brand: 'x\u0000y', Model: 'Ünï 1', Release: '11' },
     })['X-Device-Name'],
     'xy n 1',
+  );
+});
+
+const uad = (platform: string, platformVersion: string, model = '') => ({
+  userAgentData: {
+    platform,
+    getHighEntropyValues: async () => ({ platformVersion, model }),
+  },
+});
+
+test('web (Chromium): Windows 11 is told apart from Windows 10 by platformVersion', async () => {
+  assert.deepEqual(await webDeviceHeaders(uad('Windows', '15.0.0')), {
+    'X-Device-Os': 'Windows 11',
+  });
+  assert.deepEqual(await webDeviceHeaders(uad('Windows', '10.0.0')), {
+    'X-Device-Os': 'Windows 10',
+  });
+});
+
+test('web (Chromium): real macOS version and Android model', async () => {
+  assert.deepEqual(await webDeviceHeaders(uad('macOS', '14.2.1')), { 'X-Device-Os': 'macOS 14.2' });
+  assert.deepEqual(await webDeviceHeaders(uad('Android', '14.0.0', 'Pixel 8')), {
+    'X-Device-Os': 'Android 14',
+    'X-Device-Name': 'Pixel 8',
+  });
+});
+
+test('web without userAgentData (Firefox, Safari) or when the browser refuses: nothing', async () => {
+  assert.deepEqual(await webDeviceHeaders({}), {});
+  assert.deepEqual(await webDeviceHeaders(undefined), {});
+  assert.deepEqual(
+    await webDeviceHeaders({
+      userAgentData: {
+        platform: 'Windows',
+        getHighEntropyValues: async () => {
+          throw new Error('blocked');
+        },
+      },
+    }),
+    {},
   );
 });

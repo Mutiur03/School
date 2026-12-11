@@ -85,7 +85,7 @@ import {
   type SessionSnapshot,
   type StudentsApi,
 } from '@/lib/api';
-import { nativeDeviceHeaders } from '@/lib/device-info';
+import { cachedWebDeviceHeaders, nativeDeviceHeaders } from '@/lib/device-info';
 import { getDeviceId } from '@/lib/storage/device-id';
 import { createSessionPersistence } from '@/lib/storage/session-persistence';
 import { purgePrivateQueries, TENANT_ROOT } from '@/tenant/query-keys';
@@ -156,7 +156,7 @@ export function ApiProvider({
         'X-Device-Id': await getDeviceId(),
         ...(tenantHeader ? { 'x-tenant-host': tenantHeader } : {}),
         ...(native ? NATIVE_CLIENT_HEADER : {}),
-        ...(native ? nativeDeviceHeaders(Platform) : {}),
+        ...(native ? nativeDeviceHeaders(Platform) : await cachedWebDeviceHeaders()),
       }),
       auth: {
         getAccessToken: () => session?.getAccessToken() ?? null,
