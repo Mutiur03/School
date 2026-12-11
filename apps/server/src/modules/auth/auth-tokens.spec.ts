@@ -12,7 +12,7 @@ import {
 } from './auth-tokens.js';
 
 // Pure JWT logic: no DB, no Redis (runs in CI).
-const refreshClaims = { id: 7, role: 'admin', version: 0, sch: 3, fam: 'fam-1' };
+const refreshClaims = { id: 7, role: 'admin', sch: 3, fam: 'fam-1' };
 
 describe('sid claim', () => {
   it('round-trips the session family id', () => {
@@ -47,10 +47,10 @@ describe('token type separation (both signed with JWT_SECRET)', () => {
     expect(accessTokenRole(refresh)).toBeUndefined();
   });
 
-  it('pre-rollout refresh token ({id, role, version}) is legacy refresh, not access', () => {
+  it('pre-rollout refresh token ({id, role, version}) is neither access nor refresh', () => {
     const legacy = jwt.sign({ id: 7, role: 'admin', version: 0 }, env.JWT_SECRET);
     expect(verifyAccessToken(legacy)).toBeNull();
-    expect(verifyRefreshToken(legacy)).toEqual({ typ: 'legacy', id: 7, role: 'admin', version: 0 });
+    expect(verifyRefreshToken(legacy)).toBeNull();
   });
 
   it('pre-rollout access token stays valid as access, never as refresh', () => {

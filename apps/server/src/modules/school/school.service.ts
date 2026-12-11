@@ -3,6 +3,7 @@ import bcrypt from 'bcrypt';
 import * as XLSX from 'xlsx';
 import { prisma, rlsTransaction } from '@/config/prisma.js';
 import { redis } from '@/config/redis.js';
+import { AuthSessionStore } from '../auth/auth-sessions.js';
 import generatePassword from '@/utils/pwgenerator.js';
 import { DEFAULT_SMS_TEMPLATES } from '@/constants/smsTemplates.js';
 
@@ -190,15 +191,17 @@ export class SchoolService {
           processed.map((student) =>
             tx.students.update({
               where: { id: student.id },
-              data: {
-                password: student.hashedPassword,
-                tokenVersion: { increment: 1 },
-              },
+              data: { password: student.hashedPassword },
             }),
           ),
         );
       },
       { timeout: 120_000 },
+    );
+    await new AuthSessionStore(prisma).revokeUsers(
+      'student',
+      schoolId,
+      students.map((student) => student.id),
     );
 
     return sheetToBuffer(

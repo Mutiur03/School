@@ -8,7 +8,7 @@
  *   workers it becomes an HttpOnly `refresh_token` cookie scoped to the refresh path, and the
  *   body never contains the refresh token.
  * - POST /api/auth/sessions/refresh (cookie) -> data: { accessToken, user }
- * - DELETE /api/auth/sessions (cookie) -> clears the cookie, bumps tokenVersion server-side.
+ * - DELETE /api/auth/sessions (cookie) -> clears the cookie and deletes the session server-side.
  *
  * Native (body transport, every request carries `X-Client: native`):
  * - login and refresh -> data: { accessToken, refreshToken, user }, no cookie. Refresh tokens

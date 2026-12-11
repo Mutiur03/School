@@ -94,7 +94,6 @@ export class AuthSessionStore {
         row.user_id !== owner.userId ||
         (row.school_id ?? null) !== (owner.role === 'super_admin' ? null : owner.schoolId) ||
         row.client !== client ||
-        row.revoked_at ||
         row.expires_at <= now
       ) {
         return { status: 'invalid' };
@@ -102,7 +101,7 @@ export class AuthSessionStore {
 
       if (!row.replaced_by) {
         const claimed = await this.db.auth_sessions.updateMany({
-          where: { jti, replaced_by: null, revoked_at: null },
+          where: { jti, replaced_by: null },
           data: { replaced_by: nextJti, rotated_at: now },
         });
         if (claimed.count === 1)
@@ -119,7 +118,7 @@ export class AuthSessionStore {
         ? row
         : await this.db.auth_sessions.findUnique({ where: { jti } });
       const rotatedAt = current?.rotated_at?.getTime() ?? 0;
-      if (current && !current.revoked_at && now.getTime() - rotatedAt <= REUSE_GRACE_MS) {
+      if (current && now.getTime() - rotatedAt <= REUSE_GRACE_MS) {
         return {
           status: 'rotated',
           familyId: row.family_id,
@@ -156,13 +155,12 @@ export class AuthSessionStore {
     };
   }
 
-  /** One row per family: the live (unrotated, unrevoked, unexpired) tip, newest activity first. */
+  /** One row per family: the live (unrotated, unexpired) tip, newest activity first. */
   async list(owner: SessionOwner) {
     const rows = await this.scoped(owner, () =>
       this.db.auth_sessions.findMany({
         where: {
           ...this.ownerWhere(owner),
-          revoked_at: null,
           replaced_by: null,
           expires_at: { gt: this.now() },
         },
@@ -184,6 +182,16 @@ export class AuthSessionStore {
     return count;
   }
 
+  /** Sign these users out everywhere (password changed or reset). Same role and tenant. */
+  revokeUsers(role: string, schoolId: number | null, userIds: number[]) {
+    const owner = { role, userId: 0, schoolId };
+    return this.scoped(owner, () =>
+      this.db.auth_sessions.deleteMany({
+        where: { user_role: role, school_id: schoolId, user_id: { in: userIds } },
+      }),
+    );
+  }
+
   revokeOthers(owner: SessionOwner, currentFamilyId: string) {
     return this.scoped(owner, () =>
       this.db.auth_sessions.deleteMany({
@@ -200,7 +208,6 @@ export class AuthSessionStore {
         where: {
           ...this.ownerWhere(owner),
           family_id: familyId,
-          revoked_at: null,
           replaced_by: null,
           expires_at: { gt: now },
         },

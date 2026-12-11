@@ -27,7 +27,6 @@ type Row = {
   expires_at: Date;
   rotated_at: Date | null;
   replaced_by: string | null;
-  revoked_at: Date | null;
 };
 
 function fakeDb() {
@@ -37,7 +36,7 @@ function fakeDb() {
   const db = {
     auth_sessions: {
       create: async ({ data }: any) => {
-        const row = { rotated_at: null, replaced_by: null, revoked_at: null, ...data } as Row;
+        const row = { rotated_at: null, replaced_by: null, ...data } as Row;
         rows.set(row.jti, row);
         return row;
       },
@@ -188,7 +187,7 @@ describe('AuthSessionStore list / revoke / touch (exact Prisma args)', () => {
     ]);
     const rows = await store.list(owner);
     expect(auth_sessions.findMany).toHaveBeenCalledWith({
-      where: { ...base, revoked_at: null, replaced_by: null, expires_at: { gt: now } },
+      where: { ...base, replaced_by: null, expires_at: { gt: now } },
       orderBy: { last_used_at: 'desc' },
     });
     expect(rows.map((r) => [r.family_id, r.last_used_at])).toEqual([
@@ -239,6 +238,14 @@ describe('AuthSessionStore list / revoke / touch (exact Prisma args)', () => {
     });
   });
 
+  it('revokeUsers: deletes every session of the given users in that tenant', async () => {
+    auth_sessions.deleteMany.mockResolvedValue({ count: 2 });
+    await store.revokeUsers('student', 3, [5, 6]);
+    expect(auth_sessions.deleteMany).toHaveBeenCalledWith({
+      where: { user_role: 'student', school_id: 3, user_id: { in: [5, 6] } },
+    });
+  });
+
   it('touch: bumps last_used_at on the live row of the family', async () => {
     auth_sessions.updateMany.mockResolvedValue({ count: 1 });
     await store.touch(owner, 'f1');
@@ -246,7 +253,6 @@ describe('AuthSessionStore list / revoke / touch (exact Prisma args)', () => {
       where: {
         ...base,
         family_id: 'f1',
-        revoked_at: null,
         replaced_by: null,
         expires_at: { gt: now },
       },

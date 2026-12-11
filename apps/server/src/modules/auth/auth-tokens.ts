@@ -7,8 +7,7 @@
  * - `sch` is the school the token was issued for (null for super_admin). The tenant is always
  *   the one resolved server-side from the request host; `sch` is only compared against it.
  * - Tokens issued before this change have no `typ`. Legacy access tokens stay valid until they
- *   expire (15 min). Legacy refresh tokens ({ id, role, version }) are accepted once, for web
- *   cookies only, and rotated into a tracked session. Remove that path 7 days after rollout.
+ *   expire (15 min); legacy refresh tokens ({ id, role, version }) are rejected.
  */
 import crypto from 'crypto';
 import type { NodeRequest as Request } from '@nestjs/platform-node';
@@ -36,18 +35,9 @@ export interface RefreshClaims {
   typ: 'refresh';
   id: number;
   role: string;
-  version: number;
   sch: number | null;
   jti: string;
   fam: string;
-}
-
-/** Pre-rollout refresh token shape. Never issued any more. */
-export interface LegacyRefreshClaims {
-  typ: 'legacy';
-  id: number;
-  role: string;
-  version: number;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -95,7 +85,7 @@ export function accessTokenRole(token: string | undefined): string | undefined {
 }
 
 /** Verify a refresh token. Never throws; null means "unauthorized". */
-export function verifyRefreshToken(token: string): RefreshClaims | LegacyRefreshClaims | null {
+export function verifyRefreshToken(token: string): RefreshClaims | null {
   let decoded: unknown;
   try {
     decoded = jwt.verify(token, env.JWT_SECRET);
@@ -108,13 +98,9 @@ export function verifyRefreshToken(token: string): RefreshClaims | LegacyRefresh
   if (
     decoded.typ === 'refresh' &&
     typeof decoded.jti === 'string' &&
-    typeof decoded.fam === 'string' &&
-    typeof decoded.version === 'number'
+    typeof decoded.fam === 'string'
   ) {
     return decoded as unknown as RefreshClaims;
-  }
-  if (decoded.typ === undefined && typeof decoded.version === 'number') {
-    return { typ: 'legacy', id: decoded.id, role: decoded.role, version: decoded.version };
   }
   return null;
 }

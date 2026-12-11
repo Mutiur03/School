@@ -10,6 +10,7 @@ const model = () => ({
   findUnique: jest.fn<Fn>(),
   findUniqueOrThrow: jest.fn<Fn>(),
   update: jest.fn<Fn>(),
+  deleteMany: jest.fn<Fn>(),
 });
 const db = {
   school: model(),
@@ -19,6 +20,7 @@ const db = {
   exam_types: model(),
   school_exam_types: model(),
   students: model(),
+  auth_sessions: model(),
 };
 const cache = {
   get: jest.fn<Fn>(),
@@ -157,13 +159,14 @@ describe('SchoolService.rotateStudentPasswords', () => {
     });
   });
 
-  it('stores bcrypt hashes, bumps tokenVersion and returns the plain passwords as xlsx', async () => {
+  it('stores bcrypt hashes, signs the students out and returns the plain passwords as xlsx', async () => {
     db.school.findUnique.mockResolvedValue({ id: 1 });
     db.students.findMany.mockResolvedValue([
       { id: 10, login_id: 260001n, name: 'A', batch: '2026', religion: 'x' },
       { id: 11, login_id: 260002n, name: 'B', batch: '2026', religion: 'y' },
     ]);
     db.students.update.mockResolvedValue({});
+    db.auth_sessions.deleteMany.mockResolvedValue({ count: 0 });
     const out = rows(await SchoolService.rotateStudentPasswords(1));
 
     expect(db.students.findMany.mock.calls[0][0].where).toEqual({ school_id: 1 });
@@ -173,11 +176,13 @@ describe('SchoolService.rotateStudentPasswords', () => {
     for (const [i, call] of db.students.update.mock.calls.entries()) {
       const { where, data } = call[0];
       expect(where).toEqual({ id: [10, 11][i] });
-      expect(data.tokenVersion).toEqual({ increment: 1 });
       const pw = String(out.rows[i]['New Password']);
       expect(pw).toHaveLength(8);
       expect(await bcrypt.compare(pw, data.password)).toBe(true);
     }
+    expect(db.auth_sessions.deleteMany).toHaveBeenCalledWith({
+      where: { user_role: 'student', school_id: 1, user_id: { in: [10, 11] } },
+    });
     expect(out.rows[0]['New Password']).not.toBe(out.rows[1]['New Password']);
   });
 });

@@ -398,7 +398,6 @@ model SuperAdmin {
   email        String @unique
   password     String
   role         String @default("super_admin")
-  tokenVersion Int    @default(0)
 
   @@index([email])
   @@index([role])
@@ -409,7 +408,6 @@ model admin {
   username     String @unique
   password     String
   role         String @default("admin")
-  tokenVersion Int    @default(0)
   school_id    Int    @default(dbgenerated("app.current_school_id()"))
   school       School @relation(fields: [school_id], references: [id], onDelete: Cascade)
 
@@ -432,7 +430,6 @@ model students {
   password        String?               @db.VarChar(100)
   available       Boolean               @default(true)
   created_at      DateTime              @default(now())
-  tokenVersion    Int                   @default(0)
   father_phone    String?               @db.Char(11)
   mother_phone    String?               @db.Char(11)
   village         String?               @db.VarChar(100)
@@ -860,7 +857,6 @@ model teachers {
   address      String?
   available    Boolean    @default(true)
   created_at   DateTime   @default(now())
-  tokenVersion Int        @default(0)
   signature    String?
   head_msgs    head_msg[]
   levels       levels[]
@@ -1669,7 +1665,6 @@ model auth_sessions {
   expires_at  DateTime
   rotated_at  DateTime?
   replaced_by String?   @db.Uuid
-  revoked_at  DateTime?
   user_agent   String?   @db.VarChar(255)
   ip           String?   @db.VarChar(45)
   location     String?   @db.VarChar(100)

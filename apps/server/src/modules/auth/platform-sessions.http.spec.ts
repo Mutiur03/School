@@ -90,7 +90,6 @@ describe('super-admin sessions', () => {
       user_role: 'super_admin',
       client: 'web',
       replaced_by: null,
-      revoked_at: null,
     });
   });
 
@@ -112,12 +111,10 @@ describe('super-admin sessions', () => {
       jti: jtiOf(secondCookie),
       family_id: old.family_id,
       school_id: null,
-      revoked_at: null,
     });
   });
 
   test('logout deletes the family and the token stops working', async () => {
-    const before = await prisma.superAdmin.findUnique({ where: { id: superAdmin.id } });
     const res = await request(app)
       .delete('/api/auth/sessions')
       .set('x-tenant-host', HOST)
@@ -125,8 +122,6 @@ describe('super-admin sessions', () => {
     expect(res.status).toBe(200);
 
     expect(await rowsFor()).toHaveLength(0);
-    const after = await prisma.superAdmin.findUnique({ where: { id: superAdmin.id } });
-    expect(after!.tokenVersion).toBe(before!.tokenVersion + 1);
 
     expect((await refresh(secondCookie)).status).toBe(401);
   });

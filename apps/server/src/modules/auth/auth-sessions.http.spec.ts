@@ -130,7 +130,7 @@ describe('token types', () => {
     expect((await refreshNative(fx.a.host, body.data.accessToken)).status).toBe(401);
   });
 
-  test('pre-rollout web refresh cookie is accepted once and upgraded', async () => {
+  test('pre-rollout web refresh cookie is rejected', async () => {
     const legacy = jwt.sign({ id: fx.a.admin.id, role: 'admin', version: 0 }, env.JWT_SECRET, {
       expiresIn: '7d',
     });
@@ -138,11 +138,7 @@ describe('token types', () => {
       .post('/api/auth/sessions/refresh')
       .set('x-tenant-host', fx.a.host)
       .set('cookie', `refreshToken=${legacy}`);
-    expect(res.status).toBe(200);
-    const next = cookieOf(res)!.split(';')[0].slice('refreshToken='.length);
-    expect(jwt.decode(decodeURIComponent(next))).toMatchObject({ typ: 'refresh' });
-    // Never in native mode.
-    expect((await refreshNative(fx.a.host, legacy)).status).toBe(401);
+    expect(res.status).toBe(401);
   });
 });
 
@@ -189,6 +185,19 @@ describe('rotation and reuse', () => {
     expect(cookieOf(res)).toBeUndefined();
     expect(await familyRows(sid)).toBe(0);
     expect((await refreshNative(fx.a.host, body.data.refreshToken)).status).toBe(401);
+  });
+
+  test('logging out one device keeps the other device signed in', async () => {
+    const one = await login(fx.a.host, fx.a.admin.username, NATIVE);
+    const two = await login(fx.a.host, fx.a.admin.username, NATIVE);
+    await request(app)
+      .delete('/api/auth/sessions')
+      .set('x-tenant-host', fx.a.host)
+      .set(NATIVE)
+      .send({ refreshToken: one.body.data.refreshToken })
+      .expect(200);
+    expect((await refreshNative(fx.a.host, one.body.data.refreshToken)).status).toBe(401);
+    expect((await refreshNative(fx.a.host, two.body.data.refreshToken)).status).toBe(200);
   });
 });
 

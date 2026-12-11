@@ -16,6 +16,7 @@ import { redis } from '@/config/redis.js';
 import EmailService from '@/utils/email.service.js';
 import { SMSService } from '@/utils/sms.service.js';
 import { PRISMA } from '../../common/prisma.module.js';
+import { AuthSessionStore } from './auth-sessions.js';
 
 const CODE_TTL_S = 900;
 const RATE_WINDOW_S = 3600;
@@ -27,7 +28,11 @@ const GENERIC = 'If an account exists, a reset code will be sent.';
 export class PasswordResetService {
   private readonly log = new Logger(PasswordResetService.name);
 
-  constructor(@Inject(PRISMA) private readonly prisma: PrismaClient) {}
+  private readonly sessions: AuthSessionStore;
+
+  constructor(@Inject(PRISMA) private readonly prisma: PrismaClient) {
+    this.sessions = new AuthSessionStore(prisma);
+  }
 
   private async assertUnderRateLimit(key: string) {
     const count = parseInt((await redis.get(key)) ?? '0', 10);
@@ -94,8 +99,9 @@ export class PasswordResetService {
 
     await this.prisma.teachers.updateMany({
       where: { id: teacher.id, school_id: schoolId },
-      data: { password: await bcrypt.hash(newPassword, 10), tokenVersion: { increment: 1 } },
+      data: { password: await bcrypt.hash(newPassword, 10) },
     });
+    await this.sessions.revokeUsers('teacher', schoolId, [teacher.id]);
     await redis.del(codeKey);
   }
 
@@ -174,8 +180,9 @@ export class PasswordResetService {
 
     await this.prisma.students.updateMany({
       where: { id: student.id, school_id: schoolId },
-      data: { password: await bcrypt.hash(newPassword, 10), tokenVersion: { increment: 1 } },
+      data: { password: await bcrypt.hash(newPassword, 10) },
     });
+    await this.sessions.revokeUsers('student', schoolId, [student.id]);
     await redis.del(codeKey);
   }
 }

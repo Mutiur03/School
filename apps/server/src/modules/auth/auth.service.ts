@@ -27,7 +27,6 @@ export type AuthUser = {
   username?: string | null;
   email?: string | null;
   login_id?: bigint | null;
-  tokenVersion?: number | null;
 };
 
 export type AuthSession = {
@@ -185,10 +184,7 @@ export class AuthService {
     if (!token) throw new UnauthorizedException('Unauthorized');
 
     const payload = verifyRefreshToken(token);
-    // Legacy (pre-rotation) refresh tokens only ever lived in web cookies.
-    if (!payload || (payload.typ === 'legacy' && client !== 'web')) {
-      throw new UnauthorizedException('Unauthorized');
-    }
+    if (!payload) throw new UnauthorizedException('Unauthorized');
 
     let user: any = null;
     if (payload.role === 'super_admin') {
@@ -210,31 +206,24 @@ export class AuthService {
       }
     }
 
-    if (!user || payload.version !== (user.tokenVersion || 0)) {
+    if (!user) {
       throw new UnauthorizedException('Unauthorized');
     }
 
     const schoolId: number | null = payload.role === 'super_admin' ? null : user.school_id;
-    if (payload.typ === 'refresh' && payload.sch !== schoolId) {
+    if (payload.sch !== schoolId) {
       throw new UnauthorizedException('Unauthorized');
     }
 
-    let familyId: string | undefined;
-    let jti: string | undefined;
     // Rotation keeps the device id of the session it continues when this request has none.
-    let refreshInfo = info;
-    if (payload.typ === 'refresh') {
-      const owner = { role: payload.role, userId: user.id, schoolId };
-      const rotated = await this.sessions.rotate(owner, client, payload.jti, newTokenId());
-      if (rotated.status !== 'rotated') throw new UnauthorizedException('Unauthorized');
-      familyId = rotated.familyId;
-      jti = rotated.jti;
-      refreshInfo = { ...info, deviceId: info.deviceId ?? rotated.deviceId };
-    }
+    const owner = { role: payload.role, userId: user.id, schoolId };
+    const rotated = await this.sessions.rotate(owner, client, payload.jti, newTokenId());
+    if (rotated.status !== 'rotated') throw new UnauthorizedException('Unauthorized');
+    const refreshInfo = { ...info, deviceId: info.deviceId ?? rotated.deviceId };
 
     const tokens = await this.issueTokens(
       { ...user, role: payload.role },
-      { schoolId, client, info: refreshInfo, familyId, jti },
+      { schoolId, client, info: refreshInfo, familyId: rotated.familyId, jti: rotated.jti },
     );
 
     const responseUser: Record<string, unknown> = {
@@ -299,7 +288,10 @@ export class AuthService {
     await this.sessions.revokeOthers(owner, currentFamilyId);
   }
 
-  /** Always succeeds: an invalid/expired token is ignored (logout is best-effort cleanup). */
+  /**
+   * Ends this device's session only; the user's other devices stay signed in. Always succeeds: an
+   * invalid/expired token is ignored (logout is best-effort cleanup).
+   */
   async logout(token: string | undefined, schoolId?: number) {
     if (!token) return;
 
@@ -308,27 +300,12 @@ export class AuthService {
       if (!decoded) return;
 
       // Revoke the token's session family, but only for the tenant of this host.
-      if (
-        decoded.typ === 'refresh' &&
-        (decoded.role === 'super_admin' ? decoded.sch === null : decoded.sch === schoolId)
-      ) {
+      if (decoded.role === 'super_admin' ? decoded.sch === null : decoded.sch === schoolId) {
         await this.sessions.revokeByJti(
           { role: decoded.role, userId: decoded.id, schoolId: decoded.sch },
           decoded.jti,
         );
       }
-
-      const data = { tokenVersion: { increment: 1 } };
-      if (decoded.role === 'super_admin') {
-        await this.prisma.superAdmin.update({ where: { id: decoded.id }, data });
-        return;
-      }
-
-      if (!schoolId) return;
-      const where = { id: decoded.id, school_id: schoolId };
-      if (decoded.role === 'admin') await this.prisma.admin.updateMany({ where, data });
-      else if (decoded.role === 'student') await this.prisma.students.updateMany({ where, data });
-      else if (decoded.role === 'teacher') await this.prisma.teachers.updateMany({ where, data });
     } catch {
       // Ignore invalid/expired token during logout cleanup.
     }
@@ -367,7 +344,6 @@ export class AuthService {
       {
         id: user.id,
         role: user.role,
-        version: user.tokenVersion || 0,
         sch: ctx.schoolId,
         fam: session.familyId,
       },
