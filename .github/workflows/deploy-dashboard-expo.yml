@@ -95,7 +95,7 @@ jobs:
           cache-dependency-path: pnpm-lock.yaml
 
       - name: Install workspace dependencies
-        run: pnpm install --frozen-lockfile
+        run: HUSKY=0 pnpm install --frozen-lockfile
 
       - name: Lint, format, and typecheck
         run: pnpm run check:dashboard-expo
@@ -133,7 +133,7 @@ jobs:
           cache-dependency-path: pnpm-lock.yaml
 
       - name: Install workspace dependencies
-        run: pnpm install --frozen-lockfile
+        run: HUSKY=0 pnpm install --frozen-lockfile
 
       # Self-hosted OTA (workers/expo-updates): bundle + manifest uploaded to R2 via wrangler.
       - name: Publish staging update
@@ -189,7 +189,7 @@ jobs:
           java-version: 17
 
       - name: Install workspace dependencies
-        run: pnpm install --frozen-lockfile
+        run: HUSKY=0 pnpm install --frozen-lockfile
 
       - name: Generate android project
         working-directory: apps/dashboard-expo
@@ -260,7 +260,7 @@ jobs:
           java-version: 17
 
       - name: Install workspace dependencies
-        run: pnpm install --frozen-lockfile
+        run: HUSKY=0 pnpm install --frozen-lockfile
 
       - name: Generate android project
         working-directory: apps/dashboard-expo

@@ -118,7 +118,7 @@ jobs:
           cache-dependency-path: pnpm-lock.yaml
 
       - name: Install workspace dependencies
-        run: pnpm install --frozen-lockfile
+        run: HUSKY=0 pnpm install --frozen-lockfile
 
       - name: Lint, format, and typecheck
         run: pnpm run check:dashboard-expo

@@ -49,9 +49,12 @@
     "db:migrate:create": "pnpm --filter server exec prisma migrate dev --create-only",
     "db:migrate": "pnpm --filter server exec prisma migrate dev",
     "db:migrate:prod": "pnpm --filter server exec prisma migrate deploy",
-    "db:seed": "pnpm --filter server run db:seed"
+    "db:seed": "pnpm --filter server run db:seed",
+    "prepare": "husky"
   },
   "devDependencies": {
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
     "@eslint/js": "^9.39.5",
     "@playwright/test": "^1.62.1",
     "@typescript/typescript6": "6.0.2",
@@ -62,10 +65,16 @@
     "eslint-plugin-react-refresh": "^0.4.19",
     "eslint-plugin-unused-imports": "^4.3.0",
     "globals": "^17.3.0",
+    "husky": "^9.1.7",
     "kill-port": "^2.0.1",
+    "lint-staged": "^17.7.0",
     "prettier": "^3.6.2",
     "prettier-plugin-tailwindcss": "^0.6.14",
     "turbo": "^2.10.11",
     "typescript-eslint": "^8.67.0"
+  },
+  "lint-staged": {
+    "*": "prettier --write --ignore-unknown",
+    "*.{js,jsx,ts,tsx}": "node scripts/run-eslint.mjs --fix"
   }
 }
