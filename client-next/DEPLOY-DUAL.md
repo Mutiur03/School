@@ -4,11 +4,11 @@ Same `client-next` codebase. Platform-specific files do not block each other.
 
 ## Account status (via Cloudflare MCP)
 
-| Resource         | Status                                                           |
-| ---------------- | ---------------------------------------------------------------- |
-| Existing Workers | `school-edge`, `r2-upload-worker`, … |
-| New Worker name  | `school-client` (not deployed yet)                               |
-| R2 cache bucket  | **`school-client-next-cache`** (created)                         |
+| Resource         | Status                                   |
+| ---------------- | ---------------------------------------- |
+| Existing Workers | `school-edge`, `r2-upload-worker`, …     |
+| New Worker name  | `school-client` (not deployed yet)       |
+| R2 cache bucket  | **`school-client-next-cache`** (created) |
 
 ## Vercel (unchanged)
 

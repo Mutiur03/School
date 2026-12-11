@@ -25,11 +25,11 @@ School/
 
 ### Applications
 
-| App                  | Purpose                                        | Default dev port    |
-| -------------------- | ---------------------------------------------- | ------------------- |
-| **server**           | REST API, Prisma, Bull workers, PDF generation | `5000` (see `PORT`) |
-| **client-next**      | Public institutional website                   | `3000`              |
-| **workers/edge**     | Tenant routing + cookie/session edge worker    | `8787`              |
+| App              | Purpose                                        | Default dev port    |
+| ---------------- | ---------------------------------------------- | ------------------- |
+| **server**       | REST API, Prisma, Bull workers, PDF generation | `5000` (see `PORT`) |
+| **client-next**  | Public institutional website                   | `3000`              |
+| **workers/edge** | Tenant routing + cookie/session edge worker    | `8787`              |
 
 ---
 

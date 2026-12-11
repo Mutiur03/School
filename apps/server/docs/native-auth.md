@@ -204,7 +204,7 @@ Everything below is local only: never point it at a shared database.
    | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
    | Server    | `pnpm dev` in `server/`                                                                                                                         | <http://localhost:5000>                   |
    | edge      | `pnpm exec wrangler dev --port 8787`, with `.dev.vars` `BACKEND_URL=http://127.0.0.1:5000`                                                      | <http://127.0.0.1:8787>                   |
-   | Dashboard | `pnpm exec vite --mode admin --port 5174`. It proxies `/api` to the edge worker on 8787.                                                               | <http://alpha.localhost:5174/admin/login> |
+   | Dashboard | `pnpm exec vite --mode admin --port 5174`. It proxies `/api` to the edge worker on 8787.                                                        | <http://alpha.localhost:5174/admin/login> |
    | Expo web  | `npx expo start --web`, with `apps/dashboard-expo/.env.local` `EXPO_PUBLIC_APP_ENV=local` and `EXPO_PUBLIC_DIRECTORY_URL=http://localhost:5000` | <http://localhost:8081/join>              |
    - Expo web runs on a bare `localhost`, which is not a school host. In local mode the app
      names the school with `x-tenant-host`, and outside production the server ignores a bare
