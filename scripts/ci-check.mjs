@@ -32,10 +32,10 @@ const SCOPES = {
   },
 };
 
-/** @type {Record<string, { cwd: string; project: string }[]>} */
+/** @type {Record<string, { cwd: string; project: string; bin?: string }[]>} */
 const TYPECHECK_PROJECTS = {
   server: [
-    { cwd: 'apps/server', project: 'tsconfig.json' },
+    { cwd: 'apps/server', project: 'tsconfig.json', bin: 'tsc6' },
     { cwd: 'packages/shared-schemas', project: 'tsconfig.json' },
   ],
   'client-next': [
@@ -117,10 +117,10 @@ if (scope === 'client-next') {
   ]);
 }
 
-for (const { cwd, project } of TYPECHECK_PROJECTS[scope] ?? []) {
+for (const { cwd, project, bin = 'tsc' } of TYPECHECK_PROJECTS[scope] ?? []) {
   // Use the package's own typescript via pnpm — TS 7 no longer exports bin/tsc for
   // require.resolve, and pnpm does not hoist typescript to the monorepo root.
-  run(`Typecheck (${cwd})`, pnpmCommand, ['exec', 'tsc', '--noEmit', '-p', project], {
+  run(`Typecheck (${cwd})`, pnpmCommand, ['exec', bin, '--noEmit', '-p', project], {
     cwd: path.join(root, cwd),
   });
 }
