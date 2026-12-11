@@ -60,6 +60,13 @@ const envSchema = z.object({
 
   /** Trusted proxy hops: "1" behind nginx only, "2" behind Cloudflare + nginx. Must equal the real hop count or req.ip is wrong/spoofable. "true"/"false" also accepted. */
   TRUST_PROXY: z.string().optional(),
+
+  /**
+   * Shared with the edge worker (same value as its EDGE_SECRET). When a request carries it in
+   * `x-edge-secret`, `x-client-ip` is the worker-verified client IP and is used for session
+   * records, instead of counting proxy hops. Unset = header ignored.
+   */
+  EDGE_SECRET: z.string().min(16).optional(),
 });
 
 export const validateEnv = () => {

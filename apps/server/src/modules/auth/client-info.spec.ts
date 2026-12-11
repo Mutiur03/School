@@ -37,6 +37,30 @@ describe('clientInfoOf', () => {
     });
   });
 
+  describe('edge-verified client ip', () => {
+    const SECRET = 'edge-secret-0123456789';
+    const fromEdge = (headers: Record<string, string>, secret: string | null = SECRET) =>
+      clientInfoOf(req(headers, '2a06:98c0:3600::103'), locator, secret ?? undefined).ip;
+
+    it('uses x-client-ip when the secret matches', () => {
+      expect(fromEdge({ 'x-client-ip': '8.8.8.8', 'x-edge-secret': SECRET })).toBe('8.8.8.8');
+    });
+
+    it('ignores it with a wrong or missing secret, or when no secret is configured', () => {
+      expect(fromEdge({ 'x-client-ip': '8.8.8.8', 'x-edge-secret': 'wrong-secret-0123456' })).toBe(
+        '2a06:98c0:3600::103',
+      );
+      expect(fromEdge({ 'x-client-ip': '8.8.8.8' })).toBe('2a06:98c0:3600::103');
+      expect(fromEdge({ 'x-client-ip': '8.8.8.8', 'x-edge-secret': SECRET }, null)).toBe(
+        '2a06:98c0:3600::103',
+      );
+    });
+
+    it('rejects a trusted but malformed ip', () => {
+      expect(fromEdge({ 'x-client-ip': 'not-an-ip', 'x-edge-secret': SECRET })).toBeNull();
+    });
+  });
+
   it('truncates and validates', () => {
     const r = clientInfoOf(
       req(

@@ -1,6 +1,8 @@
+import { timingSafeEqual } from 'node:crypto';
 import { isIP } from 'node:net';
 import { UAParser } from 'ua-parser-js';
 import type { NodeRequest as Request } from '@nestjs/platform-node';
+import { env } from '@/config/env.js';
 import type { IpLocator } from './ip-locator.js';
 
 export interface ClientInfo {
@@ -16,13 +18,28 @@ const header = (req: Request, name: string) => {
   return (Array.isArray(v) ? v[0] : v)?.trim() || undefined;
 };
 
+const sameSecret = (a: string, b: string) =>
+  a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+
 /**
- * IP comes from `req.ip`, which Express/Nest derives from X-Forwarded-For using TRUST_PROXY hops
- * (the edge worker overwrites X-Forwarded-For with cf-connecting-ip), never from raw headers.
+ * Client IP, in order:
+ * 1. `x-client-ip`, but only when `x-edge-secret` matches EDGE_SECRET: the edge worker sets both
+ *    after reading cf-connecting-ip, so it is the real visitor even though the worker's own
+ *    request to the origin goes through Cloudflare again (which adds hops and breaks counting).
+ * 2. `req.ip`, which Express/Nest derives from X-Forwarded-For using TRUST_PROXY hops.
+ * Raw client-sent headers are never trusted without the secret.
  */
-export const clientInfoOf = (req: Request, locator: IpLocator): ClientInfo => {
+export const clientInfoOf = (
+  req: Request,
+  locator: IpLocator,
+  edgeSecret: string | undefined = env.EDGE_SECRET,
+): ClientInfo => {
   const ua = header(req, 'user-agent')?.slice(0, 255) ?? null;
-  const raw = (req as { ip?: string }).ip ?? req.socket?.remoteAddress;
+  const edgeIp = header(req, 'x-client-ip');
+  const given = header(req, 'x-edge-secret');
+  const trustedEdgeIp =
+    edgeSecret && given && edgeIp && sameSecret(given, edgeSecret) ? edgeIp : undefined;
+  const raw = trustedEdgeIp ?? (req as { ip?: string }).ip ?? req.socket?.remoteAddress;
   const ip = raw && isIP(raw.replace(/^::ffff:/, '')) ? raw.replace(/^::ffff:/, '') : null;
 
   const p = ua ? new UAParser(ua).getResult() : null;
