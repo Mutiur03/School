@@ -66,9 +66,9 @@ src/components/{ui,layout} shadcn-style primitives, lucide icons and the respons
 
 Responsive behaviour (`src/hooks/useBreakpoint.ts`), mirroring the web dashboard's `md:` split:
 
-| Width    | Navigation                                                                                                                                                     | Navbar                                                              |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| >= 768px | Persistent 250px sidebar, same sections/groups/order as the web                                                                                                | "Admin" + active school, Power -> popover menu                      |
+| Width    | Navigation                                                                                                                                                | Navbar                                                                |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| >= 768px | Persistent 250px sidebar, same sections/groups/order as the web                                                                                           | "Admin" + active school, Power -> popover menu                        |
 | < 768px  | Menu button -> left drawer with the full role menu (school header, role badge, menu search for admin, account row); bottom tabs for the role's main pages | Menu button, page title + school name, account avatar -> bottom sheet |
 
 Page padding (16/24/32px at `sm`/`lg`) and grids (`lg:grid-cols-3/2`) follow the web pages.
