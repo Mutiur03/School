@@ -11,8 +11,8 @@ export interface NavConfig {
   homeHref: NavHref;
   entries: readonly NavEntry[];
   tabs: readonly MobileTab[];
-  /** Show the "More" tab (full menu sheet). Off when every destination is a tab. */
-  more: boolean;
+  /** Search box at the top of the phone drawer. On for long menus (admin). */
+  search: boolean;
 }
 
 export const ADMIN_NAV_CONFIG: NavConfig = {
@@ -20,7 +20,7 @@ export const ADMIN_NAV_CONFIG: NavConfig = {
   homeHref: '/',
   entries: ADMIN_NAV,
   tabs: MOBILE_TABS,
-  more: true,
+  search: true,
 };
 
 const NavContext = createContext<NavConfig>(ADMIN_NAV_CONFIG);

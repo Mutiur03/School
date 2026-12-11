@@ -27,11 +27,13 @@ import {
   Settings,
   TreePalm,
   UserPlus,
-  ShieldCheck,
   Wallet,
   type LucideIcon,
 } from '@/components/ui/icons';
+import { isActive } from './nav-match';
 import { ADMIN_TAB_SPEC } from './tab-spec';
+
+export { isActive, searchNav, titleForPath, type NavSearchHit } from './nav-match';
 
 /** Routes implemented in apps/dashboard-expo/app/(dashboard). */
 export type BuiltHref =
@@ -299,11 +301,7 @@ export const ADMIN_NAV: readonly NavEntry[] = [
   ),
   link('billing', 'Billing', Settings, '/admin/settings/billing', '/billing', 'System'),
   link('school-codes', 'School Codes', QrCode, '/admin/settings/school-codes', '/school-codes'),
-  {
-    ...link('sessions', 'Active sessions', ShieldCheck, '', '/sessions', 'Account'),
-    webPath: null,
-    expoOnly: true,
-  },
+  // Active sessions lives in the account menu (UserMenu), not in the role menus.
   // Expo-only diagnostics page (not in the web dashboard).
   {
     ...link('system-status', 'System status', Activity, '', '/settings'),
@@ -319,20 +317,13 @@ export interface MobileTab {
   href: BuiltHref;
 }
 
-/** Phone bottom tabs (see tab-spec.ts): four admin destinations plus "More" (full menu sheet). */
+/** Phone bottom tabs (see tab-spec.ts): the four most-used admin destinations. */
 export const MOBILE_TABS: readonly MobileTab[] = ADMIN_TAB_SPEC.map((t) => ({
   id: t.id,
   label: t.label,
   href: t.href,
   icon: { home: Home, students: GraduationCap, attendance: CalendarCheck, notices: Bell }[t.icon],
 }));
-
-/** Same rule as `isPathActive` in Sidebar.tsx, plus the Expo root route. */
-export function isActive(pathname: string, href: NavHref, exact = false): boolean {
-  if (href === '/') return pathname === '/' || pathname === '';
-  if (exact) return pathname === href || pathname === `${href}/`;
-  return pathname === href || pathname.startsWith(`${href}/`);
-}
 
 /** Dropdown that contains the active route, so it starts open (Sidebar.tsx useEffect). */
 export function activeGroupId(
@@ -351,13 +342,4 @@ export function findNavLink(id: string): NavLink | undefined {
     if (child) return child;
   }
   return undefined;
-}
-
-export function titleForPath(pathname: string): string {
-  for (const entry of ADMIN_NAV) {
-    const child = entry.items?.find((item) => isActive(pathname, item.href));
-    if (child) return child.label;
-    if (!entry.items && isActive(pathname, entry.href)) return entry.label;
-  }
-  return 'Dashboard';
 }
