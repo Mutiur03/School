@@ -2,7 +2,13 @@ import path from 'path';
 import archiver from 'archiver';
 import * as XLSX from 'xlsx';
 import { GetObjectCommand } from '@aws-sdk/client-s3';
-import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import type {
   AdmissionFormData,
   AdmissionFormStatusData,
@@ -24,7 +30,10 @@ const SQL_SORT: Record<string, string> = {
   date: 'created_at',
 };
 // class/user id are VARCHAR numbers: sorted in JS with a numeric collator ("10" after "6").
-const NUMERIC_SORT: Record<string, string> = { class: 'admission_class', userId: 'admission_user_id' };
+const NUMERIC_SORT: Record<string, string> = {
+  class: 'admission_class',
+  userId: 'admission_user_id',
+};
 const NUMERIC_COLLATOR = new Intl.Collator('en', { numeric: true });
 
 const EXPORT_COLUMNS = [
@@ -151,7 +160,9 @@ export class AdmissionFormService {
     const where = this.filters(schoolId, query);
     const dir = query.order === 'asc' ? 'asc' : 'desc';
     const sqlField = SQL_SORT[query.sort as string];
-    const orderBy = sqlField ? [{ [sqlField]: dir }, { id: 'desc' as const }] : { created_at: 'desc' as const };
+    const orderBy = sqlField
+      ? [{ [sqlField]: dir }, { id: 'desc' as const }]
+      : { created_at: 'desc' as const };
     const numericField = NUMERIC_SORT[query.sort as string];
     const sortNumeric = <T extends Record<string, any>>(rows: T[]) =>
       numericField
@@ -225,7 +236,12 @@ export class AdmissionFormService {
   }
 
   /** Admin sets any status; a public applicant may only self-confirm (pending → approved). */
-  async setStatus(schoolId: number, id: string, { status }: AdmissionFormStatusData, isAdmin: boolean) {
+  async setStatus(
+    schoolId: number,
+    id: string,
+    { status }: AdmissionFormStatusData,
+    isAdmin: boolean,
+  ) {
     const existing = await this.findOne(schoolId, id);
     if (!isAdmin && !(status === 'approved' && existing.status === 'pending')) {
       throw new ForbiddenException('Unauthorized status change');
@@ -307,7 +323,10 @@ export class AdmissionFormService {
         );
         archive.append(res.Body as any, { name: photo_path });
       } catch (err) {
-        console.warn(`Failed to export image ${photo_path}:`, err instanceof Error ? err.message : err);
+        console.warn(
+          `Failed to export image ${photo_path}:`,
+          err instanceof Error ? err.message : err,
+        );
       }
     }
     await archive.finalize();
@@ -355,6 +374,7 @@ export class AdmissionFormService {
       });
       if (hit) duplicates.push({ field, message: `A form with this ${label} already exists` });
     }
-    if (duplicates.length) throw new BadRequestException({ message: 'Duplicate information found', errors: duplicates });
+    if (duplicates.length)
+      throw new BadRequestException({ message: 'Duplicate information found', errors: duplicates });
   }
 }

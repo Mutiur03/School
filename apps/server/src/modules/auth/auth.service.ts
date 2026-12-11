@@ -37,8 +37,7 @@ const joinAddress = (s: {
   post_office?: string | null;
   upazila?: string | null;
   district?: string | null;
-}) =>
-  [s.village, s.post_office, s.upazila, s.district].filter(Boolean).join(', ');
+}) => [s.village, s.post_office, s.upazila, s.district].filter(Boolean).join(', ');
 
 /** Login / refresh / logout for admin, teacher, student (tenant host) and super_admin (platform host). */
 @Injectable()
@@ -72,7 +71,10 @@ export class AuthService {
       throw new UnauthorizedException('Invalid credentials');
     }
 
-    const tokens = await this.issueTokens({ ...user, role: 'super_admin' }, { schoolId: null, client });
+    const tokens = await this.issueTokens(
+      { ...user, role: 'super_admin' },
+      { schoolId: null, client },
+    );
     return { ...tokens, user: { id: user.id, role: 'super_admin', email: user.email } };
   }
 

@@ -127,7 +127,6 @@ rate limit → `TenantGuard` → `SubscriptionGuard` → the controller's `Auth(
   `GET /api/school/subscription-access`.
 - The old `GET /api/resetLimit` (any school admin could reset the global rate limit) is removed.
 
-
 ## Old paths are gone
 
 There are no aliases: the old paths in the left column now get `404 Route not found`. Server,
@@ -164,45 +163,45 @@ All legacy Express routers are gone (`apps/server/src/modules/` keeps only `bill
 removed, no aliases; Expo and client-next call only the paths below. Request bodies use zod
 schemas from `@school/shared-schemas` via `ZodBodyPipe`.
 
-| Module     | Old path (removed)                                                 | REST path                                                          |
-| ---------- | ------------------------------------------------------------------ | ------------------------------------------------------------------ |
-| auth       | `POST /api/auth/super_admin/setup`                                 | `POST /api/platform/super-admins`                                  |
-|            | `POST /api/auth/super_admin/sessions`                              | `POST /api/platform/sessions`                                      |
-|            | `GET /api/auth/super_admin/platform-code`                          | `GET /api/platform/access-code`                                    |
-|            | `/api/auth/super_admin/schools/:id/admins[/:adminId]`              | `/api/platform/schools/:id/admins[/:adminId]`                      |
-|            | tenant `admin\|teacher\|student/sessions`, `sessions/refresh`, `DELETE sessions`, `*/password-reset/*` | unchanged paths |
-| exam       | `GET /api/exams/getExams`                                          | `GET /api/exams` (public)                                          |
-|            | `POST /api/exams/addExam`                                          | `POST /api/exams`                                                  |
-|            | `PUT /api/exams/updateExam/:id`                                    | `PATCH /api/exams/:id` (partial)                                   |
-|            | `PUT /api/exams/updateVisibility/:id`                              | `PATCH /api/exams/:id/visibility` (`data: {exam, queued}`)         |
-|            | `DELETE /api/exams/deleteExam/:id`                                 | `DELETE /api/exams/:id`                                            |
-|            | `GET /api/exams/presigned-url`                                     | `GET /api/exams/upload-url`                                        |
-|            | `POST /uploadRoutinePDF/:id`, `DELETE /removeRoutinePDF/:id`       | `PUT /api/exams/:id/routine {key}`, `DELETE /api/exams/:id/routine` |
-| exam-type  | `GET /api/exam-types/assigned`                                     | `GET /api/exam-types`                                              |
-|            | super-admin `/api/exam-types[/:id]`                                | `/api/platform/exam-types[/:id]`                                   |
-|            | `PUT /api/exam-types/school/:id`                                   | `PUT /api/platform/schools/:id/exam-types`                         |
-| subject    | `/api/sub/getSubjects`, `addSubject`, `updateSubject/:id`, `deleteSubject/:id` | `GET/POST /api/subjects`, `PATCH/DELETE /api/subjects/:id`   |
-|            | `POST /api/sub/clone`                                              | `POST /api/subjects/clones` (201)                                  |
-| teacher    | `PUT /api/teachers/:id`                                            | `PATCH /api/teachers/:id`                                          |
-|            | `POST /api/teachers/{image,signature}/upload-url`                  | `GET /api/teachers/:id/{image,signature}/upload-url`               |
-|            | `POST /api/teachers/change-password`                               | `PUT /api/teachers/me/password`                                    |
-|            | `GET/POST /api/teachers/head-message`                              | `GET/PUT /api/head-message`                                        |
-| student    | `POST /api/students/bulk`                                          | `POST /api/students` (201, xlsx)                                   |
-|            | `PUT /api/students/:id`                                            | `PATCH /api/students/:id`                                          |
-|            | `POST /:id/tc`, `POST /:id/reactivate`                             | `PATCH /api/students/:id {available: false\|true}`                 |
-|            | `POST /:id/image/upload-url`                                       | `GET /api/students/:id/image/upload-url`                           |
-|            | `PUT /:id/image {key: null}`                                       | `DELETE /api/students/:id/image`                                   |
-|            | `POST /api/students/me/password`                                   | `PUT /api/students/me/password`                                    |
-| attendance | `GET /api/attendance/getAttendence`                                | `GET /api/attendance`                                              |
-|            | `POST /addAttendence`, `POST /save-and-send`                       | `POST /api/attendance {records, sms?}` (201)                       |
-|            | `GET /api/attendance/getStats`                                     | `GET /api/attendance/stats`                                        |
-|            | `POST /api/attendance/send-sms`                                    | `POST /api/attendance/sms`                                         |
-|            | `GET /api/attendance/sheet/download`                               | `GET /api/attendance/sheets?year&month(1-12)&level&section`        |
-| admission  | `/api/admission` (+`/upload-url`, `DELETE`)                        | `/api/admission-settings` (+`/upload-url`, `DELETE /notice`)       |
-|            | `/api/admission/form[...]`                                         | `/api/admission-forms[...]`; approve/pending → `PATCH /:id/status {status}`; images-export → `/photos` |
-|            | `/api/admission-result[...]`                                       | `/api/admission-results[...]` (`upload-urls`, `multipart/part-urls`, `multipart/completions`) |
-| registration | `/api/reg/<program>` (settings)                                  | `/api/registration-settings/<program>` (`PUT`, `/years`, `DELETE /notice`, `POST /notice-upload-url`) |
-|            | `/api/reg/<program>/form[...]`                                     | `/api/registrations/<program>[...]` (`/lookup`, `/export`, `/export/photos`, `/photo-upload-url`, `/:id`, `/:id/pdf`, `PATCH /:id/status`) |
+| Module       | Old path (removed)                                                                                     | REST path                                                                                                                                  |
+| ------------ | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| auth         | `POST /api/auth/super_admin/setup`                                                                     | `POST /api/platform/super-admins`                                                                                                          |
+|              | `POST /api/auth/super_admin/sessions`                                                                  | `POST /api/platform/sessions`                                                                                                              |
+|              | `GET /api/auth/super_admin/platform-code`                                                              | `GET /api/platform/access-code`                                                                                                            |
+|              | `/api/auth/super_admin/schools/:id/admins[/:adminId]`                                                  | `/api/platform/schools/:id/admins[/:adminId]`                                                                                              |
+|              | tenant `admin\|teacher\|student/sessions`, `sessions/refresh`, `DELETE sessions`, `*/password-reset/*` | unchanged paths                                                                                                                            |
+| exam         | `GET /api/exams/getExams`                                                                              | `GET /api/exams` (public)                                                                                                                  |
+|              | `POST /api/exams/addExam`                                                                              | `POST /api/exams`                                                                                                                          |
+|              | `PUT /api/exams/updateExam/:id`                                                                        | `PATCH /api/exams/:id` (partial)                                                                                                           |
+|              | `PUT /api/exams/updateVisibility/:id`                                                                  | `PATCH /api/exams/:id/visibility` (`data: {exam, queued}`)                                                                                 |
+|              | `DELETE /api/exams/deleteExam/:id`                                                                     | `DELETE /api/exams/:id`                                                                                                                    |
+|              | `GET /api/exams/presigned-url`                                                                         | `GET /api/exams/upload-url`                                                                                                                |
+|              | `POST /uploadRoutinePDF/:id`, `DELETE /removeRoutinePDF/:id`                                           | `PUT /api/exams/:id/routine {key}`, `DELETE /api/exams/:id/routine`                                                                        |
+| exam-type    | `GET /api/exam-types/assigned`                                                                         | `GET /api/exam-types`                                                                                                                      |
+|              | super-admin `/api/exam-types[/:id]`                                                                    | `/api/platform/exam-types[/:id]`                                                                                                           |
+|              | `PUT /api/exam-types/school/:id`                                                                       | `PUT /api/platform/schools/:id/exam-types`                                                                                                 |
+| subject      | `/api/sub/getSubjects`, `addSubject`, `updateSubject/:id`, `deleteSubject/:id`                         | `GET/POST /api/subjects`, `PATCH/DELETE /api/subjects/:id`                                                                                 |
+|              | `POST /api/sub/clone`                                                                                  | `POST /api/subjects/clones` (201)                                                                                                          |
+| teacher      | `PUT /api/teachers/:id`                                                                                | `PATCH /api/teachers/:id`                                                                                                                  |
+|              | `POST /api/teachers/{image,signature}/upload-url`                                                      | `GET /api/teachers/:id/{image,signature}/upload-url`                                                                                       |
+|              | `POST /api/teachers/change-password`                                                                   | `PUT /api/teachers/me/password`                                                                                                            |
+|              | `GET/POST /api/teachers/head-message`                                                                  | `GET/PUT /api/head-message`                                                                                                                |
+| student      | `POST /api/students/bulk`                                                                              | `POST /api/students` (201, xlsx)                                                                                                           |
+|              | `PUT /api/students/:id`                                                                                | `PATCH /api/students/:id`                                                                                                                  |
+|              | `POST /:id/tc`, `POST /:id/reactivate`                                                                 | `PATCH /api/students/:id {available: false\|true}`                                                                                         |
+|              | `POST /:id/image/upload-url`                                                                           | `GET /api/students/:id/image/upload-url`                                                                                                   |
+|              | `PUT /:id/image {key: null}`                                                                           | `DELETE /api/students/:id/image`                                                                                                           |
+|              | `POST /api/students/me/password`                                                                       | `PUT /api/students/me/password`                                                                                                            |
+| attendance   | `GET /api/attendance/getAttendence`                                                                    | `GET /api/attendance`                                                                                                                      |
+|              | `POST /addAttendence`, `POST /save-and-send`                                                           | `POST /api/attendance {records, sms?}` (201)                                                                                               |
+|              | `GET /api/attendance/getStats`                                                                         | `GET /api/attendance/stats`                                                                                                                |
+|              | `POST /api/attendance/send-sms`                                                                        | `POST /api/attendance/sms`                                                                                                                 |
+|              | `GET /api/attendance/sheet/download`                                                                   | `GET /api/attendance/sheets?year&month(1-12)&level&section`                                                                                |
+| admission    | `/api/admission` (+`/upload-url`, `DELETE`)                                                            | `/api/admission-settings` (+`/upload-url`, `DELETE /notice`)                                                                               |
+|              | `/api/admission/form[...]`                                                                             | `/api/admission-forms[...]`; approve/pending → `PATCH /:id/status {status}`; images-export → `/photos`                                     |
+|              | `/api/admission-result[...]`                                                                           | `/api/admission-results[...]` (`upload-urls`, `multipart/part-urls`, `multipart/completions`)                                              |
+| registration | `/api/reg/<program>` (settings)                                                                        | `/api/registration-settings/<program>` (`PUT`, `/years`, `DELETE /notice`, `POST /notice-upload-url`)                                      |
+|              | `/api/reg/<program>/form[...]`                                                                         | `/api/registrations/<program>[...]` (`/lookup`, `/export`, `/export/photos`, `/photo-upload-url`, `/:id`, `/:id/pdf`, `PATCH /:id/status`) |
 
 `<program>` is `class-6`, `class-8`, `class-9` or `junior-scholarship`; an unknown value is a 404.
 Adding a program = one strategy file under `modules/registration/programs/` plus one line in the registry.

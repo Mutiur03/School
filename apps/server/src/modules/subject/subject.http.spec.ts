@@ -57,7 +57,13 @@ describeHttp('subjects (http)', () => {
         body: { subjects: [subject(), subject()] },
         expect: 400,
       },
-      { method: 'post', path: '/api/subjects/clones', as: 'adminA', body: { fromYear: 2029 }, expect: 400 },
+      {
+        method: 'post',
+        path: '/api/subjects/clones',
+        as: 'adminA',
+        body: { fromYear: 2029 },
+        expect: 400,
+      },
       { method: 'patch', path: '/api/subjects/abc', as: 'adminA', body: subject(), expect: 400 },
       { method: 'patch', path: '/api/subjects/1', as: 'adminA', body: {}, expect: 400 },
       { method: 'delete', path: '/api/subjects/abc', as: 'adminA', expect: 400 },
@@ -74,7 +80,13 @@ describeHttp('subjects (http)', () => {
         expect: 201,
       },
       // already there
-      { method: 'post', path: '/api/subjects', as: 'adminA', body: { subjects: [subject()] }, expect: 400 },
+      {
+        method: 'post',
+        path: '/api/subjects',
+        as: 'adminA',
+        body: { subjects: [subject()] },
+        expect: 400,
+      },
       {
         method: 'get',
         path: '/api/subjects',
@@ -113,13 +125,21 @@ describeHttp('subjects (http)', () => {
         body: subject({ name: 'Hacked' }),
         expect: 404,
       },
-      { method: 'delete', path: (c) => `/api/subjects/${c.bangla}`, as: 'adminB', host: 'b', expect: 404 },
+      {
+        method: 'delete',
+        path: (c) => `/api/subjects/${c.bangla}`,
+        as: 'adminB',
+        host: 'b',
+        expect: 404,
+      },
       {
         method: 'post',
         path: '/api/subjects',
         as: 'adminB',
         host: 'b',
-        body: (c: any) => ({ subjects: [subject({ name: 'Paper', subject_type: 'paper', parent_id: c.main })] }),
+        body: (c: any) => ({
+          subjects: [subject({ name: 'Paper', subject_type: 'paper', parent_id: c.main })],
+        }),
         expect: 400,
       },
       {
@@ -128,7 +148,8 @@ describeHttp('subjects (http)', () => {
         as: 'adminA',
         body: subject({ name: 'Bangla 1', full_mark: 50, pass_mark: 17 }),
         expect: 200,
-        check: (b) => expect(b.data).toMatchObject({ name: 'Bangla 1', full_mark: 50, pass_mark: 17 }),
+        check: (b) =>
+          expect(b.data).toMatchObject({ name: 'Bangla 1', full_mark: 50, pass_mark: 17 }),
       },
       {
         method: 'patch',
@@ -146,8 +167,20 @@ describeHttp('subjects (http)', () => {
         check: (b, c) => expect(Object.keys(b.data)).toContain(String(c.main)),
       },
       // target year now taken; nothing to clone from an empty year
-      { method: 'post', path: '/api/subjects/clones', as: 'adminA', body: { fromYear: 2030, toYear: 2031 }, expect: 400 },
-      { method: 'post', path: '/api/subjects/clones', as: 'adminA', body: { fromYear: 2040, toYear: 2041 }, expect: 400 },
+      {
+        method: 'post',
+        path: '/api/subjects/clones',
+        as: 'adminA',
+        body: { fromYear: 2030, toYear: 2031 },
+        expect: 400,
+      },
+      {
+        method: 'post',
+        path: '/api/subjects/clones',
+        as: 'adminA',
+        body: { fromYear: 2040, toYear: 2041 },
+        expect: 400,
+      },
       { method: 'delete', path: (c) => `/api/subjects/${c.bangla}`, as: 'adminA', expect: 200 },
       { method: 'delete', path: (c) => `/api/subjects/${c.bangla}`, as: 'adminA', expect: 404 },
     ]);

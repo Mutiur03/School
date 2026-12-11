@@ -146,7 +146,10 @@ export class PasswordResetService {
       throw new InternalServerErrorException('Failed to send reset code. Please try again.');
     }
 
-    await logSms(result.success ? 'sent' : 'failed', result.success ? null : (result.message ?? null));
+    await logSms(
+      result.success ? 'sent' : 'failed',
+      result.success ? null : (result.message ?? null),
+    );
     if (!result.success) {
       throw new InternalServerErrorException(
         result.message || 'Failed to send reset code. Please try again.',

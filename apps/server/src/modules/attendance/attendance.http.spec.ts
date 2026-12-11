@@ -32,8 +32,20 @@ describeHttp('attendance (http)', () => {
   test('legacy paths are gone', async () => {
     await run(w, [
       { method: 'get', path: '/api/attendance/getAttendence', as: 'adminA', expect: 404 },
-      { method: 'post', path: '/api/attendance/addAttendence', as: 'adminA', body: {}, expect: 404 },
-      { method: 'post', path: '/api/attendance/save-and-send', as: 'adminA', body: {}, expect: 404 },
+      {
+        method: 'post',
+        path: '/api/attendance/addAttendence',
+        as: 'adminA',
+        body: {},
+        expect: 404,
+      },
+      {
+        method: 'post',
+        path: '/api/attendance/save-and-send',
+        as: 'adminA',
+        body: {},
+        expect: 404,
+      },
       { method: 'post', path: '/api/attendance/send-sms', as: 'adminA', body: {}, expect: 404 },
       { method: 'get', path: '/api/attendance/getStats', as: 'adminA', expect: 404 },
       { method: 'get', path: '/api/attendance/sheet/download', as: 'adminA', expect: 404 },
@@ -46,9 +58,19 @@ describeHttp('attendance (http)', () => {
       { method: 'get', path: '/api/attendance?month=12', as: 'adminA', expect: 400 },
       { method: 'get', path: '/api/attendance?foo=1', as: 'adminA', expect: 400 },
       { method: 'get', path: `/api/attendance/stats?${q}`, as: 'adminA', expect: 400 }, // no date
-      { method: 'get', path: `/api/attendance/stats?${q}&date=5-3-2026`, as: 'adminA', expect: 400 },
+      {
+        method: 'get',
+        path: `/api/attendance/stats?${q}&date=5-3-2026`,
+        as: 'adminA',
+        expect: 400,
+      },
       { method: 'get', path: `/api/attendance/sheets?${q}&month=13`, as: 'adminA', expect: 400 },
-      { method: 'get', path: `/api/attendance/sheets?${q}&month=3&monthIndex=1`, as: 'adminA', expect: 400 },
+      {
+        method: 'get',
+        path: `/api/attendance/sheets?${q}&month=3&monthIndex=1`,
+        as: 'adminA',
+        expect: 400,
+      },
       { method: 'post', path: '/api/attendance', as: 'adminA', body: {}, expect: 400 },
       {
         method: 'post',
@@ -64,13 +86,19 @@ describeHttp('attendance (http)', () => {
         body: { records: [], date: today }, // legacy flat save-and-send fields
         expect: 400,
       },
-      { method: 'post', path: '/api/attendance/sms', as: 'adminA', body: { date: today }, expect: 400 },
+      {
+        method: 'post',
+        path: '/api/attendance/sms',
+        as: 'adminA',
+        body: { date: today },
+        expect: 400,
+      },
     ]);
   });
 
   test('save → list → update → stats → sms, scoped to the school', async () => {
     const a = w.fx.a.student.id;
-    const cls ={ date: today, level: CLASS, section: 'A', year: FIXTURE_YEAR };
+    const cls = { date: today, level: CLASS, section: 'A', year: FIXTURE_YEAR };
 
     await run(w, [
       {
@@ -88,7 +116,11 @@ describeHttp('attendance (http)', () => {
         expect: 200,
         check: (b) => {
           const row = b.data.find((r: any) => r.student_id === a && r.date === today);
-          expect(row).toMatchObject({ status: 'present', send_msg: false, school_id: w.fx.a.schoolId });
+          expect(row).toMatchObject({
+            status: 'present',
+            send_msg: false,
+            school_id: w.fx.a.schoolId,
+          });
         },
       },
       // changing the status updates the same row
@@ -139,7 +171,12 @@ describeHttp('attendance (http)', () => {
         body: { records: [mark(a, 'absent')], sms: cls },
         expect: 201,
         check: (b) =>
-          expect(b.data).toMatchObject({ processed: 1, absent: 1, smsError: null, sms: expect.any(Object) }),
+          expect(b.data).toMatchObject({
+            processed: 1,
+            absent: 1,
+            smsError: null,
+            sms: expect.any(Object),
+          }),
       },
       // school B sees none of it, and cannot touch school A's students
       {

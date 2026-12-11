@@ -51,4 +51,3 @@ export const corsOptions: CorsOptions = {
   allowedHeaders: ['Content-Type', 'Authorization', 'x-tenant-host', 'x-forwarded-host'],
   exposedHeaders: ['X-Students-Created', 'X-Students-Requested'],
 };
-

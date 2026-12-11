@@ -63,14 +63,21 @@ export class RegistrationExportService {
       XLSX.utils.json_to_sheet(registrationsForExport),
       'Registrations',
     );
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(importFormatData), 'Student List');
+    XLSX.utils.book_append_sheet(
+      workbook,
+      XLSX.utils.json_to_sheet(importFormatData),
+      'Student List',
+    );
     return XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
   }
 
   /** Zip stream of `{section}_{roll}.jpg` photos; filled in the background while the response streams. */
   async exportPhotos(schoolId: number, program: RegistrationProgram, query: any) {
     const registrations = await this.students(program).findMany({
-      where: { ...registrationFilterWhere(schoolId, program, query), [program.photoField]: { not: '' } },
+      where: {
+        ...registrationFilterWhere(schoolId, program, query),
+        [program.photoField]: { not: '' },
+      },
       orderBy: [{ section: 'asc' }, { roll: 'asc' }],
     });
     if (registrations.length === 0) {

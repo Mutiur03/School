@@ -10,7 +10,11 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { deleteStudentsBulkRequestSchema, studentImageSchema, updateStudentSchema } from '@school/shared-schemas';
+import {
+  deleteStudentsBulkRequestSchema,
+  studentImageSchema,
+  updateStudentSchema,
+} from '@school/shared-schemas';
 import type { z } from 'zod';
 import { Auth } from '../../../common/auth.guard.js';
 import { CurrentUser } from '../../../common/current-user.decorator.js';

@@ -115,7 +115,13 @@ describe('ExamService', () => {
   it('update keeps missing fields and does not queue marksheets for an unpublished exam', async () => {
     const { db, jobs, svc } = make();
     db.exams.findFirst
-      .mockResolvedValueOnce({ id: 5, exam_type_id: 2, exam_year: 2026, levels: [6], visible: false })
+      .mockResolvedValueOnce({
+        id: 5,
+        exam_type_id: 2,
+        exam_year: 2026,
+        levels: [6],
+        visible: false,
+      })
       .mockResolvedValueOnce(null);
     db.school_exam_types.findFirst.mockResolvedValue(plainType);
     db.exams.update.mockResolvedValue({ id: 5, visible: false });

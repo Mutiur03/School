@@ -33,9 +33,9 @@ describe('RegistrationProgramRegistry', () => {
 
   it('a new program only needs to be listed (open for extension)', () => {
     const extra = { ...class6Program, key: 'class-7' as any };
-    expect(new RegistrationProgramRegistry([...ALL_REGISTRATION_PROGRAMS, extra]).get('class-7')).toBe(
-      extra,
-    );
+    expect(
+      new RegistrationProgramRegistry([...ALL_REGISTRATION_PROGRAMS, extra]).get('class-7'),
+    ).toBe(extra);
   });
 });
 
@@ -98,23 +98,38 @@ describe('behaviour differences kept per program', () => {
     });
     expect(coerceYear(class9Program, 2027)).toBe('2027');
     expect(coerceYear(class6Program, '2027')).toBe(2027);
-    expect(class9Program.mapOutgoing!({ photo_path: 'k' })).toEqual({ photo_path: 'k', photo: 'k' });
+    expect(class9Program.mapOutgoing!({ photo_path: 'k' })).toEqual({
+      photo_path: 'k',
+      photo: 'k',
+    });
     expect(class9Program.mapIncoming({ ssc_year: 1, photo: 'k' })).toEqual({ photo_path: 'k' });
     expect(class9Program.settings.enrollmentYearFromStored(2027)).toBe(2025);
     expect(class6Program.settings.enrollmentYearFromStored(2026)).toBe(2026);
-    expect(class9Program.buildImportExtra!({ group_class_nine: 'Science', upobritti: 'Yes' })).toEqual({
+    expect(
+      class9Program.buildImportExtra!({ group_class_nine: 'Science', upobritti: 'Yes' }),
+    ).toEqual({
       group: 'Science',
       has_stipend: 'Yes',
     });
   });
 
   it('class 6 photo keys use section-roll and the current year fallback', () => {
-    expect(class6Program).toMatchObject({ photoKeyStyle: 'section-roll', photoYearFallback: 'current' });
-    expect(class9Program).toMatchObject({ photoKeyStyle: 'timestamp', photoYearFallback: 'unknown' });
+    expect(class6Program).toMatchObject({
+      photoKeyStyle: 'section-roll',
+      photoYearFallback: 'current',
+    });
+    expect(class9Program).toMatchObject({
+      photoKeyStyle: 'timestamp',
+      photoYearFallback: 'unknown',
+    });
   });
 
   it('class 6 / 8 PDFs differ in the previous-school block', () => {
-    const labels = (k: string) => registry.get(k).pdf.detailRows(person, h).map(([l]) => l);
+    const labels = (k: string) =>
+      registry
+        .get(k)
+        .pdf.detailRows(person, h)
+        .map(([l]) => l);
     expect(labels('class-6')).toContain('Previous School Information:');
     expect(labels('class-8')).toContain('Information of Class Six:');
     expect(labels('junior-scholarship')).toContain('Information of Class Six:');

@@ -126,7 +126,14 @@ describe('update', () => {
     db.exam_types.update.mockResolvedValue({ id: 5 });
     db.exams.findMany
       .mockResolvedValueOnce([
-        { id: 1, school_id: 3, exam_year: 2999, levels: [6], result_date: null, is_year_end: false },
+        {
+          id: 1,
+          school_id: 3,
+          exam_year: 2999,
+          levels: [6],
+          result_date: null,
+          is_year_end: false,
+        },
         {
           id: 2,
           school_id: 3,

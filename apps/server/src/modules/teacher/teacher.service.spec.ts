@@ -61,7 +61,11 @@ beforeEach(() => {
   jest.resetAllMocks();
   email.sendEmailWithAttachment.mockResolvedValue(undefined);
   db.teachers.findFirst.mockResolvedValue({ id: 5, name: 'Rahim', image: null, signature: null });
-  db.teachers.update.mockImplementation(async ({ data }: any) => ({ id: 5, password: 'h', ...data }));
+  db.teachers.update.mockImplementation(async ({ data }: any) => ({
+    id: 5,
+    password: 'h',
+    ...data,
+  }));
 });
 
 describe('reads', () => {
@@ -98,9 +102,9 @@ describe('reads', () => {
 
 describe('create', () => {
   it('rejects duplicate emails in the list and existing emails', async () => {
-    await expect(
-      service.create(7, [form(), form({ phone: '01711111111' })]),
-    ).rejects.toMatchObject({ status: 400 });
+    await expect(service.create(7, [form(), form({ phone: '01711111111' })])).rejects.toMatchObject(
+      { status: 400 },
+    );
     db.teachers.findMany.mockResolvedValue([{ email: 'r@x.test' }]);
     await expect(service.create(7, [form()])).rejects.toMatchObject({
       status: 400,
@@ -213,7 +217,10 @@ describe('passwords', () => {
     await expect(
       service.changePassword(7, 5, { currentPassword: 'wrong', newPassword: 'New-pass-1' }),
     ).rejects.toMatchObject({ status: 400, message: 'Current password is incorrect' });
-    await service.changePassword(7, 5, { currentPassword: 'Old-pass-1', newPassword: 'New-pass-1' });
+    await service.changePassword(7, 5, {
+      currentPassword: 'Old-pass-1',
+      newPassword: 'New-pass-1',
+    });
     const call = db.teachers.update.mock.calls[0]![0];
     expect(call.where).toEqual({ id: 5, school_id: 7 });
     expect(await bcrypt.compare('New-pass-1', call.data.password)).toBe(true);

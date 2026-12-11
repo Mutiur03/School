@@ -51,7 +51,9 @@ describe('admission result schemas', () => {
   it('upload request needs at least one file with a known list type', () => {
     const file = { filename: 'a.pdf', contentType: 'application/pdf', fileSize: 10 };
     const body = { className: '6', admissionYear: 2026 };
-    expect(admissionResultUploadRequestSchema.safeParse({ ...body, files: [] }).success).toBe(false);
+    expect(admissionResultUploadRequestSchema.safeParse({ ...body, files: [] }).success).toBe(
+      false,
+    );
     expect(
       admissionResultUploadRequestSchema.safeParse({
         ...body,

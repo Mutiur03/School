@@ -87,7 +87,11 @@ export class StudentService {
     const sectionList = (
       params.sections?.length ? params.sections : section?.trim() ? [section] : []
     ).map((s) => s.trim().toUpperCase());
-    const groupList = params.groups?.length ? params.groups : normalizedGroup ? [normalizedGroup] : [];
+    const groupList = params.groups?.length
+      ? params.groups
+      : normalizedGroup
+        ? [normalizedGroup]
+        : [];
     const fourthIds = (params.fourthSubjects ?? [])
       .filter((s) => s !== 'none')
       .map((s) => parseInt(s, 10));
@@ -222,7 +226,8 @@ export class StudentService {
       where: { school_id: schoolId, enrollments: { some: { year, class: level } } },
       include: { enrollments: { where: { year, class: level }, orderBy: { year: 'desc' } } },
     });
-    if (students.length === 0) throw new NotFoundException('No students found for the specified year');
+    if (students.length === 0)
+      throw new NotFoundException('No students found for the specified year');
     return students.flatMap(({ enrollments, ...s }) => enrollments.map((e) => toRosterRow(s, e)));
   }
 

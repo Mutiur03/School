@@ -42,7 +42,9 @@ describe('guards and validation', () => {
     ['DELETE', '/api/registration-settings/class-6/notice'],
     ['POST', '/api/registration-settings/class-6/notice-upload-url'],
   ])('%s %s without token → 401', async (method, path) => {
-    const { status, body } = await api.call(method, path, { body: method === 'GET' ? undefined : {} });
+    const { status, body } = await api.call(method, path, {
+      body: method === 'GET' ? undefined : {},
+    });
     expect(status).toBe(401);
     expect(body.success).toBe(false);
   });
@@ -96,16 +98,25 @@ describe('registration lifecycle (class 6)', () => {
     const defaults = await api.call('GET', `/api/registration-settings/class-6?year=${YEAR}`);
     expect(defaults.status).toBe(200);
     expect(defaults.body.data).toMatchObject({ id: 0, class6_year: YEAR, reg_open: false });
-    expect(
-      (await api.call('POST', '/api/registrations/class-6', { body: form() })).status,
-    ).toBe(403);
+    expect((await api.call('POST', '/api/registrations/class-6', { body: form() })).status).toBe(
+      403,
+    );
 
     const saved = await api.call('PUT', '/api/registration-settings/class-6', {
       auth: true,
-      body: { class6_year: YEAR, reg_open: 'true', classmates_source: 'custom', a_sec_roll: '1-10' },
+      body: {
+        class6_year: YEAR,
+        reg_open: 'true',
+        classmates_source: 'custom',
+        a_sec_roll: '1-10',
+      },
     });
     expect(saved.status).toBe(200);
-    expect(saved.body.data).toMatchObject({ class6_year: YEAR, reg_open: true, a_sec_roll: '1-10' });
+    expect(saved.body.data).toMatchObject({
+      class6_year: YEAR,
+      reg_open: true,
+      a_sec_roll: '1-10',
+    });
     const years = await api.call('GET', '/api/registration-settings/class-6/years');
     expect(years.body.data).toContain(YEAR);
 
@@ -133,23 +144,35 @@ describe('registration lifecycle (class 6)', () => {
     expect(edited.body.data.student_name_en).toBe('Rahim Edited');
 
     expect(
-      (await api.call('PATCH', `/api/registrations/class-6/${id}/status`, { body: { status: 'approved' } }))
-        .status,
+      (
+        await api.call('PATCH', `/api/registrations/class-6/${id}/status`, {
+          body: { status: 'approved' },
+        })
+      ).status,
     ).toBe(200);
     // approved: applicants can neither edit nor un-confirm
     expect(
       (await api.call('PUT', `/api/registrations/class-6/${id}`, { body: form() })).status,
     ).toBe(403);
     expect(
-      (await api.call('PATCH', `/api/registrations/class-6/${id}/status`, { body: { status: 'pending' } }))
-        .status,
+      (
+        await api.call('PATCH', `/api/registrations/class-6/${id}/status`, {
+          body: { status: 'pending' },
+        })
+      ).status,
     ).toBe(403);
 
-    const list = await api.call('GET', `/api/registrations/class-6?class6_year=${YEAR}&page=1&limit=10`, {
+    const list = await api.call(
+      'GET',
+      `/api/registrations/class-6?class6_year=${YEAR}&page=1&limit=10`,
+      {
+        auth: true,
+      },
+    );
+    expect(list.body.data.meta).toMatchObject({ total: 1, approved: 1, pending: 0 });
+    const plain = await api.call('GET', `/api/registrations/class-6?class6_year=${YEAR}`, {
       auth: true,
     });
-    expect(list.body.data.meta).toMatchObject({ total: 1, approved: 1, pending: 0 });
-    const plain = await api.call('GET', `/api/registrations/class-6?class6_year=${YEAR}`, { auth: true });
     expect(Array.isArray(plain.body.data)).toBe(true);
 
     // admin may revert the status
@@ -162,9 +185,9 @@ describe('registration lifecycle (class 6)', () => {
       ).status,
     ).toBe(200);
 
-    expect((await api.call('DELETE', `/api/registrations/class-6/${id}`, { auth: true })).status).toBe(
-      200,
-    );
+    expect(
+      (await api.call('DELETE', `/api/registrations/class-6/${id}`, { auth: true })).status,
+    ).toBe(200);
     expect((await api.call('GET', `/api/registrations/class-6/${id}`)).status).toBe(404);
   });
 

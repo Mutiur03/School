@@ -27,9 +27,9 @@ const create = async () => {
     AppModule,
     new NodeAdapter({ trustProxy: resolveTrustProxy() }),
     {
-    ...(process.env.NODE_ENV === 'test' && !process.env.TEST_LOGS
-      ? { logger: ['error', 'warn'] as const }
-      : {}),
+      ...(process.env.NODE_ENV === 'test' && !process.env.TEST_LOGS
+        ? { logger: ['error', 'warn'] as const }
+        : {}),
     },
   );
 

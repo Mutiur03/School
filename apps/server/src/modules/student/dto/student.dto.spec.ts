@@ -15,16 +15,25 @@ const query = (v: unknown, metatype: ArgumentMetadata['metatype']) =>
   pipe.transform(v, { type: 'query', metatype });
 
 describe('StudentQueryDto', () => {
-  it.each([[{}], [{ year: 'x' }], [{ year: 2026, sort: 'bogus' }], [{ year: 2026, page: 0 }], [{ year: 2026, x: 1 }]])(
-    'rejects %j',
-    async (q) => {
-      await expect(query(q, StudentQueryDto)).rejects.toMatchObject({ status: 400 });
-    },
-  );
+  it.each([
+    [{}],
+    [{ year: 'x' }],
+    [{ year: 2026, sort: 'bogus' }],
+    [{ year: 2026, page: 0 }],
+    [{ year: 2026, x: 1 }],
+  ])('rejects %j', async (q) => {
+    await expect(query(q, StudentQueryDto)).rejects.toMatchObject({ status: 400 });
+  });
 
   it('accepts filters and splits comma lists', async () => {
     const q = (await query(
-      { year: '2026', page: '2', levels: '6, 7,x', fourthSubjects: '3,none,abc', activeOnly: 'true' },
+      {
+        year: '2026',
+        page: '2',
+        levels: '6, 7,x',
+        fourthSubjects: '3,none,abc',
+        activeOnly: 'true',
+      },
       StudentQueryDto,
     )) as StudentQueryDto;
     expect(q).toMatchObject({ year: 2026, page: 2 });
@@ -36,10 +45,14 @@ describe('StudentQueryDto', () => {
   });
 
   it('attendance query needs a year, month is 0-based', async () => {
-    await expect(query({ month: 1 }, StudentAttendanceQueryDto)).rejects.toMatchObject({ status: 400 });
-    await expect(query({ year: 2026, month: -1 }, StudentAttendanceQueryDto)).rejects.toMatchObject({
+    await expect(query({ month: 1 }, StudentAttendanceQueryDto)).rejects.toMatchObject({
       status: 400,
     });
+    await expect(query({ year: 2026, month: -1 }, StudentAttendanceQueryDto)).rejects.toMatchObject(
+      {
+        status: 400,
+      },
+    );
   });
 });
 
@@ -48,7 +61,9 @@ describe('zod bodies', () => {
   it('bulk delete: non-empty, unique ids', () => {
     expect(bad(deleteStudentsBulkRequestSchema, { studentIds: [] })).toThrow();
     expect(bad(deleteStudentsBulkRequestSchema, { studentIds: [1, 1] })).toThrow();
-    expect(new ZodBodyPipe(deleteStudentsBulkRequestSchema).transform({ studentIds: ['2'] })).toEqual({
+    expect(
+      new ZodBodyPipe(deleteStudentsBulkRequestSchema).transform({ studentIds: ['2'] }),
+    ).toEqual({
       studentIds: [2],
     });
   });
@@ -62,7 +77,9 @@ describe('zod bodies', () => {
   it('image key and password change', () => {
     expect(bad(studentImageSchema, {})).toThrow();
     expect(bad(studentImageSchema, { key: 'k', extra: 1 })).toThrow();
-    expect(bad(studentChangePasswordSchema, { currentPassword: 'a', newPassword: 'short' })).toThrow();
+    expect(
+      bad(studentChangePasswordSchema, { currentPassword: 'a', newPassword: 'short' }),
+    ).toThrow();
     expect(
       new ZodBodyPipe(studentChangePasswordSchema).transform({
         currentPassword: 'a',

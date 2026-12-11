@@ -12,13 +12,15 @@ jest.unstable_mockModule('@/config/r2.js', () => ({
   uploadToR2: jest.fn(),
 }));
 const { AttendanceSheetService } = await import('./attendance-sheet.service.js');
-const { ATTENDANCE_SHEET_DESIGN_VERSION, isAttendanceMonthEnded, monthRange } = await import(
-  './attendance-sheet.constants.js'
-);
+const { ATTENDANCE_SHEET_DESIGN_VERSION, isAttendanceMonthEnded, monthRange } =
+  await import('./attendance-sheet.constants.js');
 
 const sheets = { upsert: jest.fn<Fn>(), findUnique: jest.fn<Fn>(), update: jest.fn<Fn>() };
 const enrollments = { findMany: jest.fn<Fn>() };
-const prisma = { attendance_sheets: sheets, student_enrollments: enrollments } as unknown as PrismaClient;
+const prisma = {
+  attendance_sheets: sheets,
+  student_enrollments: enrollments,
+} as unknown as PrismaClient;
 const ensureJobQueued = jest.fn<Fn>();
 const processJob = jest.fn<Fn>();
 const isCacheFresh = jest.fn<Fn>();
@@ -72,10 +74,8 @@ describe('AttendanceSheetService.invalidateFromRecords', () => {
     ]);
   });
 
-  it('without a hint: resolves class and section from this school\'s enrollments', async () => {
-    enrollments.findMany.mockResolvedValue([
-      { student_id: 1, year: 2026, class: 8, section: 'B' },
-    ]);
+  it("without a hint: resolves class and section from this school's enrollments", async () => {
+    enrollments.findMany.mockResolvedValue([{ student_id: 1, year: 2026, class: 8, section: 'B' }]);
     await service.invalidateFromRecords(1, [
       { studentId: 1, date: '2026-03-05' },
       { studentId: 9, date: '2026-03-05' }, // not enrolled: ignored

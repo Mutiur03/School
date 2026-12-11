@@ -30,7 +30,10 @@ describe('AttendanceQueryDto', () => {
 describe('AttendanceStatsQueryDto', () => {
   const ok = { date: '2026-03-05', level: '7', section: 'A', year: '2026' };
   it('accepts a full query', async () => {
-    await expect(query(ok, AttendanceStatsQueryDto)).resolves.toMatchObject({ level: 7, year: 2026 });
+    await expect(query(ok, AttendanceStatsQueryDto)).resolves.toMatchObject({
+      level: 7,
+      year: 2026,
+    });
   });
   it.each([
     [{ ...ok, date: '05/03/2026' }],
@@ -46,9 +49,11 @@ describe('AttendanceSheetQueryDto', () => {
   const ok = { year: '2026', month: '3', level: '7', section: 'A' };
   it('accepts a sheet query; inline is parsed from true/false/1/0', async () => {
     await expect(query(ok, AttendanceSheetQueryDto)).resolves.toMatchObject({ month: 3 });
-    await expect(query({ ...ok, inline: 'false' }, AttendanceSheetQueryDto)).resolves.toMatchObject({
-      inline: false,
-    });
+    await expect(query({ ...ok, inline: 'false' }, AttendanceSheetQueryDto)).resolves.toMatchObject(
+      {
+        inline: false,
+      },
+    );
     await expect(query({ ...ok, inline: '1' }, AttendanceSheetQueryDto)).resolves.toMatchObject({
       inline: true,
     });

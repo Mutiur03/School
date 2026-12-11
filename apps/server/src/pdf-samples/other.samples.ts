@@ -55,8 +55,7 @@ export async function otherSamples(): Promise<PdfSampleGroup[]> {
   const feeSamples = async () => {
     const { FeeReceiptPdfService } =
       await import('@/modules/fees/fee-receipt/fee-receipt-pdf.service.js');
-    const { FeeReportService } =
-      await import('@/modules/fees/fee-report/fee-report.service.js');
+    const { FeeReportService } = await import('@/modules/fees/fee-report/fee-report.service.js');
     const db = { school: { findUnique: async () => schoolRow } } as any;
     const receipt = {
       id: 1,
@@ -277,7 +276,12 @@ export async function otherSamples(): Promise<PdfSampleGroup[]> {
           prisma[cfg.settingsModel] = { findFirst: async () => settings };
           prisma.school = { findUnique: async () => schoolRow };
           const service = new RegistrationService(prisma, new RegistrationPdfService(prisma));
-          const result = await service.downloadPdf(SCHOOL_ID, cfg, 'sample-registration-id', 'live');
+          const result = await service.downloadPdf(
+            SCHOOL_ID,
+            cfg,
+            'sample-registration-id',
+            'live',
+          );
           if (!('pdfBuffer' in result)) throw new Error(`${cfg.key}: no PDF generated`);
           return result.pdfBuffer;
         }),

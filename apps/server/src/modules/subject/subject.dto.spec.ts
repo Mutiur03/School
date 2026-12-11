@@ -1,4 +1,8 @@
-import { addSubjectsSchema, cloneSubjectsSchema, updateSubjectSchema } from '@school/shared-schemas';
+import {
+  addSubjectsSchema,
+  cloneSubjectsSchema,
+  updateSubjectSchema,
+} from '@school/shared-schemas';
 
 const subject = (over = {}) => ({
   name: 'Bangla',
@@ -23,8 +27,9 @@ describe('addSubjectsSchema', () => {
   });
 
   it('rejects a paper without a parent and a pass mark above the full mark', () => {
-    expect(addSubjectsSchema.safeParse({ subjects: [subject({ subject_type: 'paper' })] }).success)
-      .toBe(false);
+    expect(
+      addSubjectsSchema.safeParse({ subjects: [subject({ subject_type: 'paper' })] }).success,
+    ).toBe(false);
     expect(addSubjectsSchema.safeParse({ subjects: [subject({ pass_mark: 101 })] }).success).toBe(
       false,
     );

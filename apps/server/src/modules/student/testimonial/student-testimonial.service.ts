@@ -5,7 +5,8 @@ import { schoolWebsiteHost } from '@/utils/schoolPublicOrigin.util.js';
 import { PRISMA } from '../../../common/prisma.module.js';
 import { generatePDF } from './testimonial-pdf.js';
 
-const dmy = (dob: string) => (/^\d{4}-\d{2}-\d{2}$/.test(dob) ? dob.split('-').reverse().join('/') : dob);
+const dmy = (dob: string) =>
+  /^\d{4}-\d{2}-\d{2}$/.test(dob) ? dob.split('-').reverse().join('/') : dob;
 
 /** Testimonial certificate for one student (newest enrollment). */
 @Injectable()

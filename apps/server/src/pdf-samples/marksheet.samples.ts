@@ -118,8 +118,7 @@ const student = (cls: number, over: Record<string, unknown> = {}) => ({
 export async function marksheetSamples(): Promise<PdfSampleGroup[]> {
   const draw = await import('@/modules/marksheets/pdf/marksheet-draw.js');
   const { aggregatePaperMarks } = await import('@/modules/marksheets/pdf/grading.js');
-  const { ClassSummaryService } =
-    await import('@/modules/marksheets/pdf/class-summary.service.js');
+  const { ClassSummaryService } = await import('@/modules/marksheets/pdf/class-summary.service.js');
   const { computeStudentResult, rankStudents } =
     await import('@/modules/promotion/v1/session-result.js');
 

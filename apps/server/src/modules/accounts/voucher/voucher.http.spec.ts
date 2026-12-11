@@ -7,7 +7,6 @@ import { prisma } from '../../../config/prisma.js';
 import { redis } from '../../../config/redis.js';
 import { runWithRlsContext } from '../../../config/rlsContextStore.js';
 
-
 // HTTP contract for /api/vouchers. Needs the accounts migration applied to the local DB.
 let server: Server;
 let base = '';

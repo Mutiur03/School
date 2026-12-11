@@ -1,4 +1,12 @@
-import { Controller, Get, MiddlewareConsumer, Module, NestModule, Post, RequestMethod } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  MiddlewareConsumer,
+  Module,
+  NestModule,
+  Post,
+  RequestMethod,
+} from '@nestjs/common';
 import type { INestApplication } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
@@ -11,9 +19,8 @@ import { RlsContextMiddleware } from './middleware/rls-context.middleware.js';
 // import graph is still linking; load both lazily (plain Node is fine).
 const { ThrottlerGuard, ThrottlerModule } = await import('@nestjs/throttler');
 const { NodeAdapter } = await import('@nestjs/platform-node');
-const { LIMITS, Limit, LOOKUP_KEY_PREFIX, ThrottleStorage, throttlerOptions } = await import(
-  './throttle.js'
-);
+const { LIMITS, Limit, LOOKUP_KEY_PREFIX, ThrottleStorage, throttlerOptions } =
+  await import('./throttle.js');
 
 // Fake ioredis MULTI: no Redis (runs in CI).
 const fakeRedis = () => {
@@ -107,7 +114,9 @@ class DemoController {
 })
 class DemoModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
-    consumer.apply(RequestLoggerMiddleware, RlsContextMiddleware).forRoutes({ path: '{*splat}', method: RequestMethod.ALL });
+    consumer
+      .apply(RequestLoggerMiddleware, RlsContextMiddleware)
+      .forRoutes({ path: '{*splat}', method: RequestMethod.ALL });
   }
 }
 

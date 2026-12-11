@@ -38,21 +38,27 @@ describe('resolveTenantHostname', () => {
   it('a bare localhost Origin does not hide x-tenant-host in non-production', () => {
     process.env.NODE_ENV = 'development';
     for (const origin of ['http://localhost:8081', 'http://127.0.0.1:8081']) {
-      expect(resolveTenantHostname(req({ origin, 'x-tenant-host': 'alpha.localhost' }))).toBe('alpha.localhost');
+      expect(resolveTenantHostname(req({ origin, 'x-tenant-host': 'alpha.localhost' }))).toBe(
+        'alpha.localhost',
+      );
     }
     // A real school Origin still wins, as before.
-    expect(resolveTenantHostname(
+    expect(
+      resolveTenantHostname(
         req({ origin: 'http://beta.localhost:5174', 'x-tenant-host': 'alpha.localhost' }),
-      )).toBe('beta.localhost');
+      ),
+    ).toBe('beta.localhost');
   });
 
   it('production ignores Origin and x-tenant-host entirely', () => {
     process.env.NODE_ENV = 'production';
-    expect(resolveTenantHostname(
+    expect(
+      resolveTenantHostname(
         req(
           { origin: 'http://localhost:8081', 'x-tenant-host': 'alpha.localhost' },
           'api.example.com',
         ),
-      )).toBe('api.example.com');
+      ),
+    ).toBe('api.example.com');
   });
 });

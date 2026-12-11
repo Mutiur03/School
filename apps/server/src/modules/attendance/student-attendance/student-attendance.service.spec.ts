@@ -20,9 +20,13 @@ const { StudentAttendanceService } = await import('./student-attendance.service.
 
 const invalidateFromRecords = jest.fn<Fn>();
 const send = jest.fn<Fn>();
-const service = new StudentAttendanceService(prisma, { invalidateFromRecords } as any, {
-  send,
-} as any);
+const service = new StudentAttendanceService(
+  prisma,
+  { invalidateFromRecords } as any,
+  {
+    send,
+  } as any,
+);
 
 beforeEach(() => {
   t.students.count.mockResolvedValue(2);

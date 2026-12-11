@@ -34,7 +34,9 @@ describe('authenticateRequest', () => {
       process.env.JWT_SECRET ?? 'test',
       { expiresIn: -10 },
     );
-    await expect(authenticateRequest(db, req(expired), [])).rejects.toThrow(/Token expired|Invalid Token/);
+    await expect(authenticateRequest(db, req(expired), [])).rejects.toThrow(
+      /Token expired|Invalid Token/,
+    );
   });
 
   it('token of another school → 403, no DB lookup', async () => {

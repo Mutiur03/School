@@ -9,7 +9,8 @@ import { PreTenant } from '../../common/tenant-context.decorators.js';
 export class HealthController {
   @Get()
   async check() {
-    let database: Awaited<ReturnType<typeof getDatabasePoolStats>> | { status: 'unavailable'; error: string };
+    let database:
+      Awaited<ReturnType<typeof getDatabasePoolStats>> | { status: 'unavailable'; error: string };
     try {
       database = await getDatabasePoolStats();
     } catch (error) {

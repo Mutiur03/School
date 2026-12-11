@@ -9,7 +9,8 @@ export const clientOf = (req: Request): AuthClient => {
   try {
     return authClientOf(req);
   } catch (error) {
-    if (error instanceof UnsupportedClientError) throw new BadRequestException('Unsupported client');
+    if (error instanceof UnsupportedClientError)
+      throw new BadRequestException('Unsupported client');
     throw error;
   }
 };

@@ -5,7 +5,10 @@ import { env } from '@/config/env.js';
 import { BillingService } from '@/modules/billing/billing.service.js';
 
 const TENANT_ROLES = new Set(['admin', 'teacher', 'student']);
-const ALLOWED_WHEN_LOCKED = new Set(['GET /api/school/billing', 'GET /api/school/subscription-access']);
+const ALLOWED_WHEN_LOCKED = new Set([
+  'GET /api/school/billing',
+  'GET /api/school/subscription-access',
+]);
 
 /** 402 body the clients read `data` from (access_state, is_locked, ...). `LegacyErrorFilter` sends it as-is. */
 const locked = (message: string, data: unknown) =>
@@ -35,7 +38,7 @@ export class SubscriptionGuard implements CanActivate {
       return true;
     }
     if (!role || !TENANT_ROLES.has(role)) return true;
-    if (ALLOWED_WHEN_LOCKED.has(`${(req.method ?? "GET").toUpperCase()} ${path}`)) return true;
+    if (ALLOWED_WHEN_LOCKED.has(`${(req.method ?? 'GET').toUpperCase()} ${path}`)) return true;
 
     try {
       const access = await BillingService.getAccessForSchool(req.schoolId);

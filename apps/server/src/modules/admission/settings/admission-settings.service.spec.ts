@@ -54,9 +54,9 @@ describe('AdmissionSettingsService', () => {
   });
 
   it('upsert rejects a notice key from another school', async () => {
-    await expect(svc.upsert(7, { admission_year: 2026, notice_key: '8/notices/a.pdf' })).rejects.toThrow(
-      'Invalid storage key',
-    );
+    await expect(
+      svc.upsert(7, { admission_year: 2026, notice_key: '8/notices/a.pdf' }),
+    ).rejects.toThrow('Invalid storage key');
     expect(db.admission.upsert).not.toHaveBeenCalled();
   });
 

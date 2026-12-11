@@ -74,7 +74,8 @@ export class AdmissionResultController {
   @UseGuards(Auth('admin'))
   createUploadUrls(
     @SchoolId() schoolId: number,
-    @Body(new ZodBodyPipe(admissionResultUploadRequestSchema)) body: AdmissionResultUploadRequestData,
+    @Body(new ZodBodyPipe(admissionResultUploadRequestSchema))
+    body: AdmissionResultUploadRequestData,
   ) {
     return this.results.createUploadUrls(schoolId, body);
   }
@@ -83,7 +84,8 @@ export class AdmissionResultController {
   @UseGuards(Auth('admin'))
   createPartUrl(
     @SchoolId() schoolId: number,
-    @Body(new ZodBodyPipe(admissionResultMultipartSignSchema)) body: AdmissionResultMultipartSignData,
+    @Body(new ZodBodyPipe(admissionResultMultipartSignSchema))
+    body: AdmissionResultMultipartSignData,
   ) {
     return this.results.createPartUrl(schoolId, body);
   }

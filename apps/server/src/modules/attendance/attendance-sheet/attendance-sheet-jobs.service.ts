@@ -382,7 +382,13 @@ export class AttendanceSheetJobsService {
                 data: { design_version: design },
               });
             }
-            const hash = await this.hash.computeInputHash(schoolId, row.year, row.month, row.class, row.section);
+            const hash = await this.hash.computeInputHash(
+              schoolId,
+              row.year,
+              row.month,
+              row.class,
+              row.section,
+            );
             if (row.input_hash === hash) continue;
             await this.prisma.attendance_sheets.updateMany({
               where: {
@@ -702,5 +708,4 @@ export class AttendanceSheetJobsService {
       },
     );
   }
-
 }

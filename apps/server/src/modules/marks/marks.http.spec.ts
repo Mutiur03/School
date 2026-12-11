@@ -102,7 +102,11 @@ afterAll(async () => {
     await prisma.exams.deleteMany({ where: { school_id: schoolId, id: seeded.examId } });
   });
   // Redis is shared with dev: drop any marksheet job the saves queued for the temp year.
-  const jobs = await (await createNestApp()).get<MarksheetQueue>(MARKSHEET_QUEUE).getJobs(['waiting', 'delayed', 'paused', 'failed']);
+  const jobs = await (
+    await createNestApp()
+  )
+    .get<MarksheetQueue>(MARKSHEET_QUEUE)
+    .getJobs(['waiting', 'delayed', 'paused', 'failed']);
   await Promise.all(jobs.filter((j) => j?.data?.year === YEAR).map((j) => j.remove()));
 
   server.closeAllConnections();

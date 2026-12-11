@@ -36,7 +36,11 @@ describe('AuthService.loginAdmin', () => {
   });
 
   it('wrong password → 401 without issuing tokens', async () => {
-    adminFindFirst.mockResolvedValue({ id: 1, username: 'root', password: await bcrypt.hash('x', 4) });
+    adminFindFirst.mockResolvedValue({
+      id: 1,
+      username: 'root',
+      password: await bcrypt.hash('x', 4),
+    });
     const issue = jest.spyOn(service, 'issueTokens');
     await expect(service.loginAdmin(7, 'root', 'pw', 'web')).rejects.toThrow('Invalid credentials');
     expect(issue).not.toHaveBeenCalled();

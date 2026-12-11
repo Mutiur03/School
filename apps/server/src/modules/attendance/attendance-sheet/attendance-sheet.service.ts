@@ -1,11 +1,13 @@
-import { BadRequestException, GatewayTimeoutException, Inject, Injectable, InternalServerErrorException } from '@nestjs/common';
+import {
+  BadRequestException,
+  GatewayTimeoutException,
+  Inject,
+  Injectable,
+  InternalServerErrorException,
+} from '@nestjs/common';
 import type { PrismaClient } from '@/generated/prisma/client.js';
 import { getFileBuffer } from '@/config/r2.js';
-import {
-  PRIORITY_BACKFILL,
-  PRIORITY_USER,
-  enqueueUserPriority,
-} from '@/utils/bullQueue.js';
+import { PRIORITY_BACKFILL, PRIORITY_USER, enqueueUserPriority } from '@/utils/bullQueue.js';
 import logger from '@/utils/logger.js';
 import { PRISMA } from '../../../common/prisma.module.js';
 import { AttendanceSheetHashService } from './attendance-sheet-hash.service.js';
@@ -199,9 +201,7 @@ export class AttendanceSheetService {
           select: { status: true, error: true },
         });
         if (row?.status === 'failed') {
-          throw new InternalServerErrorException(
-            row.error ?? 'Attendance sheet generation failed',
-          );
+          throw new InternalServerErrorException(row.error ?? 'Attendance sheet generation failed');
         }
 
         fresh = await tryServeFresh();

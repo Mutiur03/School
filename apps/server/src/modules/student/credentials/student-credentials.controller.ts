@@ -1,5 +1,8 @@
 import { Body, Controller, HttpCode, Post, Put, StreamableFile, UseGuards } from '@nestjs/common';
-import { rotatePasswordsBulkRequestSchema, studentChangePasswordSchema } from '@school/shared-schemas';
+import {
+  rotatePasswordsBulkRequestSchema,
+  studentChangePasswordSchema,
+} from '@school/shared-schemas';
 import type { z } from 'zod';
 import { Auth } from '../../../common/auth.guard.js';
 import { CurrentUser } from '../../../common/current-user.decorator.js';
@@ -38,6 +41,11 @@ export class StudentCredentialsController {
     @Body(new ZodBodyPipe(studentChangePasswordSchema))
     body: z.infer<typeof studentChangePasswordSchema>,
   ) {
-    await this.credentials.changePassword(schoolId, user.id, body.currentPassword, body.newPassword);
+    await this.credentials.changePassword(
+      schoolId,
+      user.id,
+      body.currentPassword,
+      body.newPassword,
+    );
   }
 }

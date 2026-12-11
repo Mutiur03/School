@@ -51,7 +51,11 @@ export class AdmissionResultService {
 
   async create(schoolId: number, data: AdmissionResultCreateData) {
     const existing = await this.prisma.admission_result.findFirst({
-      where: { school_id: schoolId, class_name: data.class_name, admission_year: data.admission_year },
+      where: {
+        school_id: schoolId,
+        class_name: data.class_name,
+        admission_year: data.admission_year,
+      },
     });
     if (existing) {
       throw new ConflictException(
@@ -90,7 +94,10 @@ export class AdmissionResultService {
       fields[`${list}_public_id`] = key ? 'r2' : null;
     }
 
-    return this.prisma.admission_result.update({ where: { id, school_id: schoolId }, data: fields });
+    return this.prisma.admission_result.update({
+      where: { id, school_id: schoolId },
+      data: fields,
+    });
   }
 
   async remove(schoolId: number, id: number) {

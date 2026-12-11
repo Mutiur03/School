@@ -31,33 +31,51 @@ export function sanitizeCredentialUpdate(
       (typeof body.service_type === 'string' && body.service_type.trim() === '')
     ) {
       if (settingOwnKey) {
-        throw new BadRequestException({ message: 'service_type is required when setting own provider key', errors: [{ field: 'service_type' }] });
+        throw new BadRequestException({
+          message: 'service_type is required when setting own provider key',
+          errors: [{ field: 'service_type' }],
+        });
       }
       result.service_type = null;
     } else if (typeof body.service_type !== 'string') {
-      throw new BadRequestException({ message: 'service_type must be a string', errors: [{ field: 'service_type' }] });
+      throw new BadRequestException({
+        message: 'service_type must be a string',
+        errors: [{ field: 'service_type' }],
+      });
     } else {
       result.service_type = body.service_type.trim();
     }
   } else if (settingOwnKey) {
-    throw new BadRequestException({ message: 'service_type is required when setting own provider key', errors: [{ field: 'service_type' }] });
+    throw new BadRequestException({
+      message: 'service_type is required when setting own provider key',
+      errors: [{ field: 'service_type' }],
+    });
   }
 
   if ('api_url' in body && body.api_url !== undefined) {
     if (body.api_url !== null && typeof body.api_url !== 'string') {
-      throw new BadRequestException({ message: 'api_url must be a string', errors: [{ field: 'api_url' }] });
+      throw new BadRequestException({
+        message: 'api_url must be a string',
+        errors: [{ field: 'api_url' }],
+      });
     }
     result.api_url = body.api_url == null ? '' : String(body.api_url).trim();
   }
 
   if ('sender_id' in body && body.sender_id !== undefined) {
     if (body.sender_id !== null && typeof body.sender_id !== 'string') {
-      throw new BadRequestException({ message: 'sender_id must be a string', errors: [{ field: 'sender_id' }] });
+      throw new BadRequestException({
+        message: 'sender_id must be a string',
+        errors: [{ field: 'sender_id' }],
+      });
     }
     const sender = body.sender_id == null ? '' : String(body.sender_id).trim();
     if (sender === '') {
       if (settingOwnKey) {
-        throw new BadRequestException({ message: 'Sender ID cannot be blank', errors: [{ field: 'sender_id' }] });
+        throw new BadRequestException({
+          message: 'Sender ID cannot be blank',
+          errors: [{ field: 'sender_id' }],
+        });
       }
       result.sender_id = null;
     } else {
@@ -71,11 +89,17 @@ export function sanitizeCredentialUpdate(
     } else if (typeof body.api_key === 'string') {
       const key = body.api_key.trim();
       if (key === '') {
-        throw new BadRequestException({ message: 'API key cannot be blank', errors: [{ field: 'api_key' }] });
+        throw new BadRequestException({
+          message: 'API key cannot be blank',
+          errors: [{ field: 'api_key' }],
+        });
       }
       result.api_key = key;
     } else if (body.api_key !== undefined) {
-      throw new BadRequestException({ message: 'api_key must be a string or null', errors: [{ field: 'api_key' }] });
+      throw new BadRequestException({
+        message: 'api_key must be a string or null',
+        errors: [{ field: 'api_key' }],
+      });
     }
   }
 

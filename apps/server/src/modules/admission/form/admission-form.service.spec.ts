@@ -27,13 +27,21 @@ beforeEach(() => {
   jest.resetAllMocks();
   db.admission.findUnique.mockResolvedValue({ admission_year: 2026 });
   form.findFirst.mockResolvedValue(null);
-  form.create.mockImplementation(async ({ data }: any) => ({ id: 'u1', status: 'pending', ...data }));
+  form.create.mockImplementation(async ({ data }: any) => ({
+    id: 'u1',
+    status: 'pending',
+    ...data,
+  }));
   form.update.mockImplementation(async ({ data }: any) => data);
 });
 
 describe('AdmissionFormService.create (public)', () => {
   it('stamps school_id, derives birth fields and defaults the year from the settings', async () => {
-    const r = await svc.create(7, { birth_reg_no: '20141234567890123', birth_day: '05', birth_month: '03' });
+    const r = await svc.create(7, {
+      birth_reg_no: '20141234567890123',
+      birth_day: '05',
+      birth_month: '03',
+    });
     expect(form.create).toHaveBeenCalledWith({
       data: {
         birth_reg_no: '20141234567890123',
@@ -55,7 +63,10 @@ describe('AdmissionFormService.create (public)', () => {
       .create(7, { admission_user_id: 'U1', birth_reg_no: '20141234567890123' })
       .catch((e) => e);
     expect(err.getStatus()).toBe(400);
-    expect((err.getResponse() as any).errors.map((d: any) => d.field)).toEqual(['admissionUserId', 'birthRegNo']);
+    expect((err.getResponse() as any).errors.map((d: any) => d.field)).toEqual([
+      'admissionUserId',
+      'birthRegNo',
+    ]);
     expect(form.findFirst).toHaveBeenCalledWith({
       where: { school_id: 7, admission_user_id: 'U1' },
       select: { id: true },
@@ -82,7 +93,11 @@ describe('AdmissionFormService access rules', () => {
     await svc.update(7, 'u1', { student_name_en: 'A' }, true);
     expect(form.update).toHaveBeenCalledWith({
       where: { id: 'u1', school_id: 7 },
-      data: expect.objectContaining({ student_name_en: 'A', whatsapp_number: '', photo_path: null }),
+      data: expect.objectContaining({
+        student_name_en: 'A',
+        whatsapp_number: '',
+        photo_path: null,
+      }),
     });
   });
 

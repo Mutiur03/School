@@ -147,7 +147,13 @@ describe('StudentService reads', () => {
       student_id: 5,
       date: { gte: '2026-02-01', lte: '2026-02-28' },
     });
-    expect(out.stats).toEqual({ present: 2, absent: 1, runAwayed: 0, total: 3, attendanceRate: 67 });
+    expect(out.stats).toEqual({
+      present: 2,
+      absent: 1,
+      runAwayed: 0,
+      total: 3,
+      attendanceRate: 67,
+    });
     await service.getStudentAttendance(7, 5, { year: 2026 });
     expect(attendence.findMany.mock.calls[1][0].where.date).toEqual({ startsWith: '2026-' });
   });

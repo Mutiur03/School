@@ -10,7 +10,8 @@ const settings = {
   send_to_absent: true,
   send_to_run_awayed: true,
   present_template: 'P {student_name}',
-  absent_template: '{student_name} (roll {roll}, {class}-{section}) absent on {date} - {school_name}',
+  absent_template:
+    '{student_name} (roll {roll}, {class}-{section}) absent on {date} - {school_name}',
   run_awayed_template: 'R {student_name}',
 };
 const SmsSettingsService = {
@@ -30,7 +31,9 @@ const SMSService = {
 };
 
 // ESM: mock the static collaborators before importing the service.
-jest.unstable_mockModule('../../sms-settings/sms-settings.service.js', () => ({ SmsSettingsService }));
+jest.unstable_mockModule('../../sms-settings/sms-settings.service.js', () => ({
+  SmsSettingsService,
+}));
 jest.unstable_mockModule('../../sms-logs/sms-logs.service.js', () => ({ SmsLogsService }));
 jest.unstable_mockModule('@/utils/sms.service.js', () => ({ SMSService }));
 const { AttendanceSmsService } = await import('./attendance-sms.service.js');

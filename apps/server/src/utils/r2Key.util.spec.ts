@@ -1,6 +1,5 @@
 export {};
 
-
 process.env.DATABASE_URL = 'postgresql://user:pass@127.0.0.1:5432/school';
 process.env.JWT_SECRET = 'test-secret';
 process.env.ENCRYPTION_KEY = 'ab'.repeat(32);
@@ -28,7 +27,9 @@ describe('swapR2Key', () => {
     await runWithRlsContext(
       { schoolId: 42, isSuperAdmin: false, inRlsTransaction: false },
       async () => {
-        await expect(swapR2Key('teachers/legacy.jpg', '42/teachers/new.jpg')).resolves.not.toThrow();
+        await expect(
+          swapR2Key('teachers/legacy.jpg', '42/teachers/new.jpg'),
+        ).resolves.not.toThrow();
       },
     );
   });

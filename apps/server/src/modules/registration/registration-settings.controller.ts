@@ -33,10 +33,7 @@ export class RegistrationSettingsController {
   }
 
   @Get('years')
-  years(
-    @SchoolId() schoolId: number,
-    @Param('program', ProgramPipe) program: RegistrationProgram,
-  ) {
+  years(@SchoolId() schoolId: number, @Param('program', ProgramPipe) program: RegistrationProgram) {
     return this.settings.years(schoolId, program);
   }
 
@@ -48,7 +45,11 @@ export class RegistrationSettingsController {
     @Param('program', ProgramPipe) program: RegistrationProgram,
     @Body() body: unknown,
   ) {
-    return this.settings.upsert(schoolId, program, new ZodBodyPipe(program.schemas.settings).transform(body));
+    return this.settings.upsert(
+      schoolId,
+      program,
+      new ZodBodyPipe(program.schemas.settings).transform(body),
+    );
   }
 
   @Delete('notice')

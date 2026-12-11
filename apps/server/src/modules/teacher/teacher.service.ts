@@ -46,7 +46,9 @@ export class TeacherService {
   async findPaginated(schoolId: number, params: { page: number; limit: number; search?: string }) {
     const page = Number.isFinite(params.page) && params.page > 0 ? Math.floor(params.page) : 1;
     const limit =
-      Number.isFinite(params.limit) && params.limit > 0 ? Math.min(Math.floor(params.limit), 200) : 20;
+      Number.isFinite(params.limit) && params.limit > 0
+        ? Math.min(Math.floor(params.limit), 200)
+        : 20;
     const search = params.search?.trim();
 
     const base: Prisma.teachersWhereInput = { available: true, school_id: schoolId };

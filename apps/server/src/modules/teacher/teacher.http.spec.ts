@@ -64,12 +64,20 @@ describeHttp('teachers + head message (http)', () => {
         method: 'post',
         path: '/api/teachers',
         as: 'adminA',
-        body: { teachers: [row({ email: 'dup@example.test' }), row({ email: 'dup@example.test' })] },
+        body: {
+          teachers: [row({ email: 'dup@example.test' }), row({ email: 'dup@example.test' })],
+        },
         expect: 400,
       },
       { method: 'patch', path: '/api/teachers/abc', as: 'adminA', body: row(), expect: 400 },
       { method: 'patch', path: '/api/teachers/1', as: 'adminA', body: {}, expect: 400 },
-      { method: 'post', path: '/api/teachers/password-rotations', as: 'adminA', body: {}, expect: 400 },
+      {
+        method: 'post',
+        path: '/api/teachers/password-rotations',
+        as: 'adminA',
+        body: {},
+        expect: 400,
+      },
       {
         method: 'put',
         path: '/api/teachers/me/password',
@@ -79,7 +87,13 @@ describeHttp('teachers + head message (http)', () => {
       },
       { method: 'get', path: '/api/teachers/1/image/upload-url', as: 'adminA', expect: 400 },
       { method: 'put', path: '/api/teachers/1/image', as: 'adminA', body: {}, expect: 400 },
-      { method: 'put', path: '/api/head-message', as: 'adminA', body: { teacherId: 0 }, expect: 400 },
+      {
+        method: 'put',
+        path: '/api/head-message',
+        as: 'adminA',
+        body: { teacherId: 0 },
+        expect: 400,
+      },
     ]);
   });
 
@@ -100,7 +114,13 @@ describeHttp('teachers + head message (http)', () => {
         },
       },
       // email is already taken
-      { method: 'post', path: '/api/teachers', as: 'adminA', body: { teachers: [mine] }, expect: 400 },
+      {
+        method: 'post',
+        path: '/api/teachers',
+        as: 'adminA',
+        body: { teachers: [mine] },
+        expect: 400,
+      },
       {
         method: 'get',
         path: '/api/teachers',
@@ -134,7 +154,13 @@ describeHttp('teachers + head message (http)', () => {
         body: row(),
         expect: 404,
       },
-      { method: 'delete', path: (c) => `/api/teachers/${c.t}`, as: 'adminB', host: 'b', expect: 404 },
+      {
+        method: 'delete',
+        path: (c) => `/api/teachers/${c.t}`,
+        as: 'adminB',
+        host: 'b',
+        expect: 404,
+      },
       {
         method: 'patch',
         path: (c) => `/api/teachers/${c.t}`,
@@ -143,7 +169,13 @@ describeHttp('teachers + head message (http)', () => {
         expect: 200,
         check: (b) => expect(b.data).toMatchObject({ designation: 'Senior Teacher' }),
       },
-      { method: 'patch', path: `/api/teachers/${MISSING_ID}`, as: 'adminA', body: mine, expect: 404 },
+      {
+        method: 'patch',
+        path: `/api/teachers/${MISSING_ID}`,
+        as: 'adminA',
+        body: mine,
+        expect: 404,
+      },
 
       // photo: tenant-prefixed key, own id only for teachers
       {
@@ -182,9 +214,25 @@ describeHttp('teachers + head message (http)', () => {
         body: (c: any) => ({ key: `${c.schoolB}/teachers/x.png` }),
         expect: 403,
       },
-      { method: 'put', path: (c) => `/api/teachers/${c.t}/image`, as: 'teacherA', body: { key: 'k' }, expect: 403 },
-      { method: 'delete', path: (c) => `/api/teachers/${c.teacherA}/image`, as: 'teacherA', expect: 200 },
-      { method: 'delete', path: (c) => `/api/teachers/${c.teacherA}/signature`, as: 'teacherA', expect: 200 },
+      {
+        method: 'put',
+        path: (c) => `/api/teachers/${c.t}/image`,
+        as: 'teacherA',
+        body: { key: 'k' },
+        expect: 403,
+      },
+      {
+        method: 'delete',
+        path: (c) => `/api/teachers/${c.teacherA}/image`,
+        as: 'teacherA',
+        expect: 200,
+      },
+      {
+        method: 'delete',
+        path: (c) => `/api/teachers/${c.teacherA}/signature`,
+        as: 'teacherA',
+        expect: 200,
+      },
 
       // own password
       {

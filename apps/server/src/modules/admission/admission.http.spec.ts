@@ -74,8 +74,7 @@ describeHttp('admission (http)', () => {
         as: 'adminA',
         body: (c) => ({ admission_year: 2026, admission_open: true, notice_key: c.key }),
         expect: 200,
-        check: (b, c) =>
-          expect(b.data).toMatchObject({ admission_open: true, notice_key: c.key }),
+        check: (b, c) => expect(b.data).toMatchObject({ admission_open: true, notice_key: c.key }),
       },
       {
         method: 'get',
@@ -110,7 +109,12 @@ describeHttp('admission (http)', () => {
   test('forms: public submit is validated, admin routes are protected', async () => {
     const id = randomUUID();
     await run(w, [
-      { method: 'post', path: '/api/admission-forms', body: { father_phone: '0'.repeat(12) }, expect: 400 },
+      {
+        method: 'post',
+        path: '/api/admission-forms',
+        body: { father_phone: '0'.repeat(12) },
+        expect: 400,
+      },
       { method: 'post', path: '/api/admission-forms/upload-url', body: {}, expect: 400 },
       ...denied('get', '/api/admission-forms'),
       ...denied('get', '/api/admission-forms/excel'),
@@ -119,8 +123,18 @@ describeHttp('admission (http)', () => {
       { method: 'get', path: '/api/admission-forms/not-a-uuid', expect: 400 },
       { method: 'get', path: `/api/admission-forms/${id}`, expect: 404 },
       { method: 'get', path: `/api/admission-forms/${id}/pdf`, expect: 404 },
-      { method: 'patch', path: `/api/admission-forms/${id}/status`, body: { status: 'x' }, expect: 400 },
-      { method: 'patch', path: `/api/admission-forms/${id}/status`, body: { status: 'approved' }, expect: 404 },
+      {
+        method: 'patch',
+        path: `/api/admission-forms/${id}/status`,
+        body: { status: 'x' },
+        expect: 400,
+      },
+      {
+        method: 'patch',
+        path: `/api/admission-forms/${id}/status`,
+        body: { status: 'approved' },
+        expect: 404,
+      },
     ]);
   });
 
@@ -129,7 +143,13 @@ describeHttp('admission (http)', () => {
       {
         method: 'post',
         path: '/api/admission-forms/upload-url',
-        body: { filename: 'p.jpg', filetype: 'image/jpeg', admissionClass: '6', serialNo: '1', name: 'Rafi' },
+        body: {
+          filename: 'p.jpg',
+          filetype: 'image/jpeg',
+          admissionClass: '6',
+          serialNo: '1',
+          name: 'Rafi',
+        },
         expect: 201,
         save: (b, c) => (c.photo = b.data.key),
         check: (b, c) => expect(b.data.key).toMatch(new RegExp(`^${c.schoolA}/admission/`)),
@@ -230,7 +250,13 @@ describeHttp('admission (http)', () => {
         expect: 200,
         check: (b, c) => expect(find(b.data.data, (o) => o.id === c.form)).toBeUndefined(),
       },
-      { method: 'get', path: '/api/admission-forms/excel', as: 'adminA', binary: true, expect: 200 },
+      {
+        method: 'get',
+        path: '/api/admission-forms/excel',
+        as: 'adminA',
+        binary: true,
+        expect: 200,
+      },
       {
         method: 'patch',
         path: (c) => `/api/admission-forms/${c.form}/status`,
@@ -238,9 +264,25 @@ describeHttp('admission (http)', () => {
         body: { status: 'pending' },
         expect: 200,
       },
-      { method: 'delete', path: (c) => `/api/admission-forms/${c.form}`, as: 'adminB', host: 'b', expect: 404 },
-      { method: 'delete', path: (c) => `/api/admission-forms/${c.form}`, as: 'adminA', expect: 200 },
-      { method: 'delete', path: (c) => `/api/admission-forms/${c.form}`, as: 'adminA', expect: 404 },
+      {
+        method: 'delete',
+        path: (c) => `/api/admission-forms/${c.form}`,
+        as: 'adminB',
+        host: 'b',
+        expect: 404,
+      },
+      {
+        method: 'delete',
+        path: (c) => `/api/admission-forms/${c.form}`,
+        as: 'adminA',
+        expect: 200,
+      },
+      {
+        method: 'delete',
+        path: (c) => `/api/admission-forms/${c.form}`,
+        as: 'adminA',
+        expect: 404,
+      },
     ]);
     expect(sideEffects.some((l) => l.startsWith('S3 DELETE'))).toBe(true);
   });
@@ -250,7 +292,10 @@ describeHttp('admission (http)', () => {
       { method: 'get', path: '/api/admission-results', expect: 200 },
       { method: 'get', path: '/api/admission-results/abc', expect: 400 },
       { method: 'get', path: `/api/admission-results/${MISSING_ID}`, expect: 404 },
-      ...denied('post', '/api/admission-results', ['adminA'], { class_name: '6', admission_year: 2026 }),
+      ...denied('post', '/api/admission-results', ['adminA'], {
+        class_name: '6',
+        admission_year: 2026,
+      }),
       ...denied('patch', '/api/admission-results/1', ['adminA'], {}),
       ...denied('delete', '/api/admission-results/1'),
       ...denied('post', '/api/admission-results/upload-urls', ['adminA'], {}),
@@ -274,7 +319,9 @@ describeHttp('admission (http)', () => {
         path: '/api/admission-results/upload-urls',
         as: 'adminA',
         body: {
-          files: [{ filename: 'm.pdf', contentType: 'application/pdf', fileSize: 10, type: 'merit_list' }],
+          files: [
+            { filename: 'm.pdf', contentType: 'application/pdf', fileSize: 10, type: 'merit_list' },
+          ],
           className: '6',
           admissionYear: 2026,
         },
@@ -282,7 +329,9 @@ describeHttp('admission (http)', () => {
         save: (b, c) => (c.key = b.data[0].key),
         check: (b, c) => {
           expect(b.data[0]).toMatchObject({ success: true, mode: 'simple' });
-          expect(b.data[0].key).toMatch(new RegExp(`^${c.schoolA}/admission-results/2026/class-6/`));
+          expect(b.data[0].key).toMatch(
+            new RegExp(`^${c.schoolA}/admission-results/2026/class-6/`),
+          );
         },
       },
       {
@@ -347,7 +396,13 @@ describeHttp('admission (http)', () => {
         expect: 200,
         check: (b) => expect(b.data).toMatchObject({ class_name: '7', merit_list: null }),
       },
-      { method: 'delete', path: (c) => `/api/admission-results/${c.r}`, as: 'adminB', host: 'b', expect: 404 },
+      {
+        method: 'delete',
+        path: (c) => `/api/admission-results/${c.r}`,
+        as: 'adminB',
+        host: 'b',
+        expect: 404,
+      },
       { method: 'delete', path: (c) => `/api/admission-results/${c.r}`, as: 'adminA', expect: 200 },
       { method: 'delete', path: (c) => `/api/admission-results/${c.r}`, as: 'adminA', expect: 404 },
     ]);

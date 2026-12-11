@@ -192,7 +192,13 @@ describeHttp('exams (http)', () => {
         check: (b) => expect(b.data).toMatchObject({ queued: 0, exam: { visible: false } }),
       },
       { method: 'patch', path: `/api/exams/${MISSING_ID}`, as: 'adminA', body: {}, expect: 404 },
-      { method: 'delete', path: (c) => `/api/exams/${c.exam}`, as: 'adminB', host: 'b', expect: 404 },
+      {
+        method: 'delete',
+        path: (c) => `/api/exams/${c.exam}`,
+        as: 'adminB',
+        host: 'b',
+        expect: 404,
+      },
       { method: 'delete', path: (c) => `/api/exams/${c.exam}`, as: 'adminA', expect: 200 },
       { method: 'delete', path: (c) => `/api/exams/${c.exam}`, as: 'adminA', expect: 404 },
     ]);

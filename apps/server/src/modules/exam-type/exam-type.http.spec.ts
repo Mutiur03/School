@@ -18,7 +18,9 @@ describeHttp('exam types (http)', () => {
     w = await setupWorld();
   });
   afterAll(async () => {
-    await asSuperAdmin(() => prisma.exam_types.deleteMany({ where: { name: { startsWith: tag } } }));
+    await asSuperAdmin(() =>
+      prisma.exam_types.deleteMany({ where: { name: { startsWith: tag } } }),
+    );
     await teardownWorld(w);
   });
 
@@ -31,10 +33,28 @@ describeHttp('exam types (http)', () => {
       { method: 'get', path: '/api/platform/exam-types', host: S, expect: 401 },
       { method: 'get', path: '/api/platform/exam-types', as: 'adminA', expect: 403 },
       { method: 'get', path: '/api/platform/exam-types', as: 'teacherA', expect: 403 },
-      { method: 'post', path: '/api/platform/exam-types', as: 'adminA', body: body('x'), expect: 403 },
-      { method: 'put', path: '/api/platform/exam-types/1', as: 'adminA', body: body('x'), expect: 403 },
+      {
+        method: 'post',
+        path: '/api/platform/exam-types',
+        as: 'adminA',
+        body: body('x'),
+        expect: 403,
+      },
+      {
+        method: 'put',
+        path: '/api/platform/exam-types/1',
+        as: 'adminA',
+        body: body('x'),
+        expect: 403,
+      },
       { method: 'delete', path: '/api/platform/exam-types/1', as: 'adminA', expect: 403 },
-      { method: 'put', path: '/api/platform/schools/1/exam-types', as: 'adminA', body: {}, expect: 403 },
+      {
+        method: 'put',
+        path: '/api/platform/schools/1/exam-types',
+        as: 'adminA',
+        body: {},
+        expect: 403,
+      },
     ]);
   });
 
@@ -50,7 +70,13 @@ describeHttp('exam types (http)', () => {
         expect: 400,
       },
       { method: 'put', path: '/api/platform/exam-types/abc', ...sa, body: body('x'), expect: 400 },
-      { method: 'put', path: `/api/platform/exam-types/${MISSING_ID}`, ...sa, body: body('x'), expect: 404 },
+      {
+        method: 'put',
+        path: `/api/platform/exam-types/${MISSING_ID}`,
+        ...sa,
+        body: body('x'),
+        expect: 404,
+      },
       { method: 'delete', path: `/api/platform/exam-types/${MISSING_ID}`, ...sa, expect: 404 },
       { method: 'put', path: '/api/platform/schools/1/exam-types', ...sa, body: {}, expect: 400 },
       {
@@ -108,15 +134,15 @@ describeHttp('exam types (http)', () => {
         ...sa,
         body: (c: any) => ({ exam_type_ids: [c.type, c.type] }),
         expect: 200,
-        check: (b, c) =>
-          expect(b.data).toEqual({ school_id: c.schoolA, exam_type_ids: [c.type] }),
+        check: (b, c) => expect(b.data).toEqual({ school_id: c.schoolA, exam_type_ids: [c.type] }),
       },
       {
         method: 'get',
         path: '/api/exam-types',
         as: 'adminA',
         expect: 200,
-        check: (b, c) => expect(find(b.data, (o) => o.id === c.type)).toMatchObject({ is_year_end: false }),
+        check: (b, c) =>
+          expect(find(b.data, (o) => o.id === c.type)).toMatchObject({ is_year_end: false }),
       },
       // school B was never assigned
       {

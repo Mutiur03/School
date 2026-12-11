@@ -274,7 +274,8 @@ export class SmsSettingsService {
     // Check for missing mandatory tokens
     const missing = allRequired.filter((p) => !template.includes(p));
     if (missing.length > 0) {
-      throw new BadRequestException(`${name} template is missing mandatory placeholders: ${missing.join(', ')}`,
+      throw new BadRequestException(
+        `${name} template is missing mandatory placeholders: ${missing.join(', ')}`,
       );
     }
 
@@ -292,7 +293,8 @@ export class SmsSettingsService {
     );
 
     if (forbidden.length > 0) {
-      throw new BadRequestException(`${name} template contains forbidden placeholders (they are unchecked in settings): ${forbidden.join(', ')}`,
+      throw new BadRequestException(
+        `${name} template contains forbidden placeholders (they are unchecked in settings): ${forbidden.join(', ')}`,
       );
     }
   }
@@ -323,7 +325,8 @@ export class SmsSettingsService {
     const settings = await prisma.sms_settings.findUnique({ where: { school_id: schoolId } });
     if (!settings) throw new NotFoundException('SMS settings not found for this school');
     if (isSelfHosted(settings)) {
-      throw new BadRequestException('This school uses its own SMS provider account — top up balance directly with the provider, not here.',
+      throw new BadRequestException(
+        'This school uses its own SMS provider account — top up balance directly with the provider, not here.',
       );
     }
     return await prisma.sms_settings.update({

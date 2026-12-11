@@ -2,7 +2,10 @@ import { Module } from '@nestjs/common';
 import { AttendanceSheetController } from './attendance-sheet.controller.js';
 import { AttendanceSheetHashService } from './attendance-sheet-hash.service.js';
 import { AttendanceSheetJobsService } from './attendance-sheet-jobs.service.js';
-import { attendanceSheetQueueCloser, attendanceSheetQueueProvider } from './attendance-sheet.queue.js';
+import {
+  attendanceSheetQueueCloser,
+  attendanceSheetQueueProvider,
+} from './attendance-sheet.queue.js';
 import { AttendanceSheetRenderer } from './attendance-sheet.renderer.js';
 import { AttendanceSheetService } from './attendance-sheet.service.js';
 import { AttendanceSheetWorker } from './attendance-sheet.worker.js';

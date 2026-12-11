@@ -120,10 +120,18 @@ describe('AdmissionResultService', () => {
       svc.createPartUrl(7, { key: '8/x.pdf', uploadId: 'u', partNumber: 1 }),
     ).rejects.toMatchObject({ status: 403 });
     await expect(
-      svc.completeMultipart(7, { key: '8/x.pdf', uploadId: 'u', parts: [{ ETag: 'e', PartNumber: 1 }] }),
+      svc.completeMultipart(7, {
+        key: '8/x.pdf',
+        uploadId: 'u',
+        parts: [{ ETag: 'e', PartNumber: 1 }],
+      }),
     ).rejects.toMatchObject({ status: 403 });
     await expect(
-      svc.completeMultipart(7, { key: '7/x.pdf', uploadId: 'u', parts: [{ ETag: 'e', PartNumber: 1 }] }),
+      svc.completeMultipart(7, {
+        key: '7/x.pdf',
+        uploadId: 'u',
+        parts: [{ ETag: 'e', PartNumber: 1 }],
+      }),
     ).resolves.toEqual({ key: '7/x.pdf' });
   });
 });

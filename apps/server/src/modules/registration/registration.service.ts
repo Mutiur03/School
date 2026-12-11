@@ -1,5 +1,11 @@
 import path from 'path';
-import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import type { PrismaClient } from '@/generated/prisma/client.js';
 import { getFileBuffer, getUploadUrl, uploadToR2 } from '@/config/r2.js';
 import { PRISMA } from '../../common/prisma.module.js';
@@ -217,12 +223,15 @@ export class RegistrationService {
     const limitNum = parseInt(String(limit ?? defaultLimit), 10);
     const normalizedPage = Number.isFinite(pageNum) && pageNum > 0 ? Math.floor(pageNum) : 1;
     const normalizedLimit =
-      Number.isFinite(limitNum) && limitNum > 0 ? Math.min(Math.floor(limitNum), 200) : defaultLimit;
+      Number.isFinite(limitNum) && limitNum > 0
+        ? Math.min(Math.floor(limitNum), 200)
+        : defaultLimit;
     const skip = (normalizedPage - 1) * normalizedLimit;
 
     // pending/approved totals ignore the status filter (they feed the tabs).
     const statsWhere: any = { school_id: schoolId };
-    if (yearRaw != null && yearRaw !== '') statsWhere[program.yearField] = coerceYear(program, yearRaw);
+    if (yearRaw != null && yearRaw !== '')
+      statsWhere[program.yearField] = coerceYear(program, yearRaw);
     if (query.section) statsWhere.section = query.section;
     if (search) statsWhere.OR = where.OR;
 
@@ -388,8 +397,12 @@ export class RegistrationService {
     const base = `registrations/${program.r2ClassSlug}/photos/${year}`;
     let file: string;
     if (program.photoKeyStyle === 'section-roll') {
-      const safeSection = String(section || 'X').trim().toUpperCase();
-      const safeRoll = String(roll || '00').trim().padStart(2, '0');
+      const safeSection = String(section || 'X')
+        .trim()
+        .toUpperCase();
+      const safeRoll = String(roll || '00')
+        .trim()
+        .padStart(2, '0');
       file = `${safeSection}-${safeRoll}-${Date.now()}${ext}`;
     } else {
       file = `photo-${Date.now()}${ext}`;
@@ -420,7 +433,9 @@ export class RegistrationService {
       !isLivePreview &&
       !isHtmlPreview &&
       Boolean(registration.pdf_settings_snapshot) &&
-      String(registration.status || '').trim().toLowerCase() === 'approved';
+      String(registration.status || '')
+        .trim()
+        .toLowerCase() === 'approved';
 
     if (shouldUseFrozenPdf && registration.pdf_path) {
       const existingPdf = await getFileBuffer(registration.pdf_path);

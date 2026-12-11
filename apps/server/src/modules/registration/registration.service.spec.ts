@@ -83,9 +83,9 @@ describe('create', () => {
   });
 
   it('is 400 without a photo and 403 for another school photo key', async () => {
-    await expect(
-      service.create(7, class6Program, { ...form, photo: '' }),
-    ).rejects.toThrow('Student photo is required');
+    await expect(service.create(7, class6Program, { ...form, photo: '' })).rejects.toThrow(
+      'Student photo is required',
+    );
     await expect(
       service.create(7, class6Program, { ...form, photo: '8/x.jpg' }),
     ).rejects.toMatchObject({ status: 403 });
@@ -225,9 +225,9 @@ describe('update / updateStatus / remove', () => {
 
   it('applicants cannot edit a non-pending form (403); admins can', async () => {
     class6.findFirst.mockResolvedValue(existing);
-    await expect(
-      service.update(7, class6Program, 'a', { ...form }, false),
-    ).rejects.toThrow('This form can no longer be edited');
+    await expect(service.update(7, class6Program, 'a', { ...form }, false)).rejects.toThrow(
+      'This form can no longer be edited',
+    );
 
     class6Reg.findFirst.mockResolvedValue(open);
     class6.findFirst.mockReset();
@@ -244,9 +244,9 @@ describe('update / updateStatus / remove', () => {
 
   it('applicants may only self-confirm pending → approved', async () => {
     class6.findFirst.mockResolvedValue({ ...existing, status: 'pending' });
-    await expect(
-      service.updateStatus(7, class6Program, 'a', 'pending', false),
-    ).rejects.toThrow('Unauthorized status change');
+    await expect(service.updateStatus(7, class6Program, 'a', 'pending', false)).rejects.toThrow(
+      'Unauthorized status change',
+    );
   });
 
   it('approving freezes the settings snapshot of the registration year', async () => {
@@ -264,9 +264,9 @@ describe('update / updateStatus / remove', () => {
   it('approving fails when the settings year does not match', async () => {
     class6.findFirst.mockResolvedValue({ ...existing, status: 'pending' });
     class6Reg.findFirst.mockResolvedValue({ id: 1, class6_year: 2025 });
-    await expect(
-      service.updateStatus(7, class6Program, 'a', 'approved', true),
-    ).rejects.toThrow('Class 6 settings year (2025) does not match registration year (2026)');
+    await expect(service.updateStatus(7, class6Program, 'a', 'approved', true)).rejects.toThrow(
+      'Class 6 settings year (2025) does not match registration year (2026)',
+    );
   });
 
   it('remove deletes photo + pdf objects and the row, scoped to the school', async () => {
@@ -325,7 +325,11 @@ describe('downloadPdf', () => {
     class6.findFirst.mockResolvedValue({ ...approved, pdf_path: '7/p.pdf' });
     getFileBuffer.mockResolvedValue(Buffer.from('pdf'));
     const out = await service.downloadPdf(7, class6Program, 'a', 'stored-inline');
-    expect(out).toEqual({ pdfBuffer: Buffer.from('pdf'), studentName: 'Rahim', isInlinePreview: true });
+    expect(out).toEqual({
+      pdfBuffer: Buffer.from('pdf'),
+      studentName: 'Rahim',
+      isInlinePreview: true,
+    });
     expect(render).not.toHaveBeenCalled();
   });
 
@@ -333,10 +337,16 @@ describe('downloadPdf', () => {
     class6.findFirst.mockResolvedValue(approved);
     render.mockResolvedValue({ pdfBuffer: Buffer.from('new') });
     const out = await service.downloadPdf(7, class6Program, 'a');
-    expect(render).toHaveBeenCalledWith(7, class6Program, approved, approved.pdf_settings_snapshot, {
-      isLivePreview: false,
-      isHtmlPreview: false,
-    });
+    expect(render).toHaveBeenCalledWith(
+      7,
+      class6Program,
+      approved,
+      approved.pdf_settings_snapshot,
+      {
+        isLivePreview: false,
+        isHtmlPreview: false,
+      },
+    );
     const key = uploadToR2.mock.calls[0]![0] as string;
     expect(key).toMatch(/^7\/registrations\/class-6\/pdfs\/2026\/a-\d+\.pdf$/);
     expect(class6.update).toHaveBeenCalledWith({

@@ -33,7 +33,10 @@ export class StudentAttendanceService {
     if (year !== undefined && month !== undefined) {
       const mm = String(month + 1).padStart(2, '0');
       const lastDay = new Date(year, month + 1, 0).getDate();
-      where.date = { gte: `${year}-${mm}-01`, lte: `${year}-${mm}-${String(lastDay).padStart(2, '0')}` };
+      where.date = {
+        gte: `${year}-${mm}-01`,
+        lte: `${year}-${mm}-${String(lastDay).padStart(2, '0')}`,
+      };
     } else if (year !== undefined) {
       where.date = { startsWith: `${year}-` };
     }
@@ -117,13 +120,16 @@ export class StudentAttendanceService {
         const owned = await tx.students.count({
           where: { school_id: schoolId, id: { in: studentIds } },
         });
-        if (owned !== studentIds.length) throw new BadRequestException('Unknown student in records');
+        if (owned !== studentIds.length)
+          throw new BadRequestException('Unknown student in records');
 
         // One query for every existing row instead of a findFirst per record.
         const existing = await tx.attendence.findMany({
           where: { school_id: schoolId, student_id: { in: studentIds }, date: { in: dates } },
         });
-        const existingByKey = new Map(existing.map((row) => [`${row.student_id}|${row.date}`, row]));
+        const existingByKey = new Map(
+          existing.map((row) => [`${row.student_id}|${row.date}`, row]),
+        );
 
         // Batch writes: one updateMany per (status, send_msg-reset) bucket and one createMany.
         // A class of 60 students used to mean 60 sequential round trips (blew the 5s tx timeout).

@@ -63,7 +63,11 @@ export class PlatformAuthController {
   ) {
     await assertSuperAdminHostAllowed(req);
     const client = clientOf(req);
-    return sessionBody(res, client, await this.auth.loginSuperAdmin(dto.email, dto.password, client));
+    return sessionBody(
+      res,
+      client,
+      await this.auth.loginSuperAdmin(dto.email, dto.password, client),
+    );
   }
 
   /** The platform access code a signed-in super admin shows as a QR. `null` when unset. */

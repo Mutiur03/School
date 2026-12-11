@@ -17,8 +17,18 @@ jest.unstable_mockModule('@/config/r2.js', () => ({
 const { RegistrationSettingsService } = await import('./registration-settings.service.js');
 
 // Fake Prisma injected through the constructor: no DB, no tenant.
-const class6Reg = { findFirst: jest.fn<Fn>(), findMany: jest.fn<Fn>(), upsert: jest.fn<Fn>(), update: jest.fn<Fn>() };
-const sscReg = { findFirst: jest.fn<Fn>(), findMany: jest.fn<Fn>(), upsert: jest.fn<Fn>(), update: jest.fn<Fn>() };
+const class6Reg = {
+  findFirst: jest.fn<Fn>(),
+  findMany: jest.fn<Fn>(),
+  upsert: jest.fn<Fn>(),
+  update: jest.fn<Fn>(),
+};
+const sscReg = {
+  findFirst: jest.fn<Fn>(),
+  findMany: jest.fn<Fn>(),
+  upsert: jest.fn<Fn>(),
+  update: jest.fn<Fn>(),
+};
 const enrollments = { findMany: jest.fn<Fn>() };
 const prisma = {
   class6_reg: class6Reg,
@@ -104,7 +114,11 @@ describe('RegistrationSettingsService.findOne', () => {
   });
 
   it('accepts the generic ?year key', async () => {
-    class6Reg.findFirst.mockResolvedValue({ id: 3, class6_year: 2025, classmates_source: 'custom' });
+    class6Reg.findFirst.mockResolvedValue({
+      id: 3,
+      class6_year: 2025,
+      classmates_source: 'custom',
+    });
     await service.findOne(7, class6Program, { year: '2025' });
     expect(class6Reg.findFirst).toHaveBeenCalledWith({
       where: { school_id: 7, class6_year: 2025 },

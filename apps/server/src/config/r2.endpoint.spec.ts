@@ -1,6 +1,5 @@
 export {};
 
-
 process.env.DATABASE_URL = 'postgresql://user:pass@127.0.0.1:5432/school';
 process.env.JWT_SECRET = 'test-secret';
 process.env.ENCRYPTION_KEY = 'ab'.repeat(32);

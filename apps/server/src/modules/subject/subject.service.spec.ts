@@ -113,7 +113,9 @@ describe('create', () => {
     db.subjects.create.mockResolvedValue({ id: 50, name: 'English', class: 6, year: 2026 });
     db.subjects.findMany
       .mockResolvedValueOnce([]) // existence check
-      .mockResolvedValueOnce([{ full_mark: 100, pass_mark: 33, priority: 2, assessment_type: 'exam' }]);
+      .mockResolvedValueOnce([
+        { full_mark: 100, pass_mark: 33, priority: 2, assessment_type: 'exam' },
+      ]);
     await service.create(7, [row({ name: 'English 1st', subject_group: 'English' })]);
 
     expect(db.subjects.findFirst).toHaveBeenCalledWith({
@@ -175,7 +177,9 @@ describe('remove', () => {
   });
 
   it('a Prisma not-found bubbles up (the filter maps P2025 to 404)', async () => {
-    db.subjects.findFirstOrThrow.mockRejectedValue(Object.assign(new Error('x'), { code: 'P2025' }));
+    db.subjects.findFirstOrThrow.mockRejectedValue(
+      Object.assign(new Error('x'), { code: 'P2025' }),
+    );
     await expect(service.remove(7, 5)).rejects.toMatchObject({ code: 'P2025' });
     expect(db.subjects.delete).not.toHaveBeenCalled();
   });
@@ -201,9 +205,7 @@ describe('clone', () => {
       { id: 2, subject_type: 'paper', parent_id: 1, school_id: 7, created_at: 'x', name: 'P' },
       { id: 1, subject_type: 'main', parent_id: null, school_id: 7, created_at: 'x', name: 'M' },
     ]);
-    db.subjects.create
-      .mockResolvedValueOnce({ id: 101 })
-      .mockResolvedValueOnce({ id: 102 });
+    db.subjects.create.mockResolvedValueOnce({ id: 101 }).mockResolvedValueOnce({ id: 102 });
     expect(await service.clone(7, 2025, 2026)).toEqual({ 1: 101, 2: 102 });
     expect(db.subjects.findMany).toHaveBeenCalledWith({ where: { school_id: 7, year: 2025 } });
     expect(db.subjects.create.mock.calls.map((c) => c[0].data)).toEqual([

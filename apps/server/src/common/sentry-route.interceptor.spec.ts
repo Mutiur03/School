@@ -16,7 +16,11 @@ afterEach(() => jest.clearAllMocks());
 
 describe('SentryRouteInterceptor', () => {
   it('names the trace by route pattern, not the raw URL', () => {
-    const next = run({ method: 'GET', url: '/api/students/12', route: { path: '/api/students/:id' } });
+    const next = run({
+      method: 'GET',
+      url: '/api/students/12',
+      route: { path: '/api/students/:id' },
+    });
     expect(nameSentryRoute).toHaveBeenCalledWith('GET /api/students/:id');
     expect(next.handle).toHaveBeenCalled();
   });

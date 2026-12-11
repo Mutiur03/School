@@ -1,4 +1,3 @@
-
 import { toPublicStaffProfile, toPublicTeacherProfile } from './publicPersonnelDto.util.js';
 
 describe('public personnel DTO', () => {
