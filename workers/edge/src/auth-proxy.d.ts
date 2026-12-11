@@ -1,4 +1,4 @@
-/** Typings for auth-proxy.js (shared by auth-bff + tenant-router). */
+/** Typings for auth-proxy.js (used by the bff and tenant handlers). */
 
 export const LOGIN_PATHS: Set<string>;
 export const REFRESH_PATH: string;

@@ -1,4 +1,4 @@
-/** Shared login/refresh/logout cookie proxy helpers for auth-bff + tenant-router. */
+/** Shared login/refresh/logout cookie proxy helpers for the bff and tenant handlers. */
 
 export const LOGIN_PATHS = new Set([
   '/api/auth/admin/sessions',

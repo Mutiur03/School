@@ -8,7 +8,7 @@ import {
   resolveCorsOrigin,
   tryHandleAuthSession,
   withCors,
-} from '../../shared/auth-proxy.js';
+} from './auth-proxy.js';
 import { applyClientIp } from './client-ip.js';
 import { logRequest, now, requestId } from './log.js';
 

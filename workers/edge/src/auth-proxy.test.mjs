@@ -1,4 +1,4 @@
-// node --test workers/shared/auth-proxy.test.mjs
+// node --test workers/edge/src/auth-proxy.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
