@@ -4,7 +4,7 @@
  *
  * Web (cookie transport, unchanged):
  * - POST /api/auth/{admin|teacher|student}/sessions -> data: { accessToken, user }
- *   The backend also sets an HttpOnly `refreshToken` cookie; behind the tenant-router/auth-bff
+ *   The backend also sets an HttpOnly `refreshToken` cookie; behind the edge worker
  *   workers it becomes an HttpOnly `refresh_token` cookie scoped to the refresh path, and the
  *   body never contains the refresh token.
  * - POST /api/auth/sessions/refresh (cookie) -> data: { accessToken, user }

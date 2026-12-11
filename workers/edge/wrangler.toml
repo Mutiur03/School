@@ -1,15 +1,21 @@
-name = "school-auth-bff"
+name = "school-edge"
 main = "src/index.ts"
 compatibility_date = "2026-05-18"
 
 routes = [
 	{ pattern = "superadmin.mutiurrahman.com/api/*", zone_name = "mutiurrahman.com" },
 	{ pattern = "lbphs.gov.bd/api/*", zone_name = "lbphs.gov.bd" },
-	{ pattern = "*.lbphs.gov.bd/api/*", zone_name = "lbphs.gov.bd" }
+	{ pattern = "*.lbphs.gov.bd/api/*", zone_name = "lbphs.gov.bd" },
+	{ pattern = "*-dashboard.torongo.dev/*", zone_name = "torongo.dev" },
+	{ pattern = "*-school.torongo.dev/*", zone_name = "torongo.dev" }
 ]
 
 [vars]
 BACKEND_URL = "https://apisms.mutiurrahman.com"
+CLIENT_HOST_SUFFIX = "-school.torongo.dev"
+CLIENT_PAGES_ORIGIN = "https://school-client-test.vercel.app"
+EXPO_DASHBOARD_HOST_SUFFIX = "-dashboard.torongo.dev"
+EXPO_DASHBOARD_PAGES_ORIGIN = "https://school-dashboard-expo-school.pages.dev"
 
 [observability]
 enabled = true

@@ -445,7 +445,7 @@ host keeps first-party cookies) > platform choice > school-code selection. Local
 ## Tenant branding (`src/tenant`)
 
 The backend resolves the school from the request **hostname** (tenant middleware; in production
-from `X-Forwarded-Host`, which tenant-router / auth-bff set). The client never sends a school id.
+from `X-Forwarded-Host`, which edge worker sets). The client never sends a school id.
 
 | Platform                 | Tenant key / where requests go                                           |
 | ------------------------ | ------------------------------------------------------------------------ |

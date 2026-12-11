@@ -4,7 +4,7 @@
 # main looks up a successful staging run for github.sha (and merge 2nd parent): on hit, download
 # the dist and wrangler deploy only; on miss, rebuild. Only main deploys.
 #
-# Static SPA, same-origin /api. The Pages custom domain must match a school-auth-bff route
+# Static SPA, same-origin /api. The Pages custom domain must match a school-edge route
 # (*.lbphs.gov.bd/api/*), which proxies /api; the backend resolves the school from the host.
 # No 404.html in the export, so Pages falls back to index.html for deep links.
 #
@@ -12,7 +12,7 @@
 # deployment-lock.ts): every route outside that role is a 404 and other roles are signed out.
 #   school-dashboard-expo-admin / -teacher / -student / -superadmin
 #   school-dashboard-expo-school: admin + teacher + student together, no super admin
-#     (the tenant-router's <school>-dashboard host points here)
+#     (the edge worker's <school>-dashboard host points here)
 # Native builds and OTAs (deploy-dashboard-expo*.yml) never set EXPO_PUBLIC_APP_ROLE.
 
 name: Deploy dashboard-expo web

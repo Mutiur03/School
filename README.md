@@ -15,8 +15,7 @@ School/
 ├── client-next/            # Next.js public school website
 ├── client/                 # Legacy public client (Vite)
 ├── workers/
-│   ├── auth-bff/           # Cloudflare Worker — auth BFF
-│   └── tenant-router/      # Cloudflare Worker — subdomain → tenant routing
+│   └── edge/               # Cloudflare Worker — tenant routing + auth BFF
 ├── packages/
 │   ├── shared-schemas/     # Zod schemas (frontend + backend)
 │   └── common-ui/          # Shared UI primitives
@@ -30,7 +29,7 @@ School/
 | -------------------- | ---------------------------------------------- | ------------------- |
 | **server**           | REST API, Prisma, Bull workers, PDF generation | `5000` (see `PORT`) |
 | **client-next**      | Public institutional website                   | `3000`              |
-| **workers/auth-bff** | Cookie/session edge worker                     | `8787`              |
+| **workers/edge**     | Tenant routing + cookie/session edge worker    | `8787`              |
 
 ---
 
@@ -44,8 +43,7 @@ flowchart LR
   end
 
   subgraph edge [Cloudflare Workers]
-    TR[tenant-router]
-    BFF[auth-bff]
+    EDGE[edge worker]
   end
 
   subgraph backend [Server]
@@ -60,10 +58,9 @@ flowchart LR
     RD[(Redis)]
   end
 
-  WEB --> TR
-  APP --> TR
-  TR --> BFF
-  BFF --> API
+  WEB --> EDGE
+  APP --> EDGE
+  EDGE --> API
   API --> PG
   API --> Q
   Q --> RD
@@ -245,7 +242,7 @@ pnpm run db:seed
 ./run-all.sh
 ```
 
-Starts server, client-next, shared package watchers and auth-bff worker.
+Starts server, client-next, shared package watchers and edge worker.
 
 **Minimal (root package.json):**
 

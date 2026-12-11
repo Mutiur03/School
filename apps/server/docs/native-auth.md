@@ -111,7 +111,7 @@ Security design:
 
 A page script therefore cannot opt into receiving the refresh token in a response body.
 
-### Edge workers (`workers/auth-bff`, `workers/tenant-router`)
+### Edge workers (`workers/edge`)
 
 `tryHandleAuthSession` (`workers/shared/auth-proxy.js`) handles web requests the same way as
 before:
@@ -140,7 +140,7 @@ workers must be deployed for native sign-in through the edge.
 1. **Migration first:** `20261018120000_school_access_codes_auth_sessions`. It is additive:
    two new tables, RLS, one function. Old code ignores it.
 2. **Server.** Existing sessions keep working (see legacy tokens).
-3. **Workers** (`auth-bff`, `tenant-router`) for native pass-through. Web behavior is
+3. **Workers** (`edge`) for native pass-through. Web behavior is
    identical before and after.
 4. **Dashboard** (School Codes page), then app builds.
 
@@ -203,13 +203,13 @@ Everything below is local only: never point it at a shared database.
    | Process   | Command                                                                                                                                         | URL                                       |
    | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
    | Server    | `pnpm dev` in `server/`                                                                                                                         | <http://localhost:5000>                   |
-   | auth-bff  | `pnpm exec wrangler dev --port 8787`, with `.dev.vars` `BACKEND_URL=http://127.0.0.1:5000`                                                      | <http://127.0.0.1:8787>                   |
-   | Dashboard | `pnpm exec vite --mode admin --port 5174`. It proxies `/api` to auth-bff on 8787.                                                               | <http://alpha.localhost:5174/admin/login> |
+   | edge      | `pnpm exec wrangler dev --port 8787`, with `.dev.vars` `BACKEND_URL=http://127.0.0.1:5000`                                                      | <http://127.0.0.1:8787>                   |
+   | Dashboard | `pnpm exec vite --mode admin --port 5174`. It proxies `/api` to the edge worker on 8787.                                                               | <http://alpha.localhost:5174/admin/login> |
    | Expo web  | `npx expo start --web`, with `apps/dashboard-expo/.env.local` `EXPO_PUBLIC_APP_ENV=local` and `EXPO_PUBLIC_DIRECTORY_URL=http://localhost:5000` | <http://localhost:8081/join>              |
    - Expo web runs on a bare `localhost`, which is not a school host. In local mode the app
      names the school with `x-tenant-host`, and outside production the server ignores a bare
      localhost Origin so that header applies.
-   - `tenant-router` has no local equivalent: its routes match the production
+   - the tenant (torongo.dev) hosts have no local equivalent: its routes match the production
      `*-dashboard.torongo.dev` hosts.
    - Expo SDK 57 dev builds read `EXPO_PUBLIC_*` from the `.env*` files, not from the shell.
 

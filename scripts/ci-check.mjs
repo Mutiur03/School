@@ -21,11 +21,8 @@ const SCOPES = {
   'dashboard-expo': {
     paths: ['apps/dashboard-expo', 'packages/common-ui', 'packages/shared-schemas'],
   },
-  'auth-bff': {
-    paths: ['workers/auth-bff'],
-  },
-  'tenant-router': {
-    paths: ['workers/tenant-router'],
+  edge: {
+    paths: ['workers/edge'],
   },
   'expo-updates': {
     paths: ['workers/expo-updates'],
@@ -52,8 +49,7 @@ const TYPECHECK_PROJECTS = {
     { cwd: 'apps/dashboard-expo', project: 'tsconfig.json' },
     { cwd: 'apps/dashboard-expo', project: 'tsconfig.test.json' },
   ],
-  'auth-bff': [{ cwd: 'workers/auth-bff', project: 'tsconfig.json' }],
-  'tenant-router': [],
+  edge: [{ cwd: 'workers/edge', project: 'tsconfig.json' }],
   'expo-updates': [],
 };
 

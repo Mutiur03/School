@@ -159,7 +159,7 @@ export class SchoolCodeLookupService {
 /**
  * Public host the tenant middleware resolves back to this school: its custom domain, else
  * `<subdomain><TENANT_HOST_SUFFIX>` (default `-dashboard.torongo.dev` in production, served
- * by the tenant-router worker; `.localhost` elsewhere).
+ * by the edge worker; `.localhost` elsewhere).
  */
 export function tenantHostFor(row: Pick<LookupRow, 'subdomain' | 'custom_domain'>): string | null {
   if (row.custom_domain) return row.custom_domain.toLowerCase();

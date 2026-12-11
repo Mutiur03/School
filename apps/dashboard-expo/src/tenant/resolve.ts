@@ -3,7 +3,7 @@
  *
  * The backend decides the tenant from the request hostname (apps/server/src/middlewares/
  * tenant.middleware.ts + utils/tenantHost.util.ts). In production it reads X-Forwarded-Host,
- * which the tenant-router / auth-bff workers set from the host the client called. The client
+ * which the edge worker set from the host the client called. The client
  * never sends a school id, and this module never invents one: it only predicts which host the
  * API will see, so caches and storage can be namespaced by it.
  *

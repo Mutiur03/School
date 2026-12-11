@@ -6,7 +6,7 @@ Same `client-next` codebase. Platform-specific files do not block each other.
 
 | Resource         | Status                                                           |
 | ---------------- | ---------------------------------------------------------------- |
-| Existing Workers | `school-auth-bff`, `school-tenant-router`, `r2-upload-worker`, … |
+| Existing Workers | `school-edge`, `r2-upload-worker`, … |
 | New Worker name  | `school-client` (not deployed yet)                               |
 | R2 cache bucket  | **`school-client-next-cache`** (created)                         |
 

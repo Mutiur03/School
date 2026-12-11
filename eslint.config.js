@@ -37,8 +37,7 @@ const sourceFiles = [
   'packages/common-ui/src/**/*.{ts,tsx}',
   'packages/common-ui/tsup.config.ts',
   'packages/shared-schemas/**/*.ts',
-  'workers/auth-bff/**/*.ts',
-  'workers/tenant-router/**/*.{js,mjs}',
+  'workers/edge/**/*.ts',
   'workers/expo-updates/**/*.{js,mjs}',
 ];
 
@@ -159,7 +158,7 @@ export default defineConfig([
   },
 
   {
-    files: ['workers/auth-bff/**/*.ts'],
+    files: ['workers/edge/**/*.ts'],
     extends: [js.configs.recommended, tseslint.configs.recommended],
     languageOptions: {
       ecmaVersion: 2022,
@@ -168,7 +167,7 @@ export default defineConfig([
   },
 
   {
-    files: ['workers/tenant-router/**/*.{js,mjs}', 'workers/expo-updates/**/*.{js,mjs}'],
+    files: ['workers/expo-updates/**/*.{js,mjs}'],
     extends: [js.configs.recommended],
     languageOptions: {
       ecmaVersion: 2022,

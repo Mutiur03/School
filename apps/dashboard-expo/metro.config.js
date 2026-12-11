@@ -8,7 +8,7 @@ const { withNativeWind } = require('nativewind/metro');
 
 const config = getDefaultConfig(__dirname);
 
-// Web dev: proxy same-origin /api to the local auth-bff, like dashboard/vite.config.ts. The page
+// Web dev: proxy same-origin /api to the local edge worker, like dashboard/vite.config.ts. The page
 // host (e.g. lbp.localhost:8081) goes along as x-forwarded-host so the BFF resolves the school.
 config.server = {
   ...config.server,
@@ -29,7 +29,7 @@ config.server = {
     );
     upstream.on('error', () => {
       res.writeHead(502, { 'content-type': 'text/plain' });
-      res.end('auth-bff not reachable on 127.0.0.1:8787 (pnpm dev:auth-bff)');
+      res.end('edge worker not reachable on 127.0.0.1:8787 (pnpm dev:edge)');
     });
     req.pipe(upstream);
   },

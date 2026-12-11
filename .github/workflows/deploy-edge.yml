@@ -1,11 +1,11 @@
-name: Deploy Auth BFF Worker
+name: Deploy Edge Worker
 
 on:
   push:
     branches: ['**']
     paths:
-      - 'workers/auth-bff/**'
-      - '.github/workflows/deploy-auth-bff.yml'
+      - 'workers/edge/**'
+      - '.github/workflows/deploy-edge.yml'
       - 'eslint.config.js'
       - 'prettier.config.js'
       - '.prettierignore'
@@ -16,8 +16,8 @@ on:
       - 'pnpm-lock.yaml'
   pull_request:
     paths:
-      - 'workers/auth-bff/**'
-      - '.github/workflows/deploy-auth-bff.yml'
+      - 'workers/edge/**'
+      - '.github/workflows/deploy-edge.yml'
       - 'eslint.config.js'
       - 'prettier.config.js'
       - '.prettierignore'
@@ -29,7 +29,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: auth-bff-${{ github.ref }}
+  group: edge-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -56,16 +56,16 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Lint, format, and typecheck
-        run: pnpm run check:auth-bff
+        run: pnpm run check:edge
 
       - name: Wrangler dry-run
         if: github.event_name == 'push' && github.ref != 'refs/heads/main'
-        working-directory: workers/auth-bff
+        working-directory: workers/edge
         run: pnpm run check
 
       - name: Deploy worker
         if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-        working-directory: workers/auth-bff
+        working-directory: workers/edge
         run: pnpm exec wrangler deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
