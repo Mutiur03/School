@@ -16,6 +16,8 @@ import { REFRESH_TOKEN_TTL_MS, newTokenId, type AuthClient } from './auth-tokens
 import type { ClientInfo } from './client-info.js';
 
 export const REUSE_GRACE_MS = 30_000;
+/** Expired rows are kept this long so the new-device check still remembers the device. */
+export const EXPIRED_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 
 export interface SessionOwner {
   role: string;
@@ -203,6 +205,25 @@ export class AuthSessionStore {
           expires_at: { gt: now },
         },
         data: { last_used_at: now },
+      }),
+    );
+  }
+
+  /**
+   * Housekeeping across all tenants: drop rows already rotated away (past the reuse grace window,
+   * nothing can present them anymore) and rows expired more than `EXPIRED_KEEP_MS` ago. Live tips
+   * and recently expired ones stay: they feed the session list and the new-device check.
+   */
+  purge() {
+    const now = this.now().getTime();
+    return runWithRlsContext({ isSuperAdmin: true }, async () =>
+      this.db.auth_sessions.deleteMany({
+        where: {
+          OR: [
+            { replaced_by: { not: null }, rotated_at: { lt: new Date(now - REUSE_GRACE_MS) } },
+            { expires_at: { lt: new Date(now - EXPIRED_KEEP_MS) } },
+          ],
+        },
       }),
     );
   }

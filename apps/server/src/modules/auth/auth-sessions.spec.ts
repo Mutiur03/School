@@ -1,5 +1,10 @@
 import { jest } from '@jest/globals';
-import { AuthSessionStore, REUSE_GRACE_MS, type SessionOwner } from './auth-sessions.js';
+import {
+  AuthSessionStore,
+  EXPIRED_KEEP_MS,
+  REUSE_GRACE_MS,
+  type SessionOwner,
+} from './auth-sessions.js';
 import type { ClientInfo } from './client-info.js';
 
 const info: ClientInfo = {
@@ -215,6 +220,22 @@ describe('AuthSessionStore list / revoke / touch (exact Prisma args)', () => {
     await store.revokeOthers(owner, 'cur');
     expect(auth_sessions.deleteMany).toHaveBeenCalledWith({
       where: { ...base, family_id: { not: 'cur' } },
+    });
+  });
+
+  it('purge: deletes rotated rows past the grace window and long-expired rows, all tenants', async () => {
+    auth_sessions.deleteMany.mockResolvedValue({ count: 3 });
+    await store.purge();
+    expect(auth_sessions.deleteMany).toHaveBeenCalledWith({
+      where: {
+        OR: [
+          {
+            replaced_by: { not: null },
+            rotated_at: { lt: new Date(now.getTime() - REUSE_GRACE_MS) },
+          },
+          { expires_at: { lt: new Date(now.getTime() - EXPIRED_KEEP_MS) } },
+        ],
+      },
     });
   });
 
