@@ -280,23 +280,21 @@ export default function TestimonialClient({
     );
   };
 
-  // Bangla and English name for one person.
-  const person = (title: string, key: 'student' | 'father' | 'mother', hint: string) => (
-    <>
-      {text(
-        `${key}_name_bn` as keyof TestimonialInput,
-        `${BN_ROLE[key]} নাম (বাংলায়)`,
-        filterBanglaInput,
-      )}
-      {text(
-        `${key}_name_en` as keyof TestimonialInput,
-        `${title}'s name (English)`,
-        filterEnglishInput,
-        {},
-        hint,
-      )}
-    </>
-  );
+  // English and Bangla names live in separate groups so the keyboard is switched only once.
+  const nameEn = (title: string, key: 'student' | 'father' | 'mother', hint: string) =>
+    text(
+      `${key}_name_en` as keyof TestimonialInput,
+      `${title}'s name (English)`,
+      filterEnglishInput,
+      {},
+      hint,
+    );
+  const nameBn = (key: 'student' | 'father' | 'mother') =>
+    text(
+      `${key}_name_bn` as keyof TestimonialInput,
+      `${BN_ROLE[key]} নাম (বাংলায়)`,
+      filterBanglaInput,
+    );
 
   // Titled group of fields inside the form; groups are divided by a hairline, not boxed.
   const group = (title: string, children: React.ReactNode) => (
@@ -575,11 +573,13 @@ export default function TestimonialClient({
           {group(
             'Student',
             <>
-              {person(
+              {nameEn(
                 'Student',
                 'student',
                 `${studentPrefix} এরপর (.) ফুলস্টপ আছে কিনা ভালোভাবে দেখে নিন।`,
               )}
+              {nameEn('Father', 'father', 'Md এরপর (.) ফুলস্টপ আছে কিনা ভালোভাবে দেখে নিন।')}
+              {nameEn('Mother', 'mother', 'Mst এরপরে (.) ফুলস্টপ আছে কিনা ভালোভাবে দেখে নিন।')}
               <div>
                 <label htmlFor="dob" className={LABEL}>
                   Date of birth <span className="text-destructive">*</span>
@@ -615,14 +615,6 @@ export default function TestimonialClient({
                   {err('gender')}
                 </div>
               )}
-            </>,
-          )}
-
-          {group(
-            'Parents',
-            <>
-              {person('Father', 'father', 'Md এরপর (.) ফুলস্টপ আছে কিনা ভালোভাবে দেখে নিন।')}
-              {person('Mother', 'mother', 'Mst এরপরে (.) ফুলস্টপ আছে কিনা ভালোভাবে দেখে নিন।')}
             </>,
           )}
 
@@ -679,7 +671,6 @@ export default function TestimonialClient({
                 undefined,
                 (v) => sentenceCaseAddressInput(v, true),
               )}
-              {text('address_post_office_bn', 'ডাকঘর (বাংলায়)', filterBanglaInput)}
               {text('address_post_code', 'Post code', (v) => filterNumericInput(v).slice(0, 4), {
                 inputMode: 'numeric',
               })}
@@ -691,11 +682,6 @@ export default function TestimonialClient({
                 'Since this cannot be auto-translated, please also fill it in Bangla below.',
                 (v) => sentenceCaseAddressInput(v, true),
               )}
-              {text(
-                'address_village_road_bn',
-                'গ্রাম/রাস্তা/বাড়ি নং (বাংলায়)',
-                filterBanglaInput,
-              )}
             </>,
           )}
 
@@ -705,6 +691,24 @@ export default function TestimonialClient({
               inputMode: 'tel',
               autoComplete: 'tel',
             }),
+          )}
+
+          {group(
+            'Bangla',
+            <>
+              <h2 className="text-sm font-semibold text-slate-900 sm:col-span-2">
+                বাংলায় লিখুন (In Bangla)
+              </h2>
+              {nameBn('student')}
+              {nameBn('father')}
+              {nameBn('mother')}
+              {text('address_post_office_bn', 'ডাকঘর (বাংলায়)', filterBanglaInput)}
+              {text(
+                'address_village_road_bn',
+                'গ্রাম/রাস্তা/বাড়ি নং (বাংলায়)',
+                filterBanglaInput,
+              )}
+            </>,
           )}
 
           <div className="border-t border-slate-200 pt-6">
