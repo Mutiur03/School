@@ -7,6 +7,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { createAdmissionApi, parseAdmissionSettings } from './admission';
+import { createCertificateApplicationsApi } from './certificate-applications';
 import { certificateQuery, createCertificatesApi } from './certificates';
 import { createApiClient } from './client';
 import { createGalleryApi, parseGalleryGroups, placementError, uploader } from './gallery';
@@ -165,6 +166,23 @@ describe('certificates', () => {
     assert.deepEqual(
       [h2.calls[0]!.method, path(h2.calls[0]!), h2.calls[0]!.body],
       ['PATCH', '/api/admin/certificates/x/status', { status: 'approved' }],
+    );
+  });
+});
+
+describe('certificate applications', () => {
+  it('list under /api/admin/certificate-applications joins documents; delete by id', async () => {
+    const item = { id: 'x', status: 'pending', data: { documents: ['transcript', 'certificate'] } };
+    const h = harness(() => legacy({ items: [item], meta: {} }));
+    const api = createCertificateApplicationsApi(h.client);
+    const list = await api.list({ page: 1, limit: 50, exam: ['SSC'] });
+    await api.remove('x');
+    assert.equal(path(h.calls[0]!), '/api/admin/certificate-applications');
+    assert.deepEqual(query(h.calls[0]!), { page: '1', limit: '50', exam: 'SSC' });
+    assert.equal(list.items[0]!.data.documents, 'transcript, certificate');
+    assert.deepEqual(
+      [h.calls[1]!.method, path(h.calls[1]!)],
+      ['DELETE', '/api/admin/certificate-applications/x'],
     );
   });
 });

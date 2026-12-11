@@ -8,6 +8,7 @@ import { AccountsModule } from './modules/accounts/accounts.module.js';
 import { FeesModule } from './modules/fees/fees.module.js';
 import { HolidayModule } from './modules/holiday/holiday.module.js';
 import { CertificateModule } from './modules/certificate/certificate.module.js';
+import { CertificateApplicationModule } from './modules/certificate-application/certificate-application.module.js';
 import { MarksModule } from './modules/marks/marks.module.js';
 import { MarksheetsModule } from './modules/marksheets/marksheets.module.js';
 import { PromotionModule } from './modules/promotion/promotion.module.js';
@@ -51,6 +52,7 @@ import { RegistrationModule } from './modules/registration/registration.module.j
     ExamResultFilesModule,
     PromotionModule,
     CertificateModule,
+    CertificateApplicationModule,
     SchoolCodesModule,
     LevelModule,
     DashboardModule,

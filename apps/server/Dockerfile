@@ -38,6 +38,7 @@ RUN corepack enable
 WORKDIR /app
 
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
+COPY patches patches
 COPY packages/shared-schemas/package.json packages/shared-schemas/
 COPY apps/server/package.json apps/server/
 
@@ -62,6 +63,7 @@ RUN corepack enable
 WORKDIR /app
 
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
+COPY patches patches
 COPY packages/shared-schemas/package.json packages/shared-schemas/
 COPY apps/server/package.json apps/server/
 

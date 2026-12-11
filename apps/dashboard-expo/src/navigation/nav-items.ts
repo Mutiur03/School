@@ -77,6 +77,7 @@ export type BuiltHref =
   | '/class-routine'
   | '/syllabus'
   | '/certificates'
+  | '/certificate-applications'
   | '/admission/form'
   | '/admission/settings'
   | '/admission/result'
@@ -282,6 +283,13 @@ export const ADMIN_NAV: readonly NavEntry[] = [
     leaf('rejected-image', 'Rejected Image', '/admin/gallery/rejected', '/gallery/rejected'),
   ]),
   link('certificates', 'Certificates', FileCheck, '/admin/certificates', '/certificates'),
+  link(
+    'certificate-applications',
+    'Certificate Applications',
+    ClipboardPen,
+    '/admin/certificate-applications',
+    '/certificate-applications',
+  ),
   link(
     'citizen-charter',
     'Citizen Charter',

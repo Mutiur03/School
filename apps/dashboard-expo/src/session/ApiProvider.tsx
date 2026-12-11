@@ -48,6 +48,7 @@ import {
   createAccountsApi,
   createSiteDocsApi,
   createCertificatesApi,
+  createCertificateApplicationsApi,
   createAdmissionApi,
   createGalleryApi,
   createRegistrationApi,
@@ -55,6 +56,7 @@ import {
   type PlatformApi,
   type SiteDocsApi,
   type CertificatesApi,
+  type CertificateApplicationsApi,
   type AdmissionApi,
   type GalleryApi,
   type RegistrationApi,
@@ -118,6 +120,7 @@ export interface ApiContextValue {
   accounts: AccountsApi;
   siteDocs: SiteDocsApi;
   certificates: CertificatesApi;
+  certificateApplications: CertificateApplicationsApi;
   admission: AdmissionApi;
   gallery: GalleryApi;
   registration: RegistrationApi;
@@ -199,6 +202,7 @@ export function ApiProvider({
       accounts: createAccountsApi(client),
       siteDocs: createSiteDocsApi(client),
       certificates: createCertificatesApi(client),
+      certificateApplications: createCertificateApplicationsApi(client),
       admission: createAdmissionApi(client),
       gallery: createGalleryApi(client),
       registration: createRegistrationApi(client),

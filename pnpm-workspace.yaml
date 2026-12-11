@@ -27,3 +27,5 @@ minimumReleaseAgeExclude:
   - '@next/swc-win32-arm64-msvc@16.3.7'
   - '@next/swc-win32-x64-msvc@16.3.7'
   - next@16.3.7
+patchedDependencies:
+  fontkit@2.0.4: patches/fontkit@2.0.4.patch

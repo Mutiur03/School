@@ -162,6 +162,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  fontkit@2.0.4: 30c73c49828363b3ee5b162ab8f90174bc5ae6b960e521a4e93af9076f4034c3
+
 importers:
 
   .:
@@ -19525,7 +19528,7 @@ snapshots:
 
   fontfaceobserver@2.3.0: {}
 
-  fontkit@2.0.4:
+  fontkit@2.0.4(patch_hash=30c73c49828363b3ee5b162ab8f90174bc5ae6b960e521a4e93af9076f4034c3):
     dependencies:
       '@swc/helpers': 0.5.15
       brotli: 1.3.3
@@ -21650,7 +21653,7 @@ snapshots:
   pdfkit@0.17.2:
     dependencies:
       crypto-js: 4.2.0
-      fontkit: 2.0.4
+      fontkit: 2.0.4(patch_hash=30c73c49828363b3ee5b162ab8f90174bc5ae6b960e521a4e93af9076f4034c3)
       jpeg-exif: 1.1.4
       linebreak: 1.1.0
       png-js: 1.1.0

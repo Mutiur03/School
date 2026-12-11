@@ -52,6 +52,7 @@ model School {
   holidays                 holidays[]
   certificates             certificates[]
   certificate_revisions    certificate_revisions[]
+  certificate_applications certificate_applications[]
   staffs                   staffs[]
   subjects                 subjects[]
   categories               categories[]
@@ -394,22 +395,22 @@ model setupToken {
 }
 
 model SuperAdmin {
-  id           Int    @id @default(autoincrement())
-  email        String @unique
-  password     String
-  role         String @default("super_admin")
+  id       Int    @id @default(autoincrement())
+  email    String @unique
+  password String
+  role     String @default("super_admin")
 
   @@index([email])
   @@index([role])
 }
 
 model admin {
-  id           Int    @id @default(autoincrement())
-  username     String @unique
-  password     String
-  role         String @default("admin")
-  school_id    Int    @default(dbgenerated("app.current_school_id()"))
-  school       School @relation(fields: [school_id], references: [id], onDelete: Cascade)
+  id        Int    @id @default(autoincrement())
+  username  String @unique
+  password  String
+  role      String @default("admin")
+  school_id Int    @default(dbgenerated("app.current_school_id()"))
+  school    School @relation(fields: [school_id], references: [id], onDelete: Cascade)
 
   @@index([username])
   @@index([role])
@@ -447,6 +448,7 @@ model students {
   school_id       Int                   @default(dbgenerated("app.current_school_id()"))
   school          School                @relation(fields: [school_id], references: [id], onDelete: Cascade)
 
+  @@unique([school_id, login_id])
   @@index([login_id])
   @@index([batch])
   @@index([available])
@@ -455,7 +457,6 @@ model students {
   @@index([father_phone])
   @@index([mother_phone])
   @@index([school_id])
-  @@unique([school_id, login_id])
 }
 
 /// Last promotion / graduation run of a session year, shown on the promotion page.
@@ -569,27 +570,27 @@ model school_exam_types {
 }
 
 model exams {
-  id           Int                @id @default(autoincrement())
-  exam_name    String             @db.VarChar(100)
+  id           Int                 @id @default(autoincrement())
+  exam_name    String              @db.VarChar(100)
   exam_year    Int
   levels       Int[]
-  start_date   String             @db.VarChar(10)
-  end_date     String             @db.VarChar(10)
-  result_date  String             @db.VarChar(10)
-  return_date  String?            @db.VarChar(10)
-  visible      Boolean            @default(false)
-  created_at   DateTime           @default(now())
+  start_date   String              @db.VarChar(10)
+  end_date     String              @db.VarChar(10)
+  result_date  String              @db.VarChar(10)
+  return_date  String?             @db.VarChar(10)
+  visible      Boolean             @default(false)
+  created_at   DateTime            @default(now())
   routine      String?
   download_url String?
   public_id    String?
   exam_type_id Int
-  is_year_end  Boolean            @default(false)
+  is_year_end  Boolean             @default(false)
   marks        marks[]
   class_stats  exam_class_stats[]
   result_files exam_result_files[]
-  exam_type    exam_types         @relation(fields: [exam_type_id], references: [id])
-  school_id    Int                @default(dbgenerated("app.current_school_id()"))
-  school       School             @relation(fields: [school_id], references: [id], onDelete: Cascade)
+  exam_type    exam_types          @relation(fields: [exam_type_id], references: [id])
+  school_id    Int                 @default(dbgenerated("app.current_school_id()"))
+  school       School              @relation(fields: [school_id], references: [id], onDelete: Cascade)
 
   @@unique([exam_type_id, exam_year, school_id])
   @@index([school_id])
@@ -833,6 +834,44 @@ model certificate_revisions {
   @@index([school_id])
 }
 
+/// Public applications for certificate / grade sheet / mark sheet: the certificate form fields + the documents wanted.
+model certificate_applications {
+  id                      String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  school_id               Int      @default(dbgenerated("app.current_school_id()"))
+  exam                    String   @db.VarChar(3)
+  passing_year            Int
+  roll                    String   @db.VarChar(6)
+  registration_no         String   @db.VarChar(10)
+  student_name_bn         String   @db.VarChar(150)
+  father_name_bn          String   @db.VarChar(150)
+  mother_name_bn          String   @db.VarChar(150)
+  gender                  String?  @db.VarChar(6)
+  /// father | mother | brother | sister | dada | dadi | nana | nani
+  applicant_relation      String   @db.VarChar(10)
+  /// Not for father/mother (their name is on the form); everyone else's own name.
+  applicant_name_bn       String?  @db.VarChar(150)
+  address_district        String   @db.VarChar(50)
+  address_upazila         String   @db.VarChar(50)
+  address_post_office_bn  String   @db.VarChar(100)
+  address_village_road_bn String   @db.VarChar(200)
+  mobile                  String   @db.VarChar(11)
+  /// nid | birth_reg
+  applicant_id_type       String   @db.VarChar(9)
+  /// The applicant's birth registration or NID.
+  applicant_id_no         String   @db.VarChar(17)
+  /// transcript | certificate
+  documents               String[]
+  /// pending = editable; approved = locked for public (admin can set back to pending).
+  status                  String   @default("pending")
+  created_at              DateTime @default(now())
+  updated_at              DateTime @updatedAt
+  school                  School   @relation(fields: [school_id], references: [id], onDelete: Cascade)
+
+  @@index([school_id, exam, passing_year, roll])
+  @@index([school_id, updated_at])
+  @@index([school_id, status])
+}
+
 model holidays {
   id          Int      @id @default(autoincrement())
   title       String?
@@ -847,21 +886,21 @@ model holidays {
 }
 
 model teachers {
-  id           Int        @id @default(autoincrement())
-  name         String     @db.VarChar(100)
-  email        String     @unique @db.VarChar(100)
-  phone        String     @db.VarChar(11)
-  designation  String?    @db.VarChar(100)
-  password     String
-  image        String?
-  address      String?
-  available    Boolean    @default(true)
-  created_at   DateTime   @default(now())
-  signature    String?
-  head_msgs    head_msg[]
-  levels       levels[]
-  school_id    Int        @default(dbgenerated("app.current_school_id()"))
-  school       School     @relation(fields: [school_id], references: [id], onDelete: Cascade)
+  id          Int        @id @default(autoincrement())
+  name        String     @db.VarChar(100)
+  email       String     @unique @db.VarChar(100)
+  phone       String     @db.VarChar(11)
+  designation String?    @db.VarChar(100)
+  password    String
+  image       String?
+  address     String?
+  available   Boolean    @default(true)
+  created_at  DateTime   @default(now())
+  signature   String?
+  head_msgs   head_msg[]
+  levels      levels[]
+  school_id   Int        @default(dbgenerated("app.current_school_id()"))
+  school      School     @relation(fields: [school_id], references: [id], onDelete: Cascade)
 
   @@index([email])
   @@index([phone])
@@ -1651,20 +1690,20 @@ model school_access_codes {
 /// One row per issued refresh token, for rotation and reuse detection. A family is one login;
 /// presenting a token that was already rotated (outside the grace window) revokes the family.
 model auth_sessions {
-  id          Int       @id @default(autoincrement())
-  jti         String    @unique @db.Uuid
-  family_id   String    @db.Uuid
-  user_role   String    @db.VarChar(16)
-  user_id     Int
+  id           Int       @id @default(autoincrement())
+  jti          String    @unique @db.Uuid
+  family_id    String    @db.Uuid
+  user_role    String    @db.VarChar(16)
+  user_id      Int
   /// Null only for super_admin sessions.
-  school_id   Int?      @default(dbgenerated("app.current_school_id()"))
-  school      School?   @relation(fields: [school_id], references: [id], onDelete: Cascade)
+  school_id    Int?      @default(dbgenerated("app.current_school_id()"))
+  school       School?   @relation(fields: [school_id], references: [id], onDelete: Cascade)
   /// web | native
-  client      String    @db.VarChar(8)
-  created_at  DateTime  @default(now())
-  expires_at  DateTime
-  rotated_at  DateTime?
-  replaced_by String?   @db.Uuid
+  client       String    @db.VarChar(8)
+  created_at   DateTime  @default(now())
+  expires_at   DateTime
+  rotated_at   DateTime?
+  replaced_by  String?   @db.Uuid
   user_agent   String?   @db.VarChar(255)
   ip           String?   @db.VarChar(45)
   location     String?   @db.VarChar(100)

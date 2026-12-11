@@ -23,6 +23,7 @@ export * from './examResultFileSchemas.js';
 export * from './registrationLookupSchema.js';
 export * from './billingSchemas.js';
 export * from './testimonialSchemas.js';
+export * from './certificateApplicationSchemas.js';
 export * from './accountsSchemas.js';
 export * from './attendanceSchemas.js';
 export * from './authSessionSchemas.js';

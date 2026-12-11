@@ -1,0 +1,52 @@
+diff --git a/dist/browser-module.mjs b/dist/browser-module.mjs
+index 4d0a389de8a3db767f1fef99ed186790431aa844..83465a942edc65ae6b9fdc5eb2f6c6eb91a7fa27 100644
+--- a/dist/browser-module.mjs
++++ b/dist/browser-module.mjs
+@@ -9359,7 +9359,7 @@ function $7826f90f6f0cecc9$var$finalReordering(font, glyphs, plan) {
+             }
+         }
+         // Apply 'init' to the Left Matra if it's a word start.
+-        if (glyphs[start].shaperInfo.position === (0, $90a9d3398ee54fe5$export$1a1f61c9c4dd9df0).Pre_M && (!start || !/Cf|Mn/.test((0, $6uUbQ$getCategory)(glyphs[start - 1].codePoints[0])))) glyphs[start].features.init = true;
++        if (glyphs[start].shaperInfo.position === (0, $90a9d3398ee54fe5$export$1a1f61c9c4dd9df0).Pre_M && (!start || !/^(C[fnos]|L[lmotu]|M[cen])$/.test((0, $6uUbQ$getCategory)(glyphs[start - 1].codePoints[0])))) glyphs[start].features.init = true;
+     }
+ }
+ function $7826f90f6f0cecc9$var$nextSyllable(glyphs, start) {
+diff --git a/dist/browser.cjs b/dist/browser.cjs
+index a5fa901b5608575f84390e3ef0474a7789e8269a..c61b779ce1bd3db170b67d5fa2f7bddbc5c71ddd 100644
+--- a/dist/browser.cjs
++++ b/dist/browser.cjs
+@@ -9376,7 +9376,7 @@ function $d203e6b9523d0071$var$finalReordering(font, glyphs, plan) {
+             }
+         }
+         // Apply 'init' to the Left Matra if it's a word start.
+-        if (glyphs[start].shaperInfo.position === (0, $79e3b6f2c331d0bf$export$1a1f61c9c4dd9df0).Pre_M && (!start || !/Cf|Mn/.test((0, $gfJaN$unicodeproperties.getCategory)(glyphs[start - 1].codePoints[0])))) glyphs[start].features.init = true;
++        if (glyphs[start].shaperInfo.position === (0, $79e3b6f2c331d0bf$export$1a1f61c9c4dd9df0).Pre_M && (!start || !/^(C[fnos]|L[lmotu]|M[cen])$/.test((0, $gfJaN$unicodeproperties.getCategory)(glyphs[start - 1].codePoints[0])))) glyphs[start].features.init = true;
+     }
+ }
+ function $d203e6b9523d0071$var$nextSyllable(glyphs, start) {
+diff --git a/dist/main.cjs b/dist/main.cjs
+index 851b2d2bbcae17e91f9f2468f61112ee2dc8fbd8..1c52fa5b1648561194b3816a8a88d6439f7724fc 100644
+--- a/dist/main.cjs
++++ b/dist/main.cjs
+@@ -9397,7 +9397,7 @@ function $d203e6b9523d0071$var$finalReordering(font, glyphs, plan) {
+             }
+         }
+         // Apply 'init' to the Left Matra if it's a word start.
+-        if (glyphs[start].shaperInfo.position === (0, $79e3b6f2c331d0bf$export$1a1f61c9c4dd9df0).Pre_M && (!start || !/Cf|Mn/.test((0, $elh9A$unicodeproperties.getCategory)(glyphs[start - 1].codePoints[0])))) glyphs[start].features.init = true;
++        if (glyphs[start].shaperInfo.position === (0, $79e3b6f2c331d0bf$export$1a1f61c9c4dd9df0).Pre_M && (!start || !/^(C[fnos]|L[lmotu]|M[cen])$/.test((0, $elh9A$unicodeproperties.getCategory)(glyphs[start - 1].codePoints[0])))) glyphs[start].features.init = true;
+     }
+ }
+ function $d203e6b9523d0071$var$nextSyllable(glyphs, start) {
+diff --git a/dist/module.mjs b/dist/module.mjs
+index fde88fc3f23e6fff533da842186fee8402cbcde1..e8bae3868bd2a13c11f46015c4d80d122b407ae5 100644
+--- a/dist/module.mjs
++++ b/dist/module.mjs
+@@ -9380,7 +9380,7 @@ function $7826f90f6f0cecc9$var$finalReordering(font, glyphs, plan) {
+             }
+         }
+         // Apply 'init' to the Left Matra if it's a word start.
+-        if (glyphs[start].shaperInfo.position === (0, $90a9d3398ee54fe5$export$1a1f61c9c4dd9df0).Pre_M && (!start || !/Cf|Mn/.test((0, $52ZIf$getCategory)(glyphs[start - 1].codePoints[0])))) glyphs[start].features.init = true;
++        if (glyphs[start].shaperInfo.position === (0, $90a9d3398ee54fe5$export$1a1f61c9c4dd9df0).Pre_M && (!start || !/^(C[fnos]|L[lmotu]|M[cen])$/.test((0, $52ZIf$getCategory)(glyphs[start - 1].codePoints[0])))) glyphs[start].features.init = true;
+     }
+ }
+ function $7826f90f6f0cecc9$var$nextSyllable(glyphs, start) {

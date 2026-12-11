@@ -29,6 +29,7 @@ export * from './fees';
 export * from './accounts';
 export * from './site-docs';
 export * from './certificates';
+export * from './certificate-applications';
 export * from './admission';
 export * from './gallery';
 export * from './registration';
