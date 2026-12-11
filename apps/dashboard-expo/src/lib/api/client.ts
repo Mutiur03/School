@@ -159,9 +159,12 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     const useAuth = opts.auth !== false;
     const url = buildUrl(baseUrl, path, opts.query);
 
+    // Only yield when the headers are actually async (device id lookup), so sync callers keep
+    // starting the request in the same tick.
+    const extra = options.defaultHeaders?.();
     const headers: Record<string, string> = {
       Accept: 'application/json',
-      ...((await options.defaultHeaders?.()) ?? {}),
+      ...(extra instanceof Promise ? await extra : (extra ?? {})),
       ...(opts.headers ?? {}),
     };
 
