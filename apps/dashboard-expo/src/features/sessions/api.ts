@@ -32,6 +32,17 @@ export function deviceLabel(s: LoginSession): string {
   return parts[0] ?? (s.client === 'native' ? 'Mobile app' : 'Unknown device');
 }
 
+export type DeviceKind = 'phone' | 'tablet' | 'desktop' | 'unknown';
+
+/** Same buckets as Connecta's device icon. The native app is always a phone or tablet. */
+export function deviceKind(s: LoginSession): DeviceKind {
+  const type = s.device?.type;
+  if (type === 'tablet') return 'tablet';
+  if (type === 'mobile' || type === 'wearable' || s.client === 'native') return 'phone';
+  if (s.device?.os || s.device?.browser) return 'desktop';
+  return 'unknown';
+}
+
 export function relativeTime(iso: string, now = Date.now()): string {
   const secs = Math.max(0, Math.round((now - new Date(iso).getTime()) / 1000));
   if (Number.isNaN(secs) || secs < 60) return 'just now';

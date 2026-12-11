@@ -9,6 +9,8 @@ import { PageLayout } from '@/components/layout/PageLayout';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { CircleHelp, Monitor, Smartphone, Tablet } from '@/components/ui/icons';
+import { Icon, type LucideIcon } from '@/components/ui/Icon';
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states';
 import { SectionCard } from '@/components/ui/SectionCard';
 import { Text } from '@/components/ui/Text';
@@ -16,7 +18,21 @@ import { useAdminMutation } from '@/features/admin/useAdminMutation';
 import { useApi } from '@/session/ApiProvider';
 import { privateQueryKey } from '@/tenant/query-keys';
 import { useTenant } from '@/tenant/TenantProvider';
-import { deviceLabel, relativeTime, sessionsApi, type LoginSession } from './api';
+import {
+  deviceKind,
+  deviceLabel,
+  relativeTime,
+  sessionsApi,
+  type DeviceKind,
+  type LoginSession,
+} from './api';
+
+const DEVICE_ICONS: Record<DeviceKind, LucideIcon> = {
+  phone: Smartphone,
+  tablet: Tablet,
+  desktop: Monitor,
+  unknown: CircleHelp,
+};
 
 // 'others' = revoke all but the current session; a session = revoke just that one.
 type Target = LoginSession | 'others';
@@ -74,6 +90,9 @@ export function SessionsScreen() {
           {rows.map((s) => (
             <SectionCard key={s.id} testID={`session-${s.id}`}>
               <View className="flex-row items-center gap-3">
+                <View className="bg-muted size-10 items-center justify-center rounded-md">
+                  <Icon icon={DEVICE_ICONS[deviceKind(s)]} size={20} color="mutedForeground" />
+                </View>
                 <View className="flex-1 gap-0.5">
                   <View className="flex-row flex-wrap items-center gap-2">
                     <Text size="sm" weight="semibold">
