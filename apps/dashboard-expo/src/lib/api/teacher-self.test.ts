@@ -3,11 +3,7 @@ import { describe, it } from 'node:test';
 import { ATTENDANCE_PATHS, createAttendanceApi, parseOverview, parseSmsPublic } from './attendance';
 import { createApiClient } from './client';
 import { isApiError } from './errors';
-import {
-  checkTeacherFile,
-  createTeacherSelfApi,
-  TEACHER_SELF_PATHS,
-} from './teacher-self';
+import { checkTeacherFile, createTeacherSelfApi, TEACHER_SELF_PATHS } from './teacher-self';
 import type { PickedFile } from './uploads';
 
 type Call = { url: string; method: string; body: unknown };

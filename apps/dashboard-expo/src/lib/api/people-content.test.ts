@@ -136,13 +136,12 @@ describe('students: bulk, rotation, certificates, TC, alumni', () => {
     await api.reactivate(12);
     assert.deepEqual(
       h.calls.map((c) => `${c.method} ${path(c)}`),
-      [
-        'POST /api/students/12/testimonials',
-        'PATCH /api/students/12',
-        'PATCH /api/students/12',
-      ],
+      ['POST /api/students/12/testimonials', 'PATCH /api/students/12', 'PATCH /api/students/12'],
     );
-    assert.deepEqual([h.calls[1]?.body, h.calls[2]?.body], [{ available: false }, { available: true }]);
+    assert.deepEqual(
+      [h.calls[1]?.body, h.calls[2]?.body],
+      [{ available: false }, { available: true }],
+    );
     noSchoolId(h.calls);
   });
   it('alumni parses rows and rejects a non-array', async () => {

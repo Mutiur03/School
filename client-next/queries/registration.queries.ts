@@ -30,7 +30,9 @@ function makeRegistrationQueries<TSettings, TRecord>(
       return response.data ?? null;
     },
     getYears: async (): Promise<Array<string | number>> => {
-      const response = await api.get<Array<string | number>>(`/api/registration-settings/${classSlug}/years`);
+      const response = await api.get<Array<string | number>>(
+        `/api/registration-settings/${classSlug}/years`,
+      );
       return response.data ?? [];
     },
     getSettingsForYear: async (year: string | number): Promise<TSettings> => {

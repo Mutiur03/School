@@ -189,7 +189,7 @@ Create env files from samples in each app:
 
 | Path               | Purpose                                      |
 | ------------------ | -------------------------------------------- |
-| `apps/server/.env`      | Database, JWT, Redis, R2, SMS, Brevo, Sentry |
+| `apps/server/.env` | Database, JWT, Redis, R2, SMS, Brevo, Sentry |
 | `client-next/.env` | Public site API / analytics                  |
 
 **Server — required**
@@ -300,11 +300,11 @@ pnpm run build:client:core
 
 ## Documentation
 
-| Document                                                                         | Contents                                              |
-| -------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| Document                                                                                   | Contents                                              |
+| ------------------------------------------------------------------------------------------ | ----------------------------------------------------- |
 | [`apps/server/docs/marksheet-regeneration.md`](apps/server/docs/marksheet-regeneration.md) | PDF types, triggers, hashes, worker flow, progress UI |
-| [`apps/dashboard-expo/README.md`](apps/dashboard-expo/README.md)                 | Expo dashboard: setup, API client, tenant branding    |
-| [`client-next/README.md`](client-next/README.md)                                 | Public site notes                                     |
+| [`apps/dashboard-expo/README.md`](apps/dashboard-expo/README.md)                           | Expo dashboard: setup, API client, tenant branding    |
+| [`client-next/README.md`](client-next/README.md)                                           | Public site notes                                     |
 
 ---
 

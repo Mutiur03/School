@@ -449,8 +449,7 @@ describe('admissions', () => {
           success: true,
           data: [{ type: 'merit_list', success: true, mode: 'multipart', key: 'k', uploadId: 'u' }],
         });
-      if (p.pathname.endsWith('/part-urls'))
-        return legacy({ url: 'https://r2.test/p' });
+      if (p.pathname.endsWith('/part-urls')) return legacy({ url: 'https://r2.test/p' });
       return new Response(null, { status: 200 });
     });
     await assert.rejects(

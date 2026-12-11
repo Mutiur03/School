@@ -34,9 +34,10 @@ describe('attendance api', () => {
       baseUrl: 'http://x',
       fetch: (async (url: string, init?: RequestInit) => {
         calls.push({ url: String(url), body: init?.body as string | undefined });
-        const data = init?.method === 'POST'
-          ? { processed: 1, present: 1, absent: 0, smsError: 'SMS off' }
-          : [];
+        const data =
+          init?.method === 'POST'
+            ? { processed: 1, present: 1, absent: 0, smsError: 'SMS off' }
+            : [];
         return new Response(JSON.stringify({ success: true, statusCode: 200, data }), {
           status: 200,
           headers: { 'content-type': 'application/json' },
