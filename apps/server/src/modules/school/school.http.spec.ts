@@ -1,4 +1,5 @@
 import { jest } from '@jest/globals';
+import { randomUUID } from 'node:crypto';
 import bcrypt from 'bcrypt';
 import request from 'supertest';
 import * as XLSX from 'xlsx';
@@ -745,10 +746,24 @@ describe('school module (HTTP)', () => {
         async () =>
           await prisma.students.findUniqueOrThrow({
             where: { id },
-            select: { password: true, tokenVersion: true },
+            select: { password: true },
           }),
       );
-    const [a0, b0] = [await read(w.fx.a.student.id), await read(w.fx.b.student.id)];
+    const b0 = await read(w.fx.b.student.id);
+    const session = (student: { id: number }, schoolId: number) => ({
+      jti: randomUUID(),
+      family_id: randomUUID(),
+      user_role: 'student',
+      user_id: student.id,
+      school_id: schoolId,
+      client: 'web',
+      expires_at: new Date(Date.now() + 3_600_000),
+    });
+    const sessionA = session(w.fx.a.student, w.fx.a.schoolId);
+    const sessionB = session(w.fx.b.student, w.fx.b.schoolId);
+    await asSuperAdmin(
+      async () => await prisma.auth_sessions.createMany({ data: [sessionA, sessionB] }),
+    );
     const r = await binary(
       sa(
         request(w.app).post(`/api/platform/schools/${w.fx.a.schoolId}/student-password-rotations`),
@@ -765,8 +780,18 @@ describe('school module (HTTP)', () => {
     expect(pw).toHaveLength(8);
     const [a1, b1] = [await read(w.fx.a.student.id), await read(w.fx.b.student.id)];
     expect(await bcrypt.compare(pw, a1.password as string)).toBe(true);
-    expect(a1.tokenVersion).toBe(a0.tokenVersion + 1);
     expect(b1).toEqual(b0);
+    const left = await asSuperAdmin(
+      async () =>
+        await prisma.auth_sessions.findMany({
+          where: { jti: { in: [sessionA.jti, sessionB.jti] } },
+          select: { jti: true },
+        }),
+    );
+    expect(left).toEqual([{ jti: sessionB.jti }]);
+    await asSuperAdmin(
+      async () => await prisma.auth_sessions.deleteMany({ where: { jti: sessionB.jti } }),
+    );
 
     // A school with no students, and an unknown school, are 404s.
     const empty = await asSuperAdmin(
