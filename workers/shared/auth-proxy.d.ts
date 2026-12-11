@@ -6,6 +6,7 @@ export const LOGOUT_PATH: string;
 export const PASSWORD_RESET_PREFIXES: string[];
 export const ACCESS_COOKIE: string;
 export const REFRESH_COOKIE: string;
+export const REFRESH_COOKIE_PATH: string;
 export const ALLOWED_METHODS: string;
 
 export function buildCookie(

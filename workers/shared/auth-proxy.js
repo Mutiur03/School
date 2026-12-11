@@ -16,6 +16,13 @@ export const PASSWORD_RESET_PREFIXES = [
 ];
 export const ACCESS_COOKIE = 'access_token';
 export const REFRESH_COOKIE = 'refresh_token';
+/**
+ * The refresh cookie must reach both the refresh and the logout request, or logout arrives
+ * without a token and the backend cannot delete the session. A cookie is only sent to URLs under
+ * its Path, so it lives at the common parent. (It used to be REFRESH_PATH, which logout is not
+ * under; that path is still cleared so a stale copy never rides along with the new one.)
+ */
+export const REFRESH_COOKIE_PATH = LOGOUT_PATH;
 export const ALLOWED_METHODS = 'GET, POST, PUT, PATCH, DELETE, OPTIONS';
 
 export const buildCookie = (name, value, { maxAge, path }) =>
@@ -33,17 +40,19 @@ export const clearCookie = (name, path) => buildCookie(name, '', { maxAge: 0, pa
 export const attachRefreshCookie = (headers, refreshToken) => {
   // Clear legacy access-token cookies. Access tokens stay in JS memory only.
   headers.append('Set-Cookie', clearCookie(ACCESS_COOKIE, '/'));
+  headers.append('Set-Cookie', clearCookie(REFRESH_COOKIE, REFRESH_PATH));
   headers.append(
     'Set-Cookie',
     buildCookie(REFRESH_COOKIE, refreshToken, {
       maxAge: 2592000,
-      path: REFRESH_PATH,
+      path: REFRESH_COOKIE_PATH,
     }),
   );
 };
 
 export const attachClearedCookies = (headers) => {
   headers.append('Set-Cookie', clearCookie(ACCESS_COOKIE, '/'));
+  headers.append('Set-Cookie', clearCookie(REFRESH_COOKIE, REFRESH_COOKIE_PATH));
   headers.append('Set-Cookie', clearCookie(REFRESH_COOKIE, REFRESH_PATH));
   headers.append('Set-Cookie', clearCookie('refreshToken', '/'));
 };
