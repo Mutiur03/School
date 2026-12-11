@@ -9,6 +9,7 @@ import {
   tryHandleAuthSession,
   withCors,
 } from '../../shared/auth-proxy.js';
+import { applyClientIp } from './client-ip.js';
 import { logRequest, now, requestId } from './log.js';
 
 type Env = { BACKEND_URL: string; EDGE_SECRET?: string };
@@ -187,18 +188,7 @@ export const handleBff = async (request: Request, env: Env): Promise<Response> =
 
     const cookies = parseCookies(request.headers.get('cookie'));
     applyTenantHeaders(headers, request, requestUrl);
-    // Never pass a client-sent X-Forwarded-For through: replace it with the edge-verified IP.
-    const clientIp = request.headers.get('cf-connecting-ip');
-    if (clientIp) headers.set('x-forwarded-for', clientIp);
-    else headers.delete('x-forwarded-for');
-    // The request to the origin passes through Cloudflare again, which adds its own hops to
-    // X-Forwarded-For. Hand the real IP over explicitly, signed with the shared secret.
-    headers.delete('x-client-ip');
-    headers.delete('x-edge-secret');
-    if (clientIp && env.EDGE_SECRET) {
-      headers.set('x-client-ip', clientIp);
-      headers.set('x-edge-secret', env.EDGE_SECRET);
-    }
+    applyClientIp(headers, request, env.EDGE_SECRET);
 
     const sessionResponse = await tryHandleAuthSession({
       request,

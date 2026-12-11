@@ -9,6 +9,7 @@ import {
   tryHandleAuthSession,
   withCors,
 } from '../../shared/auth-proxy.js';
+import { applyClientIp } from './client-ip.js';
 import { logRequest, now, requestId } from './log.js';
 
 const trimTrailingSlash = (value: string) => value.replace(/\/+$/, '');
@@ -16,6 +17,7 @@ const API_PREFIXES = ['/api', '/uploads'];
 
 export type TenantEnv = {
   BACKEND_URL: string;
+  EDGE_SECRET?: string;
   CLIENT_HOST_SUFFIX?: string;
   CLIENT_PAGES_ORIGIN?: string;
   EXPO_DASHBOARD_HOST_SUFFIX?: string;
@@ -247,6 +249,7 @@ export const handleTenant = async (request: Request, env: TenantEnv): Promise<Re
       headers.set('referer', `${requestUrl.origin}/`);
       headers.set('x-forwarded-host', requestUrl.hostname);
       headers.set('x-tenant-host', requestUrl.hostname);
+      applyClientIp(headers, request, env.EDGE_SECRET);
 
       if (!requestUrl.pathname.startsWith('/api')) {
         return finish(await forwardRequest(request, targetUrl, headers), 'uploads-proxy');
