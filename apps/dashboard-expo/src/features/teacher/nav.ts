@@ -9,6 +9,7 @@ import {
   GraduationCap,
   Home,
   Settings,
+  ShieldCheck,
 } from '@/components/ui/icons';
 import type { NavConfig } from '@/navigation/nav-context';
 import type { MobileTab, NavEntry } from '@/navigation/nav-items';
@@ -35,6 +36,13 @@ const ENTRIES: NavEntry[] = [
     items: [L.addMarks, L.viewMarks],
   },
   { ...L.settings, icon: Settings },
+  {
+    id: 'sessions',
+    label: 'Active sessions',
+    icon: ShieldCheck,
+    webPath: null,
+    href: '/teacher/sessions',
+  },
 ];
 
 export const TEACHER_NAV: NavConfig = {

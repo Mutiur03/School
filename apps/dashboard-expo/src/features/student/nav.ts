@@ -2,7 +2,7 @@
  * Student menu: the web's studentRoutes (Dashboard, Result, Profile) plus Attendance (web: Profile → Attendance tab) and Notices (Expo addition, school notices
  * as published on the school site).
  */
-import { Bell, CalendarDays, ClipboardList, Home, User } from '@/components/ui/icons';
+import { Bell, CalendarDays, ClipboardList, Home, ShieldCheck, User } from '@/components/ui/icons';
 import type { NavConfig } from '@/navigation/nav-context';
 import type { MobileTab, NavEntry } from '@/navigation/nav-items';
 import { STUDENT_HAS_MORE, STUDENT_TAB_SPEC } from '@/navigation/tab-spec';
@@ -45,6 +45,13 @@ const ENTRIES: NavEntry[] = [
     icon: User,
     webPath: '/student/profile',
     href: '/student/profile',
+  },
+  {
+    id: 'sessions',
+    label: 'Active sessions',
+    icon: ShieldCheck,
+    webPath: null,
+    href: '/student/sessions',
   },
 ];
 

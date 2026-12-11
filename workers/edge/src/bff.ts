@@ -187,6 +187,10 @@ export const handleBff = async (request: Request, env: Env): Promise<Response> =
 
     const cookies = parseCookies(request.headers.get('cookie'));
     applyTenantHeaders(headers, request, requestUrl);
+    // Never pass a client-sent X-Forwarded-For through: replace it with the edge-verified IP.
+    const clientIp = request.headers.get('cf-connecting-ip');
+    if (clientIp) headers.set('x-forwarded-for', clientIp);
+    else headers.delete('x-forwarded-for');
 
     const sessionResponse = await tryHandleAuthSession({
       request,

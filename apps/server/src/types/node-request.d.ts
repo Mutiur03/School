@@ -3,6 +3,8 @@ import type { admin, students, SuperAdmin, teachers } from '@/generated/prisma/c
 declare module '@nestjs/platform-node' {
   interface NodeRequest {
     schoolId?: number;
+    /** Session family of the bearer access token (absent on legacy tokens). */
+    sid?: string;
     user?: (
       | admin
       | (students & { role: string })

@@ -27,6 +27,7 @@ import {
   Settings,
   TreePalm,
   UserPlus,
+  ShieldCheck,
   Wallet,
   type LucideIcon,
 } from '@/components/ui/icons';
@@ -49,6 +50,7 @@ export type BuiltHref =
   | '/marks'
   | '/promotion'
   | '/settings'
+  | '/sessions'
   | '/alumni'
   | '/staff'
   | '/head-message'
@@ -90,6 +92,7 @@ export type BuiltHref =
   | '/student/attendance'
   | '/student/notices'
   | '/student/profile'
+  | '/student/sessions'
   | '/teacher'
   | '/teacher/students'
   | '/teacher/attendance'
@@ -97,9 +100,11 @@ export type BuiltHref =
   | '/teacher/marks'
   | '/teacher/results'
   | '/teacher/settings'
+  | '/teacher/sessions'
   | '/platform'
   | '/platform/schools'
   | '/platform/exam-types'
+  | '/platform/sessions'
   | '/platform/sms';
 export type NavHref = BuiltHref | `/soon/${string}`;
 
@@ -286,6 +291,11 @@ export const ADMIN_NAV: readonly NavEntry[] = [
   ),
   link('billing', 'Billing', Settings, '/admin/settings/billing', '/billing', 'System'),
   link('school-codes', 'School Codes', QrCode, '/admin/settings/school-codes', '/school-codes'),
+  {
+    ...link('sessions', 'Active sessions', ShieldCheck, '', '/sessions', 'Account'),
+    webPath: null,
+    expoOnly: true,
+  },
   // Expo-only diagnostics page (not in the web dashboard).
   {
     ...link('system-status', 'System status', Activity, '', '/settings'),

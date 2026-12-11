@@ -41,7 +41,7 @@ export interface ApiClientOptions {
    */
   credentials?: RequestCredentials;
   /** Extra headers on every request, e.g. the local-dev `x-tenant-host`. */
-  defaultHeaders?: () => Record<string, string>;
+  defaultHeaders?: () => Record<string, string> | Promise<Record<string, string>>;
   auth?: AuthHooks;
 }
 
@@ -161,7 +161,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
 
     const headers: Record<string, string> = {
       Accept: 'application/json',
-      ...(options.defaultHeaders?.() ?? {}),
+      ...((await options.defaultHeaders?.()) ?? {}),
       ...(opts.headers ?? {}),
     };
 

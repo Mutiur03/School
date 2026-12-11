@@ -4,6 +4,7 @@ import request from 'supertest';
 import { createApp } from '../../bootstrap.js';
 import { env } from '../../config/env.js';
 import { prisma } from '../../config/prisma.js';
+import { redis } from '../../config/redis.js';
 import { asSuperAdmin } from '../../test/http-test.js';
 import {
   closeAppResources,
@@ -227,5 +228,218 @@ describe('tenant isolation (two schools, two admins)', () => {
     if (res.status === 200) {
       expect(res.body.data.data.map((s: any) => s.name)).toEqual([fx.a.student.name]);
     }
+  });
+});
+
+describe('session list and revoke', () => {
+  const DEVICE = {
+    ...NATIVE,
+    'x-device-id': 'device-0123456789abcdef',
+    'x-device-name': 'Pixel 8',
+  };
+  const list = (host: string, token: string) =>
+    request(app)
+      .get('/api/auth/sessions')
+      .set('x-tenant-host', host)
+      .set('authorization', `Bearer ${token}`);
+  const del = (path: string, host: string, token: string) =>
+    request(app)
+      .delete(`/api/auth/sessions/${path}`)
+      .set('x-tenant-host', host)
+      .set('authorization', `Bearer ${token}`);
+
+  test('access token carries sid; list shows device info and flags the current session', async () => {
+    const res = await login(fx.a.host, fx.a.admin.username, DEVICE);
+    const { sid } = jwt.decode(res.body.data.accessToken) as any;
+    expect(sid).toBeTruthy();
+
+    const out = await list(fx.a.host, res.body.data.accessToken);
+    expect(out.status).toBe(200);
+    const mine = out.body.data.find((s: any) => s.id === sid);
+    expect(mine).toMatchObject({
+      current: true,
+      client: 'native',
+      device: expect.objectContaining({ name: 'Pixel 8' }),
+    });
+    expect(Object.keys(mine).sort()).toEqual([
+      'client',
+      'created_at',
+      'current',
+      'device',
+      'id',
+      'ip',
+      'last_used_at',
+      'location',
+    ]);
+    expect(out.body.data.filter((s: any) => s.current)).toHaveLength(1);
+  });
+
+  test('refresh keeps one entry per session (rotation does not add rows to the list)', async () => {
+    const a = await login(fx.a.host, fx.a.admin.username, DEVICE);
+    const before = (await list(fx.a.host, a.body.data.accessToken)).body.data.length;
+    const r = await refreshNative(fx.a.host, a.body.data.refreshToken);
+    const after = await list(fx.a.host, r.body.data.accessToken);
+    expect(after.body.data).toHaveLength(before);
+    expect((jwt.decode(r.body.data.accessToken) as any).sid).toBe(
+      (jwt.decode(a.body.data.accessToken) as any).sid,
+    );
+  });
+
+  test('revoke another session: it can no longer refresh', async () => {
+    const a = await login(fx.a.host, fx.a.admin.username, NATIVE);
+    const b = await login(fx.a.host, fx.a.admin.username, NATIVE);
+    const bSid = (jwt.decode(b.body.data.accessToken) as any).sid;
+    expect((await del(bSid, fx.a.host, a.body.data.accessToken)).status).toBe(200);
+    expect((await refreshNative(fx.a.host, b.body.data.refreshToken)).status).toBe(401);
+    expect((await refreshNative(fx.a.host, a.body.data.refreshToken)).status).toBe(200);
+  });
+
+  test('revoke others keeps only the current session', async () => {
+    const a = await login(fx.a.host, fx.a.admin.username, NATIVE);
+    const b = await login(fx.a.host, fx.a.admin.username, NATIVE);
+    expect((await del('others', fx.a.host, a.body.data.accessToken)).status).toBe(200);
+    const out = await list(fx.a.host, a.body.data.accessToken);
+    expect(out.body.data).toHaveLength(1);
+    expect(out.body.data[0].current).toBe(true);
+    expect((await refreshNative(fx.a.host, b.body.data.refreshToken)).status).toBe(401);
+  });
+
+  test('cannot revoke the current session (400)', async () => {
+    const a = await login(fx.a.host, fx.a.admin.username, NATIVE);
+    const sid = (jwt.decode(a.body.data.accessToken) as any).sid;
+    expect((await del(sid, fx.a.host, a.body.data.accessToken)).status).toBe(400);
+    expect((await refreshNative(fx.a.host, a.body.data.refreshToken)).status).toBe(200);
+  });
+
+  test('non-uuid id → 400, unknown uuid → 404', async () => {
+    const a = await login(fx.a.host, fx.a.admin.username, NATIVE);
+    expect((await del('nope', fx.a.host, a.body.data.accessToken)).status).toBe(400);
+    expect(
+      (await del('00000000-0000-4000-8000-000000000000', fx.a.host, a.body.data.accessToken))
+        .status,
+    ).toBe(404);
+  });
+
+  test('cross-tenant: school B admin cannot see or revoke school A sessions (404)', async () => {
+    const a = await login(fx.a.host, fx.a.admin.username, NATIVE);
+    const b = await login(fx.b.host, fx.b.admin.username, NATIVE);
+    const aSid = (jwt.decode(a.body.data.accessToken) as any).sid;
+    expect(JSON.stringify((await list(fx.b.host, b.body.data.accessToken)).body)).not.toContain(
+      aSid,
+    );
+    expect((await del(aSid, fx.b.host, b.body.data.accessToken)).status).toBe(404);
+    expect((await refreshNative(fx.a.host, a.body.data.refreshToken)).status).toBe(200);
+  });
+
+  test('unauthenticated → 401; legacy DELETE /auth/sessions (logout) still works', async () => {
+    expect(
+      (await request(app).get('/api/auth/sessions').set('x-tenant-host', fx.a.host)).status,
+    ).toBe(401);
+    const a = await login(fx.a.host, fx.a.admin.username, NATIVE);
+    const res = await request(app)
+      .delete('/api/auth/sessions')
+      .set('x-tenant-host', fx.a.host)
+      .set(NATIVE)
+      .send({ refreshToken: a.body.data.refreshToken });
+    expect(res.status).toBe(200);
+  });
+});
+
+describe('last-used touch (guard, throttled once a minute per session)', () => {
+  const DAY_AGO = () => new Date(Date.now() - 60 * 60 * 1000);
+  const sidOf = (res: request.Response) => (jwt.decode(res.body.data.accessToken) as any).sid;
+  const tipOf = (sid: string) =>
+    asSuperAdmin(
+      async () =>
+        await prisma.auth_sessions.findFirstOrThrow({
+          where: { family_id: sid, replaced_by: null },
+        }),
+    );
+  const backdate = (sid: string) =>
+    asSuperAdmin(
+      async () =>
+        await prisma.auth_sessions.updateMany({
+          where: { family_id: sid },
+          data: { last_used_at: DAY_AGO() },
+        }),
+    );
+  const call = (token: string) =>
+    request(app)
+      .get('/api/auth/sessions')
+      .set('x-tenant-host', fx.a.host)
+      .set('authorization', `Bearer ${token}`);
+  const settle = (ms = 400) => new Promise((resolve) => setTimeout(resolve, ms));
+  // The touch is fire-and-forget after the response, so poll instead of asserting immediately.
+  const until = async (check: () => Promise<boolean>, ms = 3000) => {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      if (await check()) return true;
+      await settle(50);
+    }
+    return false;
+  };
+
+  test('an authenticated request bumps last_used_at', async () => {
+    const res = await login(fx.a.host, fx.a.admin.username, NATIVE);
+    const sid = sidOf(res);
+    await redis.del(`sess_touch:${sid}`);
+    await backdate(sid);
+    const old = (await tipOf(sid)).last_used_at.getTime();
+
+    expect((await call(res.body.data.accessToken)).status).toBe(200);
+    expect(
+      await until(async () => (await tipOf(sid)).last_used_at.getTime() > old + 30 * 60_000),
+    ).toBe(true);
+  });
+
+  test('a second request inside the minute does not touch again', async () => {
+    const res = await login(fx.a.host, fx.a.admin.username, NATIVE);
+    const sid = sidOf(res);
+    await redis.del(`sess_touch:${sid}`);
+    await backdate(sid);
+    await call(res.body.data.accessToken);
+    expect(
+      await until(async () => (await tipOf(sid)).last_used_at.getTime() > Date.now() - 60_000),
+    ).toBe(true);
+
+    await backdate(sid);
+    const old = (await tipOf(sid)).last_used_at.getTime();
+    await call(res.body.data.accessToken);
+    await settle(); // give a (wrongly) un-throttled touch time to land
+    expect((await tipOf(sid)).last_used_at.getTime()).toBe(old);
+    expect(await redis.ttl(`sess_touch:${sid}`)).toBeGreaterThan(0);
+  });
+
+  test('once the throttle key expires the next request touches again', async () => {
+    const res = await login(fx.a.host, fx.a.admin.username, NATIVE);
+    const sid = sidOf(res);
+    await redis.del(`sess_touch:${sid}`);
+    await call(res.body.data.accessToken);
+    await until(async () => (await redis.exists(`sess_touch:${sid}`)) === 1);
+
+    await redis.del(`sess_touch:${sid}`); // stands in for the 60s expiry
+    await backdate(sid);
+    const old = (await tipOf(sid)).last_used_at.getTime();
+    await call(res.body.data.accessToken);
+    expect(
+      await until(async () => (await tipOf(sid)).last_used_at.getTime() > old + 30 * 60_000),
+    ).toBe(true);
+  });
+
+  test('a revoked session is not resurrected by a touch', async () => {
+    const res = await login(fx.a.host, fx.a.admin.username, NATIVE);
+    const sid = sidOf(res);
+    await redis.del(`sess_touch:${sid}`);
+    await asSuperAdmin(
+      async () =>
+        await prisma.auth_sessions.updateMany({
+          where: { family_id: sid },
+          data: { revoked_at: new Date(), last_used_at: DAY_AGO() },
+        }),
+    );
+    const old = (await tipOf(sid)).last_used_at.getTime();
+    await call(res.body.data.accessToken);
+    await settle();
+    expect((await tipOf(sid)).last_used_at.getTime()).toBe(old);
   });
 });

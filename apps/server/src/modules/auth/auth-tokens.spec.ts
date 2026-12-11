@@ -14,6 +14,19 @@ import {
 // Pure JWT logic: no DB, no Redis (runs in CI).
 const refreshClaims = { id: 7, role: 'admin', version: 0, sch: 3, fam: 'fam-1' };
 
+describe('sid claim', () => {
+  it('round-trips the session family id', () => {
+    const t = signAccessToken({ id: 7, role: 'admin', sch: 3, sid: 'fam-1' });
+    expect(verifyAccessToken(t)?.sid).toBe('fam-1');
+  });
+
+  it('legacy access tokens (no sid) stay valid', () => {
+    expect(
+      verifyAccessToken(signAccessToken({ id: 7, role: 'admin', sch: 3 }))?.sid,
+    ).toBeUndefined();
+  });
+});
+
 describe('token type separation (both signed with JWT_SECRET)', () => {
   it('access token verifies as access, never as refresh', () => {
     const access = signAccessToken({ id: 7, role: 'admin', sch: 3 });

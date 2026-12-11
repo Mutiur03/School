@@ -25,6 +25,8 @@ export interface AccessClaims {
   id: number;
   role: string;
   sch: number | null;
+  /** Session family id (auth_sessions.family_id). Absent on tokens issued before sessions were listed. */
+  sid?: string;
   username?: string | null;
   email?: string | null;
   login_id?: string | null;

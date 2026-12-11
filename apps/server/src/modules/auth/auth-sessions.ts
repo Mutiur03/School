@@ -13,6 +13,7 @@
 import type { PrismaClient } from '@/generated/prisma/client.js';
 import { runWithRlsContext } from '@/config/rlsContextStore.js';
 import { REFRESH_TOKEN_TTL_MS, newTokenId, type AuthClient } from './auth-tokens.js';
+import type { ClientInfo } from './client-info.js';
 
 export const REUSE_GRACE_MS = 30_000;
 
@@ -24,7 +25,7 @@ export interface SessionOwner {
 }
 
 export type RotateResult =
-  | { status: 'rotated'; familyId: string; jti: string }
+  | { status: 'rotated'; familyId: string; jti: string; deviceId: string | null }
   | { status: 'invalid' }
   | { status: 'reused' };
 
@@ -49,10 +50,12 @@ export class AuthSessionStore {
   async create(
     owner: SessionOwner,
     client: AuthClient,
+    info: ClientInfo,
     familyId?: string,
     jti: string = newTokenId(),
   ) {
     const family = familyId ?? newTokenId();
+    const now = this.now();
     await this.scoped(owner, () =>
       this.db.auth_sessions.create({
         data: {
@@ -62,7 +65,13 @@ export class AuthSessionStore {
           user_id: owner.userId,
           school_id: owner.role === 'super_admin' ? null : owner.schoolId,
           client,
-          expires_at: new Date(this.now().getTime() + REFRESH_TOKEN_TTL_MS),
+          expires_at: new Date(now.getTime() + REFRESH_TOKEN_TTL_MS),
+          user_agent: info.userAgent,
+          ip: info.ip,
+          location: info.location,
+          device: info.device ?? undefined,
+          device_id: info.deviceId,
+          last_used_at: now,
         },
       }),
     );
@@ -95,7 +104,12 @@ export class AuthSessionStore {
           data: { replaced_by: nextJti, rotated_at: now },
         });
         if (claimed.count === 1)
-          return { status: 'rotated', familyId: row.family_id, jti: nextJti };
+          return {
+            status: 'rotated',
+            familyId: row.family_id,
+            jti: nextJti,
+            deviceId: row.device_id,
+          };
       }
 
       // Already rotated (here or by a concurrent request).
@@ -104,7 +118,12 @@ export class AuthSessionStore {
         : await this.db.auth_sessions.findUnique({ where: { jti } });
       const rotatedAt = current?.rotated_at?.getTime() ?? 0;
       if (current && !current.revoked_at && now.getTime() - rotatedAt <= REUSE_GRACE_MS) {
-        return { status: 'rotated', familyId: row.family_id, jti: nextJti };
+        return {
+          status: 'rotated',
+          familyId: row.family_id,
+          jti: nextJti,
+          deviceId: row.device_id,
+        };
       }
       await this.revokeFamily(owner, row.family_id);
       return { status: 'reused' };
@@ -128,5 +147,84 @@ export class AuthSessionStore {
     if (row && row.user_role === owner.role && row.user_id === owner.userId) {
       await this.revokeFamily(owner, row.family_id);
     }
+  }
+
+  private ownerWhere(owner: SessionOwner) {
+    return {
+      user_role: owner.role,
+      user_id: owner.userId,
+      school_id: owner.role === 'super_admin' ? null : owner.schoolId,
+    };
+  }
+
+  /** One row per family: the live (unrotated, unrevoked, unexpired) tip, newest activity first. */
+  async list(owner: SessionOwner) {
+    const rows = await this.scoped(owner, () =>
+      this.db.auth_sessions.findMany({
+        where: {
+          ...this.ownerWhere(owner),
+          revoked_at: null,
+          replaced_by: null,
+          expires_at: { gt: this.now() },
+        },
+        orderBy: { last_used_at: 'desc' },
+      }),
+    );
+    // Two rotations inside the reuse grace window leave two tips in one family.
+    const seen = new Set<string>();
+    return rows.filter((r) => !seen.has(r.family_id) && !!seen.add(r.family_id));
+  }
+
+  /** Revoke one of the owner's families. Returns how many rows were revoked (0 = not found). */
+  async revokeOne(owner: SessionOwner, familyId: string) {
+    const { count } = await this.scoped(owner, () =>
+      this.db.auth_sessions.updateMany({
+        where: { ...this.ownerWhere(owner), family_id: familyId, revoked_at: null },
+        data: { revoked_at: this.now() },
+      }),
+    );
+    return count;
+  }
+
+  revokeOthers(owner: SessionOwner, currentFamilyId: string) {
+    return this.scoped(owner, () =>
+      this.db.auth_sessions.updateMany({
+        where: {
+          ...this.ownerWhere(owner),
+          family_id: { not: currentFamilyId },
+          revoked_at: null,
+        },
+        data: { revoked_at: this.now() },
+      }),
+    );
+  }
+
+  /** Bump last_used_at on the live row of the family. */
+  touch(owner: SessionOwner, familyId: string) {
+    const now = this.now();
+    return this.scoped(owner, () =>
+      this.db.auth_sessions.updateMany({
+        where: {
+          ...this.ownerWhere(owner),
+          family_id: familyId,
+          revoked_at: null,
+          replaced_by: null,
+          expires_at: { gt: now },
+        },
+        data: { last_used_at: now },
+      }),
+    );
+  }
+
+  /** Earlier sessions of the owner (other families): any at all, and any from `deviceId`. */
+  async deviceHistory(owner: SessionOwner, exceptFamilyId: string, deviceId: string) {
+    const where = { ...this.ownerWhere(owner), family_id: { not: exceptFamilyId } };
+    const [any, same] = await this.scoped(owner, () =>
+      Promise.all([
+        this.db.auth_sessions.count({ where }),
+        this.db.auth_sessions.count({ where: { ...where, device_id: deviceId } }),
+      ]),
+    );
+    return { any: any > 0, same: same > 0 };
   }
 }

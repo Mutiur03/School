@@ -1670,9 +1670,18 @@ model auth_sessions {
   rotated_at  DateTime?
   replaced_by String?   @db.Uuid
   revoked_at  DateTime?
+  user_agent   String?   @db.VarChar(255)
+  ip           String?   @db.VarChar(45)
+  location     String?   @db.VarChar(100)
+  /// { browser?, os?, type?, name? }
+  device       Json?
+  /// Client-generated stable install id (X-Device-Id).
+  device_id    String?   @db.VarChar(64)
+  last_used_at DateTime  @default(now())
 
   @@index([family_id])
   @@index([school_id])
   @@index([user_role, user_id])
+  @@index([user_role, user_id, device_id])
   @@index([expires_at])
 }

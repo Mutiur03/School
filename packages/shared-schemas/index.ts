@@ -25,3 +25,4 @@ export * from './billingSchemas.js';
 export * from './testimonialSchemas.js';
 export * from './accountsSchemas.js';
 export * from './attendanceSchemas.js';
+export * from './authSessionSchemas.js';

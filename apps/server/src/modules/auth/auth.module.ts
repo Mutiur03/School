@@ -4,9 +4,17 @@ import { AuthService } from './auth.service.js';
 import { PasswordResetService } from './password-reset.service.js';
 import { PlatformAuthController } from './platform-auth.controller.js';
 import { PlatformAuthService } from './platform-auth.service.js';
+import { LoginAlertService } from './login-alert.service.js';
+import { IP_LOCATOR, createIpLocator } from './ip-locator.js';
 
 @Module({
   controllers: [AuthController, PlatformAuthController],
-  providers: [AuthService, PasswordResetService, PlatformAuthService],
+  providers: [
+    { provide: IP_LOCATOR, useFactory: createIpLocator },
+    AuthService,
+    LoginAlertService,
+    PasswordResetService,
+    PlatformAuthService,
+  ],
 })
 export class AuthModule {}

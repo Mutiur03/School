@@ -24,6 +24,7 @@ import {
   type SchoolCodeApi,
   type SchoolCodeLookup,
 } from '@/lib/api';
+import { getDeviceId } from '@/lib/storage/device-id';
 import { deviceStore } from '@/lib/storage/device-store';
 import { withTimeout } from '@/lib/timeout';
 import {
@@ -102,7 +103,10 @@ export function SchoolProvider({ children }: { children: ReactNode }) {
         createApiClient({
           baseUrl: appConfig.directoryUrl,
           credentials: 'omit',
-          defaultHeaders: () => (Platform.OS === 'web' ? {} : { ...NATIVE_CLIENT_HEADER }),
+          defaultHeaders: async () => ({
+            'X-Device-Id': await getDeviceId(),
+            ...(Platform.OS === 'web' ? {} : NATIVE_CLIENT_HEADER),
+          }),
         }),
         { allowHttp: appConfig.appEnv === 'local' },
       ),

@@ -162,3 +162,7 @@ demo-videos
 # Output of `pnpm pdf:samples`
 apps/server/pdf-samples-out/
 
+
+# GeoIP db (pnpm --filter server geoip)
+apps/server/data/geoip/
+*.mmdb

@@ -1,13 +1,19 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Cookies,
   Delete,
+  Get,
   HttpCode,
+  Inject,
+  Param,
+  ParseUUIDPipe,
   Post,
   Req,
   Res,
   UnauthorizedException,
+  UseGuards,
 } from '@nestjs/common';
 import {
   adminLoginSchema,
@@ -30,10 +36,14 @@ import {
   type TeacherPasswordUpdateData,
 } from '@school/shared-schemas';
 import type { NodeRequest as Request, NodeResponse as Response } from '@nestjs/platform-node';
+import { Auth } from '../../common/auth.guard.js';
+import { CurrentUser, type AuthUser } from '../../common/current-user.decorator.js';
 import { SchoolId } from '../../common/school-id.decorator.js';
 import { SchoolOrSuperAdminHost } from '../../common/tenant-context.decorators.js';
 import { ZodBodyPipe } from '../../common/zod-body.pipe.js';
 import { Limit } from '../../common/throttle.js';
+import { clientInfoOf } from './client-info.js';
+import { IP_LOCATOR, type IpLocator } from './ip-locator.js';
 import { clientOf, isSuperAdminHost, refreshTokenOf, sessionBody } from './auth-http.js';
 import { AuthService } from './auth.service.js';
 import { PasswordResetService } from './password-reset.service.js';
@@ -50,7 +60,16 @@ export class AuthController {
   constructor(
     private readonly auth: AuthService,
     private readonly resets: PasswordResetService,
+    @Inject(IP_LOCATOR) private readonly locator: IpLocator,
   ) {}
+
+  private ownerOf(req: Request, user: AuthUser) {
+    return {
+      role: user.role,
+      userId: user.id,
+      schoolId: user.role === 'super_admin' ? null : (req.schoolId ?? null),
+    };
+  }
 
   // ── Login ──────────────────────────────────────────────────────────────────
 
@@ -67,7 +86,13 @@ export class AuthController {
     return sessionBody(
       res,
       client,
-      await this.auth.loginAdmin(schoolId, dto.username, dto.password, client),
+      await this.auth.loginAdmin(
+        schoolId,
+        dto.username,
+        dto.password,
+        client,
+        clientInfoOf(req, this.locator),
+      ),
     );
   }
 
@@ -84,7 +109,13 @@ export class AuthController {
     return sessionBody(
       res,
       client,
-      await this.auth.loginTeacher(schoolId, dto.email, dto.password, client),
+      await this.auth.loginTeacher(
+        schoolId,
+        dto.email,
+        dto.password,
+        client,
+        clientInfoOf(req, this.locator),
+      ),
     );
   }
 
@@ -101,7 +132,13 @@ export class AuthController {
     return sessionBody(
       res,
       client,
-      await this.auth.loginStudent(schoolId, dto.login_id, dto.password, client),
+      await this.auth.loginStudent(
+        schoolId,
+        dto.login_id,
+        dto.password,
+        client,
+        clientInfoOf(req, this.locator),
+      ),
     );
   }
 
@@ -118,15 +155,51 @@ export class AuthController {
   ) {
     const client = clientOf(req);
     try {
-      const session = await this.auth.refresh(refreshTokenOf(req, cookie, client), client, {
-        schoolId: req.schoolId,
-        superAdminHost: await isSuperAdminHost(req),
-      });
+      const session = await this.auth.refresh(
+        refreshTokenOf(req, cookie, client),
+        client,
+        clientInfoOf(req, this.locator),
+        {
+          schoolId: req.schoolId,
+          superAdminHost: await isSuperAdminHost(req),
+        },
+      );
       return sessionBody(res, client, session);
     } catch (error) {
       if (client === 'web' && error instanceof UnauthorizedException) clearRefreshToken(res);
       throw error;
     }
+  }
+
+  // ── Signed-in devices (any role, tenant host or super-admin host) ──────────
+
+  @Get('sessions')
+  @SchoolOrSuperAdminHost()
+  @UseGuards(Auth())
+  findAll(@Req() req: Request, @CurrentUser() user: AuthUser) {
+    return this.auth.list(this.ownerOf(req, user), req.sid);
+  }
+
+  // Before `sessions/:id` so "others" is not parsed as an id.
+  @Delete('sessions/others')
+  @SchoolOrSuperAdminHost()
+  @UseGuards(Auth())
+  async removeOthers(@Req() req: Request, @CurrentUser() user: AuthUser) {
+    if (!req.sid) throw new BadRequestException('Sign in again to manage sessions');
+    await this.auth.revokeOthers(this.ownerOf(req, user), req.sid);
+    return {};
+  }
+
+  @Delete('sessions/:id')
+  @SchoolOrSuperAdminHost()
+  @UseGuards(Auth())
+  async remove(
+    @Req() req: Request,
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    await this.auth.revoke(this.ownerOf(req, user), id, req.sid);
+    return {};
   }
 
   @Delete('sessions')

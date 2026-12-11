@@ -6,6 +6,7 @@
   "main": "src/main.ts",
   "scripts": {
     "preinstall": "pnpm --filter @school/shared-schemas build",
+    "geoip": "node scripts/download-geoip.mjs",
     "docs:result-guide": "node docs/result-guide/build.mjs",
     "test:nest": "pnpm run test:nest:unit && pnpm run test:nest:http",
     "test:nest:unit": "node --experimental-vm-modules node_modules/jest/bin/jest.js --testPathIgnorePatterns http\\.spec --maxWorkers=50% --workerIdleMemoryLimit=1GB",
@@ -51,6 +52,7 @@
     "dotenv": "^16.4.7",
     "ioredis": "^5.8.2",
     "jsonwebtoken": "^9.0.2",
+    "maxmind": "^5.1.1",
     "pdf-lib": "^1.17.1",
     "pdf-to-img": "^6.2.0",
     "pdfkit": "^0.17.2",
@@ -61,6 +63,7 @@
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
     "sharp": "^0.34.4",
+    "ua-parser-js": "^2.0.11",
     "winston": "^3.19.0",
     "winston-daily-rotate-file": "^5.0.0",
     "xlsx": "^0.18.5",

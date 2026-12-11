@@ -5,6 +5,7 @@ import {
   Get,
   Header,
   HttpCode,
+  Inject,
   Param,
   ParseIntPipe,
   Post,
@@ -26,6 +27,8 @@ import { ZodBodyPipe } from '../../common/zod-body.pipe.js';
 import { platformAccessCode } from '../school-codes/platform-code.js';
 import { Limit } from '../../common/throttle.js';
 import { clientOf, sessionBody } from './auth-http.js';
+import { clientInfoOf } from './client-info.js';
+import { IP_LOCATOR, type IpLocator } from './ip-locator.js';
 import { AuthService } from './auth.service.js';
 import { PlatformAuthService } from './platform-auth.service.js';
 import { PreTenant } from '../../common/tenant-context.decorators.js';
@@ -41,6 +44,7 @@ export class PlatformAuthController {
   constructor(
     private readonly auth: AuthService,
     private readonly platform: PlatformAuthService,
+    @Inject(IP_LOCATOR) private readonly locator: IpLocator,
   ) {}
 
   @Post('super-admins')
@@ -66,7 +70,12 @@ export class PlatformAuthController {
     return sessionBody(
       res,
       client,
-      await this.auth.loginSuperAdmin(dto.email, dto.password, client),
+      await this.auth.loginSuperAdmin(
+        dto.email,
+        dto.password,
+        client,
+        clientInfoOf(req, this.locator),
+      ),
     );
   }
 

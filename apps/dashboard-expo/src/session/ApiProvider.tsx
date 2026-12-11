@@ -85,6 +85,7 @@ import {
   type SessionSnapshot,
   type StudentsApi,
 } from '@/lib/api';
+import { getDeviceId } from '@/lib/storage/device-id';
 import { createSessionPersistence } from '@/lib/storage/session-persistence';
 import { purgePrivateQueries, TENANT_ROOT } from '@/tenant/query-keys';
 import { QueryPersistence } from './query-persistence';
@@ -150,7 +151,8 @@ export function ApiProvider({
       baseUrl,
       // Web: send the HttpOnly refresh cookie. Native: no cookies at all (body transport).
       credentials: native ? 'omit' : 'include',
-      defaultHeaders: (): Record<string, string> => ({
+      defaultHeaders: async (): Promise<Record<string, string>> => ({
+        'X-Device-Id': await getDeviceId(),
         ...(tenantHeader ? { 'x-tenant-host': tenantHeader } : {}),
         ...(native ? NATIVE_CLIENT_HEADER : {}),
       }),

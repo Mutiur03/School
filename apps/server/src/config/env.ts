@@ -50,6 +50,9 @@ const envSchema = z.object({
   FROM_EMAIL: z.string().email().optional(),
   TO_EMAIL: z.string().email().optional(),
 
+  /** Path to a db-ip city lite .mmdb (see `pnpm geoip`). Unset or missing = no session locations. */
+  GEOIP_DB_PATH: z.string().optional(),
+
   SENTRY_DSN: z.string().url().optional(),
 
   PRISMA_LOG_QUERIES: z.enum(['true', 'false']).optional(),

@@ -3,9 +3,11 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import bcrypt from 'bcrypt';
+import type { AuthSessionItem } from '@school/shared-schemas';
 import type { PrismaClient } from '@/generated/prisma/client.js';
 import { PRISMA } from '../../common/prisma.module.js';
 import {
@@ -15,7 +17,9 @@ import {
   verifyRefreshToken,
   type AuthClient,
 } from './auth-tokens.js';
-import { AuthSessionStore } from './auth-sessions.js';
+import { AuthSessionStore, type SessionOwner } from './auth-sessions.js';
+import type { ClientInfo } from './client-info.js';
+import { LoginAlertService } from './login-alert.service.js';
 
 export type AuthUser = {
   id: number;
@@ -44,7 +48,10 @@ const joinAddress = (s: {
 export class AuthService {
   private readonly sessions: AuthSessionStore;
 
-  constructor(@Inject(PRISMA) private readonly prisma: PrismaClient) {
+  constructor(
+    @Inject(PRISMA) private readonly prisma: PrismaClient,
+    private readonly alerts: LoginAlertService,
+  ) {
     this.sessions = new AuthSessionStore(prisma);
   }
 
@@ -53,6 +60,7 @@ export class AuthService {
     username: string,
     password: string,
     client: AuthClient,
+    info: ClientInfo,
   ): Promise<AuthSession> {
     const user = await this.prisma.admin.findFirst({ where: { username, school_id: schoolId } });
     if (!user) throw new UnauthorizedException('Admin not found');
@@ -61,11 +69,19 @@ export class AuthService {
       throw new UnauthorizedException('Invalid credentials');
     }
 
-    const tokens = await this.issueTokens({ ...user, role: 'admin' }, { schoolId, client });
+    const tokens = await this.issueTokens(
+      { ...user, role: 'admin' },
+      { schoolId, client, info, alert: true },
+    );
     return { ...tokens, user: { id: user.id, role: 'admin', username: user.username } };
   }
 
-  async loginSuperAdmin(email: string, password: string, client: AuthClient): Promise<AuthSession> {
+  async loginSuperAdmin(
+    email: string,
+    password: string,
+    client: AuthClient,
+    info: ClientInfo,
+  ): Promise<AuthSession> {
     const user = await this.prisma.superAdmin.findUnique({ where: { email } });
     if (!user || !(await bcrypt.compare(password, user.password))) {
       throw new UnauthorizedException('Invalid credentials');
@@ -73,7 +89,7 @@ export class AuthService {
 
     const tokens = await this.issueTokens(
       { ...user, role: 'super_admin' },
-      { schoolId: null, client },
+      { schoolId: null, client, info, alert: true },
     );
     return { ...tokens, user: { id: user.id, role: 'super_admin', email: user.email } };
   }
@@ -83,6 +99,7 @@ export class AuthService {
     loginId: string,
     password: string,
     client: AuthClient,
+    info: ClientInfo,
   ): Promise<AuthSession> {
     const loginIdInt = parseInt(loginId, 10);
     if (Number.isNaN(loginIdInt)) throw new BadRequestException('Invalid login ID format');
@@ -96,7 +113,10 @@ export class AuthService {
       throw new UnauthorizedException('Invalid password');
     }
 
-    const tokens = await this.issueTokens({ ...student, role: 'student' }, { schoolId, client });
+    const tokens = await this.issueTokens(
+      { ...student, role: 'student' },
+      { schoolId, client, info, alert: true },
+    );
     return {
       ...tokens,
       user: {
@@ -121,6 +141,7 @@ export class AuthService {
     email: string,
     password: string,
     client: AuthClient,
+    info: ClientInfo,
   ): Promise<AuthSession> {
     const user = await this.prisma.teachers.findFirst({
       where: { email, available: true, school_id: schoolId },
@@ -130,7 +151,10 @@ export class AuthService {
       throw new UnauthorizedException('Invalid credentials');
     }
 
-    const tokens = await this.issueTokens({ ...user, role: 'teacher' }, { schoolId, client });
+    const tokens = await this.issueTokens(
+      { ...user, role: 'teacher' },
+      { schoolId, client, info, alert: true },
+    );
     return {
       ...tokens,
       user: {
@@ -155,6 +179,7 @@ export class AuthService {
   async refresh(
     token: string | undefined,
     client: AuthClient,
+    info: ClientInfo,
     ctx: { schoolId?: number; superAdminHost: boolean },
   ): Promise<AuthSession> {
     if (!token) throw new UnauthorizedException('Unauthorized');
@@ -196,17 +221,20 @@ export class AuthService {
 
     let familyId: string | undefined;
     let jti: string | undefined;
+    // Rotation keeps the device id of the session it continues when this request has none.
+    let refreshInfo = info;
     if (payload.typ === 'refresh') {
       const owner = { role: payload.role, userId: user.id, schoolId };
       const rotated = await this.sessions.rotate(owner, client, payload.jti, newTokenId());
       if (rotated.status !== 'rotated') throw new UnauthorizedException('Unauthorized');
       familyId = rotated.familyId;
       jti = rotated.jti;
+      refreshInfo = { ...info, deviceId: info.deviceId ?? rotated.deviceId };
     }
 
     const tokens = await this.issueTokens(
       { ...user, role: payload.role },
-      { schoolId, client, familyId, jti },
+      { schoolId, client, info: refreshInfo, familyId, jti },
     );
 
     const responseUser: Record<string, unknown> = {
@@ -242,6 +270,33 @@ export class AuthService {
     }
 
     return { ...tokens, user: responseUser };
+  }
+
+  async list(owner: SessionOwner, currentFamilyId?: string): Promise<AuthSessionItem[]> {
+    const rows = await this.sessions.list(owner);
+    return rows.map((r) => ({
+      id: r.family_id,
+      device: (r.device as AuthSessionItem['device']) ?? null,
+      ip: r.ip,
+      location: r.location,
+      created_at: r.created_at.toISOString(),
+      last_used_at: r.last_used_at.toISOString(),
+      client: r.client as AuthSessionItem['client'],
+      current: r.family_id === currentFamilyId,
+    }));
+  }
+
+  async revoke(owner: SessionOwner, familyId: string, currentFamilyId?: string) {
+    if (familyId === currentFamilyId) {
+      throw new BadRequestException('Cannot revoke the current session; log out instead');
+    }
+    if ((await this.sessions.revokeOne(owner, familyId)) === 0) {
+      throw new NotFoundException('Session not found');
+    }
+  }
+
+  async revokeOthers(owner: SessionOwner, currentFamilyId: string) {
+    await this.sessions.revokeOthers(owner, currentFamilyId);
   }
 
   /** Always succeeds: an invalid/expired token is ignored (logout is best-effort cleanup). */
@@ -282,18 +337,28 @@ export class AuthService {
   /**
    * Sign an access + refresh token pair and record the refresh token's session row. `schoolId`
    * is the tenant verified from the request host (null for super_admin). Pass familyId/jti from
-   * a rotation to continue that family; omit them on login to start a new one.
+   * a rotation to continue that family; omit them on login to start a new one. `alert` (login
+   * only) sends the new-device email in the background.
    */
   async issueTokens(
     user: AuthUser,
-    ctx: { schoolId: number | null; client: AuthClient; familyId?: string; jti?: string },
+    ctx: {
+      schoolId: number | null;
+      client: AuthClient;
+      info: ClientInfo;
+      familyId?: string;
+      jti?: string;
+      alert?: boolean;
+    },
   ) {
     const owner = { role: user.role, userId: user.id, schoolId: ctx.schoolId };
-    const session = await this.sessions.create(owner, ctx.client, ctx.familyId, ctx.jti);
+    const session = await this.sessions.create(owner, ctx.client, ctx.info, ctx.familyId, ctx.jti);
+    if (ctx.alert) void this.alerts.notify(owner, user.email, ctx.info, session.familyId);
     const accessToken = signAccessToken({
       id: user.id,
       role: user.role,
       sch: ctx.schoolId,
+      sid: session.familyId,
       username: user.username,
       email: user.email,
       login_id: user.login_id == null ? user.login_id : String(user.login_id),

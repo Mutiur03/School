@@ -12,9 +12,26 @@ import type { NodeRequest as Request } from '@nestjs/platform-node';
 import jwt from 'jsonwebtoken';
 import { syncSentryUser } from '@/config/sentry.js';
 import type { PrismaClient } from '@/generated/prisma/client.js';
+import { AuthSessionStore, type SessionOwner } from '@/modules/auth/auth-sessions.js';
 import { verifyAccessToken } from '@/modules/auth/auth-tokens.js';
 import { assertSuperAdminHostAllowed } from '@/utils/superAdminDomain.js';
 import { PRISMA } from './prisma.module.js';
+
+const TOUCH_TTL_S = 60;
+
+/**
+ * Bump auth_sessions.last_used_at at most once per minute per session. Fire-and-forget:
+ * Redis or DB trouble never blocks or fails the request.
+ */
+async function touchSession(db: PrismaClient, owner: SessionOwner, sid: string) {
+  try {
+    const { redis } = await import('@/config/redis.js');
+    if ((await redis.set(`sess_touch:${sid}`, '1', 'EX', TOUCH_TTL_S, 'NX')) !== 'OK') return;
+  } catch {
+    return; // fail open: skip the touch rather than hammer the DB without a throttle
+  }
+  await new AuthSessionStore(db).touch(owner, sid);
+}
 
 /**
  * Verify the bearer token, load its user inside the host's school (super_admin: super-admin
@@ -75,6 +92,14 @@ export async function authenticateRequest(
 
   delete user.password;
   req.user = { ...user, role };
+  if (decoded.sid) {
+    req.sid = decoded.sid;
+    void touchSession(
+      db,
+      { role, userId: id, schoolId: role === 'super_admin' ? null : (req.schoolId ?? null) },
+      decoded.sid,
+    ).catch(() => undefined);
+  }
   syncSentryUser(req.user);
 }
 

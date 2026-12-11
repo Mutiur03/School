@@ -9,7 +9,15 @@
  * forgets the platform choice (signs out, purges platform caches and storage) and returns to the
  * school-code screen.
  */
-import { Download, LogOut, Power, QrCode, RefreshCw, User } from '@/components/ui/icons';
+import {
+  Download,
+  LogOut,
+  Power,
+  QrCode,
+  RefreshCw,
+  ShieldCheck,
+  User,
+} from '@/components/ui/icons';
 import { useGuardedAction, useGuardedNavigate } from '@/navigation/LeaveGuard';
 import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
@@ -27,6 +35,13 @@ import { useSession } from '@/session/ApiProvider';
 import { useTenant } from '@/tenant/TenantProvider';
 import { cn } from '@/lib/utils';
 import { useTheme } from '@/theme/ThemeProvider';
+
+const sessionsHref = (role: string | undefined, platform: boolean) =>
+  platform
+    ? '/platform/sessions'
+    : role === 'teacher' || role === 'student'
+      ? `/${role}/sessions`
+      : '/sessions';
 
 function MenuItem({
   icon,
@@ -155,6 +170,17 @@ export function UserMenu({ placement }: { placement: 'dropdown' | 'sheet' }) {
           ) : (
             <MenuItem icon={User} label="Profile" hint="Soon" disabled />
           )}
+          {session.status === 'authenticated' ? (
+            <MenuItem
+              testID="user-menu-sessions"
+              icon={ShieldCheck}
+              label="Active sessions"
+              onPress={() => {
+                setOpen(false);
+                navigate(sessionsHref(session.user?.role, platformMode));
+              }}
+            />
+          ) : null}
           {platformMode && session.status === 'authenticated' ? (
             <MenuItem
               testID="user-menu-platform-code"

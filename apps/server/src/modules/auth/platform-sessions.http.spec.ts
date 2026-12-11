@@ -6,7 +6,11 @@ import request from 'supertest';
 import { createApp } from '../../bootstrap.js';
 import { prisma } from '../../config/prisma.js';
 import { asSuperAdmin } from '../../test/http-test.js';
-import { closeAppResources, seedTwoSchools } from '../../test/two-schools.fixture.js';
+import {
+  closeAppResources,
+  FIXTURE_PASSWORD,
+  seedTwoSchools,
+} from '../../test/two-schools.fixture.js';
 
 // Super-admin refresh-token sessions (auth_sessions rows with school_id NULL) against a real DB
 // as the RLS-restricted runtime role. Before 20261019100000 every super-admin login and refresh
@@ -181,5 +185,90 @@ describe('auth_sessions trigger still rejects rows without a school', () => {
       return rows[0]!.jti;
     });
     await asSuperAdmin(async () => await prisma.auth_sessions.delete({ where: { jti } }));
+  });
+});
+
+describe('super-admin session list and revoke', () => {
+  const NATIVE = { 'x-client': 'native' };
+  const nativeLogin = () =>
+    request(app)
+      .post('/api/platform/sessions')
+      .set('x-tenant-host', HOST)
+      .set({ ...NATIVE, 'x-device-id': 'super-device-0123456789ab' })
+      .send({ email: superAdmin.email, password: PASSWORD });
+  const bearer = (token: string) => ({ 'x-tenant-host': HOST, authorization: `Bearer ${token}` });
+  const list = (token: string) => request(app).get('/api/auth/sessions').set(bearer(token));
+  const del = (path: string, token: string) =>
+    request(app).delete(`/api/auth/sessions/${path}`).set(bearer(token));
+  const sidOf = (res: request.Response) => (jwt.decode(res.body.data.accessToken) as any).sid;
+  const refreshNative = (refreshToken: string) =>
+    request(app)
+      .post('/api/auth/sessions/refresh')
+      .set('x-tenant-host', HOST)
+      .set(NATIVE)
+      .send({ refreshToken });
+
+  test('lists only super-admin sessions and flags the current one', async () => {
+    const a = await nativeLogin();
+    const b = await nativeLogin();
+    const out = await list(a.body.data.accessToken);
+    expect(out.status).toBe(200);
+    const ids = out.body.data.map((s: any) => s.id);
+    expect(ids).toEqual(expect.arrayContaining([sidOf(a), sidOf(b)]));
+    expect(out.body.data.filter((s: any) => s.current).map((s: any) => s.id)).toEqual([sidOf(a)]);
+    expect(out.body.data.find((s: any) => s.id === sidOf(a))).toMatchObject({
+      client: 'native',
+    });
+  });
+
+  test('a school admin session never appears in the super-admin list (and vice versa)', async () => {
+    const school = await request(app)
+      .post('/api/auth/admin/sessions')
+      .set('x-tenant-host', fx.a.host)
+      .set(NATIVE)
+      .send({ username: fx.a.admin.username, password: FIXTURE_PASSWORD });
+    const schoolSid = (jwt.decode(school.body.data.accessToken) as any).sid;
+    const sa = await nativeLogin();
+
+    expect(JSON.stringify((await list(sa.body.data.accessToken)).body)).not.toContain(schoolSid);
+    const schoolList = await request(app)
+      .get('/api/auth/sessions')
+      .set({ 'x-tenant-host': fx.a.host, authorization: `Bearer ${school.body.data.accessToken}` });
+    expect(JSON.stringify(schoolList.body)).not.toContain(sidOf(sa));
+  });
+
+  test('revoke another session: it disappears and can no longer refresh', async () => {
+    const a = await nativeLogin();
+    const b = await nativeLogin();
+    expect((await del(sidOf(b), a.body.data.accessToken)).status).toBe(200);
+    expect((await list(a.body.data.accessToken)).body.data.map((s: any) => s.id)).not.toContain(
+      sidOf(b),
+    );
+    expect((await refreshNative(b.body.data.refreshToken)).status).toBe(401);
+    expect((await refreshNative(a.body.data.refreshToken)).status).toBe(200);
+  });
+
+  test('revoke others keeps only the current session', async () => {
+    const a = await nativeLogin();
+    await nativeLogin();
+    await nativeLogin();
+    expect((await del('others', a.body.data.accessToken)).status).toBe(200);
+    const out = await list(a.body.data.accessToken);
+    expect(out.body.data.map((s: any) => s.id)).toEqual([sidOf(a)]);
+  });
+
+  test('cannot revoke the current session (400); non-uuid 400; unknown uuid 404', async () => {
+    const a = await nativeLogin();
+    expect((await del(sidOf(a), a.body.data.accessToken)).status).toBe(400);
+    expect((await del('not-a-uuid', a.body.data.accessToken)).status).toBe(400);
+    expect(
+      (await del('00000000-0000-4000-8000-000000000000', a.body.data.accessToken)).status,
+    ).toBe(404);
+  });
+
+  test('unauthenticated → 401', async () => {
+    expect((await request(app).get('/api/auth/sessions').set('x-tenant-host', HOST)).status).toBe(
+      401,
+    );
   });
 });

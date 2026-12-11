@@ -1,5 +1,5 @@
 /** Platform shell menu: sidebar on wide screens, the same four as bottom tabs on phones. */
-import { Building2, ClipboardList, Home, MessageSquare } from '@/components/ui/icons';
+import { Building2, ClipboardList, Home, MessageSquare, ShieldCheck } from '@/components/ui/icons';
 import type { NavConfig } from '@/navigation/nav-context';
 import type { MobileTab, NavEntry } from '@/navigation/nav-items';
 import { PLATFORM_LINKS as L } from './routes';
@@ -16,6 +16,13 @@ const ENTRIES: NavEntry[] = [
   { ...L.schools, icon: Building2 },
   { ...L.examTypes, icon: ClipboardList },
   { ...L.sms, icon: MessageSquare },
+  {
+    id: 'sessions',
+    label: 'Active sessions',
+    icon: ShieldCheck,
+    webPath: null,
+    href: '/platform/sessions',
+  },
 ];
 
 export const PLATFORM_NAV: NavConfig = {
