@@ -224,6 +224,10 @@ jobs:
             type=ref,event=branch
             type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
 
+      - name: GeoIP database month (cache key for the download layer)
+        id: geoip
+        run: echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+
       - name: Build and push Docker image
         if: |
           (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
@@ -235,6 +239,8 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            GEOIP_MONTH=${{ steps.geoip.outputs.month }}
           # Stable scope so Chromium/apt layer + BuildKit caches reuse across pushes (not mixed with other workflows).
           cache-from: type=gha,scope=school-server
           cache-to: type=gha,mode=max,scope=school-server

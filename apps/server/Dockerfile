@@ -68,6 +68,18 @@ COPY apps/server/package.json apps/server/
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     pnpm install --frozen-lockfile --prod --ignore-scripts --filter server...
 
+# GeoIP (db-ip city lite): offline lookup for the city shown on active sessions. Own layer before
+# the app code so code changes don't redownload it; GEOIP_MONTH (set by CI) refreshes it monthly.
+# A failed download never fails the build: the server then runs without locations.
+# GEOIP_DB_URL = direct .mmdb/.mmdb.gz link, or "none" to skip.
+ARG GEOIP_DB_URL=
+ARG GEOIP_MONTH=
+ENV GEOIP_DB_PATH=/opt/geoip/dbip-city-lite.mmdb
+COPY apps/server/scripts/download-geoip.mjs /tmp/download-geoip.mjs
+RUN echo "geoip month: ${GEOIP_MONTH}" && mkdir -p /opt/geoip \
+    && GEOIP_DB_URL="${GEOIP_DB_URL}" node /tmp/download-geoip.mjs "${GEOIP_DB_PATH}"; \
+    rm -f /tmp/download-geoip.mjs
+
 COPY --from=builder /app/packages/shared-schemas/dist /app/packages/shared-schemas/dist
 COPY --from=builder /app/apps/server/dist /app/apps/server/dist
 COPY --from=builder /app/apps/server/prisma /app/apps/server/prisma
