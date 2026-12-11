@@ -5,7 +5,7 @@
  *   row in the same family (rotation).
  * - Presenting a row that was already replaced is reuse: someone holds an old token. Inside a
  *   short grace window (two tabs or a retried request racing the same refresh) the caller gets
- *   another token in the same family; after it the whole family is revoked.
+ *   another token in the same family; after it the whole family is revoked (rows deleted).
  * - Every query runs in an explicit RLS context for the token's school (or super-admin context
  *   for super_admin tokens, after the host check), so a token can only touch its own tenant's
  *   rows.
@@ -132,10 +132,7 @@ export class AuthSessionStore {
 
   revokeFamily(owner: SessionOwner, familyId: string) {
     return this.scoped(owner, () =>
-      this.db.auth_sessions.updateMany({
-        where: { family_id: familyId, revoked_at: null },
-        data: { revoked_at: this.now() },
-      }),
+      this.db.auth_sessions.deleteMany({ where: { family_id: familyId } }),
     );
   }
 
@@ -175,12 +172,11 @@ export class AuthSessionStore {
     return rows.filter((r) => !seen.has(r.family_id) && !!seen.add(r.family_id));
   }
 
-  /** Revoke one of the owner's families. Returns how many rows were revoked (0 = not found). */
+  /** Revoke (delete) one of the owner's families. Returns how many rows went (0 = not found). */
   async revokeOne(owner: SessionOwner, familyId: string) {
     const { count } = await this.scoped(owner, () =>
-      this.db.auth_sessions.updateMany({
-        where: { ...this.ownerWhere(owner), family_id: familyId, revoked_at: null },
-        data: { revoked_at: this.now() },
+      this.db.auth_sessions.deleteMany({
+        where: { ...this.ownerWhere(owner), family_id: familyId },
       }),
     );
     return count;
@@ -188,13 +184,8 @@ export class AuthSessionStore {
 
   revokeOthers(owner: SessionOwner, currentFamilyId: string) {
     return this.scoped(owner, () =>
-      this.db.auth_sessions.updateMany({
-        where: {
-          ...this.ownerWhere(owner),
-          family_id: { not: currentFamilyId },
-          revoked_at: null,
-        },
-        data: { revoked_at: this.now() },
+      this.db.auth_sessions.deleteMany({
+        where: { ...this.ownerWhere(owner), family_id: { not: currentFamilyId } },
       }),
     );
   }

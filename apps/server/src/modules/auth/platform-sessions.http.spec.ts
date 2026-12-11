@@ -116,7 +116,7 @@ describe('super-admin sessions', () => {
     });
   });
 
-  test('logout revokes the family and the token stops working', async () => {
+  test('logout deletes the family and the token stops working', async () => {
     const before = await prisma.superAdmin.findUnique({ where: { id: superAdmin.id } });
     const res = await request(app)
       .delete('/api/auth/sessions')
@@ -124,9 +124,7 @@ describe('super-admin sessions', () => {
       .set('cookie', secondCookie);
     expect(res.status).toBe(200);
 
-    const rows = await rowsFor();
-    expect(rows.length).toBeGreaterThan(0);
-    for (const row of rows) expect(row.revoked_at).not.toBeNull();
+    expect(await rowsFor()).toHaveLength(0);
     const after = await prisma.superAdmin.findUnique({ where: { id: superAdmin.id } });
     expect(after!.tokenVersion).toBe(before!.tokenVersion + 1);
 

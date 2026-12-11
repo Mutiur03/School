@@ -53,6 +53,9 @@ const cookieOf = (res: request.Response) =>
     .concat(res.headers['set-cookie'] ?? [])
     .find((c) => c.startsWith('refreshToken='));
 
+const familyRows = (familyId: string) =>
+  asSuperAdmin(async () => await prisma.auth_sessions.count({ where: { family_id: familyId } }));
+
 describe('response shapes', () => {
   test('web login: access token in body, refresh token only as HttpOnly cookie', async () => {
     const res = await login(fx.a.host, fx.a.admin.username);
@@ -173,8 +176,10 @@ describe('rotation and reuse', () => {
     expect((await refreshNative(fx.a.host, t1)).status).toBe(200);
   });
 
-  test('native logout revokes the session', async () => {
+  test('native logout deletes the session', async () => {
     const { body } = await login(fx.a.host, fx.a.admin.username, NATIVE);
+    const sid = (jwt.decode(body.data.accessToken) as any).sid;
+    expect(await familyRows(sid)).toBeGreaterThan(0);
     const res = await request(app)
       .delete('/api/auth/sessions')
       .set('x-tenant-host', fx.a.host)
@@ -182,6 +187,7 @@ describe('rotation and reuse', () => {
       .send({ refreshToken: body.data.refreshToken });
     expect(res.status).toBe(200);
     expect(cookieOf(res)).toBeUndefined();
+    expect(await familyRows(sid)).toBe(0);
     expect((await refreshNative(fx.a.host, body.data.refreshToken)).status).toBe(401);
   });
 });
@@ -285,11 +291,12 @@ describe('session list and revoke', () => {
     );
   });
 
-  test('revoke another session: it can no longer refresh', async () => {
+  test('revoke another session: its rows are deleted and it can no longer refresh', async () => {
     const a = await login(fx.a.host, fx.a.admin.username, NATIVE);
     const b = await login(fx.a.host, fx.a.admin.username, NATIVE);
     const bSid = (jwt.decode(b.body.data.accessToken) as any).sid;
     expect((await del(bSid, fx.a.host, a.body.data.accessToken)).status).toBe(200);
+    expect(await familyRows(bSid)).toBe(0);
     expect((await refreshNative(fx.a.host, b.body.data.refreshToken)).status).toBe(401);
     expect((await refreshNative(fx.a.host, a.body.data.refreshToken)).status).toBe(200);
   });
@@ -297,7 +304,9 @@ describe('session list and revoke', () => {
   test('revoke others keeps only the current session', async () => {
     const a = await login(fx.a.host, fx.a.admin.username, NATIVE);
     const b = await login(fx.a.host, fx.a.admin.username, NATIVE);
+    const bSid = (jwt.decode(b.body.data.accessToken) as any).sid;
     expect((await del('others', fx.a.host, a.body.data.accessToken)).status).toBe(200);
+    expect(await familyRows(bSid)).toBe(0);
     const out = await list(fx.a.host, a.body.data.accessToken);
     expect(out.body.data).toHaveLength(1);
     expect(out.body.data[0].current).toBe(true);
@@ -426,20 +435,15 @@ describe('last-used touch (guard, throttled once a minute per session)', () => {
     ).toBe(true);
   });
 
-  test('a revoked session is not resurrected by a touch', async () => {
+  test('a deleted session is not recreated by a touch', async () => {
     const res = await login(fx.a.host, fx.a.admin.username, NATIVE);
     const sid = sidOf(res);
     await redis.del(`sess_touch:${sid}`);
     await asSuperAdmin(
-      async () =>
-        await prisma.auth_sessions.updateMany({
-          where: { family_id: sid },
-          data: { revoked_at: new Date(), last_used_at: DAY_AGO() },
-        }),
+      async () => await prisma.auth_sessions.deleteMany({ where: { family_id: sid } }),
     );
-    const old = (await tipOf(sid)).last_used_at.getTime();
     await call(res.body.data.accessToken);
     await settle();
-    expect((await tipOf(sid)).last_used_at.getTime()).toBe(old);
+    expect(await familyRows(sid)).toBe(0);
   });
 });

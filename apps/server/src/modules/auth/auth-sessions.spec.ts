@@ -47,6 +47,16 @@ function fakeDb() {
         }
         return { count };
       },
+      deleteMany: async ({ where }: any) => {
+        let count = 0;
+        for (const [jti, row] of rows) {
+          if (matches(row, where)) {
+            rows.delete(jti);
+            count++;
+          }
+        }
+        return { count };
+      },
     },
   };
   return { db: db as any, rows };
@@ -108,7 +118,7 @@ describe('AuthSessionStore', () => {
     await store.create(owner, 'native', info, s.familyId, 'next-1');
     clock += REUSE_GRACE_MS + 1;
     expect(await store.rotate(owner, 'native', s.jti, 'next-2')).toEqual({ status: 'reused' });
-    expect(rows.get('next-1')!.revoked_at).not.toBeNull();
+    expect(rows.has('next-1')).toBe(false);
     // The legitimate newer token is dead too.
     expect(await store.rotate(owner, 'native', 'next-1', 'next-3')).toEqual({ status: 'invalid' });
   });
@@ -143,12 +153,12 @@ describe('AuthSessionStore', () => {
     expect(await store.rotate(owner, 'native', b.jti, 'x')).toEqual({ status: 'invalid' });
   });
 
-  it('revokeByJti (logout) revokes the family only for the owner', async () => {
+  it('revokeByJti (logout) deletes the family only for the owner', async () => {
     const s = await store.create(owner, 'native', info);
     await store.revokeByJti({ ...owner, userId: 2 }, s.jti);
-    expect(rows.get(s.jti)!.revoked_at).toBeNull();
+    expect(rows.has(s.jti)).toBe(true);
     await store.revokeByJti(owner, s.jti);
-    expect(rows.get(s.jti)!.revoked_at).not.toBeNull();
+    expect(rows.has(s.jti)).toBe(false);
   });
 });
 
@@ -158,6 +168,7 @@ describe('AuthSessionStore list / revoke / touch (exact Prisma args)', () => {
   const auth_sessions = {
     findMany: jest.fn<(a: any) => Promise<any[]>>(),
     updateMany: jest.fn<(a: any) => Promise<{ count: number }>>(),
+    deleteMany: jest.fn<(a: any) => Promise<{ count: number }>>(),
     count: jest.fn<(a: any) => Promise<number>>(),
   };
   const store = new AuthSessionStore({ auth_sessions } as any, () => now);
@@ -192,20 +203,18 @@ describe('AuthSessionStore list / revoke / touch (exact Prisma args)', () => {
   });
 
   it('revokeOne: scoped to the owner, returns the count', async () => {
-    auth_sessions.updateMany.mockResolvedValue({ count: 2 });
+    auth_sessions.deleteMany.mockResolvedValue({ count: 2 });
     expect(await store.revokeOne(owner, 'f1')).toBe(2);
-    expect(auth_sessions.updateMany).toHaveBeenCalledWith({
-      where: { ...base, family_id: 'f1', revoked_at: null },
-      data: { revoked_at: now },
+    expect(auth_sessions.deleteMany).toHaveBeenCalledWith({
+      where: { ...base, family_id: 'f1' },
     });
   });
 
   it('revokeOthers: every family but the current one', async () => {
-    auth_sessions.updateMany.mockResolvedValue({ count: 1 });
+    auth_sessions.deleteMany.mockResolvedValue({ count: 1 });
     await store.revokeOthers(owner, 'cur');
-    expect(auth_sessions.updateMany).toHaveBeenCalledWith({
-      where: { ...base, family_id: { not: 'cur' }, revoked_at: null },
-      data: { revoked_at: now },
+    expect(auth_sessions.deleteMany).toHaveBeenCalledWith({
+      where: { ...base, family_id: { not: 'cur' } },
     });
   });
 
