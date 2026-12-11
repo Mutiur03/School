@@ -2,7 +2,7 @@
  * Admission results, replicating dashboard/src/pages/Admin/AdmissionResult.tsx: per year, one row
  * per class (6–9) with the 1st Result List and two waiting lists as PDFs, upload / edit (pick any
  * of the three PDFs) and delete.
- * Live data: GET/POST/PUT/DELETE /api/admission-result, POST /api/admission-result/upload
+ * Live data: GET/POST/PATCH/DELETE /api/admission-results, POST /api/admission-results/upload-urls
  * (presigned direct upload to R2; the server re-checks each key belongs to this school). Files
  * over 50 MB go up in 10 MB parts (multipart/sign-part + complete), as on the web; the save
  * button shows the progress.

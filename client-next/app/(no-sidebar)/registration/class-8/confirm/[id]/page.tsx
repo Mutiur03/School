@@ -35,7 +35,7 @@ export default async function Class8RegistrationConfirmPage({
     redirect('/');
   }
 
-  const pdfUrl = `/api/reg/class-8/form/${id}/pdf`;
+  const pdfUrl = `/api/registrations/class-8/${id}/pdf`;
 
   if (registration.status === 'approved') {
     return (

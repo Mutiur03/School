@@ -10,7 +10,7 @@ const defaultAdmissionData: AdmissionData = {
 
 export const getAdmissionData = async (): Promise<AdmissionData> => {
   try {
-    const response = await api.get<AdmissionData>('/api/admission');
+    const response = await api.get<AdmissionData>('/api/admission-settings');
     return response.data ?? defaultAdmissionData;
   } catch {
     return defaultAdmissionData;

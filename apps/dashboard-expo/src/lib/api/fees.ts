@@ -1,6 +1,6 @@
 /**
  * Fee endpoints (Nest, `Auth('admin')`, the school always from the token via `@SchoolId()`),
- * verified against server/src/nest/modules/fees/*:
+ * verified against apps/server/src/modules/fees/*:
  *
  *   GET/POST /api/fee-heads, PATCH/DELETE /api/fee-heads/:id
  *   GET  /api/fee-structures?year&class

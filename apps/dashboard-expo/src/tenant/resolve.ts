@@ -1,7 +1,7 @@
 /**
  * Which school is this app instance talking to, and how?
  *
- * The backend decides the tenant from the request hostname (server/src/middlewares/
+ * The backend decides the tenant from the request hostname (apps/server/src/middlewares/
  * tenant.middleware.ts + utils/tenantHost.util.ts). In production it reads X-Forwarded-Host,
  * which the tenant-router / auth-bff workers set from the host the client called. The client
  * never sends a school id, and this module never invents one: it only predicts which host the
@@ -31,7 +31,7 @@ export const PLATFORM_KEY_PREFIX = '_platform.';
 export const platformTenantKey = (host: string) => `${PLATFORM_KEY_PREFIX}${host}`;
 export const isPlatformTenantKey = (key: string) => key.startsWith(PLATFORM_KEY_PREFIX);
 
-/** Host the local dev server treats as the super-admin host (server/src/utils/superAdminDomain.ts). */
+/** Host the local dev server treats as the super-admin host (apps/server/src/utils/superAdminDomain.ts). */
 export const LOCAL_SUPER_ADMIN_HOST = 'admin.localhost';
 
 export interface TenantResolution {

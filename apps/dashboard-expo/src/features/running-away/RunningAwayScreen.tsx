@@ -6,8 +6,8 @@
  * SMS credit estimate, an unsaved bar with Discard, and "Save & send SMS" that saves only the
  * changed rows.
  *
- * Live data (legacy Express, admin + teacher): GET /api/students/attendance-overview,
- * /api/attendance/getAttendence, /api/sms/settings/public; POST /api/attendance/save-and-send.
+ * Live data (admin + teacher): GET /api/students/attendance-overview (Nest),
+ * GET /api/attendance, /api/sms/settings/public; POST /api/attendance.
  * The attendance routes don't scope teachers to their classes (see docs/web-parity.md), and
  * neither does the web page, so every class is offered to both roles, as on the web.
  */

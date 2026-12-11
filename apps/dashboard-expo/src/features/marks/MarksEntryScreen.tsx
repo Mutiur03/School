@@ -6,7 +6,7 @@
  *
  * Keyboard (web and hardware keyboards): Enter / ↓ next student, ↑ previous, Tab along the row.
  * Rules (bounds, empty = not entered, BREAKDOWN totals) live in features/marks/entry.ts.
- * Live data: GET /api/exams/getExams, /api/sub/getSubjects, /api/marks/roster, /api/marks;
+ * Live data: GET /api/exams/getExams, /api/subjects, /api/marks/roster, /api/marks;
  * PUT /api/marks. Excel import is not ported.
  *
  * Shared by admins (/marks) and teachers (/teacher/marks). For teachers the Year / Class /

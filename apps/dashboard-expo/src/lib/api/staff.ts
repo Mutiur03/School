@@ -1,5 +1,5 @@
 /**
- * Staff endpoints (Nest REST), verified against server/src/nest/modules/staff/staff.controller.ts
+ * Staff endpoints (Nest REST), verified against apps/server/src/modules/staff/staff.controller.ts
  * and dashboard/src/pages/Admin/StaffList.tsx:
  *
  *   GET    /api/staff                      optional auth; admins get full rows (anyone else the

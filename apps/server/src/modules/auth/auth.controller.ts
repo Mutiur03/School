@@ -1,0 +1,211 @@
+import {
+  Body,
+  Controller,
+  Cookies,
+  Delete,
+  HttpCode,
+  Post,
+  Req,
+  Res,
+  UnauthorizedException,
+} from '@nestjs/common';
+import {
+  adminLoginSchema,
+  studentLoginSchema,
+  studentPasswordResetCodeVerifySchema,
+  studentPasswordResetRequestSchema,
+  studentPasswordUpdateSchema,
+  teacherLoginSchema,
+  teacherPasswordResetCodeVerifySchema,
+  teacherPasswordResetRequestSchema,
+  teacherPasswordUpdateSchema,
+  type AdminLoginData,
+  type StudentLoginData,
+  type StudentPasswordResetCodeVerifyData,
+  type StudentPasswordResetRequestData,
+  type StudentPasswordUpdateData,
+  type TeacherLoginData,
+  type TeacherPasswordResetCodeVerifyData,
+  type TeacherPasswordResetRequestData,
+  type TeacherPasswordUpdateData,
+} from '@school/shared-schemas';
+import type { NodeRequest as Request, NodeResponse as Response } from '@nestjs/platform-node';
+import { SchoolId } from '../../common/school-id.decorator.js';
+import { SchoolOrSuperAdminHost } from '../../common/tenant-context.decorators.js';
+import { ZodBodyPipe } from '../../common/zod-body.pipe.js';
+import { Limit } from '../../common/throttle.js';
+import { clientOf, isSuperAdminHost, refreshTokenOf, sessionBody } from './auth-http.js';
+import { AuthService } from './auth.service.js';
+import { PasswordResetService } from './password-reset.service.js';
+import { clearRefreshToken } from './refresh-cookie.js';
+
+/**
+ * Tenant-host auth (the school comes from the host). Login and password reset are public;
+ * refresh/logout (`/auth/sessions`) are also used on the super-admin host, where there is no
+ * school (app.ts only requires a school OR a super-admin host for them).
+ * Token transport: `authClientOf` (web cookie vs native body).
+ */
+@Controller('auth')
+export class AuthController {
+  constructor(
+    private readonly auth: AuthService,
+    private readonly resets: PasswordResetService,
+  ) {}
+
+  // ── Login ──────────────────────────────────────────────────────────────────
+
+  @Post('admin/sessions')
+  @HttpCode(200)
+  @Limit('auth')
+  async adminLogin(
+    @SchoolId() schoolId: number,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Body(new ZodBodyPipe(adminLoginSchema)) dto: AdminLoginData,
+  ) {
+    const client = clientOf(req);
+    return sessionBody(
+      res,
+      client,
+      await this.auth.loginAdmin(schoolId, dto.username, dto.password, client),
+    );
+  }
+
+  @Post('teacher/sessions')
+  @HttpCode(200)
+  @Limit('auth')
+  async teacherLogin(
+    @SchoolId() schoolId: number,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Body(new ZodBodyPipe(teacherLoginSchema)) dto: TeacherLoginData,
+  ) {
+    const client = clientOf(req);
+    return sessionBody(
+      res,
+      client,
+      await this.auth.loginTeacher(schoolId, dto.email, dto.password, client),
+    );
+  }
+
+  @Post('student/sessions')
+  @HttpCode(200)
+  @Limit('auth')
+  async studentLogin(
+    @SchoolId() schoolId: number,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Body(new ZodBodyPipe(studentLoginSchema)) dto: StudentLoginData,
+  ) {
+    const client = clientOf(req);
+    return sessionBody(
+      res,
+      client,
+      await this.auth.loginStudent(schoolId, dto.login_id, dto.password, client),
+    );
+  }
+
+  // ── Refresh / logout (tenant host or super-admin host) ─────────────────────
+
+  @Post('sessions/refresh')
+  @HttpCode(200)
+  @SchoolOrSuperAdminHost()
+  @Limit('session')
+  async refresh(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Cookies('refreshToken') cookie?: string,
+  ) {
+    const client = clientOf(req);
+    try {
+      const session = await this.auth.refresh(refreshTokenOf(req, cookie, client), client, {
+        schoolId: req.schoolId,
+        superAdminHost: await isSuperAdminHost(req),
+      });
+      return sessionBody(res, client, session);
+    } catch (error) {
+      if (client === 'web' && error instanceof UnauthorizedException) clearRefreshToken(res);
+      throw error;
+    }
+  }
+
+  @Delete('sessions')
+  @SchoolOrSuperAdminHost()
+  @Limit('session')
+  async logout(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Cookies('refreshToken') cookie?: string,
+  ) {
+    const client = clientOf(req);
+    await this.auth.logout(refreshTokenOf(req, cookie, client), req.schoolId);
+    if (client === 'web') clearRefreshToken(res);
+    return {};
+  }
+
+  // ── Password reset (teacher by email, student by login id) ─────────────────
+
+  @Post('teacher/password-reset/request')
+  @HttpCode(200)
+  @Limit('auth', 'passwordReset')
+  requestTeacherReset(
+    @SchoolId() schoolId: number,
+    @Body(new ZodBodyPipe(teacherPasswordResetRequestSchema)) dto: TeacherPasswordResetRequestData,
+  ) {
+    return this.resets.requestTeacher(schoolId, dto.email);
+  }
+
+  @Post('teacher/password-reset/check-code')
+  @HttpCode(200)
+  @Limit('auth', 'passwordReset')
+  async checkTeacherResetCode(
+    @Body(new ZodBodyPipe(teacherPasswordResetCodeVerifySchema))
+    dto: TeacherPasswordResetCodeVerifyData,
+  ) {
+    await this.resets.checkTeacherCode(dto.email, dto.code);
+    return null;
+  }
+
+  @Post('teacher/password-reset/verify')
+  @HttpCode(200)
+  @Limit('auth', 'passwordReset')
+  async verifyTeacherReset(
+    @SchoolId() schoolId: number,
+    @Body(new ZodBodyPipe(teacherPasswordUpdateSchema)) dto: TeacherPasswordUpdateData,
+  ) {
+    await this.resets.verifyTeacher(schoolId, dto.email, dto.code, dto.newPassword);
+    return null;
+  }
+
+  @Post('student/password-reset/request')
+  @HttpCode(200)
+  @Limit('auth', 'passwordReset')
+  requestStudentReset(
+    @SchoolId() schoolId: number,
+    @Body(new ZodBodyPipe(studentPasswordResetRequestSchema)) dto: StudentPasswordResetRequestData,
+  ) {
+    return this.resets.requestStudent(schoolId, dto.login_id);
+  }
+
+  @Post('student/password-reset/check-code')
+  @HttpCode(200)
+  @Limit('auth', 'passwordReset')
+  async checkStudentResetCode(
+    @Body(new ZodBodyPipe(studentPasswordResetCodeVerifySchema))
+    dto: StudentPasswordResetCodeVerifyData,
+  ) {
+    await this.resets.checkStudentCode(dto.login_id, dto.code);
+    return null;
+  }
+
+  @Post('student/password-reset/verify')
+  @HttpCode(200)
+  @Limit('auth', 'passwordReset')
+  async verifyStudentReset(
+    @SchoolId() schoolId: number,
+    @Body(new ZodBodyPipe(studentPasswordUpdateSchema)) dto: StudentPasswordUpdateData,
+  ) {
+    await this.resets.verifyStudent(schoolId, dto.login_id, dto.code, dto.newPassword);
+    return null;
+  }
+}

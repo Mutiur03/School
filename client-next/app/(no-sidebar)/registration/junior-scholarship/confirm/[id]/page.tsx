@@ -35,7 +35,7 @@ export default async function JuniorScholarshipConfirmPage({
     redirect('/');
   }
 
-  const pdfUrl = `/api/reg/junior-scholarship/form/${id}/pdf`;
+  const pdfUrl = `/api/registrations/junior-scholarship/${id}/pdf`;
 
   if (registration.status === 'approved') {
     return (

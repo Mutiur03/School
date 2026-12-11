@@ -1,6 +1,6 @@
 /**
  * Year-end results + promotion (Nest, admin only), verified against
- * server/src/nest/modules/promotion/ (promotions.controller.ts, graduations.controller.ts, dto/)
+ * apps/server/src/modules/promotion/ (promotions.controller.ts, graduations.controller.ts, dto/)
  * and dashboard/src/queries/promotion.queries.ts:
  *
  *   GET   /api/promotions/:year/stats                 counts for the three steps

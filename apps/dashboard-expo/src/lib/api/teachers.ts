@@ -1,6 +1,5 @@
 /**
- * Admin teacher endpoints (legacy Express), verified against server/src/modules/teacher/
- * teacher.route.ts + teacher.controller.ts + teacher.service.ts and
+ * Admin teacher endpoints (Nest, apps/server/src/modules/teacher/) and
  * dashboard/src/pages/Admin/TeacherList.tsx:
  *
  *   GET    /api/teachers?page&limit&search  optional auth; available teachers of this school,
@@ -9,13 +8,13 @@
  *   POST   /api/teachers { teachers: [form] }  admin; teacherFormSchema per row; emails must be
  *          new. Returns `{ teachers, inserted_count, excelBuffer }` (base64 credentials sheet,
  *          also emailed to the head). The web page ignores the sheet; so do we.
- *   PUT    /api/teachers/:id  admin; teacherFormSchema
+ *   PATCH  /api/teachers/:id  admin; teacherFormSchema
  *   DELETE /api/teachers/:id  admin
  *   POST   /api/teachers/password-rotations { teacherIds }  admin; new passwords for those
  *          teachers, returned as an .xlsx (also emailed to the head)
- *   GET    /api/teachers/head-message  public; { head_message, head_role, teacher { id, name,
+ *   GET    /api/head-message  public; { head_message, head_role, teacher { id, name,
  *          image } } of this school, or null
- *   POST   /api/teachers/head-message { teacherId?, message?, headRole? }  admin
+ *   PUT    /api/head-message { teacherId?, message?, headRole? }  admin
  */
 import type { ApiClient } from './client';
 import { ApiError } from './errors';
@@ -49,7 +48,7 @@ export const TEACHER_PATHS = {
   list: '/api/teachers',
   one: (id: number) => `/api/teachers/${id}`,
   rotations: '/api/teachers/password-rotations',
-  headMessage: '/api/teachers/head-message',
+  headMessage: '/api/head-message',
 } as const;
 
 export const HEAD_ROLES = ['Headmaster', 'Headmaster (Incharge)'] as const;
@@ -142,7 +141,7 @@ export function createTeachersApi(client: ApiClient) {
       return isObj(first) ? parseTeacherRow(first) : null;
     },
     async update(id: number, input: TeacherInput): Promise<void> {
-      await client.put<unknown>(TEACHER_PATHS.one(id), input);
+      await client.patch<unknown>(TEACHER_PATHS.one(id), input);
     },
     async remove(id: number): Promise<void> {
       await client.delete<unknown>(TEACHER_PATHS.one(id));
@@ -159,7 +158,7 @@ export function createTeachersApi(client: ApiClient) {
       return parseHeadMessage(await client.get<unknown>(TEACHER_PATHS.headMessage, { signal }));
     },
     async saveHeadMessage(body: HeadMessageInput): Promise<void> {
-      await client.post<unknown>(TEACHER_PATHS.headMessage, body);
+      await client.put<unknown>(TEACHER_PATHS.headMessage, body);
     },
   };
 }

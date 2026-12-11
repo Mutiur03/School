@@ -4,7 +4,7 @@
  *    read-only Professional Information (email, phone, designation, address) with the "only
  *    administrative staff" note, and the Digital Signature (upload under 1MB, remove).
  *  - Security: current / new / confirm password with show toggles, the strength meter and the
- *    four requirements, submit via POST /api/teachers/change-password.
+ *    four requirements, submit via PUT /api/teachers/me/password.
  *
  * Uploads use the web build's file input; native needs a picker module, so it says so instead.
  * After a photo / signature change the session is refreshed so the new keys show everywhere

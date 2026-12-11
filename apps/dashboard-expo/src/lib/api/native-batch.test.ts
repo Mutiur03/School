@@ -57,7 +57,7 @@ const file = (name: string, type: string): PickedFile => ({
 describe('exam routine PDF', () => {
   it('presigns with filename + contentType, PUTs to storage, saves the key', async () => {
     const h = harness((c) =>
-      path(c) === '/api/exams/presigned-url'
+      path(c) === '/api/exams/upload-url'
         ? ok({ uploadUrl: 'https://r2.test/put', key: 'schools/3/routines/r.pdf' })
         : path(c) === 'R2'
           ? new Response(null, { status: 200 })
@@ -69,9 +69,9 @@ describe('exam routine PDF', () => {
       h.fetchImpl,
     );
     assert.deepEqual(trail(h.calls), [
-      'GET /api/exams/presigned-url',
+      'GET /api/exams/upload-url',
       'PUT R2',
-      'POST /api/exams/uploadRoutinePDF/9',
+      'PUT /api/exams/9/routine',
     ]);
     const q = new URL(h.calls[0]!.url).searchParams;
     assert.equal(q.get('filename'), 'Routine.pdf');
@@ -89,7 +89,7 @@ describe('exam routine PDF', () => {
     );
     assert.equal(h.calls.length, 0);
     await createExamsApi(h.client).removeRoutine(9);
-    assert.deepEqual(trail(h.calls), ['DELETE /api/exams/removeRoutinePDF/9']);
+    assert.deepEqual(trail(h.calls), ['DELETE /api/exams/9/routine']);
   });
 });
 
@@ -109,21 +109,21 @@ describe('student photo', () => {
     );
     assert.equal(key, 'schools/3/students/5.jpg');
     assert.deepEqual(trail(h.calls), [
-      'POST /api/students/5/image/upload-url',
+      'GET /api/students/5/image/upload-url',
       'PUT R2',
       'PUT /api/students/5/image',
     ]);
-    const presign = h.calls[0]!.body as { key: string; contentType: string };
-    assert.match(presign.key, /^\d+-my-photo\.jpg$/);
-    assert.equal(presign.contentType, 'image/jpeg');
+    const presign = new URL(h.calls[0]!.url).searchParams;
+    assert.equal(presign.get('filename'), 'my photo.jpg');
+    assert.equal(presign.get('contentType'), 'image/jpeg');
     assert.deepEqual(h.calls[2]!.body, { key: 'schools/3/students/5.jpg' });
     noSchoolId(h.calls);
   });
 
-  it('removes with key null and refuses a non-image', async () => {
+  it('removes with DELETE and refuses a non-image', async () => {
     const h = harness(() => ok(null));
     await createStudentsApi(h.client).removeImage(5);
-    assert.deepEqual(h.calls[0]!.body, { key: null });
+    assert.deepEqual(trail(h.calls), ['DELETE /api/students/5/image']);
     await assert.rejects(
       createStudentsApi(h.client).uploadImage(5, file('a.pdf', 'application/pdf')),
       /image/,
@@ -143,7 +143,7 @@ describe('bulk creates from a spreadsheet', () => {
     );
     const row = { name: 'A' } as never;
     const r = await createStudentsApi(h.client).createMany([row, row, row]);
-    assert.deepEqual(trail(h.calls), ['POST /api/students/bulk']);
+    assert.deepEqual(trail(h.calls), ['POST /api/students']);
     assert.equal((h.calls[0]!.body as { students: unknown[] }).students.length, 3);
     assert.deepEqual([r.created, r.requested], [2, 3]);
   });
@@ -151,7 +151,7 @@ describe('bulk creates from a spreadsheet', () => {
   it('sends every subject in one addSubject request', async () => {
     const h = harness(() => ok(null));
     await createSubjectsApi(h.client).createMany([{ name: 'A' }, { name: 'B' }]);
-    assert.deepEqual(trail(h.calls), ['POST /api/sub/addSubject']);
+    assert.deepEqual(trail(h.calls), ['POST /api/subjects']);
     assert.deepEqual(h.calls[0]!.body, { subjects: [{ name: 'A' }, { name: 'B' }] });
   });
 });

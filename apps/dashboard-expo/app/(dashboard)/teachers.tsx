@@ -7,8 +7,8 @@
  * Edit / Delete). Rows can be selected (page checkbox) for Rotate passwords: POST
  * /api/teachers/password-rotations returns an .xlsx with the new credentials (saved / shared) and
  * the server also emails it to the head teacher.
- * Live data: GET/POST/PUT/DELETE /api/teachers. The form's Photo and Signature fields upload after
- * the teacher is saved (POST /api/teachers/{image,signature}/upload-url, presigned PUT, PUT
+ * Live data: GET/POST/PATCH/DELETE /api/teachers. The form's Photo and Signature fields upload after
+ * the teacher is saved (GET /api/teachers/:id/{image,signature}/upload-url, presigned PUT, PUT
  * /:id/{image,signature}; DELETE to remove), like the web uploadToR2. The web has no teacher
  * Excel import.
  */

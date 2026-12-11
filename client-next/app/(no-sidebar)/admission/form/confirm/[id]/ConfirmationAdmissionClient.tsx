@@ -25,7 +25,7 @@ function ConfirmationAdmissionClient({
 
     try {
       setConfirming(true);
-      const response = await axios.put(`/api/admission/form/${admission.id}/approve`, {
+      const response = await axios.patch(`/api/admission-forms/${admission.id}/status`, {
         status: 'approved',
       });
       if (response.data.success) {

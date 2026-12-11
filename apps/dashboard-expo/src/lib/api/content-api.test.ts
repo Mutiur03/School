@@ -1,6 +1,6 @@
 /**
  * Batch 6 clients: site PDFs, certificates, admissions, gallery and registrations. Exact paths,
- * methods and bodies (verified against server/src/modules/{citizen-charter,class-routine,syllabus,
+ * methods and bodies (verified against apps/server/src/modules/{citizen-charter,class-routine,syllabus,
  * admission,gallery,registration} and the Nest certificate controller), uploads going to the
  * presigned URL with no credentials, and no school id ever sent.
  */
@@ -190,7 +190,7 @@ describe('admissions', () => {
     const h = harness((c) =>
       c.url.startsWith('https://r2.test')
         ? new Response(null, { status: 200 })
-        : path(c) === '/api/admission/upload-url'
+        : path(c) === '/api/admission-settings/upload-url'
           ? legacy(presigned)
           : legacy({}),
     );
@@ -238,11 +238,11 @@ describe('admissions', () => {
       year: '',
       search: '',
     });
-    assert.equal(path(h2.calls[0]!), '/api/admission/form/excel');
+    assert.equal(path(h2.calls[0]!), '/api/admission-forms/excel');
     assert.deepEqual(query(h2.calls[0]!), { status: 'approved' });
   });
 
-  it('status uses /approve or /pending; delete by id', async () => {
+  it('status is one PATCH with the status; delete by id', async () => {
     const h = harness(() => legacy(null));
     const api = createAdmissionApi(h.client);
     await api.setStatus('7', 'approved');
@@ -251,9 +251,9 @@ describe('admissions', () => {
     assert.deepEqual(
       h.calls.map((c) => `${c.method} ${path(c)}`),
       [
-        'PUT /api/admission/form/7/approve',
-        'PUT /api/admission/form/7/pending',
-        'DELETE /api/admission/form/7',
+        'PATCH /api/admission-forms/7/status',
+        'PATCH /api/admission-forms/7/status',
+        'DELETE /api/admission-forms/7',
       ],
     );
   });
@@ -261,7 +261,7 @@ describe('admissions', () => {
   it('result upload: init, PUT each PDF, then save the keys under their list type', async () => {
     const h = harness((c) => {
       if (c.url.startsWith('https://r2.test')) return new Response(null, { status: 200 });
-      if (path(c) === '/api/admission-result/upload')
+      if (path(c) === '/api/admission-results/upload-urls')
         return raw({
           success: true,
           data: [
@@ -305,8 +305,8 @@ describe('admissions', () => {
     assert.deepEqual(
       [save.method, path(save), save.body],
       [
-        'PUT',
-        '/api/admission-result/3',
+        'PATCH',
+        '/api/admission-results/3',
         {
           class_name: '6',
           admission_year: 2026,
@@ -366,7 +366,7 @@ describe('admissions', () => {
     const MB = 1024 * 1024;
     const h = harness((c) => {
       const p = new URL(c.url);
-      if (p.pathname === '/api/admission-result/upload')
+      if (p.pathname === '/api/admission-results/upload-urls')
         return raw({
           success: true,
           data: [
@@ -381,17 +381,17 @@ describe('admissions', () => {
             },
           ],
         });
-      if (p.pathname === '/api/admission-result/multipart/sign-part') {
+      if (p.pathname === '/api/admission-results/multipart/part-urls') {
         const n = (c.body as { partNumber: number }).partNumber;
-        return raw({ success: true, url: `https://r2.test/part-${n}` });
+        return legacy({ url: `https://r2.test/part-${n}` });
       }
       if (p.host === 'r2.test')
         return new Response(null, {
           status: 200,
           headers: { ETag: `"etag-${p.pathname.slice(6)}"` },
         });
-      if (p.pathname === '/api/admission-result/multipart/complete')
-        return raw({ success: true, key: '1/admission/m.pdf' });
+      if (p.pathname === '/api/admission-results/multipart/completions')
+        return legacy({ key: '1/admission/m.pdf' });
       return legacy({});
     });
     const labels: string[] = [];
@@ -408,15 +408,15 @@ describe('admissions', () => {
       (c) => `${c.method} ${new URL(c.url).host === 'r2.test' ? c.url : path(c)}`,
     );
     assert.deepEqual(paths, [
-      'POST /api/admission-result/upload',
-      'POST /api/admission-result/multipart/sign-part',
+      'POST /api/admission-results/upload-urls',
+      'POST /api/admission-results/multipart/part-urls',
       'PUT https://r2.test/part-1',
-      'POST /api/admission-result/multipart/sign-part',
+      'POST /api/admission-results/multipart/part-urls',
       'PUT https://r2.test/part-2',
-      'POST /api/admission-result/multipart/sign-part',
+      'POST /api/admission-results/multipart/part-urls',
       'PUT https://r2.test/part-3',
-      'POST /api/admission-result/multipart/complete',
-      'POST /api/admission-result',
+      'POST /api/admission-results/multipart/completions',
+      'POST /api/admission-results',
     ]);
     assert.equal(
       h.calls.some((c) => c.url.includes('evil.test')),
@@ -444,13 +444,13 @@ describe('admissions', () => {
   it('result upload: a part without an ETag aborts before complete', async () => {
     const h = harness((c) => {
       const p = new URL(c.url);
-      if (p.pathname === '/api/admission-result/upload')
+      if (p.pathname === '/api/admission-results/upload-urls')
         return raw({
           success: true,
           data: [{ type: 'merit_list', success: true, mode: 'multipart', key: 'k', uploadId: 'u' }],
         });
-      if (p.pathname.endsWith('/sign-part'))
-        return raw({ success: true, url: 'https://r2.test/p' });
+      if (p.pathname.endsWith('/part-urls'))
+        return legacy({ url: 'https://r2.test/p' });
       return new Response(null, { status: 200 });
     });
     await assert.rejects(
@@ -593,7 +593,7 @@ describe('registrations', () => {
       sections: ['A', 'B'],
       search: '',
     });
-    assert.equal(path(h.calls[0]!), '/api/reg/class-9/form');
+    assert.equal(path(h.calls[0]!), '/api/registrations/class-9');
     assert.deepEqual(query(h.calls[0]!), {
       page: '1',
       limit: '50',
@@ -602,7 +602,7 @@ describe('registrations', () => {
       section: '',
     });
     await api.export(cfg9, 'photos', { year: '2027', status: [], sections: ['B'], search: 'x' });
-    assert.equal(path(h.calls[1]!), '/api/reg/class-9/form/export-photos');
+    assert.equal(path(h.calls[1]!), '/api/registrations/class-9/export/photos');
     assert.deepEqual(query(h.calls[1]!), { ssc_year: '2027', status: 'all', section: 'B' });
   });
 
@@ -661,17 +661,17 @@ describe('registrations', () => {
     await api.removeNotice(REG_CONFIG['junior-scholarship'], '2026');
     assert.deepEqual(
       [h.calls[1]!.method, path(h.calls[1]!), query(h.calls[1]!)],
-      ['DELETE', '/api/reg/junior-scholarship/notice', { jse_year: '2026' }],
+      ['DELETE', '/api/registration-settings/junior-scholarship/notice', { jse_year: '2026' }],
     );
     noSchoolId(h.calls);
   });
 
-  it('status is PUT /form/:id/status with the status in the body', async () => {
+  it('status is PATCH /:id/status with the status in the body', async () => {
     const h = harness(() => legacy(null));
     await createRegistrationApi(h.client).setStatus(REG_CONFIG['class-6'], '12', 'approved');
     assert.deepEqual(
       [h.calls[0]!.method, path(h.calls[0]!), h.calls[0]!.body],
-      ['PUT', '/api/reg/class-6/form/12/status', { status: 'approved' }],
+      ['PATCH', '/api/registrations/class-6/12/status', { status: 'approved' }],
     );
   });
 });

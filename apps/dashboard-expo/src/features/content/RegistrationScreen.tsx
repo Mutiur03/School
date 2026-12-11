@@ -4,7 +4,7 @@
  * (server-paged list with search, Status / Section filters, sort, details, PDF, approve / mark
  * pending, delete, server-built Excel / photos exports) and a Settings tab (per-year settings:
  * open switch, section roll ranges, notice PDF, instructions, classmates list).
- * Live data: /api/reg/<variant>, /api/reg/<variant>/form/* (src/lib/api/registration.ts).
+ * Live data: /api/registration-settings/<variant>, /api/registrations/<variant>/* (src/lib/api/registration.ts).
  */
 import { zodResolver } from '@hookform/resolvers/zod';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';

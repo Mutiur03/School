@@ -1258,7 +1258,7 @@ function Form({ id, settings, initialAdmissionRecord }: FormProps) {
       // console.log(photo);
 
       try {
-        const uploadRes = await axios.post('/api/admission/form/upload-url', {
+        const uploadRes = await axios.post('/api/admission-forms/upload-url', {
           filename: photo.name,
           filetype: photo.type,
           year: data.admission_year || admissionSettings?.admission_year,
@@ -1269,7 +1269,7 @@ function Form({ id, settings, initialAdmissionRecord }: FormProps) {
         });
 
         if (uploadRes.data.success) {
-          const { url, key } = uploadRes.data;
+          const { url, key } = uploadRes.data.data;
           await axios.put(url, photo, {
             headers: { 'Content-Type': photo.type },
           });
@@ -1296,8 +1296,8 @@ function Form({ id, settings, initialAdmissionRecord }: FormProps) {
         payload.id = id;
       }
 
-      const url = isEditMode ? `/api/admission/form/${id}` : '/api/admission/form';
-      const method = isEditMode ? 'put' : 'post';
+      const url = isEditMode ? `/api/admission-forms/${id}` : '/api/admission-forms';
+      const method = isEditMode ? 'patch' : 'post';
       const response = await axios({
         method: method,
         url: url,
@@ -1349,8 +1349,12 @@ function Form({ id, settings, initialAdmissionRecord }: FormProps) {
       if (axios.isAxiosError(error) && error.response) {
         const errorData = error.response.data;
 
-        if (errorData.duplicates && errorData.duplicates.length > 0) {
-          setDuplicates(errorData.duplicates);
+        // Duplicate errors carry `{ field, message }` entries in `errors` (validation issues use `path`).
+        const duplicateList = Array.isArray(errorData.errors)
+          ? errorData.errors.filter((e: { field?: unknown }) => typeof e?.field === 'string')
+          : [];
+        if (duplicateList.length > 0) {
+          setDuplicates(duplicateList);
         }
 
         if (errorData.error) {

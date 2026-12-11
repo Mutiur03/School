@@ -126,7 +126,7 @@ describe('students: bulk, rotation, certificates, TC, alumni', () => {
     assert.equal(path(h.calls[0]!), '/api/students/password-rotations');
     assert.deepEqual(h.calls[0]?.body, { studentIds: [8, 9] });
   });
-  it('testimonial is a POST returning the PDF; TC and reactivate are plain POSTs', async () => {
+  it('testimonial is a POST returning the PDF; TC and reactivate PATCH `available`', async () => {
     const h = harness((c) =>
       path(c).endsWith('testimonials') ? bytes('application/pdf') : ok({}),
     );
@@ -138,10 +138,11 @@ describe('students: bulk, rotation, certificates, TC, alumni', () => {
       h.calls.map((c) => `${c.method} ${path(c)}`),
       [
         'POST /api/students/12/testimonials',
-        'POST /api/students/12/tc',
-        'POST /api/students/12/reactivate',
+        'PATCH /api/students/12',
+        'PATCH /api/students/12',
       ],
     );
+    assert.deepEqual([h.calls[1]?.body, h.calls[2]?.body], [{ available: false }, { available: true }]);
     noSchoolId(h.calls);
   });
   it('alumni parses rows and rejects a non-array', async () => {
@@ -177,8 +178,8 @@ describe('teachers: rotation and head message', () => {
     assert.equal(m.teacher?.id, 4);
     assert.equal(m.message, 'হ্যালো।');
     await api.saveHeadMessage({ teacherId: 4, message: 'x', headRole: 'Headmaster' });
-    assert.equal(h.calls[1]?.method, 'POST');
-    assert.equal(path(h.calls[1]!), '/api/teachers/head-message');
+    assert.equal(h.calls[1]?.method, 'PUT');
+    assert.equal(path(h.calls[1]!), '/api/head-message');
     noSchoolId(h.calls);
   });
   it('headMessageBody sends only set fields, trimmed; null when empty', () => {

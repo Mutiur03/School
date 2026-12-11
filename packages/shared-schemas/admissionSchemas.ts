@@ -59,6 +59,73 @@ export const admissionPhotoUploadSchema = z.object({
   serialNo: z.string().optional(),
 });
 
+const formText = (max: number) => z.string().max(max).nullish();
+
+/**
+ * Public admission form (create + edit). Mirrors the `admission_form` columns the applicant may
+ * set; anything else (id, status, school_id, timestamps) is stripped, so a public body can never
+ * set them. Status changes go through `admissionFormStatusSchema`.
+ */
+export const admissionFormSchema = z.object({
+  student_name_bn: formText(100),
+  student_nick_name_bn: formText(50),
+  student_name_en: formText(100),
+  birth_reg_no: formText(17),
+  registration_no: formText(50),
+  father_name_bn: formText(100),
+  father_name_en: formText(100),
+  father_nid: formText(17),
+  father_phone: formText(11),
+  mother_name_bn: formText(100),
+  mother_name_en: formText(100),
+  mother_nid: formText(17),
+  mother_phone: formText(11),
+  birth_day: formText(2),
+  birth_month: formText(2),
+  blood_group: formText(10),
+  email: formText(100),
+  religion: formText(50),
+  present_district: formText(50),
+  present_upazila: formText(50),
+  present_post_office: formText(100),
+  present_post_code: formText(4),
+  present_village_road: formText(200),
+  permanent_district: formText(50),
+  permanent_upazila: formText(50),
+  permanent_post_office: formText(100),
+  permanent_post_code: formText(4),
+  permanent_village_road: formText(200),
+  guardian_name: formText(100),
+  guardian_phone: formText(11),
+  guardian_relation: formText(50),
+  guardian_nid: formText(17),
+  guardian_district: formText(50),
+  guardian_upazila: formText(50),
+  guardian_post_office: formText(100),
+  guardian_post_code: formText(4),
+  guardian_village_road: formText(200),
+  prev_school_name: formText(200),
+  prev_school_district: formText(50),
+  prev_school_upazila: formText(50),
+  section_in_prev_school: formText(10),
+  roll_in_prev_school: formText(20),
+  prev_school_passing_year: formText(4),
+  father_profession: formText(100),
+  mother_profession: formText(100),
+  parent_income: formText(100),
+  admission_class: formText(50),
+  list_type: formText(50),
+  admission_user_id: formText(50),
+  serial_no: formText(50),
+  qouta: formText(50),
+  whatsapp_number: formText(11),
+  photo_path: formText(255),
+  admission_year: admissionSettingsYearSchema.nullish(),
+});
+
+/** Admin: any status. The public applicant may only self-confirm (pending → approved). */
+export const admissionFormStatusSchema = z.object({ status: z.enum(['pending', 'approved']) });
+
 const admissionResultListTypeSchema = z.enum(['merit_list', 'waiting_list_1', 'waiting_list_2']);
 
 const admissionResultYearSchema = z
@@ -130,6 +197,8 @@ export type AdmissionResultMultipartSignData = z.infer<typeof admissionResultMul
 export type AdmissionResultMultipartCompleteData = z.infer<
   typeof admissionResultMultipartCompleteSchema
 >;
+export type AdmissionFormData = z.infer<typeof admissionFormSchema>;
+export type AdmissionFormStatusData = z.infer<typeof admissionFormStatusSchema>;
 export type AdmissionPhotoUploadData = z.infer<typeof admissionPhotoUploadSchema>;
 
 export const admissionSettingsDefaultValues: AdmissionSettingsFormInput = {

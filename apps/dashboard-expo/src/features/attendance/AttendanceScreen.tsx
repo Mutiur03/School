@@ -3,7 +3,7 @@
  * /teacher on the web): class / section / month / year pickers, "Today" summary card, a
  * SectionCard sheet with a visible-days strip (Today / All), today's column editable as
  * present/absent, past days read-only, legend, an unsaved-changes bar with Discard, and
- * "Save & send SMS" (POST /api/attendance/save-and-send, the same call the web page makes).
+ * "Save & send SMS" (POST /api/attendance with an `sms` block).
  *
  * Desktop: the web table (sticky Roll + Student, one column per visible day, mark-all header).
  * Phones: a list with large Present / Absent toggles for today and the visible past days as

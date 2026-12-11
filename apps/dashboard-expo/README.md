@@ -4,7 +4,7 @@ Foundation for the new School dashboard: **Expo SDK 57 + React Native 0.86 + Rea
 Expo Router + strict TypeScript**, targeting web, Android and iOS from one codebase.
 
 The existing Vite dashboard (`../../dashboard`) stays in production until this app reaches parity.
-The backend (`../../server`) and the public site (`../../client-next`) are untouched.
+The backend (`../server`) and the public site (`../../client-next`) are untouched.
 
 > Status: school-code onboarding, login (admin / teacher / student), role routing, the admin
 > overview, attendance, and admin students / teachers / subjects / notices / events / holidays
@@ -390,7 +390,7 @@ What it does:
 Native requests send `X-Client: native` and no cookies (`credentials: 'omit'`). The server
 returns `{ accessToken, refreshToken, user }`; every refresh rotates the refresh token, and the
 new one is stored before it is used. Re-presenting a spent token revokes the session family
-(server reuse detection), so refreshes are single-flight. See `server/docs/native-auth.md`.
+(server reuse detection), so refreshes are single-flight. See `apps/server/docs/native-auth.md`.
 
 ### School codes and tenant
 
@@ -419,7 +419,7 @@ The lookup then answers `{ target: 'platform' }` (`resolveCodeLookup` in
 feature, the code shows the same "code not found" as any unknown code. The code only opens the
 sign-in screen; it grants nothing. Opening it signs out any school session, clears that school's cache and storage, stores
 `{ kind: 'platform', host, apiBaseUrl }` in `sd.school-selection` and opens `/platform-login`
-(email + password, POST /api/auth/super_admin/sessions; refresh and logout are the normal
+(email + password, POST /api/platform/sessions; refresh and logout are the normal
 session endpoints, so native uses SecureStore + body refresh tokens as for schools).
 
 - Tenant key `_platform.<host>`: its own SecureStore slot (`sd.t._platform.<host>.session`),
@@ -432,7 +432,7 @@ session endpoints, so native uses SecureStore + body refresh tokens as for schoo
   school is signed out too. The server enforces the same (`authenticate(['super_admin'])` plus
   the super-admin host check); the app does not relax anything.
 - Logout and "Use a school code instead" forget the platform choice and go back to `/join`.
-- The user menu's "App sign-in code" reads `GET /api/auth/super_admin/platform-code`
+- The user menu's "App sign-in code" reads `GET /api/platform/access-code`
   (super_admin + super-admin host). An older server, or one without the code, shows "Not set up".
 - Pages: Overview, Schools (profile, domains, branding, admins, billing, SMS, tools), Exam
   types, SMS. Every tenant-affecting action asks first (`src/features/platform/confirm-gate.ts`:

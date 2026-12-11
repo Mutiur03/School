@@ -1,5 +1,5 @@
 /**
- * Gallery (Nest REST), verified against server/src/nest/modules/gallery/gallery.controller.ts and
+ * Gallery (Nest REST), verified against apps/server/src/modules/gallery/gallery.controller.ts and
  * dashboard/src/pages/Admin/{Gallery,GalleryModeration}.tsx:
  *
  *   GET    /api/gallery                          approved photos → { events: {title: img[]},

@@ -1,6 +1,6 @@
 /**
  * A school's admin accounts (SchoolManagement.tsx "Admins" tab): list, delete, add.
- * GET/POST/DELETE /api/auth/super_admin/schools/:schoolId/admins. Add and delete are confirmed and
+ * GET/POST/DELETE /api/platform/schools/:schoolId/admins. Add and delete are confirmed and
  * single-flight; the server validates addAdminSchema again.
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';

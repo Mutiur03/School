@@ -3,7 +3,7 @@
  * head ("{name} · {role} · shown on the public site"), the Headmaster card (teacher select +
  * role radio), the Message card (বাণী, 12 rows, chars / words / paragraphs counter), the green
  * Preview card as the public page shows it, and the "Unsaved changes" bar (Discard / Save).
- * Live data: GET /api/teachers/head-message (public, this school), POST (admin), teachers from
+ * Live data: GET /api/head-message (public, this school), PUT (admin), teachers from
  * GET /api/teachers.
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';

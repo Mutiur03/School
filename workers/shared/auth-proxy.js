@@ -2,7 +2,7 @@
 
 export const LOGIN_PATHS = new Set([
   '/api/auth/admin/sessions',
-  '/api/auth/super_admin/sessions',
+  '/api/platform/sessions',
   '/api/auth/teacher/sessions',
   '/api/auth/student/sessions',
 ]);

@@ -675,7 +675,7 @@ export default function ConfirmationClient(props: ConfirmationClientProps) {
 
     try {
       setConfirming(true);
-      const response = await axios.put(`/api/reg/${kind}/form/${registration.id}/status`, {
+      const response = await axios.patch(`/api/registrations/${kind}/${registration.id}/status`, {
         status: 'approved',
       });
 

@@ -4,8 +4,8 @@
  * their main subject) and the add/edit dialog (name, class, marks, type, parent, priority,
  * assessment, marking scheme with CQ/MCQ/Practical breakdown, group for classes 9-10). Values are
  * checked with the shared subjectFormSchema, the schema the server validates with. An empty year
- * can be cloned from the previous one (POST /api/sub/clone).
- * Live data: GET /api/sub/getSubjects (all years, filtered here), add/update/delete/clone.
+ * can be cloned from the previous one (POST /api/subjects/clones).
+ * Live data: GET /api/subjects (all years, filtered here), add/update/delete/clone.
  * Not ported yet: Excel import.
  */
 import { useQuery } from '@tanstack/react-query';

@@ -1,7 +1,7 @@
 /**
  * Add / edit student form model, mirroring dashboard/src/pages/Admin/StudentList.tsx: values are
  * the shared `studentFormSchema` shape (strings, as typed), defaults come from the list row, and
- * submit splits them into the personal body (PUT /api/students/:id) and the academic body
+ * submit splits them into the personal body (PATCH /api/students/:id) and the academic body
  * (PATCH /api/enrollments/:id) exactly like the web `formMutation`.
  */
 import type { StudentFormSchemaData } from '@school/shared-schemas';

@@ -1,5 +1,5 @@
 /**
- * Admin notices (Nest REST), verified against server/src/nest/modules/notice/ and
+ * Admin notices (Nest REST), verified against apps/server/src/modules/notice/ and
  * dashboard/src/queries/notice.queries.ts + pages/Admin/Notice.tsx:
  *
  *   GET    /api/notices                           public, school from host, newest first

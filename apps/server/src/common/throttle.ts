@@ -1,0 +1,110 @@
+import type { ExecutionContext } from '@nestjs/common';
+import {
+  Throttle,
+  ThrottlerStorageService,
+  type ThrottlerModuleOptions,
+  type ThrottlerStorage,
+} from '@nestjs/throttler';
+import type Redis from 'ioredis';
+
+const dev = process.env.NODE_ENV === 'development';
+const QUARTER_HOUR = 15 * 60 * 1000;
+
+/**
+ * Per-IP budgets. `global` applies to every route; the others only to routes that opt in with
+ * `@Limit('name')` and are shared by every route using that name.
+ */
+export const LIMITS = {
+  global: {
+    limit: dev ? 5000 : 1000,
+    ttl: 60 * 60 * 1000,
+    message: 'Too many requests, please try again after an hour',
+  },
+  // Login and super-admin routes share one bucket.
+  auth: {
+    limit: dev ? 500 : 100,
+    ttl: QUARTER_HOUR,
+    message: 'Too many attempts, please try again after 15 minutes',
+  },
+  // Refresh is polled by the dashboard (token expiry, offline retry, multi-tab); keep it off the
+  // login bucket so idle sessions do not lock users out of auth.
+  session: {
+    limit: dev ? 2000 : 600,
+    ttl: QUARTER_HOUR,
+    message: 'Too many session requests, please try again after 15 minutes',
+  },
+  passwordReset: {
+    limit: 15,
+    ttl: QUARTER_HOUR,
+    message: 'Too many password reset attempts, please try again after 15 minutes',
+  },
+  // Public school-code lookup; Redis-backed so every server process shares the budget.
+  lookup: {
+    limit: 10,
+    ttl: QUARTER_HOUR,
+    message: 'Too many attempts. Please try again later.',
+  },
+} as const;
+
+export type LimitName = keyof typeof LIMITS;
+export const LOOKUP_KEY_PREFIX = 'rl:school-code-lookup:';
+
+/** `@Limit('auth', 'passwordReset')`: count the request against those named budgets. */
+export const Limit = (...names: Exclude<LimitName, 'global'>[]) =>
+  Throttle(
+    Object.fromEntries(names.map((n) => [n, { limit: LIMITS[n].limit, ttl: LIMITS[n].ttl }])),
+  );
+
+const SKIP_GLOBAL = ['/api/sms/settings/public', '/api/health', '/api/marksheets/exams/'];
+
+const optedIn = (name: string) => (ctx: ExecutionContext) =>
+  !(
+    Reflect.hasMetadata(`THROTTLER:LIMIT${name}`, ctx.getHandler()) ||
+    Reflect.hasMetadata(`THROTTLER:LIMIT${name}`, ctx.getClass())
+  );
+
+/** In-memory (per process) for every budget except `lookup`, which lives in Redis. */
+export class ThrottleStorage implements ThrottlerStorage {
+  private readonly memory = new ThrottlerStorageService();
+
+  constructor(private readonly redis: Pick<Redis, 'multi'>) {}
+
+  async increment(
+    key: string,
+    ttl: number,
+    limit: number,
+    blockDuration: number,
+    name: string,
+  ): ReturnType<ThrottlerStorage['increment']> {
+    if (name !== 'lookup') return this.memory.increment(key, ttl, limit, blockDuration, name);
+
+    const k = LOOKUP_KEY_PREFIX + key.slice('lookup:'.length);
+    const res = await this.redis.multi().incr(k).pexpire(k, ttl, 'NX').pttl(k).exec();
+    if (!res) throw new Error('rate limit store: transaction aborted');
+    const totalHits = Number(res[0]?.[1] ?? 0);
+    const pttl = Number(res[2]?.[1] ?? ttl);
+    const timeToExpire = Math.ceil((pttl > 0 ? pttl : ttl) / 1000);
+    const isBlocked = totalHits > limit;
+    return { totalHits, timeToExpire, isBlocked, timeToBlockExpire: isBlocked ? timeToExpire : 0 };
+  }
+}
+
+export const throttlerOptions = (redis: Pick<Redis, 'multi'>): ThrottlerModuleOptions => ({
+  throttlers: (Object.keys(LIMITS) as LimitName[]).map((name) => ({
+    name,
+    limit: LIMITS[name].limit,
+    ttl: LIMITS[name].ttl,
+    blockDuration: 0, // plain sliding window: no extra lock-out after the limit is hit
+    skipIf:
+      name === 'global'
+        ? (ctx) => {
+            const req = ctx.switchToHttp().getRequest<{ originalUrl?: string; url: string }>();
+            return SKIP_GLOBAL.some((part) => (req.originalUrl || req.url).includes(part));
+          }
+        : optedIn(name),
+  })),
+  // Key per budget name + IP, so routes sharing a name share the bucket.
+  generateKey: (_ctx, tracker, name) => `${name}:${tracker}`,
+  errorMessage: (_ctx, detail) => LIMITS[detail.key.split(':')[0] as LimitName].message,
+  storage: new ThrottleStorage(redis),
+});

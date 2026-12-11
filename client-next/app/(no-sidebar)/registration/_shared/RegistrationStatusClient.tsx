@@ -82,7 +82,7 @@ export default function RegistrationStatusClient({
   async function onSubmit(body: RegistrationLookupData) {
     setNotFound(false);
     try {
-      const { data } = await axios.post(`/api/reg/${classSlug}/form/find`, body);
+      const { data } = await axios.post(`/api/registrations/${classSlug}/lookup`, body);
       const id = data.data?.id as string | undefined;
       if (!id) {
         setNotFound(true);

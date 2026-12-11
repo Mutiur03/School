@@ -1,18 +1,18 @@
 /**
- * Class 6 / 8 / 9 and Junior Scholarship registrations (legacy Express, one factory each),
- * verified against server/src/modules/registration/** and dashboard/src/pages/Admin/ClassRegForm:
+ * Class 6 / 8 / 9 and Junior Scholarship registrations (Nest: one generic module, the program
+ * is a path segment), verified against apps/server/src/modules/registration/**:
  *
- *   GET    /api/reg/<v>?<yearField>=YYYY         public; the year's settings row (id 0 = none
- *                                                yet, defaults filled in); no year = latest
- *   POST   /api/reg/<v> { …settings, notice_key? }    admin; upsert for that year
- *   DELETE /api/reg/<v>/notice?<yearField>=YYYY    admin; removes that year's notice
- *   POST   /api/reg/<v>/upload-url { filename, filetype }   admin → { uploadUrl, key }
- *   GET    /api/reg/<v>/form?page&limit&<yearParam>&status&section&search&sort&order   admin
+ *   GET    /api/registration-settings/<v>?<yearField>=YYYY   public; the year's settings row
+ *                                                (id 0 = none yet, defaults filled in); no year = latest
+ *   PUT    /api/registration-settings/<v> { …settings, notice_key? }   admin; upsert for that year
+ *   DELETE /api/registration-settings/<v>/notice?<yearField>=YYYY      admin; removes that year's notice
+ *   POST   /api/registration-settings/<v>/notice-upload-url { filename, filetype }   admin → { uploadUrl, key }
+ *   GET    /api/registrations/<v>?page&limit&<yearParam>&status&section&search&sort&order   admin
  *          → { data, meta { total, pending, approved, totalPages } }
- *   PUT    /api/reg/<v>/form/:id/status { status }  (status guard server-side)
- *   DELETE /api/reg/<v>/form/:id                admin
- *   GET    /api/reg/<v>/form/:id/pdf            PDF
- *   GET    /api/reg/<v>/form/export | /export-photos ?status&section&<yearParam>   admin;
+ *   PATCH  /api/registrations/<v>/:id/status { status }  (status guard server-side)
+ *   DELETE /api/registrations/<v>/:id                admin
+ *   GET    /api/registrations/<v>/:id/pdf            PDF
+ *   GET    /api/registrations/<v>/export | /export/photos ?status&section&<yearParam>   admin;
  *          .xlsx / .zip built by the server
  *
  * Saving settings writes `notice: null` unless a notice_key is sent, so the current stored key
@@ -46,7 +46,7 @@ export interface RegConfig {
 export const REG_CONFIG: Record<RegVariant, RegConfig> = {
   'class-6': {
     variant: 'class-6',
-    base: '/api/reg/class-6',
+    base: '/api/registration-settings/class-6',
     title: 'Class 6 Registration',
     yearField: 'class6_year',
     listYearParam: 'class6_year',
@@ -59,7 +59,7 @@ export const REG_CONFIG: Record<RegVariant, RegConfig> = {
   },
   'class-8': {
     variant: 'class-8',
-    base: '/api/reg/class-8',
+    base: '/api/registration-settings/class-8',
     title: 'Class 8 Registration',
     yearField: 'class8_year',
     listYearParam: 'class8_year',
@@ -72,7 +72,7 @@ export const REG_CONFIG: Record<RegVariant, RegConfig> = {
   },
   'class-9': {
     variant: 'class-9',
-    base: '/api/reg/class-9',
+    base: '/api/registration-settings/class-9',
     title: 'Class 9 Registration',
     yearField: 'ssc_year',
     listYearParam: 'ssc_year',
@@ -85,7 +85,7 @@ export const REG_CONFIG: Record<RegVariant, RegConfig> = {
   },
   'junior-scholarship': {
     variant: 'junior-scholarship',
-    base: '/api/reg/junior-scholarship',
+    base: '/api/registration-settings/junior-scholarship',
     title: 'Junior Scholarship Exam',
     yearField: 'jse_year',
     listYearParam: 'jse_year',
@@ -236,7 +236,7 @@ export interface RegSettingsInput {
   classmates_source: 'default' | 'custom';
 }
 
-/** Body for POST /api/reg/<v>: the year under its own key, reg_open as the web sends it. */
+/** Body for PUT /api/registration-settings/<v>: the year under its own key, reg_open as the web sends it. */
 export function regSettingsBody(
   cfg: RegConfig,
   input: RegSettingsInput,
@@ -261,7 +261,7 @@ export function regSettingsBody(
 export const reusableKey = (k: string | null) => (k && !/^https?:\/\//i.test(k) ? k : null);
 
 export function createRegistrationApi(client: ApiClient, fetchImpl?: typeof fetch) {
-  const form = (cfg: RegConfig) => `${cfg.base}/form`;
+  const form = (cfg: RegConfig) => `/api/registrations/${cfg.variant}`;
   return {
     async settings(cfg: RegConfig, year: string | null, signal?: AbortSignal) {
       const fallback = Number(year) || new Date().getFullYear();
@@ -288,17 +288,17 @@ export function createRegistrationApi(client: ApiClient, fetchImpl?: typeof fetc
         if (!isPdf(notice)) {
           throw new ApiError({ kind: 'config', message: 'Notice must be a PDF', path: cfg.base });
         }
-        const data = await client.post<unknown>(`${cfg.base}/upload-url`, {
+        const data = await client.post<unknown>(`${cfg.base}/notice-upload-url`, {
           filename: notice.name,
           filetype: 'application/pdf',
         });
-        const p = parsePresigned(data, `${cfg.base}/upload-url`);
+        const p = parsePresigned(data, `${cfg.base}/notice-upload-url`);
         await putToPresignedUrl(p.uploadUrl, { ...notice, type: 'application/pdf' }, fetchImpl);
         key = p.key;
       }
-      await client.post<unknown>(cfg.base, regSettingsBody(cfg, input, key));
+      await client.put<unknown>(cfg.base, regSettingsBody(cfg, input, key));
     },
-    /** DELETE /api/reg/<v>/notice?<yearField>: removes that year's notice PDF. */
+    /** DELETE /api/registration-settings/<v>/notice?<yearField>: removes that year's notice PDF. */
     async removeNotice(cfg: RegConfig, year: string): Promise<void> {
       await client.delete<unknown>(`${cfg.base}/notice`, { query: { [cfg.yearField]: year } });
     },
@@ -309,7 +309,7 @@ export function createRegistrationApi(client: ApiClient, fetchImpl?: typeof fetc
       );
     },
     async setStatus(cfg: RegConfig, id: string, status: RegStatus): Promise<void> {
-      await client.put<unknown>(`${form(cfg)}/${encodeURIComponent(id)}/status`, { status });
+      await client.patch<unknown>(`${form(cfg)}/${encodeURIComponent(id)}/status`, { status });
     },
     async remove(cfg: RegConfig, id: string): Promise<void> {
       await client.delete<unknown>(`${form(cfg)}/${encodeURIComponent(id)}`);
@@ -326,7 +326,7 @@ export function createRegistrationApi(client: ApiClient, fetchImpl?: typeof fetc
       p: Omit<RegListParams, 'page' | 'limit'>,
     ): Promise<ArrayBuffer> {
       return client.get<ArrayBuffer>(
-        `${form(cfg)}/${kind === 'sheet' ? 'export' : 'export-photos'}`,
+        `${form(cfg)}/${kind === 'sheet' ? 'export' : 'export/photos'}`,
         {
           query: regFilterQuery(cfg, p),
           responseType: 'arrayBuffer',

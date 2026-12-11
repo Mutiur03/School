@@ -1,31 +1,30 @@
 /**
- * Admissions (legacy Express), verified against server/src/modules/admission/** and
- * dashboard/src/pages/Admin/{Admission,AdmissionSettings,AdmissionResult}.tsx:
+ * Admissions (Nest, apps/server/src/modules/admission/**). All replies use the `{ success, data }`
+ * envelope the client unwraps.
  *
- *   GET    /api/admission                       public; the settings row, raw (no envelope) or null
- *   PUT    /api/admission { …settings, notice_key? }   admin; validated by admissionSettingsSchema
- *   DELETE /api/admission                       admin; removes the notice PDF
- *   POST   /api/admission/upload-url { filename, filetype }   admin → { uploadUrl, key } (PDF)
+ *   GET    /api/admission-settings              public; the settings row
+ *   PUT    /api/admission-settings { …settings, notice_key? }   admin; admissionSettingsSchema
+ *   DELETE /api/admission-settings/notice       admin; removes the notice PDF
+ *   POST   /api/admission-settings/upload-url { filename, filetype }   admin → { uploadUrl, key } (PDF)
  *
- *   GET    /api/admission/form?page&limit&status&class&admission_year&search&sort&order   admin
- *          → { data: { data: rows, meta { total, pending, approved, page, limit, totalPages } } }
- *   PUT    /api/admission/form/:id/approve | /:id/pending     admin (status guard server-side)
- *   DELETE /api/admission/form/:id              admin
- *   GET    /api/admission/form/:id/pdf          PDF
- *   GET    /api/admission/form/excel?…filters   admin; .xlsx built by the server
- *   GET    /api/admission/form/images-export?…  admin; .zip of photos
+ *   GET    /api/admission-forms?page&limit&status&class&admission_year&search&sort&order   admin
+ *          → { data: rows, meta { total, pending, approved, page, limit, totalPages } }
+ *   PATCH  /api/admission-forms/:id/status { status: 'approved' | 'pending' }   admin
+ *   DELETE /api/admission-forms/:id             admin
+ *   GET    /api/admission-forms/:id/pdf         PDF
+ *   GET    /api/admission-forms/excel?…filters  admin; .xlsx built by the server
+ *   GET    /api/admission-forms/photos?…        admin; .zip of photos
  *
- *   GET    /api/admission-result                public; raw array
- *   POST   /api/admission-result/upload { files[{filename,contentType,fileSize,type}],
+ *   GET    /api/admission-results               public; array
+ *   POST   /api/admission-results/upload-urls { files[{filename,contentType,fileSize,type}],
  *          className, admissionYear }           admin → per file: "simple" { uploadUrl, key }, or
  *          over 50 MB "multipart" { key, uploadId, chunkSize } (files up to 5 GB, the schema max)
- *   POST   /api/admission-result/multipart/sign-part { key, uploadId, partNumber }   admin; raw
- *          { success, url } (no `data`); the part is PUT there and its ETag kept
- *   POST   /api/admission-result/multipart/complete { key, uploadId, parts[{ ETag, PartNumber }] }
- *          admin; raw { success, key }. Both check the key is under this school's prefix.
- *   POST   /api/admission-result { class_name, admission_year, merit_list?, waiting_list_1?, … }
- *   PUT    /api/admission-result/:id { …same }  admin
- *   DELETE /api/admission-result/:id            admin
+ *   POST   /api/admission-results/multipart/part-urls { key, uploadId, partNumber }   admin → { url }
+ *   POST   /api/admission-results/multipart/completions { key, uploadId, parts[{ ETag, PartNumber }] }
+ *          admin → { key }. Both check the key is under this school's prefix.
+ *   POST   /api/admission-results { class_name, admission_year, merit_list?, waiting_list_1?, … }
+ *   PATCH  /api/admission-results/:id { …same } admin
+ *   DELETE /api/admission-results/:id           admin
  */
 import type { ApiClient } from './client';
 import { ApiError } from './errors';
@@ -34,20 +33,20 @@ import { isObj, num, objArray, parseError, str, strOrNull, type Json } from './p
 import { parsePresigned, putToPresignedUrl, type PickedFile } from './uploads';
 
 export const ADMISSION_PATHS = {
-  settings: '/api/admission',
-  noticeUpload: '/api/admission/upload-url',
-  forms: '/api/admission/form',
-  approve: (id: string) => `/api/admission/form/${encodeURIComponent(id)}/approve`,
-  pending: (id: string) => `/api/admission/form/${encodeURIComponent(id)}/pending`,
-  form: (id: string) => `/api/admission/form/${encodeURIComponent(id)}`,
-  pdf: (id: string) => `/api/admission/form/${encodeURIComponent(id)}/pdf`,
-  excel: '/api/admission/form/excel',
-  photos: '/api/admission/form/images-export',
-  results: '/api/admission-result',
-  resultUpload: '/api/admission-result/upload',
-  multipartSign: '/api/admission-result/multipart/sign-part',
-  multipartComplete: '/api/admission-result/multipart/complete',
-  result: (id: number) => `/api/admission-result/${id}`,
+  settings: '/api/admission-settings',
+  settingsNotice: '/api/admission-settings/notice',
+  noticeUpload: '/api/admission-settings/upload-url',
+  forms: '/api/admission-forms',
+  status: (id: string) => `/api/admission-forms/${encodeURIComponent(id)}/status`,
+  form: (id: string) => `/api/admission-forms/${encodeURIComponent(id)}`,
+  pdf: (id: string) => `/api/admission-forms/${encodeURIComponent(id)}/pdf`,
+  excel: '/api/admission-forms/excel',
+  photos: '/api/admission-forms/photos',
+  results: '/api/admission-results',
+  resultUpload: '/api/admission-results/upload-urls',
+  multipartSign: '/api/admission-results/multipart/part-urls',
+  multipartComplete: '/api/admission-results/multipart/completions',
+  result: (id: number) => `/api/admission-results/${id}`,
 } as const;
 
 export const ADMISSION_CLASSES = ['6', '7', '8', '9'] as const;
@@ -253,20 +252,6 @@ export interface AdmissionResultInput {
 export function createAdmissionApi(client: ApiClient, fetchImpl?: typeof fetch) {
   const blob = (path: string, query: Record<string, string>) =>
     client.get<ArrayBuffer>(path, { query, responseType: 'arrayBuffer', timeoutMs: 300_000 });
-  /** Raw `{ success, … }` replies (no `data`), read as text so the envelope unwrap keeps them. */
-  const postRaw = async (path: string, payload: unknown): Promise<Record<string, unknown>> => {
-    const text = await client.post<string>(path, payload, { responseType: 'text' });
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(text);
-    } catch {
-      parsed = null;
-    }
-    if (!isObj(parsed) || parsed.success !== true) {
-      throw new ApiError({ kind: 'parse', message: 'The upload was not accepted.', path });
-    }
-    return parsed;
-  };
   /**
    * The web's multipart path: sign each part, PUT it, keep its ETag, then complete. The sign /
    * complete endpoints are this app's constants, never URLs from the response.
@@ -289,8 +274,12 @@ export function createAdmissionApi(client: ApiClient, fetchImpl?: typeof fetch) 
     const parts: { ETag: string; PartNumber: number }[] = [];
     onPercent(0);
     for (const { partNumber, start, end } of ranges) {
-      const signed = await postRaw(ADMISSION_PATHS.multipartSign, { key, uploadId, partNumber });
-      const url = typeof signed.url === 'string' ? signed.url : '';
+      const signed = await client.post<Record<string, unknown>>(ADMISSION_PATHS.multipartSign, {
+        key,
+        uploadId,
+        partNumber,
+      });
+      const url = isObj(signed) && typeof signed.url === 'string' ? signed.url : '';
       if (!/^https:\/\//.test(url)) {
         throw new ApiError({
           kind: 'parse',
@@ -315,7 +304,7 @@ export function createAdmissionApi(client: ApiClient, fetchImpl?: typeof fetch) 
       parts.push({ ETag: etag, PartNumber: partNumber });
       onPercent(Math.round((partNumber / ranges.length) * 100));
     }
-    await postRaw(ADMISSION_PATHS.multipartComplete, { key, uploadId, parts });
+    await client.post<unknown>(ADMISSION_PATHS.multipartComplete, { key, uploadId, parts });
     return key;
   };
   return {
@@ -350,7 +339,7 @@ export function createAdmissionApi(client: ApiClient, fetchImpl?: typeof fetch) 
       });
     },
     async removeNotice(): Promise<void> {
-      await client.delete<unknown>(ADMISSION_PATHS.settings);
+      await client.delete<unknown>(ADMISSION_PATHS.settingsNotice);
     },
 
     async forms(p: AdmissionListParams, signal?: AbortSignal): Promise<AdmissionList> {
@@ -362,10 +351,7 @@ export function createAdmissionApi(client: ApiClient, fetchImpl?: typeof fetch) 
       );
     },
     async setStatus(id: string, status: AdmissionStatus): Promise<void> {
-      await client.put<unknown>(
-        status === 'approved' ? ADMISSION_PATHS.approve(id) : ADMISSION_PATHS.pending(id),
-        {},
-      );
+      await client.patch<unknown>(ADMISSION_PATHS.status(id), { status });
     },
     async removeForm(id: string): Promise<void> {
       await client.delete<unknown>(ADMISSION_PATHS.form(id));
@@ -460,7 +446,7 @@ export function createAdmissionApi(client: ApiClient, fetchImpl?: typeof fetch) 
       }
       onProgress?.('Saving changes…');
       if (id === null) await client.post<unknown>(ADMISSION_PATHS.results, body);
-      else await client.put<unknown>(ADMISSION_PATHS.result(id), body);
+      else await client.patch<unknown>(ADMISSION_PATHS.result(id), body);
     },
     async removeResult(id: number): Promise<void> {
       await client.delete<unknown>(ADMISSION_PATHS.result(id));

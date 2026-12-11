@@ -1,7 +1,7 @@
 /**
  * Success envelopes verified in server/ (main @ 13003bf4):
- * - Legacy Express (`server/src/utils/ApiResponse.ts`): `{ statusCode, data, message, success }`
- * - Nest (`server/src/nest/common/response.interceptor.ts`): `{ success: true, data }`
+ * - Legacy Express (`apps/server/src/utils/ApiResponse.ts`): `{ statusCode, data, message, success }`
+ * - Nest (`apps/server/src/common/response.interceptor.ts`): `{ success: true, data }`
  * - Edge auth proxy login/refresh (`workers/shared/auth-proxy.js`): `{ success: true, data: { accessToken, user } }`
  *
  * Both stacks put the payload in `data`. A body with `success: false` is an error even with a

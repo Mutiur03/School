@@ -1,5 +1,5 @@
 /**
- * Public-website PDFs (Nest REST), verified against server/src/nest/modules/{citizen-charter,
+ * Public-website PDFs (Nest REST), verified against apps/server/src/modules/{citizen-charter,
  * class-routine,syllabus} and dashboard/src/pages/Admin/{CitizenCharter,ClassRoutinePDF,Syllabus}:
  *
  *   GET  /api/citizen-charter/document             public; { file, download_url, updated_at },

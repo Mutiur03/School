@@ -51,7 +51,7 @@ const tracingExcludes = [
   // entries are symlinks and trip Vercel's serverless packager.
   'node_modules/@school/**/*',
   '../packages/**/*',
-  '../server/**/*',
+  '../apps/server/**/*',
   '../dashboard/**/*',
   '../workers/**/*',
   '../.git/**/*',

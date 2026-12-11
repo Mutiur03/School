@@ -3,7 +3,7 @@
  * accepting-applications switch, class list, notice PDF, instructions, the pledge text and the
  * per-class (6–9) user IDs / list type / serial / attachment instructions, with an unsaved-changes
  * bar. Validated with the shared admissionSettingsSchema (the server runs the same schema).
- * Live data: GET/PUT/DELETE /api/admission, POST /api/admission/upload-url.
+ * Live data: GET/PUT /api/admission-settings, DELETE /api/admission-settings/notice, POST /api/admission-settings/upload-url.
  */
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery } from '@tanstack/react-query';

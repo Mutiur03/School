@@ -5,7 +5,7 @@
  *
  *   GET /api/students/me?year                 student only; id from the token (req.user.id)
  *   GET /api/students/me/attendance?month&year student only; id from the token
- *   GET /api/exams/getExams                   no auth, school from host; ALL exams, the page
+ *   GET /api/exams                   no auth, school from host; ALL exams, the page
  *                                             keeps `visible === true` (published) itself
  *   GET /api/marks/students/:id?year&exam     Nest; a student may only pass their own id
  *                                             (canAccessStudent) and only published exams
@@ -98,7 +98,7 @@ export const STUDENT_PORTAL_PATHS = {
   attendance: '/api/students/me/attendance',
   /** admin / teacher: one student's attendance */
   attendanceOf: (studentId: number) => `/api/students/${studentId}/attendance`,
-  exams: '/api/exams/getExams',
+  exams: '/api/exams',
   marks: (studentId: number) => `/api/marks/students/${studentId}`,
   marksheet: (studentId: number) => `/api/marksheets/students/${studentId}`,
   notices: '/api/notices',

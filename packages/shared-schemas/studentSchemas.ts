@@ -334,6 +334,20 @@ export const updateAcademicSchema = z
     message: 'No valid academic fields provided',
   });
 
+/** Body of PUT /students/:id/image: the R2 key from the presigned upload (tenant-prefixed). */
+export const studentImageSchema = z.object({ key: z.string().min(1, 'Key is required') }).strict();
+
+/** Body of PUT /students/me/password. */
+export const studentChangePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, 'Current password is required'),
+    newPassword: z
+      .string()
+      .min(8, 'Password must be at least 8 characters long')
+      .max(100, 'Password must be at most 100 characters'),
+  })
+  .strict();
+
 export const enrollmentIdParamSchema = z.coerce.number().int().positive();
 export const yearParamSchema = z.object({ year: z.coerce.number().int() });
 export const classStudentsParamSchema = z.object({

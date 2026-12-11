@@ -3,5 +3,5 @@
 **/.env*
 **/dist
 **/build
-server/uploads
-server/tests
+apps/server/uploads
+apps/server/tests

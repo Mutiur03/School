@@ -12,7 +12,7 @@ export type SmsTemplateValues = {
 
 /**
  * Fills SMS placeholders exactly like the server's `interpolate()` in
- * server/src/modules/attendence/attendence.service.ts, so estimates measure the text that is sent.
+ * apps/server/src/modules/attendence/attendence.service.ts, so estimates measure the text that is sent.
  */
 export const fillSmsTemplate = (template: string, v: SmsTemplateValues) =>
   template

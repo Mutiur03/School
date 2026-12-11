@@ -34,7 +34,7 @@ describe('attendance api', () => {
       baseUrl: 'http://x',
       fetch: (async (url: string, init?: RequestInit) => {
         calls.push({ url: String(url), body: init?.body as string | undefined });
-        const data = String(url).includes('save-and-send')
+        const data = init?.method === 'POST'
           ? { processed: 1, present: 1, absent: 0, smsError: 'SMS off' }
           : [];
         return new Response(JSON.stringify({ success: true, statusCode: 200, data }), {
@@ -54,7 +54,7 @@ describe('attendance api', () => {
     });
     assert.ok(calls[0]!.url.startsWith(`http://x${ATTENDANCE_PATHS.records}?`));
     assert.ok(calls[0]!.url.includes('month=9'));
-    assert.ok(calls[1]!.url.endsWith(ATTENDANCE_PATHS.saveAndSend));
+    assert.ok(calls[1]!.url.endsWith(ATTENDANCE_PATHS.save));
     assert.ok(!calls.some((c) => /school/i.test(c.url + (c.body ?? ''))));
     assert.equal(res.smsError, 'SMS off');
   });

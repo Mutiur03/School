@@ -4,7 +4,7 @@
  * least one entered mark; "—" = not entered), a per-student marksheet popup (year-end exams: the
  * session marksheet as on Year-End Promotion; others: the exam marksheet layout) with its PDF, and the class Summary PDF / All marksheets downloads.
  * Phones get one card per student instead of the wide table.
- * Live data: GET /api/exams/getExams, /api/marks, /api/marksheets/*. While the exam's marksheets
+ * Live data: GET /api/exams, /api/marks, /api/marksheets/*. While the exam's marksheets
  * are still generating in the background, the web's progress panel shows above the table.
  * Not ported: the marksheet-generation progress / stale-bundle panels.
  *

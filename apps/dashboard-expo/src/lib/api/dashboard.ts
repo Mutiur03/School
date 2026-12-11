@@ -1,7 +1,7 @@
 /**
  * Admin overview endpoints, exactly as the web admin dashboard calls them
  * (dashboard/src/queries/dashboard.queries.ts, pages/Admin/Dashboard.tsx), verified against
- * server/src/modules/dashboard (admin only, school from the host):
+ * apps/server/src/modules/dashboard (admin only, school from the host):
  *
  *   GET /api/dashboard/overview                 quickStats, announcements, events, examSchedule
  *   GET /api/dashboard/attendance-summary?days  daily present/absent/run_awayed series (7|15|30)

@@ -2,7 +2,7 @@
  * Running away (web: dashboard/src/pages/Admin/StayCheck.tsx, /admin|/teacher/attendance-double).
  * Today's morning attendance is the baseline; the user ticks students who left without
  * permission (present -> run-awayed) and only the changed rows are saved, through the same
- * POST /api/attendance/save-and-send the Attendance page uses (it also texts guardians when the
+ * POST /api/attendance (with an `sms` block) the Attendance page uses (it also texts guardians when the
  * school's "run-awayed" SMS is on).
  */
 import type {

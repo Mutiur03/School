@@ -1,6 +1,6 @@
 /**
  * SMS management (Nest REST, all `{ success, data }`), verified against
- * server/src/nest/modules/sms-logs/sms-logs.controller.ts (admin only) and
+ * apps/server/src/modules/sms-logs/sms-logs.controller.ts (admin only) and
  * sms-settings/sms-settings.controller.ts (admin, except settings/public for teachers too), and
  * dashboard/src/pages/Admin/SmsManagement.tsx:
  *

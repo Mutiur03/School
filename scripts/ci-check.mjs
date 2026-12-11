@@ -10,7 +10,7 @@ const pnpmCommand = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
 /** @type {Record<string, { paths: string[] }>} */
 const SCOPES = {
   server: {
-    paths: ['server', 'packages/shared-schemas'],
+    paths: ['apps/server', 'packages/shared-schemas'],
   },
   'client-next': {
     paths: ['client-next', 'packages/common-ui', 'packages/shared-schemas'],
@@ -35,7 +35,7 @@ const SCOPES = {
 /** @type {Record<string, { cwd: string; project: string }[]>} */
 const TYPECHECK_PROJECTS = {
   server: [
-    { cwd: 'server', project: 'tsconfig.json' },
+    { cwd: 'apps/server', project: 'tsconfig.json' },
     { cwd: 'packages/shared-schemas', project: 'tsconfig.json' },
   ],
   'client-next': [

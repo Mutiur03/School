@@ -3,7 +3,7 @@
  * with search, Status / Class / Year filters, sort, the details dialog (Admission, Personal,
  * Parents, Address, Previous school, Guardian), PDF preview/download, approve / mark pending,
  * delete, and the server-built Excel sheet / photos zip exports.
- * Live data: /api/admission (settings: class list + year), /api/admission/form/*.
+ * Live data: /api/admission-settings (class list + year), /api/admission-forms/*.
  */
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';

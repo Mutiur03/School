@@ -1,13 +1,13 @@
 /**
- * Subjects (legacy Express), verified against server/src/modules/result/subject/ and
+ * Subjects (Nest, apps/server/src/modules/subject/) and
  * dashboard/src/queries/subject.queries.ts + pages/Admin/NewSubject.tsx:
  *
- *   GET    /api/sub/getSubjects               admin/teacher; every subject of the school (all
+ *   GET    /api/subjects                      admin/teacher; every subject of the school (all
  *          years), ordered by priority then id. The page filters by year itself.
- *   POST   /api/sub/addSubject { subjects: [subjectFormSchema] }   admin (validated)
- *   PUT    /api/sub/updateSubject/:id { ...subjectFormSchema, old_parent_id? }   admin
- *   DELETE /api/sub/deleteSubject/:id         admin
- *   POST   /api/sub/clone { fromYear, toYear }  admin; fails if the target year has subjects
+ *   POST   /api/subjects { subjects: [subjectFormSchema] }   admin (validated)
+ *   PATCH  /api/subjects/:id { ...subjectFormSchema, old_parent_id? }   admin
+ *   DELETE /api/subjects/:id                admin
+ *   POST   /api/subjects/clones { fromYear, toYear }  admin; fails if the target year has subjects
  */
 import type { ApiClient } from './client';
 import { num, numOrNull, objArray, str, strOrNull } from './parse';
@@ -41,11 +41,11 @@ export interface Subject {
 export type SubjectInput = Omit<Subject, 'id'> & { id?: number | null };
 
 export const SUBJECT_PATHS = {
-  list: '/api/sub/getSubjects',
-  add: '/api/sub/addSubject',
-  update: (id: number) => `/api/sub/updateSubject/${id}`,
-  remove: (id: number) => `/api/sub/deleteSubject/${id}`,
-  clone: '/api/sub/clone',
+  list: '/api/subjects',
+  add: '/api/subjects',
+  update: (id: number) => `/api/subjects/${id}`,
+  remove: (id: number) => `/api/subjects/${id}`,
+  clone: '/api/subjects/clones',
 } as const;
 
 const oneOf = <T extends string>(v: unknown, allowed: readonly T[], fallback: T): T =>
@@ -113,7 +113,7 @@ export function createSubjectsApi(client: ApiClient) {
     },
     async update(id: number, input: SubjectInput, oldParentId: number | null): Promise<void> {
       const { id: _id, ...rest } = input;
-      await client.put<unknown>(SUBJECT_PATHS.update(id), {
+      await client.patch<unknown>(SUBJECT_PATHS.update(id), {
         ...rest,
         ...(oldParentId ? { old_parent_id: oldParentId } : {}),
       });

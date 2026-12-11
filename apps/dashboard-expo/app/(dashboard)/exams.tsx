@@ -4,7 +4,7 @@
  * "N exams · N published · N with routine PDF", the missing year-end alert, the exam table with
  * publish / hide results, edit and delete, and the add / edit dialog (exam type, session year,
  * classes, dates).
- * Live data: GET /api/exams/getExams, /api/exam-types/assigned; POST addExam; PUT updateExam,
+ * Live data: GET /api/exams/getExams, /api/exam-types; POST addExam; PUT updateExam,
  * updateVisibility; DELETE deleteExam; routine PDF via GET presigned-url, POST
  * uploadRoutinePDF/:id, DELETE removeRoutinePDF/:id (file / document picker on every platform).
  */

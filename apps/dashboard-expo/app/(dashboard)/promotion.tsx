@@ -4,7 +4,7 @@
  * promotion with Assign retained, class 10 graduation), the missing year-end alert, and the
  * students table (merit position, status override or Held, fails / allowed, next section · roll,
  * session marksheet PDF, hold / release) with class / section / group filters and paging.
- * Live data: /api/promotions/:year/*, /api/graduations/:year/*, /api/students, /api/exams/getExams,
+ * Live data: /api/promotions/:year/*, /api/graduations/:year/*, /api/students, /api/exams,
  * /api/marksheets/students/:id/session, /api/marksheets/session. Every promotion step is a dry
  * run first; nothing is committed without the confirm button.
  */

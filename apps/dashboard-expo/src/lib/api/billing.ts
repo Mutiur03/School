@@ -1,5 +1,5 @@
 /**
- * Billing (read-only), server/src/nest/modules/school/school.controller.ts:
+ * Billing (read-only), apps/server/src/modules/school/school.controller.ts:
  * GET /api/school/billing, admin only, the current school's
  * subscription (school from host + token). Platform admins edit it elsewhere.
  */

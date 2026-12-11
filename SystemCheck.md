@@ -263,8 +263,8 @@ docker system prune -a
 
 docker builder prune -a
 
-docker build -f server/Dockerfile -t school-server .
-docker build --no-cache -fserver/Dockerfile -t school-server .
+docker build -f apps/server/Dockerfile -t school-server .
+docker build --no-cache -f apps/server/Dockerfile -t school-server .
 
 -- Backup
 #!/bin/bash

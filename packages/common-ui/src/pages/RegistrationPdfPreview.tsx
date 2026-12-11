@@ -20,7 +20,7 @@ export default function RegistrationPdfPreview({ classSlug, id, mode = 'stored' 
     params.set('preview', mode === 'live' ? '1' : 'stored-inline');
 
     params.set('t', String(Date.now()));
-    return `/api/reg/${classSlug}/form/${id}/pdf?${params.toString()}`;
+    return `/api/registrations/${classSlug}/${id}/pdf?${params.toString()}`;
   }, [classSlug, id, mode]);
   const label =
     classSlug === 'junior-scholarship'

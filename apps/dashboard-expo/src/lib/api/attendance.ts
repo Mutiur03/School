@@ -1,13 +1,12 @@
 /**
- * Attendance endpoints used by the web dashboard's Attendance page
- * (dashboard/src/queries/attendence.queries.ts), verified against
- * server/src/modules/attendence/attendence.{route,controller,service}.ts and
- * server/src/modules/student/student.{route,service}.ts. All are legacy Express, admin + teacher.
+ * Attendance endpoints (admin + teacher), served by apps/server/src/modules/attendance/ and
+ * apps/server/src/modules/student/.
  *
- *   GET  /api/students/attendance-overview  ?year&level&section  -> enrolled students
- *   GET  /api/attendance/getAttendence      ?month(0-11)&year&level&section -> month records
- *   GET  /api/attendance/getStats           ?date&level&section&year -> today's counts + SMS
- *   POST /api/attendance/save-and-send      { records, date, level, section, year }
+ *   GET  /api/students/attendance-overview  ?year&level&section -> enrolled students
+ *   GET  /api/attendance                    ?month(0-11)&year&level&section -> month records
+ *   GET  /api/attendance/stats              ?date&level&section&year -> today's counts + SMS
+ *   POST /api/attendance                    { records, sms?: { date, level, section, year } }
+ *   GET  /api/attendance/sheets             ?year&month(1-12)&level&section -> monthly sheet PDF
  *   GET  /api/sms/settings/public            -> SMS on/off, templates, balance (Running away)
  *
  * The school is never sent: the server takes it from the session/host (RLS).
@@ -80,11 +79,11 @@ export interface SaveAttendanceResult {
 
 export const ATTENDANCE_PATHS = {
   overview: '/api/students/attendance-overview',
-  records: '/api/attendance/getAttendence',
-  stats: '/api/attendance/getStats',
-  saveAndSend: '/api/attendance/save-and-send',
+  records: '/api/attendance',
+  stats: '/api/attendance/stats',
+  save: '/api/attendance',
   smsPublic: '/api/sms/settings/public',
-  sheetPdf: '/api/attendance/sheet/download',
+  sheetPdf: '/api/attendance/sheets',
 } as const;
 
 const num = (v: unknown, fallback = 0) => {
@@ -181,7 +180,7 @@ export function createAttendanceApi(client: ApiClient) {
     /** Monthly attendance sheet PDF of one class and section (month is 0-11). */
     sheetPdf: (p: { year: number; month: number; level: number; section: string }) =>
       client.get<ArrayBuffer>(ATTENDANCE_PATHS.sheetPdf, {
-        query: { year: p.year, month: p.month, monthIndex: 1, level: p.level, section: p.section },
+        query: { year: p.year, month: p.month + 1, level: p.level, section: p.section },
         responseType: 'arrayBuffer',
         timeoutMs: 130_000,
       }),
@@ -189,9 +188,12 @@ export function createAttendanceApi(client: ApiClient) {
       return parseSmsPublic(await client.get<unknown>(ATTENDANCE_PATHS.smsPublic, { signal }));
     },
     async saveAndSend(payload: SaveAttendancePayload): Promise<SaveAttendanceResult> {
-      const data = await client.post<unknown>(ATTENDANCE_PATHS.saveAndSend, payload, {
-        timeoutMs: 60_000,
-      });
+      const { date, level, section, year, records } = payload;
+      const data = await client.post<unknown>(
+        ATTENDANCE_PATHS.save,
+        { records, sms: { date, level, section, year } },
+        { timeoutMs: 60_000 },
+      );
       const v = isObj(data) ? data : {};
       return {
         processed: num(v.processed),

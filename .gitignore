@@ -146,7 +146,7 @@ dist
 .pnp.*
 
 /generated/prisma
-server/src/generated/
+apps/server/src/generated/
 
 
 uploads
@@ -160,4 +160,5 @@ codex-ci
 graphify-out
 demo-videos
 # Output of `pnpm pdf:samples`
-server/pdf-samples-out/
+apps/server/pdf-samples-out/
+

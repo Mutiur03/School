@@ -1,6 +1,6 @@
 /**
  * Teacher class scope, read from the signed-in user's `levels` (login / refresh payload,
- * server/src/modules/auth/auth.service.ts: the teacher's class-teacher assignments for the
+ * apps/server/src/modules/auth/auth.service.ts: the teacher's class-teacher assignments for the
  * CURRENT year only).
  *
  * This is a narrowing hint for pickers, never an authorization decision: the server re-reads

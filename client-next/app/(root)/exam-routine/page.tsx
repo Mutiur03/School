@@ -36,7 +36,7 @@ export default async function ExamRoutinePage() {
   let loadError: string | null = null;
 
   try {
-    const examsRes = await api.get<Exam[] | { data: Exam[] }>('/api/exams/getExams', {
+    const examsRes = await api.get<Exam[] | { data: Exam[] }>('/api/exams', {
       revalidate: 60,
     });
     const payload = examsRes.data;

@@ -2,7 +2,7 @@
  * "App sign-in code" (super-admin user menu dialog, and the card on the platform Overview like
  * dashboard/src/pages/SuperAdmin/PlatformAccessCode.tsx): the server's platform access code as text + QR.
  * Typed or scanned on the school-code screen it opens super-admin sign-in; it does not sign
- * anyone in. Fetched only while open (GET /api/auth/super_admin/platform-code, super_admin on
+ * anyone in. Fetched only while open (GET /api/platform/access-code, super_admin on
  * the super-admin host). Cached in the platform query namespace, which logout purges.
  * Web copies to the clipboard; native opens the share sheet (which has Copy), so no native
  * clipboard module is added.

@@ -1,6 +1,5 @@
 /**
- * Admin student endpoints (legacy Express), verified against server/src/modules/student/
- * student.route.ts + student.controller.ts and dashboard/src/pages/Admin/StudentList.tsx:
+ * Admin student endpoints (Nest, apps/server/src/modules/student/):
  *
  *   GET    /api/students?year&page&limit&search&levels&sections&groups&fourthSubjects&sort&order
  *          admin/teacher; one row per enrollment in that year: student fields + enrollment
@@ -11,24 +10,23 @@
  *          the server checks the subject is this school's, same class, not a main subject, group)
  *   PATCH  /api/marks/fourth-subjects { class: 9|10, year, group, subjectId|null }   admin; the
  *          whole class + group for that year → { updatedCount, studentIds }
- *   POST   /api/students/bulk { students: [...] }   admin; 201 with an .xlsx of the new logins
+ *   POST   /api/students { students: [...] }   admin; 201 with an .xlsx of the new logins
  *          (X-Students-Created / X-Students-Requested headers)
- *   PUT    /api/students/:id          admin; personal fields (updateStudentSchema)
+ *   PATCH  /api/students/:id          admin; personal fields (updateStudentSchema); also
+ *          { available: false } = transfer certificate (inactive), { available: true } = reactivate
  *   PATCH  /api/enrollments/:id       admin; class/section/roll/group (updateAcademicSchema)
  *   DELETE /api/students/:id          admin
  *   DELETE /api/students { studentIds }   admin; bulk delete (ids unique, at least one)
- *   POST   /api/students/:id/image/upload-url { key, contentType }, PUT /:id/image { key | null }
- *          admin; photo upload / removal
+ *   GET    /api/students/:id/image/upload-url?filename&contentType, PUT /:id/image { key },
+ *          DELETE /:id/image   admin; photo upload / removal
  *   POST   /api/students/password-rotations { studentIds }  admin; .xlsx of the new logins
  *   POST   /api/students/:id/testimonials  admin; testimonial certificate PDF (student id)
- *   POST   /api/students/:id/tc            admin; transfer certificate = mark inactive (JSON)
- *   POST   /api/students/:id/reactivate    admin; mark active again
  *   GET    /api/students/alumni            admin; past batches + inactive students, all rows
  *
  * The school is never sent: the server takes it from the host + token (RLS).
  */
 import type { ApiClient } from './client';
-import { parsePresigned, putToPresignedUrl, type PickedFile } from './uploads';
+import { uploadViaPresign, type PickedFile } from './uploads';
 import { ApiError } from './errors';
 import { bool, isObj, num, str, strOrNull, ymd } from './parse';
 
@@ -116,7 +114,7 @@ export interface StudentListParams {
   order?: 'asc' | 'desc';
 }
 
-/** Body of PUT /api/students/:id, same fields the web form sends ("basicDetails"). */
+/** Body of PATCH /api/students/:id, same fields the web form sends ("basicDetails"). */
 export interface StudentPersonalInput {
   name: string;
   father_name: string;
@@ -150,15 +148,12 @@ export interface StudentCreateResult {
 
 export const STUDENT_PATHS = {
   list: '/api/students',
-  bulk: '/api/students/bulk',
   one: (id: number) => `/api/students/${id}`,
   enrollment: (enrollmentId: number) => `/api/enrollments/${enrollmentId}`,
   rotations: '/api/students/password-rotations',
   imageUploadUrl: (id: number) => `/api/students/${id}/image/upload-url`,
   image: (id: number) => `/api/students/${id}/image`,
   testimonial: (id: number) => `/api/students/${id}/testimonials`,
-  tc: (id: number) => `/api/students/${id}/tc`,
-  reactivate: (id: number) => `/api/students/${id}/reactivate`,
   alumni: '/api/students/alumni',
   fourthSubject: (id: number) => `/api/marks/students/${id}/fourth-subject`,
   fourthSubjects: '/api/marks/fourth-subjects',
@@ -302,7 +297,7 @@ export function createStudentsApi(client: ApiClient) {
   ): Promise<StudentCreateResult> {
     let headers = null as Headers | null;
     const credentials = await client.post<ArrayBuffer>(
-      STUDENT_PATHS.bulk,
+      STUDENT_PATHS.list,
       { students },
       {
         responseType: 'arrayBuffer',
@@ -353,7 +348,7 @@ export function createStudentsApi(client: ApiClient) {
       personal: StudentPersonalInput,
       academic: StudentAcademicInput,
     ): Promise<void> {
-      await client.put<unknown>(STUDENT_PATHS.one(row.id), personal);
+      await client.patch<unknown>(STUDENT_PATHS.one(row.id), personal);
       if (row.enrollment_id) {
         await client.patch<unknown>(STUDENT_PATHS.enrollment(row.enrollment_id), academic);
       }
@@ -366,18 +361,18 @@ export function createStudentsApi(client: ApiClient) {
     /** Photo (the web uploadImageToR2): presign for this student, PUT to storage, save the key. */
     async uploadImage(id: number, file: PickedFile, fetchImpl?: typeof fetch): Promise<string> {
       if (!file.type.startsWith('image/')) throw new Error('Photo must be an image');
-      const presignPath = STUDENT_PATHS.imageUploadUrl(id);
-      const data = await client.post<unknown>(presignPath, {
-        key: `${Date.now()}-${file.name.replace(/\s+/g, '-')}`,
-        contentType: file.type,
-      });
-      const { uploadUrl, key } = parsePresigned(data, presignPath);
-      await putToPresignedUrl(uploadUrl, file, fetchImpl);
+      const key = await uploadViaPresign(
+        client,
+        STUDENT_PATHS.imageUploadUrl(id),
+        file,
+        {},
+        fetchImpl,
+      );
       await client.put<unknown>(STUDENT_PATHS.image(id), { key });
       return key;
     },
     async removeImage(id: number): Promise<void> {
-      await client.put<unknown>(STUDENT_PATHS.image(id), { key: null });
+      await client.delete<unknown>(STUDENT_PATHS.image(id));
     },
 
     /** One student's 4th subject for `year` (null clears it). */
@@ -426,11 +421,11 @@ export function createStudentsApi(client: ApiClient) {
     },
 
     async issueTc(id: number): Promise<void> {
-      await client.post<unknown>(STUDENT_PATHS.tc(id));
+      await client.patch<unknown>(STUDENT_PATHS.one(id), { available: false });
     },
 
     async reactivate(id: number): Promise<void> {
-      await client.post<unknown>(STUDENT_PATHS.reactivate(id));
+      await client.patch<unknown>(STUDENT_PATHS.one(id), { available: true });
     },
 
     async alumni(signal?: AbortSignal): Promise<AlumnusRow[]> {

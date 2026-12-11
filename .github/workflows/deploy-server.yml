@@ -11,7 +11,7 @@ on:
   push:
     branches: ['**']
     paths:
-      - 'server/**'
+      - 'apps/server/**'
       - 'packages/shared-schemas/**'
       - 'turbo.json'
       - '.github/workflows/deploy-server.yml'
@@ -25,7 +25,7 @@ on:
       - 'pnpm-lock.yaml'
   pull_request:
     paths:
-      - 'server/**'
+      - 'apps/server/**'
       - 'packages/shared-schemas/**'
       - 'turbo.json'
       - '.github/workflows/deploy-server.yml'
@@ -165,14 +165,13 @@ jobs:
       # globalSetup (scripts/test/http-global-setup.mjs) creates + migrates + seeds school_ci_test on
       # the Postgres service, uses a restricted role so RLS applies, and starts the fake R2/SMS server.
       - name: Test
-        working-directory: server
+        working-directory: apps/server
         env:
           DATABASE_URL: postgresql://ci_owner:ci_owner@127.0.0.1:5432/school_ci
           JWT_SECRET: ci-test-secret
           ENCRYPTION_KEY: '0000000000000000000000000000000000000000000000000000000000000000'
           REDIS_HOST: 127.0.0.1
         run: |
-          pnpm test
           pnpm test:nest:unit --ci
           pnpm test:nest:http --ci
 
@@ -232,7 +231,7 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: .
-          file: ./server/Dockerfile
+          file: ./apps/server/Dockerfile
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
@@ -319,32 +318,47 @@ jobs:
           script: |
             set -e
             # Set target directory relative to home
-            mkdir -p ~/${{ env.PROJECT_PATH }}/server
-            cd ~/${{ env.PROJECT_PATH }}/server
+            mkdir -p ~/${{ env.PROJECT_PATH }}/apps/server
+            cd ~/${{ env.PROJECT_PATH }}/apps/server
             git reset --hard HEAD
             CURRENT_BRANCH=$(git branch --show-current)
             git fetch origin "$CURRENT_BRANCH"
             git reset --hard "origin/$CURRENT_BRANCH"
-            # Ensure scripts are executable
-            chmod +x restart.sh setup-network.sh
-
             # Environment setup
             ENV_FILE="${{ env.ENV_FILE }}"
-            PROJECT_NAME=$(basename "$ENV_FILE")
-            PROJECT_NAME="${PROJECT_NAME#.env.}"
 
             # Export ENV_FILE for docker compose interpolation
             export ENV_FILE="$ENV_FILE"
 
+            # Shared reverse-proxy network (external)
+            docker network inspect proxy-nw >/dev/null 2>&1 || docker network create proxy-nw --driver bridge
+
             echo "Backing up database to Google Drive..."
             bash ~/docker_db_to_gdrive.sh
 
+            # One-time: move data from the old lbp volumes into the new compose volumes.
+            # Skipped once the new volume exists. Old volumes are kept as a backup.
+            COMPOSE_PROJECT=$(basename "$PWD")
+            if ! docker volume inspect "${COMPOSE_PROJECT}_postgres_data" >/dev/null 2>&1 \
+               && docker volume inspect postgres_school_lbp_data >/dev/null 2>&1; then
+              echo "Migrating volumes (one-time)..."
+              docker stop lbp-school_backend-1 lbp-postgres_school-1 lbp-school_redis-1 || true
+              docker run --rm -v postgres_school_lbp_data:/from:ro -v "${COMPOSE_PROJECT}_postgres_data":/to alpine sh -c 'cp -a /from/. /to/'
+              if docker volume inspect redis_school_lbp_data >/dev/null 2>&1; then
+                docker run --rm -v redis_school_lbp_data:/from:ro -v "${COMPOSE_PROJECT}_redis_data":/to alpine sh -c 'cp -a /from/. /to/'
+              fi
+            fi
+
+            echo "Starting database and redis..."
+            docker compose --env-file "$ENV_FILE" up -d postgres_school school_redis
+            until docker compose --env-file "$ENV_FILE" exec -T postgres_school sh -c 'pg_isready -U "$POSTGRES_USER"'; do sleep 2; done
+
             echo "Running database migrations..."
-            docker compose -p "$PROJECT_NAME" --env-file "$ENV_FILE" -f backend-run.yml run --rm --entrypoint "" school_backend sh -c 'if [ -n "$DIRECT_URL" ]; then DATABASE_URL="$DIRECT_URL" pnpm exec prisma migrate deploy; else pnpm exec prisma migrate deploy; fi'
+            docker compose --env-file "$ENV_FILE" run --rm --entrypoint "" school_backend sh -c 'if [ -n "$DIRECT_URL" ]; then DATABASE_URL="$DIRECT_URL" pnpm exec prisma migrate deploy; else pnpm exec prisma migrate deploy; fi'
 
             echo "Seeding database..."
             # Seed is idempotent (skipDuplicates); don't block deploy if the runner image lacks seed tooling.
-            docker compose -p "$PROJECT_NAME" --env-file "$ENV_FILE" -f backend-run.yml run --rm --entrypoint "" school_backend sh -c 'if [ -n "$DIRECT_URL" ]; then DATABASE_URL="$DIRECT_URL" pnpm exec prisma db seed; else pnpm exec prisma db seed; fi' || echo "Seeding completed or skipped"
+            docker compose --env-file "$ENV_FILE" run --rm --entrypoint "" school_backend sh -c 'if [ -n "$DIRECT_URL" ]; then DATABASE_URL="$DIRECT_URL" pnpm exec prisma db seed; else pnpm exec prisma db seed; fi' || echo "Seeding completed or skipped"
 
             # Final restart with orphans cleanup
-            ./restart.sh $ENV_FILE --no-build --no-logs
+            docker compose --env-file "$ENV_FILE" up -d

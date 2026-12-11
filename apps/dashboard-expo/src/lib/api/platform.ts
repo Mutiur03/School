@@ -1,7 +1,7 @@
 /**
  * Platform (super-admin) endpoints, the exact set the web super-admin pages call
- * (dashboard/src/pages/SuperAdmin/*), verified against server/src/modules/school/school.route.ts,
- * exam/exam-type.route.ts and auth/auth.route.ts. Every one is `authenticate(['super_admin'])`,
+ * (dashboard/src/pages/SuperAdmin/*), verified against apps/server/src/modules/school/school.route.ts,
+ * exam/exam-type.route.ts and modules/auth. Every one is `authenticate(['super_admin'])`,
  * and the server re-checks the super-admin host on every super_admin request
  * (assertSuperAdminHostAllowed). Nothing here is privileged in itself: without a super_admin
  * session issued on the super-admin host each call is a 401/403.
@@ -36,13 +36,13 @@ export const PLATFORM_PATHS = {
   smsOverview: '/api/platform/sms-overview',
   smsCredentials: (id: number) => `/api/platform/schools/${id}/sms-credentials`,
   smsBalance: (id: number) => `/api/platform/schools/${id}/sms-balance-topups`,
-  platformCode: '/api/auth/super_admin/platform-code',
-  admins: (schoolId: number) => `/api/auth/super_admin/schools/${schoolId}/admins`,
+  platformCode: '/api/platform/access-code',
+  admins: (schoolId: number) => `/api/platform/schools/${schoolId}/admins`,
   admin: (schoolId: number, adminId: number) =>
-    `/api/auth/super_admin/schools/${schoolId}/admins/${adminId}`,
-  examTypes: '/api/exam-types',
-  examType: (id: number) => `/api/exam-types/${id}`,
-  schoolExamTypes: (schoolId: number) => `/api/exam-types/school/${schoolId}`,
+    `/api/platform/schools/${schoolId}/admins/${adminId}`,
+  examTypes: '/api/platform/exam-types',
+  examType: (id: number) => `/api/platform/exam-types/${id}`,
+  schoolExamTypes: (schoolId: number) => `/api/platform/schools/${schoolId}/exam-types`,
 } as const;
 
 /** Ids go into paths: only positive integers, never a string from a URL param as-is. */

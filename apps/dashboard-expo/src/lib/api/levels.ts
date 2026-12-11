@@ -1,6 +1,6 @@
 /**
  * Class-teacher assignments ("levels", legacy Express), verified against
- * server/src/modules/level/ and dashboard/src/pages/Admin/AddLevel.tsx:
+ * apps/server/src/modules/level/ and dashboard/src/pages/Admin/AddLevel.tsx:
  *
  *   GET    /api/levels       admin; every assignment, ordered class → section
  *   POST   /api/levels       admin; levelFormSchema { class_name, section, year, teacher_id }

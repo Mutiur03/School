@@ -1,5 +1,5 @@
 /**
- * Marks entry + class results (Nest), verified against server/src/nest/modules/marks/
+ * Marks entry + class results (Nest), verified against apps/server/src/modules/marks/
  * (marks.controller.ts, dto/*.ts, marks.service.ts) and marksheets.controller.ts:
  *
  *   GET /api/marks/roster?class&year[&section]   admin/teacher; enrolled students of the class

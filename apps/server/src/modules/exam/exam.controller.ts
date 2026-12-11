@@ -1,0 +1,99 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
+  Put,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  addExamsSchema,
+  examRoutineSchema,
+  examVisibilitySchema,
+  updateExamSchema,
+} from '@school/shared-schemas';
+import type {
+  AddExamsSchemaData,
+  ExamRoutineData,
+  ExamVisibilityData,
+  UpdateExamSchemaData,
+} from '@school/shared-schemas';
+import { Auth } from '../../common/auth.guard.js';
+import { SchoolId } from '../../common/school-id.decorator.js';
+import { UploadUrlQueryDto } from '../../common/upload-url.dto.js';
+import { ZodBodyPipe } from '../../common/zod-body.pipe.js';
+import { ExamService } from './exam.service.js';
+
+@Controller('exams')
+export class ExamController {
+  constructor(private readonly exams: ExamService) {}
+
+  /** Public: the school comes from the host (student portal + public exam-routine page). */
+  @Get()
+  findAll(@SchoolId() schoolId: number) {
+    return this.exams.findAll(schoolId);
+  }
+
+  @Get('upload-url')
+  @UseGuards(Auth('admin'))
+  uploadUrl(@SchoolId() schoolId: number, @Query() q: UploadUrlQueryDto) {
+    return this.exams.getRoutineUploadUrl(schoolId, q.filename, q.contentType);
+  }
+
+  @Post()
+  @UseGuards(Auth('admin'))
+  create(
+    @SchoolId() schoolId: number,
+    @Body(new ZodBodyPipe(addExamsSchema)) body: AddExamsSchemaData,
+  ) {
+    return this.exams.create(schoolId, body.exams);
+  }
+
+  @Patch(':id')
+  @UseGuards(Auth('admin'))
+  update(
+    @SchoolId() schoolId: number,
+    @Param('id', ParseIntPipe) id: number,
+    @Body(new ZodBodyPipe(updateExamSchema)) body: UpdateExamSchemaData,
+  ) {
+    return this.exams.update(schoolId, id, body);
+  }
+
+  /** Publish / hide results; returns `{ exam, queued }` (marksheets queued for generation). */
+  @Patch(':id/visibility')
+  @UseGuards(Auth('admin'))
+  setVisibility(
+    @SchoolId() schoolId: number,
+    @Param('id', ParseIntPipe) id: number,
+    @Body(new ZodBodyPipe(examVisibilitySchema)) body: ExamVisibilityData,
+  ) {
+    return this.exams.setVisibility(schoolId, id, body.visible);
+  }
+
+  @Delete(':id')
+  @UseGuards(Auth('admin'))
+  remove(@SchoolId() schoolId: number, @Param('id', ParseIntPipe) id: number) {
+    return this.exams.remove(schoolId, id);
+  }
+
+  @Put(':id/routine')
+  @UseGuards(Auth('admin'))
+  saveRoutine(
+    @SchoolId() schoolId: number,
+    @Param('id', ParseIntPipe) id: number,
+    @Body(new ZodBodyPipe(examRoutineSchema)) body: ExamRoutineData,
+  ) {
+    return this.exams.saveRoutine(schoolId, id, body.key);
+  }
+
+  @Delete(':id/routine')
+  @UseGuards(Auth('admin'))
+  removeRoutine(@SchoolId() schoolId: number, @Param('id', ParseIntPipe) id: number) {
+    return this.exams.removeRoutine(schoolId, id);
+  }
+}

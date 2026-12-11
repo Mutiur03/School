@@ -500,7 +500,7 @@ export default function RegistrationFormClient({
     try {
       let photoKey = '';
       if (data.photo instanceof File) {
-        const { data: uploadData } = await axios.post(`/api/reg/${kind}/form/upload-url`, {
+        const { data: uploadData } = await axios.post(`/api/registrations/${kind}/photo-upload-url`, {
           filename: data.photo.name,
           filetype: data.photo.type,
           name: data.student_name_en,
@@ -523,7 +523,7 @@ export default function RegistrationFormClient({
         photo: photoKey,
         ...config.yearForSubmit(settings, data),
       };
-      const endpoint = isEditMode ? `/api/reg/${kind}/form/${id}` : `/api/reg/${kind}/form`;
+      const endpoint = isEditMode ? `/api/registrations/${kind}/${id}` : `/api/registrations/${kind}`;
       const method = isEditMode ? 'put' : 'post';
       const response = await axios[method](endpoint, submissionData);
       if (response.data.success) {

@@ -1,6 +1,6 @@
 /**
  * Fees and accounts clients: exact paths, methods and bodies (verified against
- * server/src/nest/modules/{fees,accounts}), money parsed into paisa and sent back as two-decimal
+ * apps/server/src/modules/{fees,accounts}), money parsed into paisa and sent back as two-decimal
  * taka, receipts sending only the installments (the server prices them), and no school id ever.
  */
 import assert from 'node:assert/strict';

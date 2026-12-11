@@ -1,0 +1,301 @@
+import { randomUUID } from 'node:crypto';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
+import * as bcrypt from 'bcrypt';
+import * as XLSX from 'xlsx';
+import type { Prisma, PrismaClient } from '@/generated/prisma/client.js';
+import { rlsTransaction } from '@/config/prisma.js';
+import { getUploadUrl } from '@/config/r2.js';
+import { env } from '@/config/env.js';
+import { redis } from '@/config/redis.js';
+import EmailService from '@/utils/email.service.js';
+import generatePassword from '@/utils/pwgenerator.js';
+import {
+  assertTenantR2KeyIfPresent,
+  deleteFromR2IfPresent,
+  tenantR2Key,
+} from '@/utils/r2Key.util.js';
+import type { TeacherFormSchemaData } from '@school/shared-schemas';
+import { PRISMA } from '../../common/prisma.module.js';
+import { MarksheetCacheService } from '../marksheets/cache/marksheet-cache.service.js';
+import { headMsgCacheKey } from './head-message.service.js';
+
+const sanitize = <T extends { password?: string }>(teacher: T) => {
+  const { password: _password, ...rest } = teacher;
+  return rest;
+};
+
+const toXlsx = (rows: object[], sheet: string) => {
+  const book = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet(rows), sheet);
+  return XLSX.write(book, { bookType: 'xlsx', type: 'buffer' }) as Buffer;
+};
+
+@Injectable()
+export class TeacherService {
+  constructor(
+    @Inject(PRISMA) private readonly prisma: PrismaClient,
+    private readonly marksheetCache: MarksheetCacheService,
+  ) {}
+
+  async findPaginated(schoolId: number, params: { page: number; limit: number; search?: string }) {
+    const page = Number.isFinite(params.page) && params.page > 0 ? Math.floor(params.page) : 1;
+    const limit =
+      Number.isFinite(params.limit) && params.limit > 0 ? Math.min(Math.floor(params.limit), 200) : 20;
+    const search = params.search?.trim();
+
+    const base: Prisma.teachersWhereInput = { available: true, school_id: schoolId };
+    const where: Prisma.teachersWhereInput = search
+      ? {
+          ...base,
+          OR: [
+            { name: { contains: search, mode: 'insensitive' } },
+            { email: { contains: search, mode: 'insensitive' } },
+            { phone: { contains: search, mode: 'insensitive' } },
+            { designation: { contains: search, mode: 'insensitive' } },
+            { address: { contains: search, mode: 'insensitive' } },
+          ],
+        }
+      : base;
+
+    // ponytail: the total ignores `search` (legacy behavior, the page's "of N" is the school's roster)
+    const [total, teachers] = await this.prisma.$transaction([
+      this.prisma.teachers.count({ where: base }),
+      this.prisma.teachers.findMany({
+        where,
+        orderBy: { id: 'asc' },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+    ]);
+
+    return {
+      data: teachers.map(sanitize),
+      meta: { total, page, limit, totalPages: total === 0 ? 0 : Math.ceil(total / limit) },
+    };
+  }
+
+  async findAll(schoolId: number) {
+    const teachers = await this.prisma.teachers.findMany({
+      where: { available: true, school_id: schoolId },
+    });
+    return teachers.map(sanitize);
+  }
+
+  /** Adds teachers with generated passwords; returns the rows and the credentials sheet. */
+  async create(schoolId: number, teachers: TeacherFormSchemaData[]) {
+    const emails = teachers.map((t) => t.email);
+    if (new Set(emails).size !== emails.length) {
+      throw new BadRequestException('Duplicate emails found in the provided list');
+    }
+
+    const existing = await this.prisma.teachers.findMany({
+      where: { school_id: schoolId, email: { in: emails } },
+      select: { email: true },
+    });
+    if (existing.length > 0) {
+      throw new BadRequestException(
+        `Teachers with following emails already exist: ${existing.map((t) => t.email).join(', ')}`,
+      );
+    }
+
+    const prepared = await Promise.all(
+      teachers.map(async (t) => {
+        const password = generatePassword();
+        return { ...t, password, hashed: await bcrypt.hash(password, 10) };
+      }),
+    );
+
+    await this.prisma.teachers.createMany({
+      data: prepared.map(({ password: _plain, hashed, ...t }) => ({
+        ...t,
+        password: hashed,
+        school_id: schoolId,
+      })),
+    });
+    const created = await this.prisma.teachers.findMany({
+      where: { school_id: schoolId, email: { in: emails } },
+    });
+
+    const excelBuffer = toXlsx(
+      prepared.map((t) => ({
+        Name: t.name,
+        Email: t.email,
+        Phone: t.phone,
+        Designation: t.designation,
+        Address: t.address || '',
+        Password: t.password,
+      })),
+      'Teachers',
+    );
+    this.emailHead(
+      'New Teachers Registered - Credentials',
+      `Hello Headmaster,\n\nPlease find attached the login credentials for the ${prepared.length} newly registered teachers.\n\nBest regards,\nSchool Management System`,
+      'teachers_credentials.xlsx',
+      excelBuffer,
+    );
+
+    return { data: created.map(sanitize), inserted_count: prepared.length, excelBuffer };
+  }
+
+  async update(schoolId: number, id: number, data: TeacherFormSchemaData) {
+    const existing = await this.requireTeacher(schoolId, id);
+    const result = await this.prisma.teachers.update({
+      where: { id, school_id: schoolId },
+      data,
+    });
+    await redis.del(headMsgCacheKey(schoolId));
+    if (existing.name !== data.name) await this.invalidateMarksheets(schoolId, id);
+    return sanitize(result);
+  }
+
+  /** Soft delete: the teacher stays for old marksheets and class assignments. */
+  async remove(schoolId: number, id: number) {
+    await this.requireTeacher(schoolId, id);
+    await this.prisma.teachers.update({
+      where: { id, school_id: schoolId },
+      data: { available: false },
+    });
+    await redis.del(headMsgCacheKey(schoolId));
+  }
+
+  async getPresignedUploadUrl(
+    schoolId: number,
+    id: number,
+    kind: 'image' | 'signature',
+    filename: string,
+    contentType: string,
+  ) {
+    await this.requireTeacher(schoolId, id);
+    // Signatures always get a unique key so path fingerprints (and R2 deletes) see a real change.
+    const key = tenantR2Key(
+      kind === 'image'
+        ? `teachers/${id}-${Date.now()}-${filename}`
+        : `signatures/${id}-${Date.now()}-${randomUUID().slice(0, 8)}.${
+            filename.includes('.') ? filename.split('.').pop() : contentType.split('/')[1] || 'png'
+          }`,
+    );
+    return { uploadUrl: await getUploadUrl(key, contentType), key };
+  }
+
+  async saveImage(schoolId: number, id: number, key: string | null) {
+    const existing = await this.requireTeacher(schoolId, id);
+    assertTenantR2KeyIfPresent(key);
+    if (existing.image && existing.image !== key) await deleteFromR2IfPresent(existing.image);
+    const result = await this.prisma.teachers.update({
+      where: { id, school_id: schoolId },
+      data: { image: key },
+    });
+    await redis.del(headMsgCacheKey(schoolId));
+    return sanitize(result);
+  }
+
+  async saveSignature(schoolId: number, id: number, key: string | null) {
+    const existing = await this.requireTeacher(schoolId, id);
+    assertTenantR2KeyIfPresent(key);
+    if (existing.signature && existing.signature !== key) {
+      await deleteFromR2IfPresent(existing.signature);
+    }
+    const result = await this.prisma.teachers.update({
+      where: { id, school_id: schoolId },
+      data: { signature: key },
+    });
+    await this.invalidateMarksheets(schoolId, id);
+    return sanitize(result);
+  }
+
+  async changePassword(
+    schoolId: number,
+    id: number,
+    dto: { currentPassword: string; newPassword: string },
+  ) {
+    const teacher = await this.requireTeacher(schoolId, id);
+    if (!teacher.password) throw new UnauthorizedException('No password set for this teacher');
+    if (!(await bcrypt.compare(dto.currentPassword, teacher.password))) {
+      throw new BadRequestException('Current password is incorrect');
+    }
+    await this.prisma.teachers.update({
+      where: { id, school_id: schoolId },
+      data: { password: await bcrypt.hash(dto.newPassword, 10) },
+    });
+  }
+
+  /** New passwords for the given teachers; returns the credentials sheet (also emailed to the head). */
+  async rotatePasswords(schoolId: number, teacherIds: number[]) {
+    const teachers = await this.prisma.teachers.findMany({
+      where: { id: { in: teacherIds }, available: true, school_id: schoolId },
+      select: { id: true, name: true, email: true, designation: true },
+    });
+    if (teachers.length === 0) throw new NotFoundException('No matching teachers found');
+
+    const rotated = await Promise.all(
+      teachers.map(async (t) => {
+        const password = generatePassword();
+        return { ...t, password, hashed: await bcrypt.hash(password, 10) };
+      }),
+    );
+
+    await rlsTransaction(
+      async (tx) => {
+        for (const t of rotated) {
+          await tx.teachers.update({
+            where: { id: t.id, school_id: schoolId },
+            data: { password: t.hashed },
+          });
+        }
+      },
+      { timeout: 120_000 },
+    );
+
+    const excelBuffer = toXlsx(
+      rotated.map((t) => ({
+        Name: t.name,
+        Email: t.email || 'N/A',
+        Designation: t.designation || 'N/A',
+        'New Password': t.password,
+      })),
+      'Rotated Passwords',
+    );
+    this.emailHead(
+      'Teacher Passwords Rotated - New Credentials',
+      `Hello Headmaster,\n\nPlease find attached the new login credentials for the ${rotated.length} teachers whose passwords were just rotated.\n\nBest regards,\nSchool Management System`,
+      'rotated_passwords.xlsx',
+      excelBuffer,
+    );
+    return excelBuffer;
+  }
+
+  private async requireTeacher(schoolId: number, id: number) {
+    const teacher = await this.prisma.teachers.findFirst({
+      where: { id, school_id: schoolId, available: true },
+    });
+    if (!teacher) throw new NotFoundException('Teacher not found');
+    return teacher;
+  }
+
+  private emailHead(subject: string, body: string, filename: string, content: Buffer) {
+    EmailService.sendEmailWithAttachment({
+      from: env.FROM_EMAIL,
+      to: 'mutiur5bb@gmail.com',
+      subject,
+      body,
+      attachment: { filename, content },
+    }).catch((err) => console.error('Failed to send headmaster email:', err));
+  }
+
+  private async invalidateMarksheets(schoolId: number, teacherId: number) {
+    try {
+      await this.marksheetCache.invalidateForTeacherProfile(schoolId, teacherId);
+    } catch (err) {
+      console.warn(
+        'Marksheet invalidation failed after teacher profile change:',
+        err instanceof Error ? err.message : err,
+      );
+    }
+  }
+}

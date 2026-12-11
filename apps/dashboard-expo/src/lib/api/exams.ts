@@ -1,16 +1,15 @@
 /**
- * Exam setup (legacy Express), verified against server/src/modules/exam/exam.route.ts +
- * exam-type.route.ts and dashboard/src/queries/exam.queries.ts:
+ * Exam setup (Nest, apps/server/src/modules/exam):
  *
- *   GET    /api/exams/getExams                every exam of the school (RLS), all years
- *   GET    /api/exam-types/assigned           admin; exam types the super admin gave this school
- *   POST   /api/exams/addExam { exams: [createExamSchema] }   admin (validated)
- *   GET    /api/exams/presigned-url?filename&contentType, POST /uploadRoutinePDF/:id { key },
- *          DELETE /removeRoutinePDF/:id   admin (routine PDF)
- *   PUT    /api/exams/updateExam/:id createExamSchema          admin (validated)
- *   PUT    /api/exams/updateVisibility/:id { visible }         admin; publishes / hides results,
- *          top-level `queued` = marksheets queued for generation
- *   DELETE /api/exams/deleteExam/:id          admin; removes its marks and cached marksheets
+ *   GET    /api/exams                         every exam of the school, all years (public)
+ *   GET    /api/exam-types                    admin; exam types the super admin gave this school
+ *   POST   /api/exams { exams: [createExamSchema] }   admin (validated)
+ *   GET    /api/exams/upload-url?filename&contentType, PUT /api/exams/:id/routine { key },
+ *          DELETE /api/exams/:id/routine      admin (routine PDF)
+ *   PATCH  /api/exams/:id (partial createExamSchema)  admin (validated)
+ *   PATCH  /api/exams/:id/visibility { visible }      admin; publishes / hides results,
+ *          data = { exam, queued } (queued = marksheets queued for generation)
+ *   DELETE /api/exams/:id                     admin; removes its marks and cached marksheets
  *
  */
 import type { ApiClient } from './client';
@@ -52,15 +51,15 @@ export interface ExamInput {
 }
 
 export const EXAM_PATHS = {
-  list: '/api/exams/getExams',
-  types: '/api/exam-types/assigned',
-  add: '/api/exams/addExam',
-  update: (id: number) => `/api/exams/updateExam/${id}`,
-  visibility: (id: number) => `/api/exams/updateVisibility/${id}`,
-  remove: (id: number) => `/api/exams/deleteExam/${id}`,
-  routinePresign: '/api/exams/presigned-url',
-  routineSave: (id: number) => `/api/exams/uploadRoutinePDF/${id}`,
-  routineRemove: (id: number) => `/api/exams/removeRoutinePDF/${id}`,
+  list: '/api/exams',
+  types: '/api/exam-types',
+  add: '/api/exams',
+  update: (id: number) => `/api/exams/${id}`,
+  visibility: (id: number) => `/api/exams/${id}/visibility`,
+  remove: (id: number) => `/api/exams/${id}`,
+  routinePresign: '/api/exams/upload-url',
+  routineSave: (id: number) => `/api/exams/${id}/routine`,
+  routineRemove: (id: number) => `/api/exams/${id}/routine`,
   // Nest: uploaded result PDF per exam + class (replaces individual results for students).
   resultFiles: '/api/exam-result-files',
   resultFilePresign: '/api/exam-result-files/upload-url',
@@ -153,12 +152,12 @@ export function createExamsApi(client: ApiClient) {
       await client.post<unknown>(EXAM_PATHS.add, { exams: [examBody(input)] });
     },
     async update(id: number, input: ExamInput): Promise<void> {
-      await client.put<unknown>(EXAM_PATHS.update(id), examBody(input));
+      await client.patch<unknown>(EXAM_PATHS.update(id), examBody(input));
     },
     /** Publish / hide results. Returns how many marksheets were queued (0 when unknown). */
     async setVisibility(id: number, visible: boolean): Promise<{ queued: number }> {
-      // `queued` sits next to the envelope, so read the raw body.
-      const text = await client.put<string>(
+      // `queued` sits inside `data` next to the exam, so read the raw body.
+      const text = await client.patch<string>(
         EXAM_PATHS.visibility(id),
         { visible },
         { responseType: 'text' },
@@ -166,7 +165,7 @@ export function createExamsApi(client: ApiClient) {
       let queued = 0;
       try {
         const body: unknown = JSON.parse(text);
-        if (isObj(body)) queued = num(body.queued);
+        if (isObj(body) && isObj(body.data)) queued = num(body.data.queued);
       } catch {
         // not JSON: fine, the request itself succeeded
       }
@@ -179,7 +178,7 @@ export function createExamsApi(client: ApiClient) {
     async uploadRoutine(id: number, file: PickedFile, fetchImpl?: typeof fetch): Promise<void> {
       if (file.type !== 'application/pdf') throw new Error('Routine must be a PDF');
       const key = await uploadViaPresign(client, EXAM_PATHS.routinePresign, file, {}, fetchImpl);
-      await client.post<unknown>(EXAM_PATHS.routineSave(id), { key });
+      await client.put<unknown>(EXAM_PATHS.routineSave(id), { key });
     },
     async removeRoutine(id: number): Promise<void> {
       await client.delete<unknown>(EXAM_PATHS.routineRemove(id));

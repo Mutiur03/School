@@ -1,6 +1,6 @@
 /**
  * Money in the app is integer paisa (1 taka = 100 paisa), the same unit the server does its
- * math in (server/src/nest/modules/fees/fee-receipt/fee-calc.ts: `paisa = Math.round(x * 100)`).
+ * math in (apps/server/src/modules/fees/fee-receipt/fee-calc.ts: `paisa = Math.round(x * 100)`).
  * The database stores Decimal(12, 2) taka and the JSON carries taka numbers with at most two
  * decimals, so:
  * - every amount is converted to paisa where a response is parsed (`toPaisa`),

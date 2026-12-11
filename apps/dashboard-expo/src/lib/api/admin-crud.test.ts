@@ -107,7 +107,7 @@ describe('students (admin)', () => {
     });
     const c = h.calls[0]!;
     assert.equal(c.method, 'POST');
-    assert.equal(path(c), '/api/students/bulk');
+    assert.equal(path(c), '/api/students');
     const body = c.body as { students: Record<string, unknown>[] };
     assert.equal(body.students.length, 1);
     assert.equal(body.students[0]!.class, '9');
@@ -122,7 +122,7 @@ describe('students (admin)', () => {
     assert.deepEqual(readCreatedCounts(h), { created: 0, requested: 1 });
   });
 
-  it('edits with PUT /students/:id then PATCH /enrollments/:enrollment_id', async () => {
+  it('edits with PATCH /students/:id then PATCH /enrollments/:enrollment_id', async () => {
     const h = harness();
     const personal = {
       name: 'A',
@@ -148,7 +148,7 @@ describe('students (admin)', () => {
     assert.deepEqual(
       h.calls.map((c) => [c.method, path(c)]),
       [
-        ['PUT', '/api/students/7'],
+        ['PATCH', '/api/students/7'],
         ['PATCH', '/api/enrollments/70'],
       ],
     );
@@ -196,7 +196,7 @@ describe('teachers', () => {
       h.calls.map((c) => [c.method, path(c)]),
       [
         ['POST', '/api/teachers'],
-        ['PUT', '/api/teachers/5'],
+        ['PATCH', '/api/teachers/5'],
         ['DELETE', '/api/teachers/5'],
       ],
     );
@@ -402,7 +402,7 @@ describe('subjects', () => {
     await api.clone(2025, 2026);
     const created = (h.calls[0]!.body as { subjects: Record<string, unknown>[] }).subjects[0]!;
     assert.equal('id' in created, false);
-    assert.deepEqual([h.calls[1]!.method, path(h.calls[1]!)], ['PUT', '/api/sub/updateSubject/9']);
+    assert.deepEqual([h.calls[1]!.method, path(h.calls[1]!)], ['PATCH', '/api/subjects/9']);
     assert.equal((h.calls[1]!.body as { old_parent_id: number }).old_parent_id, 4);
     assert.deepEqual(h.calls[2]!.body, { fromYear: 2025, toYear: 2026 });
   });

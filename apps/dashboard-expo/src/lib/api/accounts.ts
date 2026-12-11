@@ -1,6 +1,6 @@
 /**
  * Accounts endpoints (Nest, `Auth('admin')`, the school always from the token via `@SchoolId()`),
- * verified against server/src/nest/modules/accounts/*:
+ * verified against apps/server/src/modules/accounts/*:
  *
  *   GET/POST /api/acc-heads, PATCH/DELETE /api/acc-heads/:id
  *        GET adds `opening_balance` (natural side) and the school's single `opening_date`

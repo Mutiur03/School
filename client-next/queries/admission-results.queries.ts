@@ -29,6 +29,6 @@ export const getCurrentAdmissionYear = async () => {
 };
 
 export const getAdmissionResults = async () => {
-  const response = await api.get<AdmissionResult[]>('/api/admission-result');
+  const response = await api.get<AdmissionResult[]>('/api/admission-results');
   return Array.isArray(response.data) ? response.data : [];
 };

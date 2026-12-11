@@ -1,6 +1,6 @@
 /**
  * Platform (super-admin) API client: every path/method/body matches the server routes
- * (school.route.ts, exam-type.route.ts, auth.route.ts super_admin admin CRUD), ids are checked
+ * (school.route.ts, exam-type.route.ts, nest auth platform admin CRUD), ids are checked
  * before they reach a path, and signed uploads never carry the session's bearer token.
  */
 import assert from 'node:assert/strict';
@@ -175,7 +175,7 @@ describe('platform api: billing, tools, sms', () => {
 });
 
 describe('platform api: admins and exam types', () => {
-  it('admin CRUD under /api/auth/super_admin/schools/:id/admins', async () => {
+  it('admin CRUD under /api/platform/schools/:id/admins', async () => {
     const h = harness((c) =>
       c.method === 'GET' ? ok([{ id: 9, username: 'boss', role: 'admin' }, { id: 0 }]) : ok(null),
     );
@@ -186,16 +186,16 @@ describe('platform api: admins and exam types', () => {
     assert.deepEqual(
       h.calls.map((c) => [c.method, path(c)]),
       [
-        ['GET', '/api/auth/super_admin/schools/3/admins'],
-        ['POST', '/api/auth/super_admin/schools/3/admins'],
-        ['DELETE', '/api/auth/super_admin/schools/3/admins/9'],
+        ['GET', '/api/platform/schools/3/admins'],
+        ['POST', '/api/platform/schools/3/admins'],
+        ['DELETE', '/api/platform/schools/3/admins/9'],
       ],
     );
   });
 
   it('exam types: CRUD, cascade summary, per-school assignment', async () => {
     const h = harness((c) =>
-      c.method === 'PUT' && path(c) === '/api/exam-types/5'
+      c.method === 'PUT' && path(c) === '/api/platform/exam-types/5'
         ? ok({ cascade: { updated: 2, skipped_frozen: 1, skipped_overlap: 0 } })
         : ok([]),
     );
@@ -218,11 +218,11 @@ describe('platform api: admins and exam types', () => {
     assert.deepEqual(
       h.calls.map((c) => [c.method, path(c)]),
       [
-        ['GET', '/api/exam-types'],
-        ['POST', '/api/exam-types'],
-        ['PUT', '/api/exam-types/5'],
-        ['DELETE', '/api/exam-types/5'],
-        ['PUT', '/api/exam-types/school/3'],
+        ['GET', '/api/platform/exam-types'],
+        ['POST', '/api/platform/exam-types'],
+        ['PUT', '/api/platform/exam-types/5'],
+        ['DELETE', '/api/platform/exam-types/5'],
+        ['PUT', '/api/platform/schools/3/exam-types'],
       ],
     );
     assert.deepEqual(h.calls[4]!.body, { exam_type_ids: [5, 6] });

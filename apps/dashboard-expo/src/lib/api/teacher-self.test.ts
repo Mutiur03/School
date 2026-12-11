@@ -7,7 +7,6 @@ import {
   checkTeacherFile,
   createTeacherSelfApi,
   TEACHER_SELF_PATHS,
-  teacherFileKey,
 } from './teacher-self';
 import type { PickedFile } from './uploads';
 
@@ -52,8 +51,8 @@ describe('teacher self api', () => {
       currentPassword: 'a',
       newPassword: 'B1!bbbbb',
     });
-    assert.equal(h.calls[0]!.method, 'POST');
-    assert.equal(pathOf(h.calls[0]!), '/api/teachers/change-password');
+    assert.equal(h.calls[0]!.method, 'PUT');
+    assert.equal(pathOf(h.calls[0]!), '/api/teachers/me/password');
     assert.deepEqual(h.calls[0]!.body, { currentPassword: 'a', newPassword: 'B1!bbbbb' });
   });
 
@@ -69,7 +68,7 @@ describe('teacher self api', () => {
     const h = harness((c) =>
       c.url.startsWith('https://r2.test')
         ? new Response(null, { status: 200 })
-        : pathOf(c) === TEACHER_SELF_PATHS.imageUploadUrl
+        : pathOf(c) === TEACHER_SELF_PATHS.imageUploadUrl(7)
           ? ok({ uploadUrl: 'https://r2.test/put?sig=1', key: 'school-3/teachers/7-1.png' })
           : ok({ id: 7 }),
     );
@@ -77,12 +76,11 @@ describe('teacher self api', () => {
     assert.equal(key, 'school-3/teachers/7-1.png');
     assert.deepEqual(
       h.calls.map((c) => `${c.method} ${c.url.startsWith('https://r2.test') ? 'R2' : pathOf(c)}`),
-      ['POST /api/teachers/image/upload-url', 'PUT R2', 'PUT /api/teachers/7/image'],
+      ['GET /api/teachers/7/image/upload-url', 'PUT R2', 'PUT /api/teachers/7/image'],
     );
-    const presign = h.calls[0]!.body as Record<string, unknown>;
-    assert.equal(presign.id, 7);
-    assert.equal(presign.contentType, 'image/png');
-    assert.match(String(presign.key), /^7-\d+\.png$/);
+    const presign = new URL(h.calls[0]!.url).searchParams;
+    assert.equal(presign.get('contentType'), 'image/png');
+    assert.equal(presign.get('filename'), 'Me.PNG');
     assert.deepEqual(h.calls[2]!.body, { key: 'school-3/teachers/7-1.png' });
     for (const c of h.calls) {
       if (c.body && typeof c.body === 'object' && !(c.body instanceof Blob))
@@ -94,7 +92,7 @@ describe('teacher self api', () => {
     const h = harness((c) =>
       c.url.startsWith('https://r2.test')
         ? new Response(null, { status: 200 })
-        : pathOf(c) === TEACHER_SELF_PATHS.signatureUploadUrl
+        : pathOf(c) === TEACHER_SELF_PATHS.signatureUploadUrl(7)
           ? ok({ uploadUrl: 'https://r2.test/s', key: 'school-3/signatures/7-x.png' })
           : ok(null),
     );
@@ -104,7 +102,7 @@ describe('teacher self api', () => {
     assert.deepEqual(
       h.calls.map((c) => `${c.method} ${c.url.startsWith('https://r2.test') ? 'R2' : pathOf(c)}`),
       [
-        'POST /api/teachers/signature/upload-url',
+        'GET /api/teachers/7/signature/upload-url',
         'PUT R2',
         'PUT /api/teachers/7/signature',
         'DELETE /api/teachers/7/signature',
@@ -136,8 +134,6 @@ describe('teacher self api', () => {
       checkTeacherFile('image', { type: 'application/pdf', size: 10 }),
       'Please select an image file',
     );
-    assert.equal(teacherFileKey('signature', 7, png, 5), '7-signature-5.png');
-    assert.equal(teacherFileKey('image', 7, { ...png, name: 'noext' }, 5), '7-5.png');
   });
 });
 

@@ -1,5 +1,5 @@
 /**
- * POST /api/school-code-lookups (server/src/nest/modules/school-codes). Public and pre-tenant:
+ * POST /api/school-code-lookups (apps/server/src/modules/school-codes). Public and pre-tenant:
  * the app does not know its school yet. Returns the school's public info, the host to talk to
  * and an optional role hint. Unknown, revoked, expired and malformed codes all return the same
  * 404, and the endpoint is rate limited (429).

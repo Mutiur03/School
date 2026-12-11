@@ -1,0 +1,127 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  StreamableFile,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  admissionFormSchema,
+  admissionFormStatusSchema,
+  admissionPhotoUploadSchema,
+} from '@school/shared-schemas';
+import type {
+  AdmissionFormData,
+  AdmissionFormStatusData,
+  AdmissionPhotoUploadData,
+} from '@school/shared-schemas';
+import { Auth, OptionalAuth } from '../../../common/auth.guard.js';
+import { CurrentUser } from '../../../common/current-user.decorator.js';
+import type { AuthUser } from '../../../common/current-user.decorator.js';
+import { pdfFile } from '../../../common/pdf-file.js';
+import { SchoolId } from '../../../common/school-id.decorator.js';
+import { ZodBodyPipe } from '../../../common/zod-body.pipe.js';
+import { AdmissionFormPdfService } from './admission-form-pdf.service.js';
+import { AdmissionFormService } from './admission-form.service.js';
+import { AdmissionFormQueryDto } from './dto/admission-form-query.dto.js';
+
+const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+/**
+ * Admission forms. Applicants use the public routes (create, upload-url, read/PDF/edit/confirm
+ * their own form by its unguessable id) without logging in; listing, export and delete are admin.
+ */
+@Controller('admission-forms')
+export class AdmissionFormController {
+  constructor(
+    private readonly forms: AdmissionFormService,
+    private readonly pdf: AdmissionFormPdfService,
+  ) {}
+
+  @Post('upload-url')
+  uploadUrl(
+    @SchoolId() schoolId: number,
+    @Body(new ZodBodyPipe(admissionPhotoUploadSchema)) body: AdmissionPhotoUploadData,
+  ) {
+    return this.forms.getPhotoUploadUrl(schoolId, body);
+  }
+
+  @Post()
+  create(
+    @SchoolId() schoolId: number,
+    @Body(new ZodBodyPipe(admissionFormSchema)) body: AdmissionFormData,
+  ) {
+    return this.forms.create(schoolId, body);
+  }
+
+  @Get()
+  @UseGuards(Auth('admin'))
+  findAll(@SchoolId() schoolId: number, @Query() query: AdmissionFormQueryDto) {
+    return this.forms.findAll(schoolId, query);
+  }
+
+  @Get('excel')
+  @UseGuards(Auth('admin'))
+  async exportExcel(@SchoolId() schoolId: number, @Query() query: AdmissionFormQueryDto) {
+    const buffer = await this.forms.exportExcel(schoolId, query);
+    return new StreamableFile(buffer, {
+      type: XLSX_TYPE,
+      disposition: `attachment; filename="admissions_export_${new Date().toISOString().slice(0, 10)}.xlsx"`,
+    });
+  }
+
+  @Get('photos')
+  @UseGuards(Auth('admin'))
+  async exportPhotos(@SchoolId() schoolId: number, @Query() query: AdmissionFormQueryDto) {
+    const { archive, fileName } = await this.forms.exportPhotosZip(schoolId, query.admission_year);
+    return new StreamableFile(archive, {
+      type: 'application/zip',
+      disposition: `attachment; filename="${fileName}"`,
+    });
+  }
+
+  @Get(':id')
+  findOne(@SchoolId() schoolId: number, @Param('id', ParseUUIDPipe) id: string) {
+    return this.forms.findOne(schoolId, id);
+  }
+
+  @Get(':id/pdf')
+  async findPdf(@SchoolId() schoolId: number, @Param('id', ParseUUIDPipe) id: string) {
+    const form = await this.forms.findOne(schoolId, id);
+    return pdfFile(await this.pdf.generate(form), `admission-${id}.pdf`);
+  }
+
+  @Patch(':id')
+  @UseGuards(OptionalAuth())
+  update(
+    @SchoolId() schoolId: number,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodBodyPipe(admissionFormSchema)) body: AdmissionFormData,
+    @CurrentUser() user?: AuthUser,
+  ) {
+    return this.forms.update(schoolId, id, body, user?.role === 'admin');
+  }
+
+  @Patch(':id/status')
+  @UseGuards(OptionalAuth())
+  updateStatus(
+    @SchoolId() schoolId: number,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodBodyPipe(admissionFormStatusSchema)) body: AdmissionFormStatusData,
+    @CurrentUser() user?: AuthUser,
+  ) {
+    return this.forms.setStatus(schoolId, id, body, user?.role === 'admin');
+  }
+
+  @Delete(':id')
+  @UseGuards(Auth('admin'))
+  async remove(@SchoolId() schoolId: number, @Param('id', ParseUUIDPipe) id: string) {
+    await this.forms.remove(schoolId, id);
+  }
+}

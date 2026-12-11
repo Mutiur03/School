@@ -1,6 +1,6 @@
 /**
- * Auth contracts, verified against server/src/modules/auth and the edge proxy in
- * workers/shared/auth-proxy.js (see server/docs/native-auth.md).
+ * Auth contracts, verified against apps/server/src/modules/auth and the edge proxy in
+ * workers/shared/auth-proxy.js (see apps/server/docs/native-auth.md).
  *
  * Web (cookie transport, unchanged):
  * - POST /api/auth/{admin|teacher|student}/sessions -> data: { accessToken, user }
@@ -16,7 +16,7 @@
  * - refresh / logout read the token from the JSON body `{ refreshToken }` only.
  * The workers pass native session requests through untouched.
  *
- * - POST /api/auth/super_admin/sessions only works on the super-admin host.
+ * - POST /api/platform/sessions only works on the super-admin host.
  *
  * Access tokens are short-lived JWTs (15 min in production). They are kept in memory only, the
  * same as dashboard/src/context/unifiedAuthContext.tsx.
@@ -76,7 +76,7 @@ export const AUTH_PATHS = {
   adminLogin: '/api/auth/admin/sessions',
   teacherLogin: '/api/auth/teacher/sessions',
   studentLogin: '/api/auth/student/sessions',
-  superAdminLogin: '/api/auth/super_admin/sessions',
+  superAdminLogin: '/api/platform/sessions',
   refresh: '/api/auth/sessions/refresh',
   logout: '/api/auth/sessions',
 } as const;

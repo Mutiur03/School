@@ -1,5 +1,5 @@
 /**
- * Holidays (Nest), verified against server/src/nest/modules/holiday/: GET /api/holidays (school
+ * Holidays (Nest), verified against apps/server/src/modules/holiday/: GET /api/holidays (school
  * from host, ordered by start_date), POST / PATCH /:id / DELETE /:id admin only, body
  * CreateHolidayDto { title, start_date, end_date, description?, is_optional? } with
  * forbidNonWhitelisted (so only these keys are ever sent).

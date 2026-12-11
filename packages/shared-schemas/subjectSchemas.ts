@@ -196,3 +196,12 @@ export const addSubjectsSchema = z.object({
 export const updateSubjectSchema = subjectFormSchema.extend({
   old_parent_id: z.coerce.number().optional(),
 });
+
+export const cloneSubjectsSchema = z.object({
+  fromYear: z.coerce.number().int().min(2000),
+  toYear: z.coerce.number().int().min(2000),
+});
+
+export type AddSubjectsData = z.infer<typeof addSubjectsSchema>;
+export type UpdateSubjectData = z.infer<typeof updateSubjectSchema>;
+export type CloneSubjectsData = z.infer<typeof cloneSubjectsSchema>;

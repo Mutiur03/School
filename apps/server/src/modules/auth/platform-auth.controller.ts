@@ -1,0 +1,101 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Header,
+  HttpCode,
+  Param,
+  ParseIntPipe,
+  Post,
+  Req,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  addAdminSchema,
+  setupSuperAdminSchema,
+  superAdminLoginSchema,
+  type AddAdminData,
+} from '@school/shared-schemas';
+import type { NodeRequest as Request, NodeResponse as Response } from '@nestjs/platform-node';
+import type { z } from 'zod';
+import { assertSuperAdminHostAllowed } from '@/utils/superAdminDomain.js';
+import { Auth } from '../../common/auth.guard.js';
+import { ZodBodyPipe } from '../../common/zod-body.pipe.js';
+import { platformAccessCode } from '../school-codes/platform-code.js';
+import { Limit } from '../../common/throttle.js';
+import { clientOf, sessionBody } from './auth-http.js';
+import { AuthService } from './auth.service.js';
+import { PlatformAuthService } from './platform-auth.service.js';
+import { PreTenant } from '../../common/tenant-context.decorators.js';
+
+/**
+ * Super-admin auth + school admin accounts. Pre-tenant (`@PreTenant()`): `TenantGuard` skips the
+ * tenant lookup, so no school context exists here; the school is the `:id` in the path.
+ * Refresh/logout of a super-admin session use the shared `/auth/sessions` routes.
+ */
+@Controller('platform')
+@PreTenant()
+export class PlatformAuthController {
+  constructor(
+    private readonly auth: AuthService,
+    private readonly platform: PlatformAuthService,
+  ) {}
+
+  @Post('super-admins')
+  @Limit('auth')
+  async setup(
+    @Req() req: Request,
+    @Body(new ZodBodyPipe(setupSuperAdminSchema)) dto: z.infer<typeof setupSuperAdminSchema>,
+  ) {
+    await assertSuperAdminHostAllowed(req);
+    return this.platform.setupSuperAdmin(dto.email, dto.token);
+  }
+
+  @Post('sessions')
+  @HttpCode(200)
+  @Limit('auth')
+  async login(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Body(new ZodBodyPipe(superAdminLoginSchema)) dto: z.infer<typeof superAdminLoginSchema>,
+  ) {
+    await assertSuperAdminHostAllowed(req);
+    const client = clientOf(req);
+    return sessionBody(res, client, await this.auth.loginSuperAdmin(dto.email, dto.password, client));
+  }
+
+  /** The platform access code a signed-in super admin shows as a QR. `null` when unset. */
+  @Get('access-code')
+  @Header('Cache-Control', 'no-store')
+  @UseGuards(Auth('super_admin'))
+  accessCode() {
+    return { code: platformAccessCode() };
+  }
+
+  @Get('schools/:id/admins')
+  @UseGuards(Auth('super_admin'))
+  listAdmins(@Param('id', ParseIntPipe) id: number) {
+    return this.platform.listAdmins(id);
+  }
+
+  @Post('schools/:id/admins')
+  @Limit('auth')
+  @UseGuards(Auth('super_admin'))
+  addAdmin(
+    @Param('id', ParseIntPipe) id: number,
+    @Body(new ZodBodyPipe(addAdminSchema)) dto: AddAdminData,
+  ) {
+    return this.platform.addAdmin(id, dto.username, dto.password);
+  }
+
+  @Delete('schools/:id/admins/:adminId')
+  @UseGuards(Auth('super_admin'))
+  removeAdmin(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('adminId', ParseIntPipe) adminId: number,
+  ) {
+    return this.platform.deleteAdmin(id, adminId);
+  }
+}

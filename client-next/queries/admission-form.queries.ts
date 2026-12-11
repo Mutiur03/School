@@ -87,6 +87,6 @@ export const getAdmissionFormRecord = async (
   const response = await api.get<{
     success: boolean;
     data: ConfirmationAdmission_Props;
-  }>(`/api/admission/form/${id}`, { cache: 'no-store' });
+  }>(`/api/admission-forms/${id}`, { cache: 'no-store' });
   return response.data?.data ?? null;
 };

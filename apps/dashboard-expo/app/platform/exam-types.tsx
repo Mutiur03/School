@@ -2,7 +2,7 @@
  * Exam types, ported from dashboard/src/pages/SuperAdmin/ExamTypes.tsx: the global catalog
  * (search, Year end / New schools flags, "N schools · N exam instances", Edit, Delete only when
  * unused), the schools list with assigned counts, and the three dialogs (type form, a school's
- * types, in use). Endpoints: GET/POST/PUT/DELETE /api/exam-types, PUT /api/exam-types/school/:id.
+ * types, in use). Endpoints: GET/POST/PUT/DELETE /api/platform/exam-types, PUT /api/platform/schools/:id/exam-types.
  *
  * Tenant-affecting writes are confirmed and single-flight: editing a type (renames it and may
  * cascade year-end to open exams in every school), deleting it, and changing a school's types.

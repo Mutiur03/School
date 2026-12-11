@@ -32,8 +32,8 @@ const sourceFiles = [
   'client-next/**/*.{js,jsx,ts,tsx,mjs}',
   'dashboard/**/*.{ts,tsx}',
   'apps/dashboard-expo/**/*.{ts,tsx}',
-  'server/src/**/*.{ts,tsx}',
-  'server/prisma/**/*.ts',
+  'apps/server/src/**/*.{ts,tsx}',
+  'apps/server/prisma/**/*.ts',
   'packages/common-ui/src/**/*.{ts,tsx}',
   'packages/common-ui/tsup.config.ts',
   'packages/shared-schemas/**/*.ts',
@@ -54,7 +54,7 @@ export default defineConfig([
     '**/uploads/**',
     '**/generated/**',
     '**/.expo/**',
-    'server/prisma/migrations/**',
+    'apps/server/prisma/migrations/**',
     'client-next/next-env.d.ts',
   ]),
 
@@ -116,7 +116,7 @@ export default defineConfig([
   },
 
   {
-    files: ['server/src/**/*.{ts,tsx}', 'server/prisma/**/*.ts'],
+    files: ['apps/server/src/**/*.{ts,tsx}', 'apps/server/prisma/**/*.ts'],
     extends: [js.configs.recommended, tseslint.configs.recommended],
     languageOptions: {
       ecmaVersion: 'latest',

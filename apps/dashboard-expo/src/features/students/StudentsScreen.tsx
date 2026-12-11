@@ -4,12 +4,12 @@
  * (photo, name + father's name, Roll, Class, Section, actions), a details view and the add/edit
  * dialog (Personal / Academic / Address sections, Receives stipend) validated with the shared
  * studentFormSchema. Phones get stacked rows.
- * Live data: GET /api/students; add = POST /api/students/bulk (one row; the returned login sheet
- * is saved/shared), edit = PUT /api/students/:id + PATCH /api/enrollments/:id, delete = DELETE.
+ * Live data: GET /api/students; add = POST /api/students (one row; the returned login sheet
+ * is saved/shared), edit = PATCH /api/students/:id + PATCH /api/enrollments/:id, delete = DELETE.
  * Bulk select (page, or "all N matching") with Rotate passwords (POST /api/students/
  * password-rotations, the .xlsx is saved / shared) and Delete (DELETE /api/students). The details
  * dialog adds Generate certificate (POST /:id/testimonials, a PDF) and Give TC / Reactivate
- * (POST /:id/tc | /:id/reactivate, JSON status changes).
+ * (PATCH /:id { available: false | true }).
  * Classes 9–10 add Group and 4th subject columns: a per-row 4th-subject select (PATCH
  * /api/marks/students/:id/fourth-subject), a 4th-subject filter, and "Bulk 4th subject" for a
  * whole class + group (PATCH /api/marks/fourth-subjects, behind a confirm). Column headers sort on

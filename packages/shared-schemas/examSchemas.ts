@@ -35,3 +35,18 @@ export const addExamsSchema = z.object({
 });
 
 export type CreateExamSchemaData = z.infer<typeof createExamSchema>;
+export type AddExamsSchemaData = z.infer<typeof addExamsSchema>;
+
+/** Body of `PATCH /exams/:id`: any subset of the create fields. */
+export const updateExamSchema = createExamSchema.partial();
+export type UpdateExamSchemaData = z.infer<typeof updateExamSchema>;
+
+/** Body of `PATCH /exams/:id/visibility`. */
+export const examVisibilitySchema = z.object({ visible: z.boolean() }).strict();
+export type ExamVisibilityData = z.infer<typeof examVisibilitySchema>;
+
+/** Body of `PUT /exams/:id/routine`: the R2 key returned by `GET /exams/upload-url` after the PUT. */
+export const examRoutineSchema = z
+  .object({ key: z.string().trim().min(1, 'File key is required') })
+  .strict();
+export type ExamRoutineData = z.infer<typeof examRoutineSchema>;

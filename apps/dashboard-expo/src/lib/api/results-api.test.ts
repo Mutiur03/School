@@ -282,7 +282,7 @@ describe('exams client', () => {
     await api.update(5, input);
     await api.remove(5);
     assert.equal(h.calls[0]!.method, 'POST');
-    assert.equal(url(h.calls[0]!).pathname, '/api/exams/addExam');
+    assert.equal(url(h.calls[0]!).pathname, '/api/exams');
     assert.deepEqual(h.calls[0]!.body, {
       exams: [
         {
@@ -295,18 +295,18 @@ describe('exams client', () => {
         },
       ],
     });
-    assert.equal(url(h.calls[1]!).pathname, '/api/exams/updateExam/5');
-    assert.equal(h.calls[1]!.method, 'PUT');
+    assert.equal(url(h.calls[1]!).pathname, '/api/exams/5');
+    assert.equal(h.calls[1]!.method, 'PATCH');
     assert.equal(h.calls[2]!.method, 'DELETE');
-    assert.equal(url(h.calls[2]!).pathname, '/api/exams/deleteExam/5');
+    assert.equal(url(h.calls[2]!).pathname, '/api/exams/5');
     noSchoolId(h.calls);
   });
 
-  it('publishing reads the top-level `queued` count', async () => {
-    const h = harness(() => legacy(null, { queued: 42 }));
+  it('publishing reads the `queued` count from data', async () => {
+    const h = harness(() => nest({ exam: { id: 4 }, queued: 42 }));
     assert.deepEqual(await createExamsApi(h.client).setVisibility(4, true), { queued: 42 });
     assert.deepEqual(h.calls[0]!.body, { visible: true });
-    assert.equal(url(h.calls[0]!).pathname, '/api/exams/updateVisibility/4');
+    assert.equal(url(h.calls[0]!).pathname, '/api/exams/4/visibility');
   });
 
   it('the exam body passes the server schema (createExamSchema)', async () => {

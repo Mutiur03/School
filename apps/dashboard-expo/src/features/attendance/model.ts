@@ -5,7 +5,7 @@
  * - this page toggles present/absent only; "run-awayed" (set from Running Away) is never
  *   overwritten and cannot be toggled here;
  * - unmarked counts as absent when saving, but as "not marked" in the stats;
- * - saving sends every student of the class/section for today (save-and-send, like the web).
+ * - saving sends every student of the class/section for today (POST /api/attendance with an `sms` block).
  */
 import type {
   AttendanceRecordRow,

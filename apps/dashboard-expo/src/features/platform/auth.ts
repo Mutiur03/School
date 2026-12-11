@@ -1,6 +1,6 @@
 /**
  * Platform (super-admin) sign-in logic, pure for tests. The endpoint is the existing
- * POST /api/auth/super_admin/sessions (superAdminLoginSchema: email + password). The server
+ * POST /api/platform/sessions (superAdminLoginSchema: email + password). The server
  * only issues super_admin sessions there and only on the super-admin host; the app also refuses
  * to keep any session from it whose role is not super_admin.
  */

@@ -17,25 +17,25 @@ function makeRegistrationQueries<TSettings, TRecord>(
   return {
     getSettings: async (): Promise<TSettings> => {
       try {
-        const response = await api.get<TSettings>(`/api/reg/${classSlug}`);
+        const response = await api.get<TSettings>(`/api/registration-settings/${classSlug}`);
         return response.data ?? defaultSettings;
       } catch {
         return defaultSettings;
       }
     },
     getRecord: async (id: string): Promise<TRecord | null> => {
-      const response = await api.get<TRecord>(`/api/reg/${classSlug}/form/${id}`, {
+      const response = await api.get<TRecord>(`/api/registrations/${classSlug}/${id}`, {
         cache: 'no-store',
       });
       return response.data ?? null;
     },
     getYears: async (): Promise<Array<string | number>> => {
-      const response = await api.get<Array<string | number>>(`/api/reg/${classSlug}/years`);
+      const response = await api.get<Array<string | number>>(`/api/registration-settings/${classSlug}/years`);
       return response.data ?? [];
     },
     getSettingsForYear: async (year: string | number): Promise<TSettings> => {
       try {
-        const response = await api.get<TSettings>(`/api/reg/${classSlug}`, {
+        const response = await api.get<TSettings>(`/api/registration-settings/${classSlug}`, {
           params: { year },
           cache: 'no-store',
         });

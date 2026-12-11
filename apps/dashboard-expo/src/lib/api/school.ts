@@ -1,5 +1,5 @@
 /**
- * GET /api/school — server/src/nest/modules/school.
+ * GET /api/school — apps/server/src/modules/school.
  * Public (no auth). The school is resolved from the request host by the tenant middleware, so
  * the caller never passes a school id. `{ success, data }`; the payload is the `select` in
  * SchoolService.getSchoolInfo. Only the fields the dashboard needs are typed; the response

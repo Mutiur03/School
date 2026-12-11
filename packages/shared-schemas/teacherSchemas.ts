@@ -118,3 +118,22 @@ export type TeacherPasswordResetCodeVerifyData = z.infer<
   typeof teacherPasswordResetCodeVerifySchema
 >;
 export type TeacherPasswordUpdateData = z.infer<typeof teacherPasswordUpdateSchema>;
+
+export const addTeachersSchema = z.object({
+  teachers: z.array(teacherFormSchema).min(1, 'An array of teachers is required'),
+});
+
+export const changeTeacherPasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Current password is required'),
+  newPassword: z.string().min(8, 'Password must be at least 8 characters'),
+});
+
+export const updateHeadMessageSchema = z.object({
+  teacherId: z.coerce.number().int().positive().optional(),
+  message: z.string().nullable().optional(),
+  headRole: z.string().trim().min(1).max(50).nullable().optional(),
+});
+
+export type AddTeachersData = z.infer<typeof addTeachersSchema>;
+export type ChangeTeacherPasswordData = z.infer<typeof changeTeacherPasswordSchema>;
+export type UpdateHeadMessageData = z.infer<typeof updateHeadMessageSchema>;

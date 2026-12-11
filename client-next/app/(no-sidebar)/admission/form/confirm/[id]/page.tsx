@@ -37,7 +37,7 @@ export default async function AdmissionConfirmPage({ params }: AdmissionConfirmP
         title2="Download Your Submitted Admission Form"
         bannerText="Your application has been successfully submitted"
         schoolConfig={schoolConfig}
-        pdfUrl={`/api/admission/form/${id}/pdf`}
+        pdfUrl={`/api/admission-forms/${id}/pdf`}
         downloadFilename={`${admissionRecord.student_name_en}.pdf`}
       />
     );
@@ -46,7 +46,7 @@ export default async function AdmissionConfirmPage({ params }: AdmissionConfirmP
     <ConfirmationAdmissionClient
       admission={admissionRecord}
       schoolConfig={schoolConfig}
-      pdf_url={`/api/admission/form/${id}/pdf`}
+      pdf_url={`/api/admission-forms/${id}/pdf`}
     />
   );
 }

@@ -1,6 +1,6 @@
 /**
  * Certificates (Nest, admin only), verified against
- * server/src/nest/modules/certificate/certificate-admin.controller.ts and
+ * apps/server/src/modules/certificate/certificate-admin.controller.ts and
  * dashboard/src/queries/certificates.queries.ts. The school comes from the session (@SchoolId):
  *
  *   GET    /api/admin/certificates?page&limit&sort&order&name&mobile&exam&year&edits&status

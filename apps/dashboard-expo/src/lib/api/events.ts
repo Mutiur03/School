@@ -1,5 +1,5 @@
 /**
- * Events (Nest REST), verified against server/src/nest/modules/events/ and
+ * Events (Nest REST), verified against apps/server/src/modules/events/ and
  * dashboard/src/queries/events.queries.ts:
  *
  *   GET    /api/events                               public, school from host

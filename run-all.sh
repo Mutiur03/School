@@ -33,7 +33,7 @@ kill_all() {
   # echo -e "${RED}Cleaning all builds...${NC}"
   # rm -rf packages/*/dist
   # rm -rf dashboard/dist
-  # rm -rf server/dist
+  # rm -rf apps/server/dist
   # rm -rf client/dist
   # rm -rf client-ui/dist
   # rm -rf common-ui/dist

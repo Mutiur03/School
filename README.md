@@ -10,7 +10,7 @@ Built with **pnpm workspaces**. Shared packages keep validation and UI consisten
 
 ```
 School/
-├── server/                 # Express API, Prisma, background workers
+├── apps/server/            # NestJS API, Prisma, background workers
 ├── apps/dashboard-expo/    # Expo (web + Android + iOS) dashboard (admin / teacher / student / super_admin)
 ├── client-next/            # Next.js public school website
 ├── client/                 # Legacy public client (Vite)
@@ -21,7 +21,7 @@ School/
 │   ├── shared-schemas/     # Zod schemas (frontend + backend)
 │   └── common-ui/          # Shared UI primitives
 ├── docker-proxy/           # Local dev reverse proxy
-└── server/docs/            # Deep-dive technical docs (e.g. marksheets)
+└── apps/server/docs/       # Deep-dive technical docs (e.g. marksheets)
 ```
 
 ### Applications
@@ -108,7 +108,7 @@ All exam marksheets are rendered **only in a background worker** (PDFKit). HTTP 
 
 **Progress UI** — View Marks and Exam PDF Routine poll `GET /api/marksheets/exams/:examId/status`, show generation progress, and list **outdated bundles** (`bundles.staleItems`) before download.
 
-Full specification: [`server/docs/marksheet-regeneration.md`](server/docs/marksheet-regeneration.md)
+Full specification: [`apps/server/docs/marksheet-regeneration.md`](apps/server/docs/marksheet-regeneration.md)
 
 ### Students & admissions
 
@@ -189,7 +189,7 @@ Create env files from samples in each app:
 
 | Path               | Purpose                                      |
 | ------------------ | -------------------------------------------- |
-| `server/.env`      | Database, JWT, Redis, R2, SMS, Brevo, Sentry |
+| `apps/server/.env`      | Database, JWT, Redis, R2, SMS, Brevo, Sentry |
 | `client-next/.env` | Public site API / analytics                  |
 
 **Server — required**
@@ -206,7 +206,7 @@ TENANT_HOST_SUFFIX=-dashboard.torongo.dev   # optional, school-code lookup hosts
 PLATFORM_ACCESS_CODE=XXX-XXXX                     # optional, opens super-admin sign-in in the app
 ```
 
-See [server/docs/native-auth.md](server/docs/native-auth.md) for school codes, native token
+See [apps/server/docs/native-auth.md](apps/server/docs/native-auth.md) for school codes, native token
 transport and the rollout order.
 
 **Server — marksheets & files**
@@ -302,7 +302,7 @@ pnpm run build:client:core
 
 | Document                                                                         | Contents                                              |
 | -------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| [`server/docs/marksheet-regeneration.md`](server/docs/marksheet-regeneration.md) | PDF types, triggers, hashes, worker flow, progress UI |
+| [`apps/server/docs/marksheet-regeneration.md`](apps/server/docs/marksheet-regeneration.md) | PDF types, triggers, hashes, worker flow, progress UI |
 | [`apps/dashboard-expo/README.md`](apps/dashboard-expo/README.md)                 | Expo dashboard: setup, API client, tenant branding    |
 | [`client-next/README.md`](client-next/README.md)                                 | Public site notes                                     |
 
@@ -311,7 +311,7 @@ pnpm run build:client:core
 ## Project structure (server highlights)
 
 ```
-server/src/
+apps/server/src/
 ├── nest/modules/marks/       # Marks CRUD (Nest)
 ├── nest/modules/marksheets/  # Marksheet PDFs: pdf/ (renderer, draw), cache/ (serve, hash), jobs/ (queue, worker)
 ├── nest/modules/public-results/ # No-login public result lookup

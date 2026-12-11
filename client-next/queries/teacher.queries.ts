@@ -4,7 +4,7 @@ import { Head, Teacher } from '@/types';
 
 export const fetchHeadMasterMsg = cache(async (): Promise<Head | null> => {
   return api
-    .get<Head>('/api/teachers/head-message')
+    .get<Head>('/api/head-message')
     .then((res) => res.data || null)
     .catch(() => null);
 });
