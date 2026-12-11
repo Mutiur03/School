@@ -37,6 +37,30 @@ describe('clientInfoOf', () => {
     });
   });
 
+  describe('native app self-description (user agent is okhttp/CFNetwork)', () => {
+    it('builds the device from the x-device-* headers', () => {
+      const r = clientInfoOf(
+        req({
+          'user-agent': 'okhttp/4.12.0',
+          'x-device-name': 'google Pixel 8',
+          'x-device-os': 'Android 14',
+          'x-device-type': 'mobile',
+        }),
+        locator,
+      );
+      expect(r.device).toEqual({ os: 'Android 14', type: 'mobile', name: 'google Pixel 8' });
+    });
+
+    it('a real browser user agent wins over the headers; bad types are ignored', () => {
+      const r = clientInfoOf(
+        req({ 'user-agent': CHROME, 'x-device-os': 'Android 14', 'x-device-type': 'toaster' }),
+        locator,
+      );
+      expect(r.device).toMatchObject({ browser: 'Chrome', os: 'Windows' });
+      expect(r.device?.type).toBeUndefined();
+    });
+  });
+
   describe('edge-verified client ip', () => {
     const SECRET = 'edge-secret-0123456789';
     const fromEdge = (headers: Record<string, string>, secret: string | null = SECRET) =>

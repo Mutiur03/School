@@ -44,10 +44,15 @@ export const clientInfoOf = (
 
   const p = ua ? new UAParser(ua).getResult() : null;
   const name = header(req, 'x-device-name')?.slice(0, 100);
+  // Native apps have no browser user agent, so they describe themselves (display only).
+  const appOs = header(req, 'x-device-os')?.slice(0, 50);
+  const appType = header(req, 'x-device-type');
   const device: NonNullable<ClientInfo['device']> = {};
   if (p?.browser.name) device.browser = p.browser.name;
   if (p?.os.name) device.os = p.os.name;
   if (p?.device.type) device.type = p.device.type;
+  if (!device.os && appOs) device.os = appOs;
+  if (!device.type && (appType === 'mobile' || appType === 'tablet')) device.type = appType;
   if (name) device.name = name;
 
   const id = header(req, 'x-device-id');
