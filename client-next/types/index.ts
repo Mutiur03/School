@@ -11,9 +11,11 @@ export type Syllabus = {
 export type NoticeItem = {
   id: number;
   title: string;
+  /** Message shown above the PDF; a notice has a message, a PDF or both. */
+  body?: string | null;
   created_at: string;
-  download_url: string;
-  file: string;
+  download_url: string | null;
+  file: string | null;
 };
 
 export type Head = {

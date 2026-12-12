@@ -1,4 +1,4 @@
-import { getFileUrl } from '@/lib/backend';
+import { noticeHref, noticeTarget } from '@/lib/notice-link';
 import { fetchNotices } from '@/queries/notice.queries';
 import Image from 'next/image';
 
@@ -35,30 +35,39 @@ async function Notice() {
           {/* Mobile cards */}
           <ul className="space-y-3 md:hidden">
             {sorted.map((n, idx) => (
-              <li key={n.id} className="rounded-md border border-gray-200 bg-white p-4 shadow-sm">
+              <li
+                key={n.id}
+                id={`notice-${n.id}`}
+                className="scroll-mt-24 rounded-md border border-gray-200 bg-white p-4 shadow-sm"
+              >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <p className="text-xs font-medium tabular-nums text-gray-500">#{idx + 1}</p>
                     <a
                       className="wrap-break-word mt-1 block text-sm font-medium leading-6 text-gray-900"
                       title={n?.title || ''}
-                      href={getFileUrl(n.file)}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                      href={noticeHref(n)}
+                      {...noticeTarget(n)}
                     >
                       {n.title}
                     </a>
+                    {n.body ? (
+                      <p className="mt-1 whitespace-pre-line text-sm leading-6 text-gray-700">
+                        {n.body}
+                      </p>
+                    ) : null}
                     <p className="mt-2 text-xs text-gray-600">{formatDate(n.created_at)}</p>
                   </div>
-                  <a
-                    href={getFileUrl(n.file)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="shrink-0 rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-600"
-                    aria-label={`Download ${n.title || 'notice'} PDF`}
-                  >
-                    <Image src="/pdf.png" alt="" width={28} height={28} aria-hidden="true" />
-                  </a>
+                  {n.file ? (
+                    <a
+                      href={noticeHref(n)}
+                      {...noticeTarget(n)}
+                      className="shrink-0 rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-600"
+                      aria-label={`Download ${n.title || 'notice'} PDF`}
+                    >
+                      <Image src="/pdf.png" alt="" width={28} height={28} aria-hidden="true" />
+                    </a>
+                  ) : null}
                 </div>
               </li>
             ))}
@@ -77,32 +86,49 @@ async function Notice() {
               </thead>
               <tbody className="divide-y divide-gray-300">
                 {sorted.map((n, idx) => (
-                  <tr key={n.id} className="divide-x divide-gray-300 hover:bg-gray-50">
+                  <tr
+                    key={n.id}
+                    id={`notice-${n.id}`}
+                    className="scroll-mt-24 divide-x divide-gray-300 hover:bg-gray-50"
+                  >
                     <td className="px-4 py-3 text-sm tabular-nums text-gray-700">{idx + 1}</td>
                     <td className="min-w-0 px-4 py-3 text-sm text-gray-900">
                       <a
                         className="wrap-break-word m-0 text-sm leading-6 text-gray-900 transition-opacity duration-200"
                         title={n?.title || ''}
-                        href={getFileUrl(n.file)}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                        href={noticeHref(n)}
+                        {...noticeTarget(n)}
                       >
                         {n.title}
                       </a>
+                      {n.body ? (
+                        <p className="mt-1 whitespace-pre-line text-sm leading-6 text-gray-700">
+                          {n.body}
+                        </p>
+                      ) : null}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-sm text-gray-700">
                       {formatDate(n.created_at)}
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex justify-center">
-                        <a
-                          href={getFileUrl(n.file)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          aria-label={`Download ${n.title || 'notice'} PDF`}
-                        >
-                          <Image src="/pdf.png" alt="" width={24} height={24} aria-hidden="true" />
-                        </a>
+                        {n.file ? (
+                          <a
+                            href={noticeHref(n)}
+                            {...noticeTarget(n)}
+                            aria-label={`Download ${n.title || 'notice'} PDF`}
+                          >
+                            <Image
+                              src="/pdf.png"
+                              alt=""
+                              width={24}
+                              height={24}
+                              aria-hidden="true"
+                            />
+                          </a>
+                        ) : (
+                          <span className="text-sm text-gray-400">—</span>
+                        )}
                       </div>
                     </td>
                   </tr>

@@ -72,6 +72,19 @@ describeHttp('sms-logs (http)', () => {
         expect: 400,
       },
       { method: 'get', path: '/api/sms/recipient-counts?classes=a', as: 'adminA', expect: 400 },
+      {
+        method: 'get',
+        path: '/api/sms/recipient-counts?classes=6&sections=AB',
+        as: 'adminA',
+        expect: 400,
+      },
+      {
+        method: 'post',
+        path: '/api/sms/bulk-messages',
+        as: 'adminA',
+        body: { classNames: [6], message: 'hi', sections: ['1'] },
+        expect: 400,
+      },
     ]);
   });
 
@@ -118,7 +131,18 @@ describeHttp('sms-logs (http)', () => {
         as: 'adminA',
         expect: 200,
         check: (b) =>
-          expect(b.data).toMatchObject({ totalStudents: 1, classBreakdown: { 6: { total: 1 } } }),
+          expect(b.data).toMatchObject({
+            totalStudents: 1,
+            classBreakdown: { 6: { total: 1 } },
+            sectionBreakdown: { 6: { A: { total: 1, withPhone: 0 } } },
+          }),
+      },
+      {
+        method: 'get',
+        path: '/api/sms/recipient-counts?classes=6&sections=b',
+        as: 'adminA',
+        expect: 200,
+        check: (b) => expect(b.data).toMatchObject({ totalStudents: 0, sectionBreakdown: {} }),
       },
       {
         method: 'post',

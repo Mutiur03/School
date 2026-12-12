@@ -9,6 +9,7 @@ import {
   IsOptional,
   IsString,
   Max,
+  Matches,
   MaxLength,
   Min,
   ValidateIf,
@@ -100,6 +101,12 @@ export class BulkSmsDto {
   @IsNotEmpty({ message: 'Message content cannot be empty.' })
   @MaxLength(1000)
   message!: string;
+
+  /** Only these sections of the classes (one letter each); omitted = every section. */
+  @IsOptional()
+  @IsArray()
+  @Matches(/^[A-Za-z]$/, { each: true, message: 'a section is one letter' })
+  sections?: string[];
 }
 
 /** `?classes=6,7,8` */
@@ -113,4 +120,15 @@ export class RecipientCountQueryDto {
   )
   @IsInt({ each: true, message: 'classes must be a comma-separated list of class numbers' })
   classes: number[] = [];
+
+  /** `?sections=A,B`: only those sections; omitted = every section. */
+  @IsOptional()
+  @Transform(({ value }) =>
+    String(value ?? '')
+      .split(',')
+      .map((x) => x.trim().toUpperCase())
+      .filter(Boolean),
+  )
+  @Matches(/^[A-Z]$/, { each: true, message: 'sections must be a comma-separated list of letters' })
+  sections: string[] = [];
 }

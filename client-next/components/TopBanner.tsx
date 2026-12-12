@@ -1,5 +1,5 @@
+import { noticeHref, noticeTarget } from '@/lib/notice-link';
 import { fetchNotices } from '@/queries/notice.queries';
-import { getFileUrl } from '@/lib/backend';
 import Link from '@/components/Link';
 
 export async function TopBanner() {
@@ -41,9 +41,8 @@ export async function TopBanner() {
               {data.map((notice, i) => (
                 <a
                   key={i}
-                  href={getFileUrl(notice.file) || '#'}
-                  target="_blank"
-                  rel="noreferrer"
+                  href={noticeHref(notice)}
+                  {...noticeTarget(notice)}
                   title={notice.title || ''}
                   className="mr-8 inline-flex min-h-6 items-center text-gray-900 before:mr-1 before:text-xs before:font-bold before:text-[#609513] before:content-['▶'] hover:text-blue-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
                 >
