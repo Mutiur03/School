@@ -517,6 +517,7 @@ export function GalleryScreen({ mode }: { mode: GalleryStatus }) {
             : undefined
         }
         size="xl"
+        footerLayout="row"
         testID="gallery-viewer"
         footer={
           current && viewerGroup ? (

@@ -1,13 +1,13 @@
 /**
- * Port of dashboard/src/components/ui/button.tsx (shadcn new-york, cva variants).
- * The variant/size class strings are the web ones, adapted where RN differs (no `has-[>svg]`,
- * text colour lives on the label). `active:` reuses the hover colour on touch.
+ * App button, sized to the redesign mockups (nav, attendance, notices, update prompt):
+ * 12px corners (10px for `sm`), 15px semibold labels, 44px tall on phones and 40px on wider
+ * screens, outline buttons flat with a light border. `active:` reuses the hover colour on touch.
  */
 import { useState } from 'react';
 import { Pressable, type PressableProps } from 'react-native';
+import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { cn } from '@/lib/utils';
 import type { ThemeColors } from '@/theme/tokens';
-import { useTheme } from '@/theme/ThemeProvider';
 import { Icon, type LucideIcon } from './Icon';
 import { Text } from './Text';
 
@@ -31,7 +31,7 @@ const VARIANT: Record<ButtonVariant, { box: string; fg: keyof ThemeColors }> = {
     fg: 'primaryForeground',
   },
   outline: {
-    box: 'border border-border bg-background hover:bg-accent active:bg-accent',
+    box: 'border border-border bg-card hover:bg-accent active:bg-accent',
     fg: 'foreground',
   },
   secondary: {
@@ -42,13 +42,14 @@ const VARIANT: Record<ButtonVariant, { box: string; fg: keyof ThemeColors }> = {
   link: { box: '', fg: 'primary' },
 };
 
-// [base, with icon + label] (`has-[>svg]:px-*` on web).
+// [base, with icon + label]. Mockup sizes: 44px phone / 40px wide buttons, 36px small ones,
+// 48px for the large full-width actions in sheets.
 const SIZE: Record<ButtonSize, [string, string]> = {
-  default: ['h-9 px-4 gap-2', 'h-9 px-3 gap-2'],
-  sm: ['h-8 px-3 gap-1.5', 'h-8 px-2.5 gap-1.5'],
-  lg: ['h-10 px-6 gap-2', 'h-10 px-4 gap-2'],
-  icon: ['h-9 w-9', 'h-9 w-9'],
-  'icon-sm': ['h-8 w-8', 'h-8 w-8'],
+  default: ['h-10 px-4 gap-2 rounded-[12px]', 'h-10 px-3.5 gap-2 rounded-[12px]'],
+  sm: ['h-9 px-3 gap-1.5 rounded-[10px]', 'h-9 px-2.5 gap-1.5 rounded-[10px]'],
+  lg: ['h-12 px-5 gap-2 rounded-[12px]', 'h-12 px-4 gap-2 rounded-[12px]'],
+  icon: ['h-9 w-9 rounded-[10px]', 'h-9 w-9 rounded-[10px]'],
+  'icon-sm': ['h-8 w-8 rounded-[8px]', 'h-8 w-8 rounded-[8px]'],
 };
 
 export function Button({
@@ -61,11 +62,12 @@ export function Button({
   className,
   ...rest
 }: ButtonProps) {
-  const { shadows } = useTheme();
+  const mobile = useBreakpoint() === 'mobile';
   // Only the link variant needs JS hover state (underline is on the child label).
   const [hovered, setHovered] = useState(false);
   const tone = VARIANT[variant];
-  const iconEl = icon ? <Icon icon={icon} size={16} color={tone.fg} /> : null;
+  const small = size === 'sm' || size === 'icon-sm';
+  const iconEl = icon ? <Icon icon={icon} size={small ? 16 : 18} color={tone.fg} /> : null;
 
   return (
     <Pressable
@@ -76,23 +78,25 @@ export function Button({
       onHoverOut={() => setHovered(false)}
       {...rest}
       className={cn(
-        'shrink-0 flex-row items-center justify-center rounded-sm',
+        'shrink-0 flex-row items-center justify-center',
         SIZE[size][icon && label ? 1 : 0],
+        mobile && size === 'default' && 'h-11',
         tone.box,
         disabled && 'opacity-50',
         className,
       )}
-      // shadow-xs: kept as an RN boxShadow string (see README, "Styling approach").
-      style={variant === 'outline' ? { boxShadow: shadows.xs } : undefined}
     >
       {iconPosition === 'start' ? iconEl : null}
       {label ? (
         <Text
-          size="sm"
-          weight="medium"
+          size={small ? 'sm' : 'base'}
+          weight="semibold"
           color={tone.fg}
           numberOfLines={1}
-          className={variant === 'link' && hovered ? 'underline' : undefined}
+          className={cn(
+            !small && 'text-[15px] leading-5',
+            variant === 'link' && hovered && 'underline',
+          )}
         >
           {label}
         </Text>
