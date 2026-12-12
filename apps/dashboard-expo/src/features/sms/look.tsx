@@ -59,7 +59,7 @@ export function Card({
         tone === 'red'
           ? 'border-red-200 bg-red-50 dark:border-red-900 dark:bg-red-950/40'
           : tone === 'amber'
-            ? 'border-amber-200 bg-card dark:border-amber-900'
+            ? 'bg-card border-amber-200 dark:border-amber-900'
             : 'border-border bg-card',
         className,
       )}
