@@ -7,25 +7,27 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { View } from 'react-native';
-import { StatusBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Dialog } from '@/components/ui/Dialog';
-import { Icon } from '@/components/ui/Icon';
-import { Inbox } from '@/components/ui/icons';
 import { Input } from '@/components/ui/Input';
-import { SectionCard } from '@/components/ui/SectionCard';
 import { ErrorState, Skeleton } from '@/components/ui/states';
 import { Text } from '@/components/ui/Text';
 import { useToast } from '@/components/ui/Toast';
 import { mutationErrorMessage } from '@/features/admin/errors';
-import { SchoolLogo, usePlatformKey } from '@/features/platform/ui';
+import { usePlatformKey } from '@/features/platform/ui';
+import { Card, Pill, type PillTone } from '@/features/sms/look';
 import { displayDate } from '@/features/sms/model';
-import { TOPUP_STATUS_LABELS } from '@/features/sms/overview-model';
+import { TOPUP_STATUS_LABELS, initials } from '@/features/sms/overview-model';
 import type { PlatformTopupRequest } from '@/lib/api';
+import { cn } from '@/lib/utils';
 import { usePlatformApi } from '@/session/ApiProvider';
 
-const BADGE = { pending: 'pending', approved: 'approved', declined: 'rejected' } as const;
+const TONE: Record<PlatformTopupRequest['status'], PillTone> = {
+  pending: 'amber',
+  approved: 'green',
+  declined: 'red',
+};
 
 export function SmsTopupRequests() {
   const platform = usePlatformApi();
@@ -64,17 +66,14 @@ export function SmsTopupRequests() {
   const waiting = rows.filter((r) => r.status === 'pending').length;
 
   return (
-    <SectionCard
-      title="Requests for more texts"
-      description={
-        showAll
-          ? 'Latest requests from every school'
-          : waiting
-            ? `${waiting} waiting`
-            : 'Nothing waiting'
-      }
-      icon={<Icon icon={Inbox} size={20} color="primary" />}
-      headerAction={
+    <Card tone={waiting ? 'amber' : 'plain'} className="gap-3 p-5" testID="platform-sms-topups">
+      <View className="flex-row flex-wrap items-center justify-between gap-2">
+        <View className="min-w-0 flex-1 flex-row items-center gap-2">
+          <Text size="base" weight="semibold">
+            Requests from schools
+          </Text>
+          {waiting && !showAll ? <Pill label={`${waiting} waiting`} tone="amber" /> : null}
+        </View>
         <Button
           variant="link"
           size="sm"
@@ -82,9 +81,7 @@ export function SmsTopupRequests() {
           onPress={() => setShowAll((s) => !s)}
           testID="platform-topups-toggle"
         />
-      }
-      testID="platform-sms-topups"
-    >
+      </View>
       {q.isPending ? (
         <Skeleton height={64} />
       ) : q.isError ? (
@@ -98,21 +95,27 @@ export function SmsTopupRequests() {
           {showAll ? 'No requests yet.' : 'No school is waiting for texts.'}
         </Text>
       ) : (
-        <View className="gap-3">
-          {rows.map((r) => (
+        <View>
+          {rows.map((r, i) => (
             <View
               key={r.id}
-              className="border-border flex-row flex-wrap items-center gap-3 border-b pb-3"
+              className={cn(
+                'flex-row flex-wrap items-center gap-3 py-3',
+                i > 0 && 'border-border border-t',
+              )}
               testID={`platform-topup-${r.id}`}
             >
-              <SchoolLogo logo={r.school.logo} size={32} />
-              <View className="min-w-[160px] flex-1 gap-0.5">
-                <Text size="sm" weight="medium" numberOfLines={1}>
-                  {r.school.name}
+              <View className="bg-muted h-10 w-10 items-center justify-center rounded-full">
+                <Text size="sm" weight="bold">
+                  {initials(r.school.name)}
+                </Text>
+              </View>
+              <View className="min-w-[180px] flex-1 gap-0.5">
+                <Text size="sm" weight="semibold" numberOfLines={2}>
+                  {`${r.school.name} asks for ${r.amount.toLocaleString()} texts`}
                 </Text>
                 <Text size="xs" color="mutedForeground" numberOfLines={2}>
                   {[
-                    `${r.amount.toLocaleString()} texts`,
                     displayDate(r.created_at),
                     r.requested_by_name,
                     r.school.sms_balance != null
@@ -124,7 +127,7 @@ export function SmsTopupRequests() {
                 </Text>
                 {r.note ? (
                   <Text size="xs" numberOfLines={3}>
-                    {r.note}
+                    {`"${r.note}"`}
                   </Text>
                 ) : null}
                 {r.school.self_hosted ? (
@@ -145,14 +148,14 @@ export function SmsTopupRequests() {
                   />
                   <Button
                     size="sm"
-                    label="Approve"
+                    label={`Add ${r.amount.toLocaleString()}`}
                     disabled={decide.isPending || r.school.self_hosted}
                     onPress={() => setApproving(r)}
                     testID={`platform-topup-approve-${r.id}`}
                   />
                 </View>
               ) : (
-                <StatusBadge status={BADGE[r.status]} label={TOPUP_STATUS_LABELS[r.status]} />
+                <Pill label={TOPUP_STATUS_LABELS[r.status]} tone={TONE[r.status]} />
               )}
             </View>
           ))}
@@ -166,7 +169,7 @@ export function SmsTopupRequests() {
             ? `${approving.amount.toLocaleString()} texts go to ${approving.school.name}'s balance from the shared account.`
             : ''
         }
-        confirmLabel="Approve"
+        confirmLabel={approving ? `Add ${approving.amount.toLocaleString()}` : 'Add'}
         tone="default"
         busy={decide.isPending}
         onClose={() => setApproving(null)}
@@ -209,6 +212,6 @@ export function SmsTopupRequests() {
           onChangeText={setNote}
         />
       </Dialog>
-    </SectionCard>
+    </Card>
   );
 }

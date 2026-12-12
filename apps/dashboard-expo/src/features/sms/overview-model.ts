@@ -2,7 +2,7 @@
  * Pure helpers for the SMS Overview and Sent tabs: the credits-used chart, how long the balance
  * lasts, send summaries and top-up requests. No React, so the tests import it directly.
  */
-import type { SmsSendCounts, SmsTopupStatus, SmsUsageDay } from '@/lib/api';
+import type { SmsSend, SmsSendCounts, SmsTopupStatus, SmsUsageDay } from '@/lib/api';
 
 export type UsageRange = 7 | 30 | 90;
 export const USAGE_RANGES: readonly UsageRange[] = [7, 30, 90];
@@ -264,3 +264,121 @@ export function sentAtLabel(iso: string, now: Date = new Date()): string {
 /** Who sent it, for the detail line: "Sent by Rina", or "Sent automatically". */
 export const sentByLine = (name: string | null, role: string | null) =>
   !role || role === 'system' || !name ? 'Sent automatically' : `Sent by ${name}`;
+
+// ─── Mockup look: balance card, send pills, day headings ─────────────────────
+
+/** What the balance card says: its title, the pill on the right, and whether it turns red. */
+export function balanceCardModel(
+  state: BalanceState,
+  selfHosted: boolean,
+): { title: string; pill: string; alert: boolean; warn: boolean } {
+  if (state.tone === 'empty')
+    return { title: 'No texts left', pill: 'Empty', alert: true, warn: true };
+  if (state.tone === 'low') return { title: 'Balance low', pill: 'Low', alert: true, warn: true };
+  return {
+    title: 'Balance',
+    pill: selfHosted ? 'Own account' : 'Shared account',
+    alert: false,
+    warn: false,
+  };
+}
+
+/** The status pill on a send: "Sending · 24 of 36", "2 failed · 38 sent", "All 40 sent". */
+export function sendPill(c: SmsSendCounts): { label: string; tone: SendTone } {
+  if (c.pending > 0) return { label: `Sending · ${c.sent} of ${c.total}`, tone: 'pending' };
+  if (c.failed > 0) return { label: `${c.failed} failed · ${c.sent} sent`, tone: 'failed' };
+  return { label: c.total === 1 ? 'Sent' : `All ${c.total} sent`, tone: 'sent' };
+}
+
+/** The grey line under a send's title: where it came from and who sent it. */
+export function sendSub(s: Pick<SmsSend, 'category' | 'sent_by_name' | 'sent_by_role'>): string {
+  const from = { attendance: 'From attendance', bulk: 'Message to classes', test: 'Test text' }[
+    s.category
+  ];
+  const auto = !s.sent_by_role || s.sent_by_role === 'system' || !s.sent_by_name;
+  return `${from} · ${auto ? 'sent automatically' : `by ${s.sent_by_name}`}`;
+}
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+const ymdLocal = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+const SHORT_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const SHORT_MONTHS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+/** "TODAY", "YESTERDAY" or "THU 10 DEC" for the heading above a day's sends. */
+export function dayHeading(iso: string, now: Date = new Date()): string {
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return '';
+  const d = new Date(t);
+  const today = ymdLocal(now);
+  const y = new Date(now);
+  y.setDate(y.getDate() - 1);
+  if (ymdLocal(d) === today) return 'TODAY';
+  if (ymdLocal(d) === ymdLocal(y)) return 'YESTERDAY';
+  return `${SHORT_DAYS[d.getDay()]} ${d.getDate()} ${SHORT_MONTHS[d.getMonth()]}`.toUpperCase();
+}
+
+/** Sends with a heading on the first send of each day (lists come newest first). */
+export function groupByDay<T extends { created_at: string }>(
+  items: readonly T[],
+  now: Date = new Date(),
+): { day: string | null; item: T }[] {
+  let last: string | null = null;
+  return items.map((item) => {
+    const d = dayHeading(item.created_at, now);
+    const day = d !== last ? d : null;
+    last = d;
+    return { day, item };
+  });
+}
+
+/** "5 sends · 299 texts · 12 failed · 479 credits" for the sends on screen. */
+export function sendsSummary(items: readonly Pick<SmsSend, 'counts'>[]): string {
+  const sum = (k: keyof SmsSendCounts) => items.reduce((s, x) => s + x.counts[k], 0);
+  const n = items.length;
+  return [
+    `${n} send${n === 1 ? '' : 's'}`,
+    `${sum('total').toLocaleString()} texts`,
+    `${sum('failed').toLocaleString()} failed`,
+    creditsLine(sum('texts')),
+  ].join(' · ');
+}
+
+/** "Bangla" when the text has Bangla letters, else "English". */
+export const textLanguage = (text: string) => (/[ঀ-৿]/.test(text) ? 'Bangla' : 'English');
+
+/** "9:42 AM" in the device's time zone, for rows under a day heading. */
+export function timeLabel(iso: string): string {
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return '';
+  const d = new Date(t);
+  const h = d.getHours();
+  return `${h % 12 || 12}:${pad2(d.getMinutes())} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
+/** The day before a YYYY-MM-DD date, for the Yesterday filter. */
+export function dayBefore(ymd: string): string {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return ymdLocal(new Date(y, m - 1, d - 1));
+}
+
+/** "Lalbagh Pilot High School" → "LP", for a school's round avatar. */
+export const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter((w) => /^[\p{L}\p{N}]/u.test(w))
+    .slice(0, 2)
+    .map((w) => w.charAt(0).toUpperCase())
+    .join('') || '?';
