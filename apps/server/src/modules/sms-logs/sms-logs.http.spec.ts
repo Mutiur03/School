@@ -74,7 +74,7 @@ describeHttp('sms-logs (http)', () => {
       { method: 'get', path: '/api/sms/recipient-counts?classes=a', as: 'adminA', expect: 400 },
       {
         method: 'get',
-        path: '/api/sms/recipient-counts?classes=6&sections=AB',
+        path: `/api/sms/recipient-counts?classes=6&sections=${'x'.repeat(21)}`,
         as: 'adminA',
         expect: 400,
       },
@@ -82,7 +82,7 @@ describeHttp('sms-logs (http)', () => {
         method: 'post',
         path: '/api/sms/bulk-messages',
         as: 'adminA',
-        body: { classNames: [6], message: 'hi', sections: ['1'] },
+        body: { classNames: [6], message: 'hi', sections: ['x'.repeat(21)] },
         expect: 400,
       },
     ]);

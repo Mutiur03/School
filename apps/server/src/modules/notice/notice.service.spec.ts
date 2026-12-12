@@ -215,18 +215,24 @@ describe('deleteNotice', () => {
 });
 
 describe('textGuardians', () => {
-  const body = { classes: [6, 7], sections: ['A'], message: 'Exam on Sunday' };
+  const body = {
+    classes: [6, 7],
+    sections: [{ class: 6, section: 'A' }],
+    message: 'Exam on Sunday',
+  };
 
   it('sends by class and section and keeps the counts on the notice', async () => {
     db.notices.findFirst.mockResolvedValue(notice());
     sendBulkSmsByClass.mockResolvedValue({ successCount: 40, failedCount: 2 });
     const out = await service.textGuardians(1, body, 7);
-    expect(sendBulkSmsByClass).toHaveBeenCalledWith([6, 7], 'Exam on Sunday', ['A']);
+    expect(sendBulkSmsByClass).toHaveBeenCalledWith([6, 7], 'Exam on Sunday', [
+      { class: 6, section: 'A' },
+    ]);
     expect(db.notices.update).toHaveBeenCalledWith({
       where: { id: 1, school_id: 7 },
       data: expect.objectContaining({
         sms_classes: [6, 7],
-        sms_sections: ['A'],
+        sms_sections: ['6:A'],
         sms_sent: 40,
         sms_failed: 2,
         sms_sent_at: expect.any(Date),

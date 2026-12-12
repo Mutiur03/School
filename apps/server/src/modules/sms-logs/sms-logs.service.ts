@@ -639,7 +639,7 @@ export class SmsLogsService {
         classBreakdown[e.class] = { total: 0, withPhone: 0 };
       }
       classBreakdown[e.class].total++;
-      const section = (e.section || '').trim().toUpperCase();
+      const section = (e.section || '').trim();
       const bySection = (sectionBreakdown[e.class] ??= {});
       (bySection[section] ??= { total: 0, withPhone: 0 }).total++;
 
@@ -669,7 +669,9 @@ export class SmsLogsService {
     }
 
     for (const [sk, phones] of sectionPhones) {
-      const [classNum, section] = sk.split(':');
+      const at = sk.indexOf(':');
+      const classNum = sk.slice(0, at);
+      const section = sk.slice(at + 1);
       const row = sectionBreakdown[Number(classNum)]?.[section];
       if (row) row.withPhone = phones.size;
     }
@@ -682,8 +684,15 @@ export class SmsLogsService {
     };
   }
 
-  /** Text the guardians of `classNames` (only `sections` of them when given; empty = all). */
-  static async sendBulkSmsByClass(classNames: number[], message: string, sections?: string[]) {
+  /**
+   * Text the guardians of `classNames`. A class with sections listed only goes to those; one
+   * without goes to every section.
+   */
+  static async sendBulkSmsByClass(
+    classNames: number[],
+    message: string,
+    sections?: { class: number; section: string }[],
+  ) {
     if (!classNames || !Array.isArray(classNames) || classNames.length === 0) {
       throw new Error('Please select at least one class.');
     }
@@ -694,8 +703,10 @@ export class SmsLogsService {
     const currentYear = new Date().getFullYear();
     const where: any = {
       year: currentYear,
-      class: { in: classNames },
-      ...(sections?.length ? { section: { in: sections } } : {}),
+      OR: classNames.map((cls) => {
+        const picked = sections?.filter((s) => s.class === cls).map((s) => s.section) ?? [];
+        return picked.length ? { class: cls, section: { in: picked } } : { class: cls };
+      }),
       student: { available: true },
     };
 

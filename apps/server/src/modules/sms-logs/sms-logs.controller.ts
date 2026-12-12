@@ -62,11 +62,7 @@ export class SmsLogsController {
   @Post('bulk-messages')
   async sendBulk(@Body() dto: BulkSmsDto) {
     try {
-      return await SmsLogsService.sendBulkSmsByClass(
-        dto.classNames,
-        dto.message,
-        dto.sections?.map((x) => x.toUpperCase()),
-      );
+      return await SmsLogsService.sendBulkSmsByClass(dto.classNames, dto.message);
     } catch (error) {
       if (error instanceof Error && BULK_RULE_ERRORS.includes(error.message)) {
         throw new BadRequestException(error.message);

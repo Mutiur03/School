@@ -202,7 +202,8 @@ export class NoticeService {
       where: { id, school_id: existing.school_id },
       data: {
         sms_classes: data.classes,
-        sms_sections: data.sections ?? [],
+        // `class:section`, e.g. "7:A"; the app reads them back as pairs.
+        sms_sections: (data.sections ?? []).map((s) => `${s.class}:${s.section}`),
         sms_sent: result.successCount,
         sms_failed: result.failedCount,
         sms_sent_at: new Date(),

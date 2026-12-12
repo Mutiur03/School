@@ -80,7 +80,7 @@ describeHttp('notices (http)', () => {
         method: 'post',
         path: '/api/notices/1/texts',
         as: 'adminA',
-        body: { classes: [6], sections: ['AB'], message: 'hi' },
+        body: { classes: [6], sections: [{ class: 6, section: 'x'.repeat(21) }], message: 'hi' },
         expect: 400,
       },
       {
@@ -324,7 +324,7 @@ describeHttp('notices (http)', () => {
         method: 'post',
         path: (c) => `/api/notices/${c.pub}/texts`,
         as: 'adminA',
-        body: { classes: [6], sections: ['A'], message: 'hi' },
+        body: { classes: [6], sections: [{ class: 6, section: 'A' }], message: 'hi' },
         expect: 400,
         check: (b) => expect(JSON.stringify(b)).toContain('No valid phone numbers'),
       },

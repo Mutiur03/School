@@ -57,13 +57,40 @@ describe('update notice body', () => {
 });
 
 describe('notice texts body', () => {
-  it('needs classes and a message; sections are one letter, upper-cased', () => {
+  it('needs classes and a message; sections keep the school spelling', () => {
     expect(
-      texts.transform({ classes: [7, 6], sections: ['b', 'A', 'a'], message: ' Hi ' }),
-    ).toEqual({ classes: [6, 7], sections: ['A', 'B'], message: 'Hi' });
+      texts.transform({
+        classes: [7, 6],
+        sections: [
+          { class: 7, section: 'Rose' },
+          { class: 6, section: 'A' },
+          { class: 6, section: 'A' },
+        ],
+        message: ' Hi ',
+      }),
+    ).toEqual({
+      classes: [6, 7],
+      sections: [
+        { class: 6, section: 'A' },
+        { class: 7, section: 'Rose' },
+      ],
+      message: 'Hi',
+    });
+    expect(texts.transform({ classes: [-2, 0], message: 'Hi' })).toMatchObject({
+      classes: [-2, 0],
+    });
     expect(() => texts.transform({ classes: [], message: 'Hi' })).toThrow(bad);
     expect(() => texts.transform({ classes: [6], message: ' ' })).toThrow(bad);
-    expect(() => texts.transform({ classes: [6], sections: ['AB'], message: 'Hi' })).toThrow(bad);
+    expect(() =>
+      texts.transform({
+        classes: [6],
+        sections: [{ class: 6, section: 'x'.repeat(21) }],
+        message: 'Hi',
+      }),
+    ).toThrow(bad);
+    expect(() =>
+      texts.transform({ classes: [6], sections: [{ class: 7, section: 'A' }], message: 'Hi' }),
+    ).toThrow(bad);
     expect(() => texts.transform({ classes: [6], message: 'x'.repeat(1001) })).toThrow(bad);
   });
 });
