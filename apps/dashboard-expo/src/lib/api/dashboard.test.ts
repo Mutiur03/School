@@ -65,7 +65,17 @@ describe('dashboard api', () => {
       absent: 1,
       run_awayed: 0,
       sort_date: '2026-10-18',
+      off: null,
     });
+    const off = parseAttendanceSeries([
+      { sort_date: '2026-10-16', off: 'weekly' },
+      { sort_date: '2026-10-17', off: 'holiday' },
+      { sort_date: '2026-10-19', off: 'nonsense' },
+    ]);
+    assert.deepEqual(
+      off.map((p) => p.off),
+      ['weekly', 'holiday', null],
+    );
     assert.throws(() => parseAttendanceSeries({}), ApiError);
   });
   it('orders exams Ongoing, Upcoming, Completed', () => {
@@ -129,9 +139,14 @@ describe('dashboard api', () => {
     assert.deepEqual(parseDashboardAttention(attentionBody), {
       date: '2026-12-12',
       holiday: null,
+      weeklyOff: null,
       attendance: { classes: 4, marked: 3, missing: [{ level: 7, section: 'B' }] },
       galleryPending: 2,
     });
+    assert.equal(
+      parseDashboardAttention({ ...attentionBody, weeklyOff: 'Saturday' }).weeklyOff,
+      'Saturday',
+    );
     assert.equal(
       parseDashboardAttention({ ...attentionBody, holiday: 'Victory Day' }).holiday,
       'Victory Day',

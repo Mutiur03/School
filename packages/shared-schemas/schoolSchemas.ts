@@ -505,3 +505,41 @@ export const updateSchoolSchema = schoolBaseSchema;
 
 export type CreateSchoolSchemaData = z.infer<typeof createSchoolSchema>;
 export type UpdateSchoolSchemaData = z.infer<typeof updateSchoolSchema>;
+
+// ─── weekly off days ────────────────────────────────────────────────────────
+
+/** Days the school is closed every week, as JS weekdays: 0 = Sunday … 6 = Saturday. */
+export const DEFAULT_WEEKLY_OFF_DAYS: readonly number[] = [5, 6];
+
+export const WEEKDAY_NAMES = [
+  'Sunday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+] as const;
+
+/** At most six off days, so at least one school day stays; each day once, stored sorted. */
+export const weeklyOffDaysSchema = z
+  .array(z.number().int().min(0).max(6))
+  .max(6, 'Keep at least one school day')
+  .refine((days) => new Set(days).size === days.length, 'Each day can be picked once')
+  .transform((days) => [...days].sort((a, b) => a - b));
+
+/** PATCH /api/school (admin): the school's own settings. */
+export const schoolSettingsSchema = z.object({ weeklyOffDays: weeklyOffDaysSchema }).strict();
+export type SchoolSettingsInput = z.infer<typeof schoolSettingsSchema>;
+
+/** Weekday (0 = Sunday) of a `YYYY-MM-DD` date, the same in every time zone; -1 when invalid. */
+export function weekdayOf(ymd: string): number {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd);
+  if (!m) return -1;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return Number.isNaN(d.getTime()) ? -1 : d.getUTCDay();
+}
+
+/** True when `ymd` falls on one of the school's weekly off days. */
+export const isWeeklyOffDay = (ymd: string, offDays: readonly number[]) =>
+  offDays.includes(weekdayOf(ymd));

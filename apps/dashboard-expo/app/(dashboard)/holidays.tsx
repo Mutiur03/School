@@ -3,8 +3,9 @@
  * holidays · N days off in YYYY", Add holiday, a 4-up stats strip, the holiday table (Holiday /
  * Dates / Days / Type / actions) and the add/edit dialog (title, dates, description, Optional).
  * Beside the table (below it on narrow screens), the month calendar (holiday days in red; press a
- * date for its holidays).
- * Live data: GET/POST/PATCH/DELETE /api/holidays.
+ * date for its holidays; weekly off days in grey). The school's weekly off
+ * days with a Change sheet, under the stats.
+ * Live data: GET/POST/PATCH/DELETE /api/holidays, GET/PATCH /api/school (weekly off days).
  */
 import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
@@ -28,6 +29,8 @@ import { Text } from '@/components/ui/Text';
 import { plural } from '@/features/admin/errors';
 import { useAdminMutation } from '@/features/admin/useAdminMutation';
 import { HolidayCalendar } from '@/features/holidays/HolidayCalendar';
+import { WeeklyOffDaysCard } from '@/features/holidays/WeeklyOffDays';
+import { useWeeklyOffDays } from '@/features/school/weekly-off';
 import {
   dayCount,
   formatRange,
@@ -64,6 +67,7 @@ function TypeCell({ h }: { h: Holiday }) {
 export default function HolidaysScreen() {
   const { holidays } = useApi();
   const { resolution } = useTenant();
+  const { days: offDays } = useWeeklyOffDays();
   const today = todayYmd();
   const [year, setYear] = useState(new Date().getFullYear());
   const [form, setForm] = useState<HolidayInput | null>(null);
@@ -233,6 +237,7 @@ export default function HolidaysScreen() {
             <Stat label="Upcoming" value={stats.upcoming} dot="bg-emerald-500" />
             <Stat label="Optional" value={stats.optional} dot="bg-amber-500" />
           </StatStrip>
+          <WeeklyOffDaysCard />
           <View className="gap-6 xl:flex-row xl:items-start">
             <View className="min-w-0 xl:flex-1">
               <DataTable
@@ -265,6 +270,7 @@ export default function HolidaysScreen() {
                 holidays={all}
                 year={year}
                 today={today}
+                offDays={offDays}
                 onYear={setYear}
                 onEdit={openEdit}
               />

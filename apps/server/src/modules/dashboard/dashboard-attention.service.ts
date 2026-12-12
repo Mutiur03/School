@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { PrismaClient } from '@/generated/prisma/client.js';
+import { DEFAULT_WEEKLY_OFF_DAYS, WEEKDAY_NAMES, weekdayOf } from '@school/shared-schemas';
 import { PRISMA } from '../../common/prisma.module.js';
 
 /** Today's date in the school's time zone, as stored in `attendence.date` (YYYY-MM-DD). */
@@ -10,6 +11,8 @@ export interface DashboardAttention {
   date: string;
   /** Title of a holiday that covers today, or null. */
   holiday: string | null;
+  /** Weekday name ("Friday") when today is one of the school's weekly off days, or null. */
+  weeklyOff: string | null;
   attendance: {
     /** Class/section pairs with enrolled students this year. */
     classes: number;
@@ -22,7 +25,10 @@ export interface DashboardAttention {
   galleryPending: number;
 }
 
-/** What the admin should act on today: classes without attendance and photos to review. */
+/**
+ * What the admin should act on today: classes without attendance and photos to review. Today's
+ * holiday and weekly off day come back too, so the app does not ask for attendance on them.
+ */
 @Injectable()
 export class DashboardAttentionService {
   constructor(@Inject(PRISMA) private readonly prisma: PrismaClient) {}
@@ -31,7 +37,7 @@ export class DashboardAttentionService {
     const date = schoolToday(now);
     const year = Number(date.slice(0, 4));
 
-    const [enrollments, holiday, galleryPending] = await Promise.all([
+    const [enrollments, holiday, galleryPending, school] = await Promise.all([
       this.prisma.student_enrollments.findMany({
         where: { school_id: schoolId, year, student: { available: true } },
         select: { student_id: true, class: true, section: true },
@@ -41,7 +47,13 @@ export class DashboardAttentionService {
         select: { title: true },
       }),
       this.prisma.gallery.count({ where: { school_id: schoolId, status: 'pending' } }),
+      this.prisma.school.findUnique({
+        where: { id: schoolId },
+        select: { weeklyOffDays: true },
+      }),
     ]);
+    const offDays = school?.weeklyOffDays ?? DEFAULT_WEEKLY_OFF_DAYS;
+    const weekday = weekdayOf(date);
 
     const marked = enrollments.length
       ? await this.prisma.attendence.findMany({
@@ -71,6 +83,7 @@ export class DashboardAttentionService {
     return {
       date,
       holiday: holiday ? (holiday.title ?? 'Holiday') : null,
+      weeklyOff: offDays.includes(weekday) ? WEEKDAY_NAMES[weekday]! : null,
       attendance: { classes: all.length, marked: all.length - missing.length, missing },
       galleryPending,
     };

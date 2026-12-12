@@ -41,7 +41,14 @@ describeHttp('dashboard (http)', () => {
         path: '/api/dashboard/attendance-summary',
         as: 'adminA',
         expect: 200,
-        check: (b) => expect(b.data).toBeDefined(),
+        check: (b) => {
+          expect(b.data).toHaveLength(7);
+          // every day says whether the school was closed; fixtures keep Friday and Saturday off
+          for (const p of b.data) {
+            const weekday = new Date(`${p.sort_date}T00:00:00Z`).getUTCDay();
+            expect(p.off).toBe(weekday === 5 || weekday === 6 ? 'weekly' : null);
+          }
+        },
       },
       {
         method: 'get',
@@ -84,11 +91,14 @@ describeHttp('dashboard (http)', () => {
     ]);
     const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
     const thisYear = Number(today.slice(0, 4)) === FIXTURE_YEAR;
+    const weekday = new Date(`${today}T00:00:00Z`).getUTCDay();
+    const weeklyOff = weekday === 5 ? 'Friday' : weekday === 6 ? 'Saturday' : null;
     for (const { data } of bodies) {
       // each fixture school has one student in class 6A and no attendance yet
       expect(data).toEqual({
         date: today,
         holiday: null,
+        weeklyOff,
         attendance: thisYear
           ? { classes: 1, marked: 0, missing: [{ level: 6, section: 'A' }] }
           : { classes: 0, marked: 0, missing: [] },

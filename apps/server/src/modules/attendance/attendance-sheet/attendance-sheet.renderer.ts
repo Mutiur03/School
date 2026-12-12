@@ -1,6 +1,7 @@
 import fs from 'fs';
 import { Inject, Injectable } from '@nestjs/common';
 import PDFDocument from 'pdfkit';
+import { DEFAULT_WEEKLY_OFF_DAYS } from '@school/shared-schemas';
 import type { PrismaClient } from '@/generated/prisma/client.js';
 import { PRISMA } from '../../../common/prisma.module.js';
 import { SchoolService } from '../../school/school.service.js';
@@ -233,6 +234,9 @@ export class AttendanceSheetRenderer {
 
       try {
         const pages = students.length === 0 ? 1 : Math.ceil(students.length / STUDENTS_PER_PAGE);
+        const offWeekdays =
+          (school as { weeklyOffDays?: number[] } | null)?.weeklyOffDays ?? DEFAULT_WEEKLY_OFF_DAYS;
+        const offDays = weeklyOffDaysOfMonth(year, month, offWeekdays);
 
         for (let pageIdx = 0; pageIdx < pages; pageIdx++) {
           if (pageIdx > 0) doc.addPage();
@@ -247,6 +251,7 @@ export class AttendanceSheetRenderer {
             cls,
             section,
             daysInMonth,
+            offDays,
             students: slice,
             pageIdx,
             pageCount: pages,
@@ -276,13 +281,26 @@ export class AttendanceSheetRenderer {
       cls: number;
       section: string;
       daysInMonth: number;
+      /** Day numbers (1–31) that fall on the school's weekly off days: shaded columns. */
+      offDays: number[];
       students: StudentRow[];
       pageIdx: number;
       pageCount: number;
       rowOffset: number;
     },
   ) {
-    const { school, year, month, cls, section, daysInMonth, students, pageIdx, pageCount } = opts;
+    const {
+      school,
+      year,
+      month,
+      cls,
+      section,
+      daysInMonth,
+      offDays,
+      students,
+      pageIdx,
+      pageCount,
+    } = opts;
 
     const pageW = doc.page.width;
     const pageH = doc.page.height;
@@ -450,9 +468,21 @@ export class AttendanceSheetRenderer {
       }
     };
 
+    /** Shades the weekly off-day columns of one band (header or row). */
+    const shadeOffDays = (top: number, h: number, color: string) => {
+      for (const d of offDays) {
+        doc
+          .save()
+          .rect(colX.day0 + (d - 1) * dayW, top, dayW, h)
+          .fill(color);
+        doc.restore();
+      }
+    };
+
     // Header
     doc.save().rect(marginX, tableTop, contentW, headerRowH).fill('#e8eef5');
     doc.restore();
+    shadeOffDays(tableTop, headerRowH, '#cfd8e3');
     doc.strokeColor('#1a1a1a').lineWidth(0.55);
     doc.rect(marginX, tableTop, contentW, headerRowH).stroke();
     drawVLines(tableTop, headerRowH);
@@ -497,6 +527,7 @@ export class AttendanceSheetRenderer {
         doc.save().rect(marginX, rowY, contentW, rowH).fill('#f7f9fc');
         doc.restore();
       }
+      shadeOffDays(rowY, rowH, '#e5eaf0');
 
       doc.strokeColor('#1a1a1a').lineWidth(0.35);
       doc.rect(marginX, rowY, contentW, rowH).stroke();
@@ -584,4 +615,18 @@ export class AttendanceSheetRenderer {
         });
     }
   }
+}
+
+/** Day numbers of `month` (1–12) that fall on one of `offWeekdays` (0 = Sunday … 6 = Saturday). */
+export function weeklyOffDaysOfMonth(
+  year: number,
+  month: number,
+  offWeekdays: readonly number[],
+): number[] {
+  const count = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const out: number[] = [];
+  for (let d = 1; d <= count; d++) {
+    if (offWeekdays.includes(new Date(Date.UTC(year, month - 1, d)).getUTCDay())) out.push(d);
+  }
+  return out;
 }

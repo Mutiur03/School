@@ -120,7 +120,7 @@ describe('SchoolService info cache', () => {
     db.school.findUnique.mockResolvedValue({ id: 5, name: 'Fresh' });
     expect(await SchoolService.getSchoolInfo(5)).toEqual({ id: 5, name: 'Fresh' });
     const select = db.school.findUnique.mock.calls[0][0].select;
-    expect(select).toMatchObject({ id: true, name: true, subdomain: true });
+    expect(select).toMatchObject({ id: true, name: true, subdomain: true, weeklyOffDays: true });
     expect(select).not.toHaveProperty('subscription');
     expect(cache.set).toHaveBeenCalledWith('school:info:5', '{"id":5,"name":"Fresh"}', 'EX', 300);
   });
@@ -230,5 +230,28 @@ describe('SchoolService.exportStudentsExcel', () => {
     expect(out.rows[1]).toMatchObject({ 'Login ID': '260002', Available: 'No' });
     expect(out.rows[1].Class ?? '').toBe('');
     expect(out.rows[0]).not.toHaveProperty('password');
+  });
+});
+
+describe('SchoolService.updateSettings', () => {
+  it('saves the weekly off days on the given school and drops its cached profile', async () => {
+    db.school.update.mockResolvedValue({ weeklyOffDays: [0, 6] });
+    await expect(SchoolService.updateSettings(4, { weeklyOffDays: [0, 6] })).resolves.toEqual({
+      weeklyOffDays: [0, 6],
+    });
+    expect(db.school.update).toHaveBeenCalledWith({
+      where: { id: 4 },
+      data: { weeklyOffDays: [0, 6] },
+      select: { weeklyOffDays: true },
+    });
+    expect(cache.del).toHaveBeenCalledWith('school:info:4');
+  });
+
+  it('still answers when Redis is down', async () => {
+    db.school.update.mockResolvedValue({ weeklyOffDays: [5] });
+    cache.del.mockRejectedValue(new Error('down'));
+    await expect(SchoolService.updateSettings(4, { weeklyOffDays: [5] })).resolves.toEqual({
+      weeklyOffDays: [5],
+    });
   });
 });

@@ -5,8 +5,8 @@
  *
  *   GET /api/dashboard/overview                 quickStats, announcements, events, examSchedule
  *   GET /api/dashboard/attendance-summary?days  daily present/absent/run_awayed series (7|15|30)
- *   GET /api/dashboard/attention                classes with no attendance today, today's holiday,
- *                                               gallery photos waiting for review
+ *   GET /api/dashboard/attention                classes with no attendance today, today's holiday
+ *                                               or weekly off day, gallery photos waiting for review
  */
 import type { ApiClient } from './client';
 import { ApiError } from './errors';
@@ -20,6 +20,8 @@ export interface AttendancePoint {
   absent: number;
   run_awayed: number;
   sort_date: string;
+  /** The school was closed that day: a holiday, else one of its weekly off days. */
+  off: 'holiday' | 'weekly' | null;
 }
 
 export interface DashboardOverview {
@@ -39,6 +41,8 @@ export interface DashboardAttention {
   /** Today in the school's time zone, YYYY-MM-DD. */
   date: string;
   holiday: string | null;
+  /** Weekday name ("Saturday") when today is one of the school's weekly off days. */
+  weeklyOff: string | null;
   attendance: {
     classes: number;
     marked: number;
@@ -89,6 +93,7 @@ export function parseAttendanceSeries(value: unknown): AttendancePoint[] {
     absent: num(p.absent),
     run_awayed: num(p.run_awayed),
     sort_date: str(p.sort_date),
+    off: p.off === 'holiday' || p.off === 'weekly' ? p.off : null,
   }));
 }
 
@@ -98,6 +103,7 @@ export function parseDashboardAttention(value: unknown): DashboardAttention {
   return {
     date: str(value.date),
     holiday: optStr(value.holiday),
+    weeklyOff: optStr(value.weeklyOff),
     attendance: {
       classes: num(a.classes),
       marked: num(a.marked),
