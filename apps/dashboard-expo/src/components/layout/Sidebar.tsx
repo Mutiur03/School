@@ -6,7 +6,9 @@
  *          shadow-sm; hover bg-sidebar-accent
  *   section text-xs font-semibold uppercase tracking-wider text-muted-foreground px-3 pt-3 pb-1
  *   group  toggle with ChevronDown (rotates), children ml-4 border-l pl-7, items px-3 py-1.5
- * Also used inside the phone "More" sheet (`onNavigate` closes the sheet).
+ * Also used inside the phone drawer (MobileDrawer): `onNavigate` closes it, `touch` raises rows to
+ * 44px touch targets, `query` swaps the tree for flat search results (link + its dropdown name).
+ * A closed dropdown that holds the current page shows a dot next to its chevron.
  */
 import { usePathname } from 'expo-router';
 import { useGuardedNavigate } from '@/navigation/LeaveGuard';
@@ -20,6 +22,7 @@ import { useNav } from '@/navigation/nav-context';
 import {
   activeGroupId,
   isActive,
+  searchNav,
   type NavEntry,
   type NavHref,
   type NavLink,
@@ -31,6 +34,7 @@ function NavRow({
   active,
   open,
   child,
+  touch,
   onPress,
   testID,
   children,
@@ -38,6 +42,7 @@ function NavRow({
   active?: boolean;
   open?: boolean;
   child?: boolean;
+  touch?: boolean;
   onPress: () => void;
   testID?: string;
   children: (
@@ -63,6 +68,7 @@ function NavRow({
       className={cn(
         'flex-row items-center gap-3 rounded-sm px-3',
         child ? 'py-1.5' : 'py-2',
+        touch && (child ? 'min-h-10' : 'min-h-11'),
         active ? 'bg-primary' : (hovered || open) && 'bg-sidebar-accent',
       )}
       style={active ? { boxShadow: shadows.sm } : undefined}
@@ -76,10 +82,12 @@ function ChildLinks({
   items,
   pathname,
   go,
+  touch,
 }: {
   items: NavLink[];
   pathname: string;
   go: (href: NavHref) => void;
+  touch?: boolean;
 }) {
   return (
     <View className="border-border ml-4 mt-1 gap-1 border-l pl-7">
@@ -89,6 +97,7 @@ function ChildLinks({
           <NavRow
             key={item.id}
             child
+            touch={touch}
             active={active}
             onPress={() => go(item.href)}
             testID={`nav-${item.id}`}
@@ -177,6 +186,7 @@ function NavGroup({
   onToggle,
   pathname,
   go,
+  touch,
 }: {
   entry: NavEntry;
   items: NavLink[];
@@ -184,18 +194,27 @@ function NavGroup({
   onToggle: () => void;
   pathname: string;
   go: (href: NavHref) => void;
+  touch?: boolean;
 }) {
+  const holdsActive = items.some((item) => isActive(pathname, item.href));
   const { progress, mounted } = useOpenProgress(open);
   const rotate = progress.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '180deg'] });
   return (
     <>
-      <NavRow open={open} onPress={onToggle} testID={`nav-group-${entry.id}`}>
+      <NavRow open={open} touch={touch} onPress={onToggle} testID={`nav-group-${entry.id}`}>
         {(fg) => (
           <>
             <Icon icon={entry.icon} size={16} color={fg} />
             <Text size="base" weight="medium" color={fg} numberOfLines={1} className="flex-1">
               {entry.label}
             </Text>
+            {holdsActive && !open ? (
+              <View
+                testID={`nav-group-${entry.id}-current`}
+                accessibilityLabel="Current page is in this group"
+                className="bg-primary h-1.5 w-1.5 rounded-full"
+              />
+            ) : null}
             <Animated.View style={{ transform: [{ rotate }] }}>
               <Icon icon={ChevronDown} size={16} color="mutedForeground" />
             </Animated.View>
@@ -203,13 +222,21 @@ function NavGroup({
         )}
       </NavRow>
       <Collapse progress={progress} mounted={mounted}>
-        <ChildLinks items={items} pathname={pathname} go={go} />
+        <ChildLinks items={items} pathname={pathname} go={go} touch={touch} />
       </Collapse>
     </>
   );
 }
 
-export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
+export function SidebarNav({
+  onNavigate,
+  touch,
+  query = '',
+}: {
+  onNavigate?: () => void;
+  touch?: boolean;
+  query?: string;
+}) {
   const pathname = usePathname();
   const navigate = useGuardedNavigate();
   const { entries, homeHref } = useNav();
@@ -225,6 +252,48 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
     onNavigate?.();
     navigate(href);
   };
+
+  if (query.trim()) {
+    const hits = searchNav(entries, query);
+    return (
+      <View className="gap-1 px-2" testID="nav-search-results">
+        {hits.length === 0 ? (
+          <Text size="sm" color="mutedForeground" className="px-3 py-6 text-center">
+            Nothing in the menu matches that.
+          </Text>
+        ) : null}
+        {hits.map((hit) => (
+          <NavRow
+            key={hit.id}
+            touch={touch}
+            active={isActive(pathname, hit.href, hit.href === homeHref)}
+            onPress={() => go(hit.href)}
+            testID={`nav-hit-${hit.id}`}
+          >
+            {(fg) => (
+              <>
+                <Icon icon={hit.icon} size={16} color={fg} />
+                <View className="min-w-0 flex-1">
+                  <Text size="base" weight="medium" color={fg} numberOfLines={1}>
+                    {hit.label}
+                  </Text>
+                  {hit.group ? (
+                    <Text
+                      size="xs"
+                      color={fg === 'primaryForeground' ? fg : 'mutedForeground'}
+                      numberOfLines={1}
+                    >
+                      {hit.group}
+                    </Text>
+                  ) : null}
+                </View>
+              </>
+            )}
+          </NavRow>
+        ))}
+      </View>
+    );
+  }
 
   return (
     <View className="gap-1 px-2">
@@ -243,9 +312,11 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
                 onToggle={() => setOpenId(open ? null : entry.id)}
                 pathname={pathname}
                 go={go}
+                touch={touch}
               />
             ) : (
               <NavRow
+                touch={touch}
                 active={isActive(pathname, entry.href, entry.href === homeHref)}
                 onPress={() => go(entry.href)}
                 testID={`nav-${entry.id}`}

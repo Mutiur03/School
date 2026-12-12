@@ -1,8 +1,8 @@
 /**
  * Modal with a proper enter/exit animation. RN's built-in `animationType` moves the whole screen,
  * so the dark scrim slides up with a bottom sheet. Here the scrim only fades while the content
- * animates on its own: `sheet` slides up from the bottom, `center` fades and scales in, `popover`
- * fades and drops in a few px. The modal stays mounted until the exit animation has finished.
+ * animates on its own: `sheet` slides up from the bottom, `drawer` slides in from the left edge,
+ * `center` fades and scales in, `popover` fades and drops in a few px. The modal stays mounted until the exit animation has finished.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
@@ -15,7 +15,7 @@ import {
   View,
 } from 'react-native';
 
-type Variant = 'sheet' | 'center' | 'popover';
+type Variant = 'sheet' | 'drawer' | 'center' | 'popover';
 
 export function AnimatedModal({
   visible,
@@ -32,7 +32,7 @@ export function AnimatedModal({
   /** Full-screen layout: the caller positions its own card (and tap-away catcher) inside. */
   children: ReactNode;
 }) {
-  const { height } = useWindowDimensions();
+  const { height, width } = useWindowDimensions();
   const progress = useRef(new Animated.Value(0)).current;
   const [mounted, setMounted] = useState(visible);
 
@@ -57,19 +57,27 @@ export function AnimatedModal({
             { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [height, 0] }) },
           ],
         }
-      : variant === 'center'
+      : variant === 'drawer'
         ? {
-            opacity: progress,
             transform: [
-              { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) },
+              {
+                translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [-width, 0] }),
+              },
             ],
           }
-        : {
-            opacity: progress,
-            transform: [
-              { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [-6, 0] }) },
-            ],
-          };
+        : variant === 'center'
+          ? {
+              opacity: progress,
+              transform: [
+                { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) },
+              ],
+            }
+          : {
+              opacity: progress,
+              transform: [
+                { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [-6, 0] }) },
+              ],
+            };
 
   return (
     <Modal

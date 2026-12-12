@@ -217,7 +217,7 @@ export const layout = {
   navbarHeight: 56,
   /** Expanded sidebar width in Sidebar.tsx. */
   sidebarWidth: 250,
-  /** Bottom tab bar (Expo-only mobile pattern; the web dashboard uses a burger drawer). */
+  /** Bottom tab bar (Expo-only; phones also get the burger drawer, MobileDrawer). */
   bottomBarHeight: 64,
   /** `max-w-7xl`. */
   contentMaxWidth: 1280,

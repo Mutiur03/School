@@ -119,3 +119,5 @@ export { default as CreditCard } from 'lucide-react-native/icons/credit-card';
 export { default as Undo2 } from 'lucide-react-native/icons/undo-2';
 export { default as CircleDashed } from 'lucide-react-native/icons/circle-dashed';
 export { default as RotateCcw } from 'lucide-react-native/icons/rotate-ccw';
+export { default as Menu } from 'lucide-react-native/icons/menu';
+export { default as ChevronUp } from 'lucide-react-native/icons/chevron-up';

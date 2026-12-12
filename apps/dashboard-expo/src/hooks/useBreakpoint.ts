@@ -2,7 +2,7 @@ import { useWindowDimensions } from 'react-native';
 import { breakpoints } from '@/theme/tokens';
 
 /**
- * mobile  < 768: bottom tabs (the web dashboard hides its sidebar behind a burger here)
+ * mobile  < 768: navbar menu button -> left drawer, plus bottom tabs (the web uses a burger here)
  * desktop >= 768: persistent 250px sidebar, exactly like the web dashboard's `md:` layout
  */
 export type Breakpoint = 'mobile' | 'desktop';

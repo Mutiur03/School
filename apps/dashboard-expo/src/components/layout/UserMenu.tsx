@@ -1,6 +1,7 @@
 /**
  * Account menu behind the navbar Power button (the web dashboard's Power button opens a logout
- * confirmation, components/DeleteConfimation.tsx). Desktop: popover panel. Phone: bottom sheet.
+ * confirmation, components/DeleteConfimation.tsx). Desktop: popover panel. Phone: bottom sheet,
+ * opened from the navbar avatar (`trigger="avatar"`) or the drawer footer (`trigger="row"`).
  * Profile opens the teacher's settings (teachers) or My Profile (students); a placeholder for
  * admins. "Switch school" (school-code installs only) signs out and drops
  * everything cached for the current school.
@@ -10,6 +11,7 @@
  * school-code screen.
  */
 import {
+  ChevronUp,
   Download,
   LogOut,
   Power,
@@ -81,7 +83,15 @@ function MenuItem({
   );
 }
 
-export function UserMenu({ placement }: { placement: 'dropdown' | 'sheet' }) {
+export function UserMenu({
+  placement,
+  trigger = 'power',
+}: {
+  placement: 'dropdown' | 'sheet';
+  /** power: navbar Power button (desktop). avatar: round account button (phone navbar).
+   *  row: full-width account row with name and role (phone drawer footer). */
+  trigger?: 'power' | 'avatar' | 'row';
+}) {
   const [open, setOpen] = useState(false);
   const [codeOpen, setCodeOpen] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
@@ -111,17 +121,55 @@ export function UserMenu({ placement }: { placement: 'dropdown' | 'sheet' }) {
         ? 'Checking session…'
         : 'Not signed in';
 
+  const openMenu = () => setOpen(true);
+
   return (
     <>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Open account menu"
-        testID="user-menu-button"
-        onPress={() => setOpen(true)}
-        className="bg-popover h-8 w-8 items-center justify-center rounded-full active:opacity-70"
-      >
-        <Icon icon={Power} size={19} />
-      </Pressable>
+      {trigger === 'row' ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Open account menu"
+          testID="user-menu-row"
+          onPress={openMenu}
+          className="active:bg-sidebar-accent min-h-[52px] flex-row items-center gap-3 rounded-lg px-2.5"
+        >
+          <View className="bg-muted border-border h-9 w-9 items-center justify-center rounded-full border">
+            <Icon icon={User} size={18} />
+          </View>
+          <View className="min-w-0 flex-1">
+            <Text size="sm" weight="semibold" numberOfLines={1}>
+              {name}
+            </Text>
+            <Text size="xs" color="mutedForeground" numberOfLines={1} className="capitalize">
+              {subtitle}
+            </Text>
+          </View>
+          <Icon icon={ChevronUp} size={16} color="mutedForeground" />
+        </Pressable>
+      ) : trigger === 'avatar' ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Open account menu"
+          testID="user-menu-button"
+          onPress={openMenu}
+          hitSlop={6}
+          className="h-11 w-11 items-center justify-center active:opacity-70"
+        >
+          <View className="bg-muted border-border h-8 w-8 items-center justify-center rounded-full border">
+            <Icon icon={User} size={17} />
+          </View>
+        </Pressable>
+      ) : (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Open account menu"
+          testID="user-menu-button"
+          onPress={openMenu}
+          className="bg-popover h-8 w-8 items-center justify-center rounded-full active:opacity-70"
+        >
+          <Icon icon={Power} size={19} />
+        </Pressable>
+      )}
 
       <AnimatedModal
         visible={open}

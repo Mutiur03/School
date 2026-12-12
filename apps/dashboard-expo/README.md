@@ -66,10 +66,10 @@ src/components/{ui,layout} shadcn-style primitives, lucide icons and the respons
 
 Responsive behaviour (`src/hooks/useBreakpoint.ts`), mirroring the web dashboard's `md:` split:
 
-| Width    | Navigation                                                                                                | Navbar                                         |
-| -------- | --------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| >= 768px | Persistent 250px sidebar, same sections/groups/order as the web                                           | "Admin" + active school, Power -> popover menu |
-| < 768px  | Bottom tabs (Dashboard, Students, Attendance, Results, More); "More" opens the full admin menu in a sheet | "Admin", Power -> bottom sheet                 |
+| Width    | Navigation                                                                                                                                                | Navbar                                                                |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| >= 768px | Persistent 250px sidebar, same sections/groups/order as the web                                                                                           | "Admin" + active school, Power -> popover menu                        |
+| < 768px  | Menu button -> left drawer with the full role menu (school header, role badge, menu search for admin, account row); bottom tabs for the role's main pages | Menu button, page title + school name, account avatar -> bottom sheet |
 
 Page padding (16/24/32px at `sm`/`lg`) and grids (`lg:grid-cols-3/2`) follow the web pages.
 Previews: `/?state=loading|error|empty` (Overview only; the Student List shows real states).
@@ -109,8 +109,8 @@ active icon: Reanimated on native (`TabIndicator.tsx`), a CSS transform transiti
 motion. Tabs are 64px tall with `role="tab"`, selected state and pressed feedback
 (`active:scale-95 opacity-70`).
 
-Deliberate differences: phones use bottom tabs + a "More" sheet instead of the burger drawer;
-the navbar shows the active school (tenant branding); System status is an Expo-only page;
+Deliberate differences: phones keep bottom tabs next to the burger drawer, and the drawer has a
+menu search (admin) and the account row; the navbar shows the active school (tenant branding); System status is an Expo-only page;
 table headers sort on wide screens (the web's column-header sort menus); header filter menus
 are toolbar filters.
 
