@@ -5,6 +5,8 @@
  *
  *   GET /api/dashboard/overview                 quickStats, announcements, events, examSchedule
  *   GET /api/dashboard/attendance-summary?days  daily present/absent/run_awayed series (7|15|30)
+ *   GET /api/dashboard/attention                classes with no attendance today, today's holiday,
+ *                                               gallery photos waiting for review
  */
 import type { ApiClient } from './client';
 import { ApiError } from './errors';
@@ -30,7 +32,20 @@ export interface DashboardOverview {
 export const DASHBOARD_PATHS = {
   overview: '/api/dashboard/overview',
   attendance: '/api/dashboard/attendance-summary',
+  attention: '/api/dashboard/attention',
 } as const;
+
+export interface DashboardAttention {
+  /** Today in the school's time zone, YYYY-MM-DD. */
+  date: string;
+  holiday: string | null;
+  attendance: {
+    classes: number;
+    marked: number;
+    missing: { level: number; section: string }[];
+  };
+  galleryPending: number;
+}
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null;
@@ -77,6 +92,21 @@ export function parseAttendanceSeries(value: unknown): AttendancePoint[] {
   }));
 }
 
+export function parseDashboardAttention(value: unknown): DashboardAttention {
+  if (!isRec(value) || !isRec(value.attendance)) throw parseError(DASHBOARD_PATHS.attention);
+  const a = value.attendance;
+  return {
+    date: str(value.date),
+    holiday: optStr(value.holiday),
+    attendance: {
+      classes: num(a.classes),
+      marked: num(a.marked),
+      missing: recs(a.missing).map((m) => ({ level: num(m.level), section: str(m.section) })),
+    },
+    galleryPending: num(value.galleryPending),
+  };
+}
+
 export type ExamStatus = 'Ongoing' | 'Upcoming' | 'Completed';
 const STATUS_ORDER: Record<ExamStatus, number> = { Ongoing: 0, Upcoming: 1, Completed: 2 };
 
@@ -121,6 +151,11 @@ export function createDashboardApi(client: ApiClient) {
           query: { days },
           signal,
         }),
+      );
+    },
+    async attention(signal?: AbortSignal) {
+      return parseDashboardAttention(
+        await client.get<unknown>(DASHBOARD_PATHS.attention, { signal }),
       );
     },
   };
