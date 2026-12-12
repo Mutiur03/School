@@ -1,3 +1,4 @@
+import { DEFAULT_SMS_TEMPLATES } from '../../constants/smsTemplates.js';
 import { DEFAULT_SMS_TEMPLATES_BN, bnTemplates, pickAttendanceTemplate } from './sms-templates.js';
 
 const en = {
@@ -25,5 +26,13 @@ describe('pickAttendanceTemplate', () => {
 
   it('every built-in Bangla template keeps the required placeholder', () => {
     for (const t of Object.values(bnTemplates(en))) expect(t).toContain('{student_name}');
+  });
+
+  it('the Bangla defaults use the same placeholders as the English ones', () => {
+    // The required-placeholder check applies to every template at once, so the two sets must
+    // agree or a school could not save its settings.
+    const tokens = (t: string) => [...new Set(t.match(/{[a-z_]+}/g) ?? [])].sort();
+    const enTokens = tokens(Object.values(DEFAULT_SMS_TEMPLATES).join(' '));
+    for (const t of Object.values(DEFAULT_SMS_TEMPLATES_BN)) expect(tokens(t)).toEqual(enTokens);
   });
 });
