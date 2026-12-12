@@ -567,7 +567,7 @@ export function AttendanceScreen() {
         <PhoneAttendance
           level={level}
           section={section}
-          dayLabel={`Today, ${WEEKDAYS[now.getDay()]} ${todayDay} ${MONTHS[now.getMonth()].slice(0, 3)}`}
+          dayLabel={`Today, ${WEEKDAYS[now.getDay()]} ${todayDay} ${(MONTHS[now.getMonth()] ?? '').slice(0, 3)}`}
           onPickClass={pickClass}
           students={students}
           saved={saved}

@@ -296,7 +296,7 @@ export function serializeDraft(edits: LocalEdits, day: number, iso: string): str
   const p: number[] = [];
   const a: number[] = [];
   for (const [key, value] of Object.entries(edits)) {
-    const [id, d] = key.split('-').map(Number);
+    const [id = NaN, d = NaN] = key.split('-').map(Number);
     if (d !== day) continue;
     if (value === 'present') p.push(id);
     else if (value === 'absent') a.push(id);

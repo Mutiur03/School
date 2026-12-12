@@ -42,7 +42,8 @@ export function RollCall({
   const done = !current;
   const status = current ? recordedStatus(edits, saved, current.id, day) : null;
   const next = queue.slice(index + 1, index + 3);
-  const lastName = history.length ? queue[history[history.length - 1].index]?.name : undefined;
+  const last = history[history.length - 1];
+  const lastName = last ? queue[last.index]?.name : undefined;
 
   const mark = (value: 'present' | 'absent') => {
     if (!current) return;
