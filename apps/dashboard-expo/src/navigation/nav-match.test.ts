@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { NavEntry } from './nav-items';
-import { searchNav, titleForPath } from './nav-match';
+import { crumbForPath, railItems, searchNav, titleForPath } from './nav-match';
 
 // Icons are irrelevant here; nav-match never reads them.
 const ENTRIES = [
@@ -62,5 +62,63 @@ describe('searchNav', () => {
         ['view-marks', 'Mark Management'],
       ],
     );
+  });
+});
+
+const SECTIONED = [
+  { id: 'dashboard', label: 'Dashboard', href: '/', webPath: null, icon: null },
+  {
+    id: 'student',
+    label: 'Students',
+    href: '/students',
+    webPath: null,
+    icon: null,
+    section: 'People',
+    items: [
+      { id: 'student-list', label: 'Student List', href: '/students', webPath: null },
+      { id: 'alumni-list', label: 'Alumni List', href: '/alumni', webPath: null },
+    ],
+  },
+  { id: 'staff', label: 'Staff', href: '/staff', webPath: null, icon: null },
+  {
+    id: 'attendance',
+    label: 'Attendance',
+    href: '/attendance',
+    webPath: null,
+    icon: null,
+    section: 'Academics',
+  },
+] as unknown as NavEntry[];
+
+describe('crumbForPath', () => {
+  it('names the section and dropdown of a child link', () => {
+    assert.equal(crumbForPath('/alumni', SECTIONED, '/'), 'People / Students');
+  });
+
+  it('carries a section over to the entries after its first one', () => {
+    assert.equal(crumbForPath('/staff', SECTIONED, '/'), 'People');
+    assert.equal(crumbForPath('/attendance/today', SECTIONED, '/'), 'Academics');
+  });
+
+  it('is null for links before any section and pages outside the menu', () => {
+    assert.equal(crumbForPath('/', SECTIONED, '/'), null);
+    assert.equal(crumbForPath('/sessions', SECTIONED, '/'), null);
+  });
+
+  it('names just the dropdown when it has no section', () => {
+    assert.equal(crumbForPath('/teacher/results', ENTRIES, '/teacher'), 'Mark Management');
+  });
+});
+
+describe('railItems', () => {
+  it('puts a divider before each new section, never first', () => {
+    assert.deepEqual(
+      railItems(SECTIONED).map((r) => (r.kind === 'entry' ? r.entry.id : r.kind)),
+      ['dashboard', 'divider', 'student', 'staff', 'divider', 'attendance'],
+    );
+  });
+
+  it('adds no dividers to a menu without sections', () => {
+    assert.ok(railItems(ENTRIES).every((r) => r.kind === 'entry'));
   });
 });

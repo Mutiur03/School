@@ -33,7 +33,15 @@ import {
 import { isActive } from './nav-match';
 import { ADMIN_TAB_SPEC } from './tab-spec';
 
-export { isActive, searchNav, titleForPath, type NavSearchHit } from './nav-match';
+export {
+  crumbForPath,
+  isActive,
+  railItems,
+  searchNav,
+  titleForPath,
+  type NavSearchHit,
+  type RailItem,
+} from './nav-match';
 
 /** Routes implemented in apps/dashboard-expo/app/(dashboard). */
 export type BuiltHref =

@@ -3,7 +3,8 @@ import { breakpoints } from '@/theme/tokens';
 
 /**
  * mobile  < 768: navbar menu button -> left drawer, plus bottom tabs (the web uses a burger here)
- * desktop >= 768: persistent 250px sidebar, exactly like the web dashboard's `md:` layout
+ * desktop >= 768: persistent navigation beside the page (icon rail below 1024px, 250px sidebar
+ *                 from 1024px; the shell's split is in nav-layout.ts)
  */
 export type Breakpoint = 'mobile' | 'desktop';
 

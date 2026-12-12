@@ -22,6 +22,7 @@ export { default as CheckCircle2 } from 'lucide-react-native/icons/circle-check'
 export { default as ChevronDown } from 'lucide-react-native/icons/chevron-down';
 export { default as ChevronLeft } from 'lucide-react-native/icons/chevron-left';
 export { default as ChevronRight } from 'lucide-react-native/icons/chevron-right';
+export { default as ChevronsLeft } from 'lucide-react-native/icons/chevrons-left';
 export { default as ClipboardList } from 'lucide-react-native/icons/clipboard-list';
 export { default as ClipboardPen } from 'lucide-react-native/icons/clipboard-pen';
 export { default as Clock } from 'lucide-react-native/icons/clock';
@@ -40,6 +41,7 @@ export { default as LogIn } from 'lucide-react-native/icons/log-in';
 export { default as LogOut } from 'lucide-react-native/icons/log-out';
 export { default as MapPin } from 'lucide-react-native/icons/map-pin';
 export { default as MessageSquare } from 'lucide-react-native/icons/message-square';
+export { default as PanelLeft } from 'lucide-react-native/icons/panel-left';
 export { default as PartyPopper } from 'lucide-react-native/icons/party-popper';
 export { default as Pencil } from 'lucide-react-native/icons/pencil';
 export { default as Plus } from 'lucide-react-native/icons/plus';
