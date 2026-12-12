@@ -1,7 +1,9 @@
 /**
- * Account menu behind the navbar Power button (the web dashboard's Power button opens a logout
- * confirmation, components/DeleteConfimation.tsx). Desktop: popover panel. Phone: bottom sheet,
- * opened from the navbar avatar (`trigger="avatar"`) or the drawer footer (`trigger="row"`).
+ * Account menu (the web dashboard's Power button opens a logout confirmation,
+ * components/DeleteConfimation.tsx). Phone: bottom sheet, opened from the navbar avatar
+ * (`trigger="avatar"`) or the drawer footer (`trigger="row"`). Tablet and laptop: a popover under
+ * the navbar avatar (`placement="dropdown"`), or above the sidebar / rail account button
+ * (`placement="dropup"`, `anchorLeft` from the window's left edge).
  * Profile opens the teacher's settings (teachers) or My Profile (students); a placeholder for
  * admins. "Switch school" (school-code installs only) signs out and drops
  * everything cached for the current school.
@@ -11,6 +13,7 @@
  * school-code screen.
  */
 import {
+  ChevronDown,
   ChevronUp,
   Download,
   LogOut,
@@ -86,11 +89,15 @@ function MenuItem({
 export function UserMenu({
   placement,
   trigger = 'power',
+  anchorLeft = 12,
 }: {
-  placement: 'dropdown' | 'sheet';
-  /** power: navbar Power button (desktop). avatar: round account button (phone navbar).
-   *  row: full-width account row with name and role (phone drawer footer). */
-  trigger?: 'power' | 'avatar' | 'row';
+  placement: 'dropdown' | 'dropup' | 'sheet';
+  /** power: round Power button. avatar: round account button (navbars, icon rail).
+   *  pill: avatar with the user's name (laptop navbar).
+   *  row: full-width account row with name and role (drawer and sidebar footer). */
+  trigger?: 'power' | 'avatar' | 'pill' | 'row';
+  /** `dropup` only: the menu's left edge, in px from the window's left edge. */
+  anchorLeft?: number;
 }) {
   const [open, setOpen] = useState(false);
   const [codeOpen, setCodeOpen] = useState(false);
@@ -146,6 +153,26 @@ export function UserMenu({
           </View>
           <Icon icon={ChevronUp} size={16} color="mutedForeground" />
         </Pressable>
+      ) : trigger === 'pill' ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Open account menu"
+          accessibilityState={{ expanded: open }}
+          testID="user-menu-button"
+          onPress={openMenu}
+          className={cn(
+            'hover:bg-sidebar-accent h-11 max-w-56 flex-row items-center gap-2 rounded-full border pl-1.5 pr-3',
+            open ? 'border-border bg-sidebar-accent' : 'border-transparent',
+          )}
+        >
+          <View className="bg-muted border-border h-8 w-8 items-center justify-center rounded-full border">
+            <Icon icon={User} size={17} />
+          </View>
+          <Text size="sm" weight="semibold" numberOfLines={1} className="shrink">
+            {name}
+          </Text>
+          <Icon icon={ChevronDown} size={16} color="mutedForeground" />
+        </Pressable>
       ) : trigger === 'avatar' ? (
         <Pressable
           accessibilityRole="button"
@@ -186,13 +213,16 @@ export function UserMenu({
           testID="user-menu"
           className={cn(
             'border-border bg-popover absolute rounded-xl border p-1',
-            placement === 'sheet'
-              ? 'bottom-0 left-0 right-0 rounded-b-none'
-              : 'right-4 top-[52px] w-64',
+            placement === 'sheet' ? 'bottom-0 left-0 right-0 rounded-b-none' : 'w-64',
+            placement === 'dropdown' && 'right-4',
           )}
           style={{
             boxShadow: shadows.popover,
             paddingBottom: placement === 'sheet' ? 16 + insets.bottom : undefined,
+            // Just under the 64px wide navbar / just above the 68px sidebar footer.
+            top: placement === 'dropdown' ? 60 + insets.top : undefined,
+            bottom: placement === 'dropup' ? 72 + insets.bottom : undefined,
+            left: placement === 'dropup' ? anchorLeft : undefined,
           }}
         >
           <View className="border-border mb-1 border-b p-2">
