@@ -13,9 +13,7 @@ export type SmsCounter = (text: string) => {
 
 export type TemplateField = 'present_template' | 'absent_template' | 'run_awayed_template';
 export type BnTemplateField =
-  | 'present_template_bn'
-  | 'absent_template_bn'
-  | 'run_awayed_template_bn';
+  'present_template_bn' | 'absent_template_bn' | 'run_awayed_template_bn';
 export type AnyTemplateField = TemplateField | BnTemplateField;
 export type TemplateToggle = 'send_to_present' | 'send_to_absent' | 'send_to_run_awayed';
 
