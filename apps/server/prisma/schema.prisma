@@ -82,6 +82,8 @@ model School {
   head_msgs                head_msg[]
   sms_logs                 sms_logs[]
   sms_settings             sms_settings?
+  sms_sends                sms_sends[]
+  sms_topup_requests       sms_topup_requests[]
   subscription             school_subscriptions?
   exam_class_stats         exam_class_stats[]
   exam_result_files        exam_result_files[]
@@ -1384,7 +1386,11 @@ model sms_logs {
   student         students? @relation(fields: [student_id], references: [id], onDelete: Cascade)
   school_id       Int       @default(dbgenerated("app.current_school_id()"))
   school          School    @relation(fields: [school_id], references: [id], onDelete: Cascade)
+  /// The send (one attendance run, one class message, one test) this text belongs to.
+  send_id         Int?
+  send            sms_sends? @relation(fields: [send_id], references: [id], onDelete: SetNull)
 
+  @@index([send_id])
   @@index([status])
   @@index([attendance_date])
   @@index([student_id])
@@ -1661,6 +1667,12 @@ model sms_settings {
   present_template    String
   absent_template     String
   run_awayed_template String
+  /// 'en' | 'bn': which template set automatic texts use.
+  language               String  @default("en") @db.VarChar(2)
+  /// Bangla templates; null means the built-in Bangla default.
+  present_template_bn    String?
+  absent_template_bn     String?
+  run_awayed_template_bn String?
   send_to_present     Boolean  @default(true)
   send_to_absent      Boolean  @default(false)
   send_to_run_awayed  Boolean  @default(true)
@@ -1675,6 +1687,53 @@ model sms_settings {
   school              School   @relation(fields: [school_id], references: [id], onDelete: Cascade)
 
   @@index([school_id])
+}
+
+/// One send as the admin sees it: an attendance run for a class, a message to classes, a test or a
+/// password reset. Its texts are the sms_logs rows pointing here; counts come from those rows.
+model sms_sends {
+  id              Int        @id @default(autoincrement())
+  school_id       Int        @default(dbgenerated("app.current_school_id()"))
+  school          School     @relation(fields: [school_id], references: [id], onDelete: Cascade)
+  /// attendance | bulk | test | password_reset
+  category        String     @db.VarChar(30)
+  title           String     @db.VarChar(200)
+  /// The typed text for bulk and test sends; null when each text differs (attendance).
+  message         String?
+  attendance_date String?    @db.VarChar(10)
+  /// admin | teacher | system
+  sent_by_role    String?    @db.VarChar(20)
+  sent_by_id      Int?
+  sent_by_name    String?    @db.VarChar(150)
+  created_at      DateTime   @default(now())
+  logs            sms_logs[]
+
+  @@index([school_id, created_at])
+  @@index([school_id, category])
+}
+
+/// A school admin asking the platform for more texts; a super admin approves (adds to the
+/// balance) or declines it.
+model sms_topup_requests {
+  id                Int       @id @default(autoincrement())
+  school_id         Int       @default(dbgenerated("app.current_school_id()"))
+  school            School    @relation(fields: [school_id], references: [id], onDelete: Cascade)
+  /// Number of texts asked for.
+  amount            Int
+  note              String?   @db.VarChar(500)
+  /// pending | approved | declined
+  status            String    @default("pending") @db.VarChar(20)
+  requested_by_id   Int?
+  requested_by_name String?   @db.VarChar(150)
+  /// superAdmin.id of whoever decided.
+  decided_by_id     Int?
+  decision_note     String?   @db.VarChar(500)
+  decided_at        DateTime?
+  created_at        DateTime  @default(now())
+  updated_at        DateTime  @updatedAt
+
+  @@index([school_id, created_at])
+  @@index([status])
 }
 
 enum MarkingScheme {

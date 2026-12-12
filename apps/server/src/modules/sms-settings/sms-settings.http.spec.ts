@@ -14,6 +14,7 @@ import type { World } from '../../test/http-world.js';
 const PUBLIC_KEYS = [
   'absent_template',
   'is_active',
+  'language',
   'present_template',
   'run_awayed_template',
   'school_name',

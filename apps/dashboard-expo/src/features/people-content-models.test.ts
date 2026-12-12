@@ -68,6 +68,10 @@ describe('sms templates', () => {
     send_to_absent: true,
     send_to_run_awayed: true,
     is_active: true,
+    language: 'en',
+    present_template_bn: '',
+    absent_template_bn: '',
+    run_awayed_template_bn: '',
   };
   it('requires {student_name} and the ticked electives, forbids unticked ones', () => {
     assert.equal(validateTemplate('{student_name} {date}', ['{date}']).isValid, true);

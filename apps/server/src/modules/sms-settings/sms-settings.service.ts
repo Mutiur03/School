@@ -6,6 +6,9 @@ import { getProviderAdapter } from '@/utils/sms-providers/index.js';
 import { encryptSecret, decryptSecret, maskSecret } from '@/utils/crypto.js';
 import { SMSService, isSelfHosted } from '@/utils/sms.service.js';
 import { sanitizeCredentialUpdate } from './sms-credentials.sanitize.js';
+import { bnTemplates } from './sms-templates.js';
+import { senderColumns } from '../sms-sends/sms-sender.js';
+import type { SmsSender } from '../sms-sends/sms-sends.service.js';
 
 /** Fields a school admin may change; mirrors dto/sms-settings.dto.ts UpdateSmsSettingsDto. */
 export const TENANT_EDITABLE_SMS_FIELDS = [
@@ -16,6 +19,10 @@ export const TENANT_EDITABLE_SMS_FIELDS = [
   'present_template',
   'absent_template',
   'run_awayed_template',
+  'language',
+  'present_template_bn',
+  'absent_template_bn',
+  'run_awayed_template_bn',
 ] as const;
 
 /**
@@ -36,9 +43,21 @@ export type TenantSmsSettings = Pick<
   (typeof TENANT_VISIBLE_SMS_FIELDS)[number]
 >;
 
-/** Allow-list serializer for tenant responses (unknown/new columns stay hidden by default). */
-export const toTenantSmsSettings = (row: Record<string, unknown>): TenantSmsSettings =>
-  Object.fromEntries(TENANT_VISIBLE_SMS_FIELDS.map((k) => [k, row[k]])) as TenantSmsSettings;
+/**
+ * Allow-list serializer for tenant responses (unknown/new columns stay hidden by default). Empty
+ * Bangla templates come back as the built-in Bangla default, so the editor always has text.
+ */
+export const toTenantSmsSettings = (row: Record<string, unknown>): TenantSmsSettings => {
+  const out = Object.fromEntries(TENANT_VISIBLE_SMS_FIELDS.map((k) => [k, row[k]])) as Record<
+    string,
+    unknown
+  >;
+  return {
+    ...out,
+    language: out.language ?? 'en',
+    ...bnTemplates(row as Parameters<typeof bnTemplates>[0]),
+  } as TenantSmsSettings;
+};
 
 export class SmsSettingsService {
   private static requireSchoolId(): number {
@@ -102,6 +121,13 @@ export class SmsSettingsService {
         'Run Awayed Notification',
         requiredPlaceholders,
       );
+    }
+    for (const [key, name] of [
+      ['present_template_bn', 'Bangla Present Notification'],
+      ['absent_template_bn', 'Bangla Absent Notification'],
+      ['run_awayed_template_bn', 'Bangla Run Awayed Notification'],
+    ] as const) {
+      if (updateData[key]) this.validateTemplate(updateData[key], name, requiredPlaceholders);
     }
 
     // Only the tenant-editable fields (same set as UpdateSmsSettingsDto); anything else is
@@ -177,17 +203,29 @@ export class SmsSettingsService {
     return this.getCredentialsForSchool(schoolId);
   }
 
-  /** Sends a test SMS and records it in sms_logs (category 'test', no student). */
-  static async sendTestSms(phoneNumber: string, message: string) {
+  /**
+   * Sends a test SMS and records it as its own send in the Sent list (sms_sends + one sms_logs
+   * row, category 'test', no student).
+   */
+  static async sendTestSms(phoneNumber: string, message: string, sender?: SmsSender) {
     const result = await SMSService.sendTestSMS(phoneNumber, message);
-    await prisma.sms_logs
+    await prisma.sms_sends
       .create({
         data: {
           category: 'test',
-          phone_number: phoneNumber,
+          title: 'Test text',
           message,
-          status: result.success ? 'sent' : 'failed',
-          error_reason: result.success ? null : result.message,
+          ...senderColumns(sender),
+          logs: {
+            create: {
+              category: 'test',
+              phone_number: phoneNumber,
+              message,
+              status: result.success ? 'sent' : 'failed',
+              error_reason: result.success ? null : result.message,
+              sms_count: SMSService.calculateSMSCount(message).count,
+            },
+          },
         },
       })
       .catch((e) => console.error('Failed to write sms_logs entry:', e));

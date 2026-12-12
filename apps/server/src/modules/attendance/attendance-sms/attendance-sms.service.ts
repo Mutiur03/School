@@ -6,6 +6,9 @@ import { PRISMA } from '../../../common/prisma.module.js';
 import { SmsLogsService } from '../../sms-logs/sms-logs.service.js';
 import type { SmsLogInfo } from '../../sms-logs/sms-logs.service.js';
 import { SmsSettingsService } from '../../sms-settings/sms-settings.service.js';
+import { pickAttendanceTemplate } from '../../sms-settings/sms-templates.js';
+import { senderColumns } from '../../sms-sends/sms-sender.js';
+import type { SmsSender } from '../../sms-sends/sms-sends.service.js';
 
 type Template = Record<'student_name' | 'login_id' | 'date' | 'class' | 'section' | 'roll', string>;
 
@@ -14,7 +17,11 @@ type Template = Record<'student_name' | 'login_id' | 'date' | 'class' | 'section
 export class AttendanceSmsService {
   constructor(@Inject(PRISMA) private readonly prisma: PrismaClient) {}
 
-  async send(schoolId: number, { date, level, section, year }: AttendanceSmsData) {
+  async send(
+    schoolId: number,
+    { date, level, section, year }: AttendanceSmsData,
+    sender?: SmsSender,
+  ) {
     const smsSettings = await SmsSettingsService.getSettings();
     if (!smsSettings.is_active) {
       throw new BadRequestException('SMS service is currently disabled in settings.');
@@ -59,6 +66,19 @@ export class AttendanceSmsService {
       return { message: 'No pending attendance SMS to send for this date.' };
     }
 
+    // One send groups this class's texts in the Sent list; dropped again if nothing goes out.
+    const smsSend = await this.prisma.sms_sends.create({
+      data: {
+        school_id: schoolId,
+        category: 'attendance',
+        title: `Attendance, class ${level} ${section}`.trim(),
+        attendance_date: date,
+        ...senderColumns(sender),
+      },
+    });
+    const dropSend = () =>
+      this.prisma.sms_sends.deleteMany({ where: { id: smsSend.id, school_id: schoolId } });
+
     const recordsMap = new Map(attendanceRecords.map((r) => [r.student_id, r]));
     const smsMessages: { Number: string; Text: string }[] = [];
     const orderedBatches: SmsLogInfo[][] = [];
@@ -75,9 +95,7 @@ export class AttendanceSmsService {
         (status === 'run-awayed' && smsSettings.send_to_run_awayed);
       if (!wanted || !enrollment.student.father_phone) continue;
 
-      let template = smsSettings.present_template;
-      if (status === 'absent') template = smsSettings.absent_template;
-      else if (status === 'run-awayed') template = smsSettings.run_awayed_template;
+      const template = pickAttendanceTemplate(smsSettings, status);
 
       const message = interpolate(template, {
         student_name: enrollment.student.name || '',
@@ -94,6 +112,7 @@ export class AttendanceSmsService {
       const smsLog = await this.prisma.sms_logs.create({
         data: {
           school_id: schoolId,
+          send_id: smsSend.id,
           student_id: enrollment.student_id,
           phone_number: enrollment.student.father_phone,
           message,
@@ -118,6 +137,7 @@ export class AttendanceSmsService {
     }
 
     if (smsMessages.length === 0) {
+      await dropSend();
       return { message: 'No messages to send based on current SMS settings.' };
     }
 
@@ -125,6 +145,7 @@ export class AttendanceSmsService {
     if (!isReserved) {
       const logIds = orderedBatches.flat().map((l) => l.smsLogId);
       await this.prisma.sms_logs.deleteMany({ where: { school_id: schoolId, id: { in: logIds } } });
+      await dropSend();
       throw new BadRequestException('Insufficient SMS balance.');
     }
 
@@ -157,6 +178,7 @@ export class AttendanceSmsService {
         successful: processRes.successCount,
         failed: processRes.failedCount,
         total: smsMessages.length,
+        send_id: smsSend.id,
       };
     } catch (error: any) {
       if (!logsFinalized) {

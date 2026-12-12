@@ -237,3 +237,39 @@ describe('parsePlatformSchool', () => {
     assert.equal(parsePlatformSchool(school)?.bannerUrls.length, 1);
   });
 });
+
+describe('platform api: sms top-up requests', () => {
+  it('lists by status and approves or declines one, with the note only when given', async () => {
+    const row = {
+      id: 5,
+      amount: 1000,
+      status: 'pending',
+      created_at: '2026-12-12',
+      school: { id: 3, name: 'Lalbagh High School', sms_balance: 120, self_hosted: false },
+    };
+    const h = harness((c) =>
+      ok(c.method === 'GET' ? [row, { id: 0 }] : { ...row, status: 'approved' }),
+    );
+    const list = await h.api.listTopupRequests();
+    assert.equal(list.length, 1);
+    assert.equal(list[0]?.school.sms_balance, 120);
+    assert.equal((await h.api.decideTopupRequest(5, 'approved'))?.status, 'approved');
+    await h.api.decideTopupRequest(5, 'declined', ' not paid ');
+    await h.api.listTopupRequests('all');
+    assert.deepEqual(
+      h.calls.map((c) => [c.method, path(c), new URL(c.url).searchParams.get('status'), c.body]),
+      [
+        ['GET', '/api/platform/sms/topup-requests', 'pending', undefined],
+        ['PATCH', '/api/platform/sms/topup-requests/5', null, { status: 'approved' }],
+        [
+          'PATCH',
+          '/api/platform/sms/topup-requests/5',
+          null,
+          { status: 'declined', note: 'not paid' },
+        ],
+        ['GET', '/api/platform/sms/topup-requests', 'all', undefined],
+      ],
+    );
+    await assert.rejects(h.api.decideTopupRequest(0, 'approved'), ApiError);
+  });
+});

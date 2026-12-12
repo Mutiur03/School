@@ -2,6 +2,9 @@ import { Body, Controller, Post, UseGuards } from '@nestjs/common';
 import { attendanceSmsSchema } from '@school/shared-schemas';
 import type { AttendanceSmsData } from '@school/shared-schemas';
 import { Auth } from '../../../common/auth.guard.js';
+import { CurrentUser } from '../../../common/current-user.decorator.js';
+import type { AuthUser } from '../../../common/current-user.decorator.js';
+import { smsSenderOf } from '../../sms-sends/sms-sender.js';
 import { SchoolId } from '../../../common/school-id.decorator.js';
 import { ZodBodyPipe } from '../../../common/zod-body.pipe.js';
 import { AttendanceSmsService } from './attendance-sms.service.js';
@@ -16,7 +19,8 @@ export class AttendanceSmsController {
   create(
     @SchoolId() schoolId: number,
     @Body(new ZodBodyPipe(attendanceSmsSchema)) dto: AttendanceSmsData,
+    @CurrentUser() user: AuthUser,
   ) {
-    return this.sms.send(schoolId, dto);
+    return this.sms.send(schoolId, dto, smsSenderOf(user));
   }
 }

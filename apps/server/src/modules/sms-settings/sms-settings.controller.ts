@@ -1,8 +1,12 @@
 import { Body, Controller, Get, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { SMSService } from '@/utils/sms.service.js';
 import { Auth } from '../../common/auth.guard.js';
+import { CurrentUser } from '../../common/current-user.decorator.js';
+import type { AuthUser } from '../../common/current-user.decorator.js';
+import { smsSenderOf } from '../sms-sends/sms-sender.js';
 import { MessageCountQueryDto, TestSmsDto, UpdateSmsSettingsDto } from './dto/sms-settings.dto.js';
 import { SmsSettingsService, toTenantSmsSettings } from './sms-settings.service.js';
+import { pickAttendanceTemplate } from './sms-templates.js';
 
 /**
  * Tenant SMS settings under `/sms`. The service stays static because the Express attendance
@@ -32,14 +36,16 @@ export class SmsSettingsController {
       SmsSettingsService.getBalance(),
       SmsSettingsService.getSchoolName(),
     ]);
+    // Templates in the language the texts actually go out in.
     return {
       is_active: settings.is_active,
       send_to_present: settings.send_to_present,
       send_to_absent: settings.send_to_absent,
       send_to_run_awayed: settings.send_to_run_awayed,
-      present_template: settings.present_template,
-      absent_template: settings.absent_template,
-      run_awayed_template: settings.run_awayed_template,
+      language: settings.language,
+      present_template: pickAttendanceTemplate(settings, 'present'),
+      absent_template: pickAttendanceTemplate(settings, 'absent'),
+      run_awayed_template: pickAttendanceTemplate(settings, 'run-awayed'),
       sms_balance: estimatedSms,
       school_name: schoolName,
     };
@@ -53,8 +59,8 @@ export class SmsSettingsController {
 
   @Post('test-messages')
   @UseGuards(Auth('admin'))
-  sendTest(@Body() dto: TestSmsDto) {
-    return SmsSettingsService.sendTestSms(dto.phoneNumber, dto.message);
+  sendTest(@Body() dto: TestSmsDto, @CurrentUser() user: AuthUser) {
+    return SmsSettingsService.sendTestSms(dto.phoneNumber, dto.message, smsSenderOf(user));
   }
 
   /** Segments/encoding a text would use: `?text=`. */
