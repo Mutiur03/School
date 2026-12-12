@@ -193,3 +193,147 @@ export const parseStoredClass = (raw: string | null | undefined): number | null 
   const n = Number(raw);
   return (ATTENDANCE_CLASSES as readonly number[]).includes(n) ? n : null;
 };
+
+/* ---------- Phone flow (take attendance for today) ---------- */
+
+export type RowFilter = 'all' | 'absent' | 'unmarked';
+
+/**
+ * Set one cell for today on the phone. Unlike `applyToggle`, an explicit "absent" is kept for a
+ * student with no saved record, so the list can tell "Absent" from "Not marked" (both save as
+ * absent). An edit equal to the saved record is dropped; run-awayed cells never change here.
+ */
+export function markCell(
+  edits: LocalEdits,
+  saved: Record<string, AttendanceStatus>,
+  studentId: number,
+  day: number,
+  status: 'present' | 'absent',
+): LocalEdits {
+  const key = cellKey(studentId, day);
+  if (saved[key] === 'run-awayed') return edits;
+  if (saved[key] === status) {
+    const { [key]: _removed, ...rest } = edits;
+    return rest;
+  }
+  return { ...edits, [key]: status };
+}
+
+/** A tap on a phone row: present becomes absent, anything else (absent or not marked) present. */
+export const tapMakesPresent = (status: AttendanceStatus | null) => status !== 'present';
+
+/** "Mark the rest present": every markable student with no status yet becomes present. */
+export function markRestPresent(
+  students: readonly AttendanceStudent[],
+  edits: LocalEdits,
+  saved: Record<string, AttendanceStatus>,
+  day: number,
+): LocalEdits {
+  return students
+    .filter(
+      (s) => isMarkable(s, edits, saved, day) && recordedStatus(edits, saved, s.id, day) === null,
+    )
+    .reduce((acc, s) => markCell(acc, saved, s.id, day, 'present'), edits);
+}
+
+/** Rows for the phone list's filter chips. Inactive students only show under All. */
+export function filterRows(
+  students: readonly AttendanceStudent[],
+  edits: LocalEdits,
+  saved: Record<string, AttendanceStatus>,
+  day: number,
+  filter: RowFilter,
+): AttendanceStudent[] {
+  if (filter === 'all') return [...students];
+  return students.filter((s) => {
+    if (!s.available) return false;
+    const st = recordedStatus(edits, saved, s.id, day);
+    return filter === 'absent' ? st === 'absent' : st === null;
+  });
+}
+
+/** Students roll call walks through, in list order: active and not run-awayed. */
+export const rollCallQueue = (
+  students: readonly AttendanceStudent[],
+  edits: LocalEdits,
+  saved: Record<string, AttendanceStatus>,
+  day: number,
+) => students.filter((s) => isMarkable(s, edits, saved, day));
+
+/** What a save would store (the review sheet): unmarked students save as absent. */
+export function reviewSummary(
+  students: readonly AttendanceStudent[],
+  edits: LocalEdits,
+  saved: Record<string, AttendanceStatus>,
+  day: number,
+) {
+  const absent: AttendanceStudent[] = [];
+  const unmarked: AttendanceStudent[] = [];
+  let present = 0;
+  let runAwayed = 0;
+  for (const s of students) {
+    if (!s.available) continue;
+    const st = recordedStatus(edits, saved, s.id, day);
+    if (st === 'present') present++;
+    else if (st === 'run-awayed') runAwayed++;
+    else if (st === 'absent') absent.push(s);
+    else unmarked.push(s);
+  }
+  return { present, runAwayed, absent, unmarked, absentAfterSave: absent.length + unmarked.length };
+}
+
+/**
+ * Device key of one class's unsaved marks for today. One key per class (the date is inside the
+ * draft), so old days never pile up in the device's small key store.
+ */
+export const draftKey = (level: number, section: string) => `attendance-draft-${level}${section}`;
+
+/**
+ * Compact draft for the device store (values there are limited to about 2 KB): the date and
+ * the ids marked present / absent, e.g. `{"date":"2026-10-18","p":[1,3],"a":[2]}`.
+ */
+export function serializeDraft(edits: LocalEdits, day: number, iso: string): string {
+  const p: number[] = [];
+  const a: number[] = [];
+  for (const [key, value] of Object.entries(edits)) {
+    const [id = NaN, d = NaN] = key.split('-').map(Number);
+    if (d !== day) continue;
+    if (value === 'present') p.push(id);
+    else if (value === 'absent') a.push(id);
+  }
+  return JSON.stringify({ date: iso, p, a });
+}
+
+/**
+ * Parse a stored draft for `iso` / `day`. Keeps only marks of known, markable students, and
+ * drops marks that now equal the saved value (someone else saved meanwhile). A draft from
+ * another day is ignored.
+ */
+export function parseDraft(
+  raw: string | null | undefined,
+  students: readonly AttendanceStudent[],
+  saved: Record<string, AttendanceStatus>,
+  day: number,
+  iso: string,
+): LocalEdits {
+  if (!raw) return {};
+  let data: unknown;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return {};
+  }
+  if (typeof data !== 'object' || data === null || Array.isArray(data)) return {};
+  const d = data as { date?: unknown; p?: unknown; a?: unknown };
+  if (d.date !== iso) return {};
+  const ids = (v: unknown) => new Set(Array.isArray(v) ? v.filter(Number.isInteger) : []);
+  const present = ids(d.p);
+  const absent = ids(d.a);
+  let out: LocalEdits = {};
+  for (const s of students) {
+    const v = present.has(s.id) ? 'present' : absent.has(s.id) ? 'absent' : null;
+    if (!v || !isMarkable(s, out, saved, day)) continue;
+    out = markCell(out, saved, s.id, day, v);
+  }
+  return out;
+}

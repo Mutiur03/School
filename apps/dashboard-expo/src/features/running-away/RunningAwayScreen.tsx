@@ -29,6 +29,8 @@ import { ErrorState, Skeleton } from '@/components/ui/states';
 import { Text } from '@/components/ui/Text';
 import { useToast } from '@/components/ui/Toast';
 import { ATTENDANCE_CLASSES, ATTENDANCE_SECTIONS, isoDate } from '@/features/attendance/model';
+import { PhoneRow } from '@/features/attendance/phone/PhoneRow';
+import type { AttendanceStatus, AttendanceStudent } from '@/lib/api';
 import { mutationErrorMessage } from '@/features/admin/errors';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { cn } from '@/lib/utils';
@@ -90,6 +92,66 @@ function TickBox({
         {checked ? <Icon icon={Check} size={14} rawColor={tw.white} /> : null}
       </View>
     </Pressable>
+  );
+}
+
+/**
+ * Phone list: whole-row taps (Here / Ran away), present-this-morning students first, then the
+ * locked "Absent this morning" group.
+ */
+function PhoneRunningAwayList({
+  students,
+  edits,
+  saved,
+  onToggle,
+}: {
+  students: readonly AttendanceStudent[];
+  edits: RunAwayEdits;
+  saved: Record<number, AttendanceStatus>;
+  onToggle: (s: AttendanceStudent, ranAway: boolean) => void;
+}) {
+  const absentMorning = (s: AttendanceStudent) => (saved[s.id] ?? 'absent') === 'absent';
+  const here = students.filter((s) => !absentMorning(s));
+  const away = students.filter(absentMorning);
+  const heading = (text: string) => (
+    <View className="bg-muted border-border border-b px-4 py-2">
+      <Text size="xs" weight="semibold" caps color="mutedForeground">
+        {text}
+      </Text>
+    </View>
+  );
+  return (
+    <View testID="ra-phone-list">
+      {here.length ? heading('Present this morning · tap who left') : null}
+      {here.map((s) => {
+        const ranAway = statusOf(edits, saved, s.id) === 'run-awayed';
+        return (
+          <PhoneRow
+            key={s.id}
+            testID={`ra-row-${s.id}`}
+            student={s}
+            tone={ranAway ? 'ran' : 'here'}
+            changed={s.id in edits}
+            note={s.id in edits ? 'Not saved yet' : undefined}
+            locked={isLocked(s, saved)}
+            hint={ranAway ? 'Marks as here' : 'Marks as ran away'}
+            onPress={() => onToggle(s, !ranAway)}
+          />
+        );
+      })}
+      {away.length ? heading('Absent this morning') : null}
+      {away.map((s) => (
+        <PhoneRow
+          key={s.id}
+          testID={`ra-row-${s.id}`}
+          student={s}
+          tone="absent"
+          note="Absent this morning"
+          locked
+          onPress={() => {}}
+        />
+      ))}
+    </View>
   );
 }
 
@@ -322,25 +384,28 @@ export function RunningAwayScreen() {
               {sel ? `Class ${level} ${section}` : 'No class selected'}
             </Text>
             <Text size="sm" color="mutedForeground">
-              Tick students who left without permission. Students absent this morning can&apos;t be
-              ticked.
+              {mobile
+                ? 'Tap students who left without permission. Students absent this morning stay absent.'
+                : "Tick students who left without permission. Students absent this morning can't be ticked."}
             </Text>
           </View>
-          <View className="bg-muted border-border flex-row items-center border-b px-4 py-2.5">
-            <Text size="xs" weight="semibold" className="w-14 uppercase text-gray-700">
-              Roll
-            </Text>
-            <Text size="xs" weight="semibold" className="min-w-0 flex-1 uppercase text-gray-700">
-              Student
-            </Text>
-            <Text
-              size="xs"
-              weight="semibold"
-              className={cn('text-center uppercase text-gray-700', mobile ? 'w-20' : 'w-28')}
-            >
-              Ran away
-            </Text>
-          </View>
+          {mobile ? null : (
+            <View className="bg-muted border-border flex-row items-center border-b px-4 py-2.5">
+              <Text size="xs" weight="semibold" className="w-14 uppercase text-gray-700">
+                Roll
+              </Text>
+              <Text size="xs" weight="semibold" className="min-w-0 flex-1 uppercase text-gray-700">
+                Student
+              </Text>
+              <Text
+                size="xs"
+                weight="semibold"
+                className={cn('text-center uppercase text-gray-700', mobile ? 'w-20' : 'w-28')}
+              >
+                Ran away
+              </Text>
+            </View>
+          )}
           {loading ? (
             <View className="gap-2 p-3">
               {Array.from({ length: 8 }, (_, i) => (
@@ -351,6 +416,13 @@ export function RunningAwayScreen() {
             <Text size="sm" color="mutedForeground" className="px-4 py-12 text-center">
               {emptyText}
             </Text>
+          ) : mobile ? (
+            <PhoneRunningAwayList
+              students={students}
+              edits={edits}
+              saved={maps.saved}
+              onToggle={(s, next) => setEdits((e) => toggleRunAway(e, maps.saved, s, next))}
+            />
           ) : (
             students.map((s) => {
               const ranAway = statusOf(edits, maps.saved, s.id) === 'run-awayed';
