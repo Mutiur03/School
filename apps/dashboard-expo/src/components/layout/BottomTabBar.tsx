@@ -20,6 +20,7 @@ import { Icon, type LucideIcon } from '@/components/ui/Icon';
 import { Text } from '@/components/ui/Text';
 import { useNav } from '@/navigation/nav-context';
 import { isActive } from '@/navigation/nav-items';
+import { badgeLabel, useTabBadge } from '@/navigation/tab-badges';
 import { layout } from '@/theme/tokens';
 import { ActiveIndicator } from './TabIndicator';
 
@@ -27,24 +28,27 @@ import { ActiveIndicator } from './TabIndicator';
 const BAR_SHADOW = '0 -1px 3px 0 rgba(15, 23, 42, 0.04), 0 -4px 12px -2px rgba(15, 23, 42, 0.06)';
 
 function Tab({
+  id,
   label,
   icon,
   active,
   onPress,
   testID,
 }: {
+  id: string;
   label: string;
   icon: LucideIcon;
   active: boolean;
   onPress: () => void;
   testID: string;
 }) {
+  const badge = useTabBadge(id);
   return (
     <Pressable
       accessibilityRole="tab"
       accessibilityState={{ selected: active }}
       aria-selected={active}
-      accessibilityLabel={label}
+      accessibilityLabel={badge ? `${label}, ${badge} new` : label}
       onPress={onPress}
       testID={testID}
       className="flex-1 items-center gap-1 pt-2 active:scale-95 active:opacity-70"
@@ -52,6 +56,21 @@ function Tab({
     >
       <View className="h-8 w-14 items-center justify-center">
         <Icon icon={icon} size={20} color={active ? 'foreground' : 'mutedForeground'} />
+        {badge ? (
+          <View
+            testID={`${testID}-badge`}
+            className="bg-destructive border-sidebar absolute -top-0.5 left-8 h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 px-1"
+          >
+            <Text
+              size="xs"
+              weight="bold"
+              color="primaryForeground"
+              className="text-[10px] leading-3"
+            >
+              {badgeLabel(badge)}
+            </Text>
+          </View>
+        ) : null}
       </View>
       <Text
         size="xs"
@@ -91,6 +110,7 @@ export function BottomTabBar() {
       {tabs.map((tab, i) => (
         <Tab
           key={tab.id}
+          id={tab.id}
           label={tab.label}
           icon={tab.icon}
           active={i === activeIndex}

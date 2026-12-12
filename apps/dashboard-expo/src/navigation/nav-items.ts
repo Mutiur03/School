@@ -110,6 +110,7 @@ export type BuiltHref =
   | '/teacher/attendance-double'
   | '/teacher/marks'
   | '/teacher/results'
+  | '/teacher/notices'
   | '/teacher/settings'
   | '/teacher/sessions'
   | '/platform'
