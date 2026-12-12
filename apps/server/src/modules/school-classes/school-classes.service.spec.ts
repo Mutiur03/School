@@ -9,12 +9,15 @@ jest.unstable_mockModule('@/config/redis.js', () => ({ redis }));
 jest.unstable_mockModule('../school/school.service.js', () => ({
   schoolInfoKey: (id: number) => `school:info:${id}`,
 }));
+jest.unstable_mockModule('@/config/prisma.js', () => ({
+  prisma: {},
+  rlsTransaction: (fn: (tx: unknown) => unknown) => fn(db),
+}));
 const { SchoolClassesService } = await import('./school-classes.service.js');
 
 const db = {
   school_classes: { findMany: jest.fn<Fn>(), deleteMany: jest.fn<Fn>(), createMany: jest.fn<Fn>() },
   student_enrollments: { groupBy: jest.fn<Fn>() },
-  $transaction: jest.fn<Fn>(),
 };
 const svc = new SchoolClassesService(db as unknown as PrismaClient);
 const year = new Date().getFullYear();
@@ -77,7 +80,9 @@ describe('SchoolClassesService.replace', () => {
         { school_id: 3, class: 6, sections: ['A', 'Rose'] },
       ],
     });
-    expect(db.$transaction).toHaveBeenCalled();
+    expect(db.school_classes.deleteMany.mock.invocationCallOrder[0]).toBeLessThan(
+      db.school_classes.createMany.mock.invocationCallOrder[0],
+    );
     expect(redis.del).toHaveBeenCalledWith('school:info:3');
   });
 
@@ -91,7 +96,7 @@ describe('SchoolClassesService.replace', () => {
     await expect(svc.replace(3, [{ class: 6, sections: ['A'] }])).rejects.toBeInstanceOf(
       BadRequestException,
     );
-    expect(db.$transaction).not.toHaveBeenCalled();
+    expect(db.school_classes.deleteMany).not.toHaveBeenCalled();
   });
 
   it('refuses to drop a class that has students this year', async () => {

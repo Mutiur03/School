@@ -1,6 +1,7 @@
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import { classLabel, className, type SchoolClassesData } from '@school/shared-schemas';
 import type { PrismaClient } from '@/generated/prisma/client.js';
+import { rlsTransaction } from '@/config/prisma.js';
 import { redis } from '@/config/redis.js';
 import { PRISMA } from '../../common/prisma.module.js';
 import { schoolInfoKey } from '../school/school.service.js';
@@ -90,16 +91,18 @@ export class SchoolClassesService {
       }
     }
 
-    await this.prisma.$transaction([
-      this.prisma.school_classes.deleteMany({ where: { school_id: schoolId } }),
-      this.prisma.school_classes.createMany({
+    // One real transaction: a bare `$transaction([...])` runs each op on its own connection, so the
+    // insert can race ahead of the delete and hit the unique (school_id, class) key.
+    await rlsTransaction(async (tx) => {
+      await tx.school_classes.deleteMany({ where: { school_id: schoolId } });
+      await tx.school_classes.createMany({
         data: rows.map((r) => ({
           school_id: schoolId,
           class: r.class,
           sections: r.sections,
         })),
-      }),
-    ]);
+      });
+    });
     await redis.del(schoolInfoKey(schoolId)).catch(() => {});
     return this.findAll(schoolId);
   }
