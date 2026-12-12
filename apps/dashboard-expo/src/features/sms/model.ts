@@ -3,7 +3,7 @@
  * dashboard/src/lib/sms.ts). The SMS segment counter (`calculateSMSCount`) and the phone regex
  * come from @school/shared-schemas; they are passed in so this file stays importable by tests.
  */
-import type { SmsCategory, SmsLog, SmsSettings, SmsStatus } from '@/lib/api';
+import type { SmsCategory, SmsLanguage, SmsLog, SmsSettings, SmsStatus } from '@/lib/api';
 
 export type SmsCounter = (text: string) => {
   count: number;
@@ -12,7 +12,18 @@ export type SmsCounter = (text: string) => {
 };
 
 export type TemplateField = 'present_template' | 'absent_template' | 'run_awayed_template';
+export type BnTemplateField =
+  | 'present_template_bn'
+  | 'absent_template_bn'
+  | 'run_awayed_template_bn';
+export type AnyTemplateField = TemplateField | BnTemplateField;
 export type TemplateToggle = 'send_to_present' | 'send_to_absent' | 'send_to_run_awayed';
+
+/** The field a template is edited in for the chosen language. */
+export const langField = (field: TemplateField, lang: SmsLanguage): AnyTemplateField =>
+  lang === 'bn' ? (`${field}_bn` as BnTemplateField) : field;
+
+export const LANGUAGE_LABELS: Record<SmsLanguage, string> = { en: 'English', bn: 'Bangla' };
 
 export const TEMPLATES: readonly {
   field: TemplateField;
@@ -119,9 +130,12 @@ export function templateError(
   t: { field: TemplateField; toggle: TemplateToggle },
   draft: SmsSettings,
   required: readonly string[],
+  lang: SmsLanguage = 'en',
 ): string | undefined {
   if (!draft.is_active || !draft[t.toggle]) return undefined;
-  const text = draft[t.field] || '';
+  const text = draft[langField(t.field, lang)] || '';
+  // An empty Bangla text means "use the built-in one"; it is never saved empty.
+  if (lang === 'bn' && !text.trim()) return undefined;
   const v = validateTemplate(text, required);
   if (v.isValid) return undefined;
   if (!text.trim()) return 'Message is empty.';
@@ -131,18 +145,38 @@ export function templateError(
   return `To save: ${parts.join(' and ')}.`;
 }
 
+/** Errors for both languages: the server checks every template it is sent. */
 export function settingsErrors(draft: SmsSettings, required: readonly string[]) {
-  const out: Partial<Record<TemplateField, string>> = {};
-  for (const t of TEMPLATES) {
-    const e = templateError(t, draft, required);
-    if (e) out[t.field] = e;
+  const out: Partial<Record<AnyTemplateField, string>> = {};
+  for (const lang of ['en', 'bn'] as const) {
+    for (const t of TEMPLATES) {
+      const e = templateError(t, draft, required, lang);
+      if (e) out[langField(t.field, lang)] = e;
+    }
   }
   return out;
 }
 
-/** Electives already used by the saved templates start ticked. */
+/** "Fix the Bangla texts too" when the other language has errors the editor isn't showing. */
+export function otherLanguageNote(
+  errors: Partial<Record<AnyTemplateField, string>>,
+  showing: SmsLanguage,
+): string | null {
+  const other: SmsLanguage = showing === 'en' ? 'bn' : 'en';
+  const bad = TEMPLATES.some((t) => errors[langField(t.field, other)]);
+  return bad ? `The ${LANGUAGE_LABELS[other]} texts need fixing too before you can save.` : null;
+}
+
+/** Electives already used by the saved templates (both languages) start ticked. */
 export const initialRequired = (s: SmsSettings) => {
-  const all = s.present_template + s.absent_template + s.run_awayed_template;
+  const all = [
+    s.present_template,
+    s.absent_template,
+    s.run_awayed_template,
+    s.present_template_bn ?? '',
+    s.absent_template_bn ?? '',
+    s.run_awayed_template_bn ?? '',
+  ].join('\n');
   return ELECTIVE_TOKENS.map((t) => t.id as string).filter((t) => all.includes(t));
 };
 

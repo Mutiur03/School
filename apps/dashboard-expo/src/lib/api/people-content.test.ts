@@ -214,6 +214,7 @@ describe('sms', () => {
     assert.deepEqual(Object.keys(body).sort(), [
       'absent_template',
       'is_active',
+      'language',
       'present_template',
       'requiredPlaceholders',
       'run_awayed_template',

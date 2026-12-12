@@ -1,8 +1,8 @@
 /**
  * SMS Management, ported from dashboard/src/pages/SuperAdmin/SmsOverview.tsx: shared account
  * balance, schools on shared / self-hosted, needs attention (not configured or < 200 left), and
- * the searchable table (School / Mode / Sender ID / Est. SMS). A row opens that school's SMS tab.
- * Read-only: GET /api/platform/sms-overview.
+ * schools' requests for more texts (approve adds them to the school's balance), and the
+ * searchable table (School / Mode / Sender ID / Est. SMS). A row opens that school's SMS tab.
  */
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
@@ -24,6 +24,7 @@ import { SectionCard } from '@/components/ui/SectionCard';
 import { ErrorState } from '@/components/ui/states';
 import { Text } from '@/components/ui/Text';
 import { filterByName, isLowBalance, smsSummary } from '@/features/platform/model';
+import { SmsTopupRequests } from '@/features/platform/SmsTopupRequests';
 import { ModeBadge, SchoolLogo, usePlatformKey } from '@/features/platform/ui';
 import { StatsCard } from '@/features/student/components';
 import type { SmsOverviewRow } from '@/lib/api';
@@ -146,6 +147,7 @@ export default function PlatformSmsScreen() {
           {q.data.system.message}
         </Text>
       ) : null}
+      <SmsTopupRequests />
       <SectionCard
         title="Schools"
         description={`${rows.length} of ${schools.length}`}
