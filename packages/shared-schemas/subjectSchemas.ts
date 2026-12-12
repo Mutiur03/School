@@ -1,3 +1,4 @@
+import { CLASS_MAX, CLASS_MIN } from './classSchemas.js';
 import { z } from 'zod';
 import { SUBJECT_NAME, VALID_GROUPS } from './regex.js';
 
@@ -17,7 +18,7 @@ export const subjectFormSchema = z
       .min(1, 'Subject name is required')
       .regex(SUBJECT_NAME, 'Enter a valid subject name'),
     class: numericCoerce.pipe(
-      z.number().min(1, 'Class must be at least 1').max(12, 'Class must be at most 12'),
+      z.number().int().min(CLASS_MIN, 'Invalid class').max(CLASS_MAX, 'Class must be at most 12'),
     ),
     full_mark: numericCoerce.pipe(z.number().min(0, 'Full mark must be non-negative').nullable()),
     pass_mark: numericCoerce

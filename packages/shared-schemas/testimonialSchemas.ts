@@ -11,10 +11,9 @@ import {
 } from './regex.js';
 import { isValidDateOfBirth } from './utils.js';
 
-/** "board" = JSC/SSC pass testimonial, "class" = Class 6/7/8 annual-exam pass testimonial. */
+/** "board" = JSC/SSC pass testimonial, "class" = annual-exam pass testimonial (class X → X+1). */
 export const TESTIMONIAL_KINDS = ['board', 'class'] as const;
 export const TESTIMONIAL_BOARD_EXAMS = ['SSC', 'JSC'] as const;
-export const TESTIMONIAL_CLASSES = ['6', '7', '8'] as const;
 export const TESTIMONIAL_GENDERS = ['Male', 'Female'] as const;
 /** JSC was used for Class 8 from 2010 through 2020. */
 export const TESTIMONIAL_JSC_START_YEAR = 2010;
@@ -23,11 +22,29 @@ export const TESTIMONIAL_FIRST_YEAR = 1980;
 
 export type TestimonialKind = (typeof TESTIMONIAL_KINDS)[number];
 
-/** Exams/classes a student can pick for a kind + passing year. */
-export function testimonialExamOptions(kind: TestimonialKind, year: number): string[] {
+/**
+ * Exams/classes a student can pick for a kind + passing year. `classes` = the school's class
+ * numbers: SSC needs class 10, JSC class 8; a class testimonial is for any class but the last
+ * (it says "from class X to class X+1"). Without `classes`, a 6-10 school is assumed.
+ */
+export function testimonialExamOptions(
+  kind: TestimonialKind,
+  year: number,
+  classes: readonly number[] = [6, 7, 8, 9, 10],
+): string[] {
   const jscEra = year >= TESTIMONIAL_JSC_START_YEAR && year <= TESTIMONIAL_LAST_JSC_YEAR;
-  if (kind === 'board') return jscEra ? ['SSC', 'JSC'] : ['SSC'];
-  return jscEra ? ['6', '7'] : ['6', '7', '8'];
+  if (kind === 'board') {
+    return [
+      ...(classes.includes(10) ? ['SSC'] : []),
+      ...(jscEra && classes.includes(8) ? ['JSC'] : []),
+    ];
+  }
+  const last = Math.max(...classes);
+  // 9 → 10 and 11 → 12 are one board cycle (SSC / HSC), so they get no class testimonial.
+  return classes
+    .filter((c) => c !== last && c !== 9 && c !== 11 && !(jscEra && c === 8))
+    .sort((a, b) => a - b)
+    .map(String);
 }
 
 export function testimonialRequiresRollRegistration(exam: string, year: number) {
