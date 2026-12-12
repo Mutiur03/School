@@ -51,11 +51,6 @@ async function Notice() {
                     >
                       {n.title}
                     </a>
-                    {n.body ? (
-                      <p className="mt-1 whitespace-pre-line text-sm leading-6 text-gray-700">
-                        {n.body}
-                      </p>
-                    ) : null}
                     <p className="mt-2 text-xs text-gray-600">{formatDate(n.created_at)}</p>
                   </div>
                   {n.file ? (
@@ -101,11 +96,6 @@ async function Notice() {
                       >
                         {n.title}
                       </a>
-                      {n.body ? (
-                        <p className="mt-1 whitespace-pre-line text-sm leading-6 text-gray-700">
-                          {n.body}
-                        </p>
-                      ) : null}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-sm text-gray-700">
                       {formatDate(n.created_at)}
