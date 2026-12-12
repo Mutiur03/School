@@ -9,6 +9,8 @@
  *          for_classes? }   admin; needs a message or a PDF key
  *   PATCH  /api/notices/:id  same fields, all optional; body/key null removes them   admin
  *   DELETE /api/notices/:id                admin; also removes the PDF from storage
+ *   GET    /api/notices/:id/texts          admin → who was texted: [{ id, phone_number, status,
+ *          error_reason, student: { name, class, section, roll } }]
  *   POST   /api/notices/:id/texts { classes, sections?, message }   admin; texts guardians
  *          about a published notice (real SMS), → { notice, successCount, failedCount }
  */
@@ -46,6 +48,18 @@ export interface NoticeTexts {
   /** Only these sections of a class; a class with none listed goes to every section. */
   sections: ClassSection[];
   message: string;
+}
+
+/** One guardian text sent about a notice. */
+export interface NoticeRecipient {
+  id: number;
+  name: string;
+  class: number | null;
+  section: string | null;
+  roll: number | null;
+  phone: string;
+  status: string;
+  error: string | null;
 }
 
 export const isPdf = (f: Pick<PickedFile, 'name' | 'type'>) =>
@@ -115,6 +129,20 @@ export function createNoticesApi(client: ApiClient, fetchImpl?: typeof fetch) {
     },
     async remove(id: number): Promise<void> {
       await client.delete<unknown>(NOTICE_PATHS.remove(id));
+    },
+    /** Who was texted about this notice (empty for texts sent before this was recorded). */
+    async recipients(id: number, signal?: AbortSignal): Promise<NoticeRecipient[]> {
+      const data = await client.get<unknown>(NOTICE_PATHS.texts(id), { signal });
+      return (Array.isArray(data) ? data : []).filter(isObj).map((r) => ({
+        id: count(r.id),
+        name: typeof r.student?.name === 'string' ? r.student.name : 'Unknown student',
+        class: typeof r.student?.class === 'number' ? r.student.class : null,
+        section: typeof r.student?.section === 'string' ? r.student.section : null,
+        roll: typeof r.student?.roll === 'number' ? r.student.roll : null,
+        phone: typeof r.phone_number === 'string' ? r.phone_number : '',
+        status: typeof r.status === 'string' ? r.status : 'pending',
+        error: typeof r.error_reason === 'string' ? r.error_reason : null,
+      }));
     },
     /** Real SMS to guardians. */
     async text(id: number, t: NoticeTexts): Promise<{ sent: number; failed: number }> {

@@ -19,6 +19,7 @@ import {
   type UpdateNoticeData,
 } from '@school/shared-schemas';
 import { Auth, OptionalAuth } from '../../common/auth.guard.js';
+import { Limit } from '../../common/throttle.js';
 import { CurrentUser } from '../../common/current-user.decorator.js';
 import type { AuthUser } from '../../common/current-user.decorator.js';
 import { SchoolId } from '../../common/school-id.decorator.js';
@@ -78,7 +79,14 @@ export class NoticeController {
     await this.notices.deleteNotice(id, schoolId);
   }
 
+  @Get(':id/texts')
+  @UseGuards(Auth('admin'))
+  texted(@SchoolId() schoolId: number, @Param('id', ParseIntPipe) id: number) {
+    return this.notices.textRecipients(id, schoolId);
+  }
+
   @Post(':id/texts')
+  @Limit('sms')
   @UseGuards(Auth('admin'))
   text(
     @SchoolId() schoolId: number,

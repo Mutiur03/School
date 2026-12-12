@@ -10,6 +10,7 @@ const db: any = {
     delete: jest.fn<Fn>(),
   },
   student_enrollments: { findFirst: jest.fn<Fn>() },
+  sms_logs: { findMany: jest.fn<Fn>() },
 };
 const cache: any = {
   get: jest.fn<Fn>(),
@@ -214,7 +215,44 @@ describe('deleteNotice', () => {
   });
 });
 
+describe('textRecipients', () => {
+  it('lists the texts of this notice with the student and latest class', async () => {
+    db.notices.findFirst.mockResolvedValue(notice());
+    db.sms_logs.findMany.mockResolvedValue([
+      {
+        id: 5,
+        phone_number: '8801700000000',
+        status: 'sent',
+        error_reason: null,
+        created_at: PAST,
+        student: { id: 9, name: 'Rafi', enrollments: [{ class: 7, section: 'A', roll: 3 }] },
+      },
+      {
+        id: 6,
+        phone_number: '8801800000000',
+        status: 'failed',
+        error_reason: 'Invalid number',
+        created_at: PAST,
+        student: null,
+      },
+    ]);
+    const out = await service.textRecipients(1, 7);
+    expect(db.sms_logs.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { notice_id: 1, school_id: 7 } }),
+    );
+    expect(out[0].student).toEqual({ id: 9, name: 'Rafi', class: 7, section: 'A', roll: 3 });
+    expect(out[1].student).toBeNull();
+  });
+
+  it('404s for a notice of another school', async () => {
+    db.notices.findFirst.mockResolvedValue(null);
+    await expect(service.textRecipients(1, 7)).rejects.toThrow('Notice not found');
+    expect(db.sms_logs.findMany).not.toHaveBeenCalled();
+  });
+});
+
 describe('textGuardians', () => {
+  beforeEach(() => cache.set.mockResolvedValue('OK'));
   const body = {
     classes: [6, 7],
     sections: [{ class: 6, section: 'A' }],
@@ -225,9 +263,13 @@ describe('textGuardians', () => {
     db.notices.findFirst.mockResolvedValue(notice());
     sendBulkSmsByClass.mockResolvedValue({ successCount: 40, failedCount: 2 });
     const out = await service.textGuardians(1, body, 7);
-    expect(sendBulkSmsByClass).toHaveBeenCalledWith([6, 7], 'Exam on Sunday', [
-      { class: 6, section: 'A' },
-    ]);
+    expect(sendBulkSmsByClass).toHaveBeenCalledWith(
+      [6, 7],
+      'Exam on Sunday',
+      [{ class: 6, section: 'A' }],
+      1,
+    );
+    expect(cache.del).toHaveBeenCalledWith('notice-texts:7:1'); // lock released
     expect(db.notices.update).toHaveBeenCalledWith({
       where: { id: 1, school_id: 7 },
       data: expect.objectContaining({
@@ -240,6 +282,20 @@ describe('textGuardians', () => {
     });
     expect(out).toMatchObject({ successCount: 40, failedCount: 2 });
     expect(cache.del).toHaveBeenCalledWith('notices:7');
+  });
+
+  it('refuses a second send while one is going out', async () => {
+    db.notices.findFirst.mockResolvedValue(notice());
+    cache.set.mockResolvedValue(null); // the lock is held
+    await expect(service.textGuardians(1, body, 7)).rejects.toThrow('already going out');
+    expect(sendBulkSmsByClass).not.toHaveBeenCalled();
+  });
+
+  it('lets go of the lock when the send fails', async () => {
+    db.notices.findFirst.mockResolvedValue(notice());
+    sendBulkSmsByClass.mockRejectedValue(new Error('provider down'));
+    await expect(service.textGuardians(1, body, 7)).rejects.toThrow('provider down');
+    expect(cache.del).toHaveBeenCalledWith('notice-texts:7:1');
   });
 
   it('a send the provider rejected counts as all failed', async () => {

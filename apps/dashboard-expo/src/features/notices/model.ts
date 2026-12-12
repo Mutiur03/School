@@ -2,9 +2,16 @@
  * Notices helpers: search and chips, month groups, date tiles, who-sees-it labels, scheduled and
  * unread checks, the writer's checks and the text-message cost. Pure, so tests cover them.
  */
-import { className } from '@school/shared-schemas';
-import type { ClassSection, Notice, NoticeInput, NoticeSms } from '@/lib/api';
-import { plural } from '@/features/admin/errors';
+import { calculateSMSCount, className } from '@school/shared-schemas';
+import {
+  isApiError,
+  type ClassSection,
+  type Notice,
+  type NoticeInput,
+  type NoticeRecipient,
+  type NoticeSms,
+} from '@/lib/api';
+import { mutationErrorMessage, plural } from '@/features/admin/errors';
 import { formatDay } from '@/features/holidays/model';
 
 /** "Class 6", or just the name for pre-primary ("Play", "KG"). */
@@ -105,6 +112,60 @@ export function audienceLabel(
   if (n.is_public) return 'Everyone';
   const parts = [n.for_teachers ? 'Teachers' : '', classList(n.for_classes, all)].filter(Boolean);
   return parts.join(' and ') || 'Only admins';
+}
+
+const SENT = new Set(['sent', 'success', 'delivered']);
+/** One text's outcome: went out, still waiting, or did not go. */
+export const textState = (status: string) =>
+  SENT.has(status) ? 'sent' : status === 'pending' ? 'pending' : 'failed';
+
+/**
+ * What was already texted: `class:section` for each text that went out (or waits), `class:*` for
+ * a whole class from the notice's last send (older sends have no per-student list).
+ */
+export function textedKeys(rows: readonly NoticeRecipient[], sms: NoticeSms | null): Set<string> {
+  const keys = new Set<string>();
+  for (const r of rows) {
+    if (textState(r.status) !== 'failed' && r.class != null && r.section) {
+      keys.add(`${r.class}:${r.section}`);
+    }
+  }
+  if (sms && sms.sent > 0) {
+    for (const c of sms.classes) {
+      const own = sms.sections.filter((s) => s.class === c);
+      if (own.length) own.forEach((s) => keys.add(`${c}:${s.section}`));
+      else keys.add(`${c}:*`);
+    }
+  }
+  return keys;
+}
+
+export const sectionTexted = (keys: ReadonlySet<string>, cls: number, section: string) =>
+  keys.has(`${cls}:*`) || keys.has(`${cls}:${section}`);
+
+/** Whether a class was texted in full, in part (some sections) or not at all. */
+export function classTexted(
+  keys: ReadonlySet<string>,
+  cls: number,
+  sections: readonly string[],
+): 'all' | 'some' | 'none' {
+  if (keys.has(`${cls}:*`)) return 'all';
+  const done = sections.length
+    ? sections.filter((s) => keys.has(`${cls}:${s}`)).length
+    : [...keys].filter((k) => k.startsWith(`${cls}:`)).length;
+  if (!done) return 'none';
+  return !sections.length || done === sections.length ? 'all' : 'some';
+}
+
+/** "Class 7 · Section A · Roll 12", whatever of it is known. */
+export function recipientWhere(r: Pick<NoticeRecipient, 'class' | 'section' | 'roll'>): string {
+  return [
+    r.class != null ? classText(r.class) : '',
+    r.section ? `Section ${r.section}` : '',
+    r.roll != null ? `Roll ${r.roll}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 /** "Texted 412 guardians · Classes 6, 7 · 3 failed". */
@@ -254,12 +315,30 @@ export function draftFrom(n: Notice, now = Date.now()): NoticeDraft {
   };
 }
 
-/** A short text from the title and message, ready to edit (kept under one GSM SMS). */
-export function suggestSms(title: string, body: string, school = ''): string {
-  const head = school ? `${school}: ` : '';
-  const text = `${head}${title.trim()}${body.trim() ? `. ${body.trim()}` : ''}`;
-  return text.length > 160 ? `${text.slice(0, 157).trimEnd()}...` : text;
+/**
+ * A short text from the title and message, ready to edit. Kept to one SMS in whatever
+ * script it is in (160 characters in English, 70 in Bangla), cut at a word where it can.
+ */
+export function suggestSms(title: string, body: string): string {
+  const full = `${title.trim()}${body.trim() ? `. ${body.trim()}` : ''}`;
+  if (calculateSMSCount(full).count <= 1) return full;
+  for (let end = Math.min(full.length, 160) - 3; end > 0; end--) {
+    const cut = full.slice(0, end);
+    const space = cut.lastIndexOf(' ');
+    const text = `${(space > 10 ? cut.slice(0, space) : cut).trimEnd()}...`;
+    if (calculateSMSCount(text).count <= 1) return text;
+  }
+  return full.slice(0, 70);
 }
+
+/** True when the request may have reached the server (offline or timed out mid-send). */
+export const textOutcomeUnknown = (e: unknown) => isApiError(e) && e.isTransport;
+
+/** Toast for texts that failed after the notice was saved. */
+export const textFailure = (e: unknown, fallback: string) =>
+  textOutcomeUnknown(e)
+    ? "Couldn't confirm the texts. Check the notice's Texted line before sending again."
+    : mutationErrorMessage(e, fallback);
 
 export type DraftErrors = Partial<
   Record<'title' | 'content' | 'audience' | 'date' | 'text', string>

@@ -7,13 +7,14 @@ import { calculateSMSCount } from '@school/shared-schemas';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { View } from 'react-native';
+import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { Field } from '@/components/ui/Field';
 import { Input } from '@/components/ui/Input';
 import { Text } from '@/components/ui/Text';
 import { useToast } from '@/components/ui/Toast';
-import { mutationErrorMessage, plural } from '@/features/admin/errors';
+import { plural } from '@/features/admin/errors';
 import { bulkCost } from '@/features/sms/model';
 import type { ClassSection, Notice, SmsStudentCount } from '@/lib/api';
 import { useApi } from '@/session/ApiProvider';
@@ -22,13 +23,21 @@ import { privateQueryKey } from '@/tenant/query-keys';
 import { useTenant } from '@/tenant/TenantProvider';
 import {
   classPhones,
+  classTexted,
   classText,
   costLine,
+  sectionTexted,
+  textedKeys,
   sectionsFor,
   sectionTags,
   smsCounterLine,
   suggestSms,
+  textFailure,
+  textOutcomeUnknown,
+  longDay,
+  recipientWhere,
   textRecipients,
+  textState,
 } from './model';
 import { ToggleChip } from './NoticeParts';
 
@@ -80,35 +89,47 @@ export function TextsFields({
   count,
   balance,
   error,
+  texted,
 }: {
   value: TextsValue;
   onChange: (v: TextsValue) => void;
   count: SmsStudentCount | undefined;
   balance: number | null;
   error?: string;
+  /** What this notice was already texted to (see `textedKeys`); chips say so. */
+  texted?: ReadonlySet<string>;
 }) {
   const { classes } = useSchoolClasses();
   const cost = textsCost(value, count, balance);
   return (
     <View className="gap-3" testID="notice-texts">
-      <Field label="Classes">
+      <Field
+        label="Classes"
+        hint={texted?.size ? 'Already texted classes and sections are marked.' : undefined}
+      >
         <View className="flex-row flex-wrap gap-2">
-          {classes.map((c) => (
-            <ToggleChip
-              key={c}
-              testID={`notice-text-class-${c}`}
-              label={count ? `${classText(c)} · ${classPhones(count, c)}` : classText(c)}
-              on={value.classes.includes(c)}
-              onPress={() => {
-                const classes = toggle(value.classes, c).sort((a, b) => a - b);
-                onChange({
-                  ...value,
-                  classes,
-                  sections: value.sections.filter((s) => classes.includes(s.class)),
-                });
-              }}
-            />
-          ))}
+          {classes.map((c) => {
+            const done = texted ? classTexted(texted, c, sectionsFor(count, c)) : 'none';
+            return (
+              <ToggleChip
+                key={c}
+                testID={`notice-text-class-${c}`}
+                label={
+                  (count ? `${classText(c)} · ${classPhones(count, c)}` : classText(c)) +
+                  (done === 'all' ? ' · texted' : done === 'some' ? ' · partly texted' : '')
+                }
+                on={value.classes.includes(c)}
+                onPress={() => {
+                  const classes = toggle(value.classes, c).sort((a, b) => a - b);
+                  onChange({
+                    ...value,
+                    classes,
+                    sections: value.sections.filter((s) => classes.includes(s.class)),
+                  });
+                }}
+              />
+            );
+          })}
         </View>
       </Field>
       {value.classes.map((c) => {
@@ -140,7 +161,7 @@ export function TextsFields({
                 <ToggleChip
                   key={s}
                   testID={`notice-text-section-${c}-${s}`}
-                  label={`Section ${s}`}
+                  label={`Section ${s}${texted && sectionTexted(texted, c, s) ? ' · texted' : ''}`}
                   on={on.includes(s)}
                   onPress={() => toggleSection(s)}
                 />
@@ -196,6 +217,101 @@ export function textsError(v: TextsValue, cost: ReturnType<typeof textsCost>) {
   return undefined;
 }
 
+/** Every text sent about a notice so far. */
+function useNoticeTexted(id: number | undefined) {
+  const { notices } = useApi();
+  const { resolution } = useTenant();
+  return useQuery({
+    queryKey: privateQueryKey(resolution.tenantKey, 'notice-texted', id),
+    queryFn: ({ signal }) => notices.recipients(id as number, signal),
+    enabled: id !== undefined,
+  });
+}
+
+/** Everyone texted about a notice: student, class, phone and whether it went out. */
+export function TextedDialog({ notice, onClose }: { notice: Notice | null; onClose: () => void }) {
+  const q = useNoticeTexted(notice?.id);
+  const rows = q.data ?? [];
+  const failed = rows.filter((r) => textState(r.status) === 'failed').length;
+  return (
+    <Dialog
+      open={notice !== null}
+      onClose={onClose}
+      title="Texted guardians"
+      description={notice?.title}
+      testID="notice-texted-dialog"
+      footer={<Button variant="outline" label="Close" onPress={onClose} />}
+    >
+      {q.isPending ? (
+        <Text size="sm" color="mutedForeground">
+          Loading…
+        </Text>
+      ) : q.isError ? (
+        <Text size="sm" color="destructive">
+          Couldn't load the list.
+        </Text>
+      ) : rows.length === 0 ? (
+        <Text size="sm" color="mutedForeground">
+          No list for this notice. Texts sent before lists were kept show only in SMS Management.
+        </Text>
+      ) : (
+        <View className="gap-1">
+          <Text size="xs" color="mutedForeground" tabular>
+            {`${plural(rows.length, 'text')}${failed ? ` · ${failed} failed` : ''}`}
+          </Text>
+          {rows.map((r) => {
+            const state = textState(r.status);
+            return (
+              <View
+                key={r.id}
+                className="border-border flex-row items-center gap-3 border-b py-2"
+                testID="notice-texted-row"
+              >
+                <View className="min-w-0 flex-1">
+                  <Text size="sm" weight="medium" numberOfLines={1}>
+                    {r.name}
+                  </Text>
+                  <Text size="xs" color="mutedForeground" numberOfLines={1} tabular>
+                    {[recipientWhere(r), r.phone].filter(Boolean).join(' · ')}
+                  </Text>
+                  {state === 'failed' && r.error ? (
+                    <Text size="xs" color="destructive" numberOfLines={2}>
+                      {r.error}
+                    </Text>
+                  ) : null}
+                </View>
+                <Badge
+                  label={state === 'sent' ? 'Sent' : state === 'pending' ? 'Pending' : 'Failed'}
+                  variant={state === 'failed' ? 'destructive' : 'outline'}
+                />
+              </View>
+            );
+          })}
+        </View>
+      )}
+    </Dialog>
+  );
+}
+
+/** Warns that this notice was texted before, so a second send is a choice, not an accident. */
+function AlreadyTexted({ sms }: { sms: NonNullable<Notice['sms']> }) {
+  return (
+    <View
+      className="mb-3 gap-0.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5"
+      testID="notice-already-texted"
+    >
+      <Text size="sm" weight="semibold" className="text-amber-900">
+        {`Already texted ${plural(sms.sent, 'guardian')} on ${longDay({ created_at: sms.at })}`}
+      </Text>
+      <Text size="xs" className="text-amber-900">
+        {sms.failed
+          ? `${sms.failed} failed; retry those from SMS Management. Sending again texts everyone a second time.`
+          : 'Sending again texts them a second time.'}
+      </Text>
+    </View>
+  );
+}
+
 /** Text guardians about a notice that is already out (also the retry after a failed send). */
 export function TextGuardiansDialog({
   notice,
@@ -221,6 +337,8 @@ export function TextGuardiansDialog({
     message: notice ? suggestSms(notice.title, notice.body ?? '') : '',
   };
   const cost = textsCost(v, count.data, balance);
+  const sent = useNoticeTexted(notice?.id);
+  const texted = textedKeys(sent.data ?? [], notice?.sms ?? null);
 
   const close = () => {
     if (busy) return;
@@ -245,12 +363,12 @@ export function TextGuardiansDialog({
       setConfirm(false);
       onClose();
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Couldn't send the texts"));
-      onDone(notice.id, false);
+      toast.error(textFailure(e, "Couldn't send the texts"));
+      onDone(notice.id, textOutcomeUnknown(e)); // unknown: they may have gone, so no retry banner
       setBusy(false);
       setConfirm(false);
     } finally {
-      for (const k of ['notices', 'sms-balance', 'sms-logs', 'sms-usage']) {
+      for (const k of ['notices', 'notice-texted', 'sms-balance', 'sms-logs', 'sms-usage']) {
         void queryClient.invalidateQueries({ queryKey: privateQueryKey(resolution.tenantKey, k) });
       }
     }
@@ -292,6 +410,7 @@ export function TextGuardiansDialog({
         )
       }
     >
+      {notice?.sms ? <AlreadyTexted sms={notice.sms} /> : null}
       {confirm ? (
         <View className="gap-2">
           <Text size="sm">
@@ -315,6 +434,7 @@ export function TextGuardiansDialog({
           count={count.data}
           balance={balance}
           error={error}
+          texted={texted}
         />
       )}
     </Dialog>

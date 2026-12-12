@@ -37,7 +37,7 @@ import {
 } from './model';
 import { NoticeComposer, type PublishResult } from './NoticeComposer';
 import { NoticeGroups, NoticeReader, ToggleChip } from './NoticeParts';
-import { TextGuardiansDialog } from './NoticeTexts';
+import { TextedDialog, TextGuardiansDialog } from './NoticeTexts';
 import { useReadNotices } from './read-state';
 
 export type NoticesRole = 'admin' | 'teacher' | 'student';
@@ -65,6 +65,7 @@ export function NoticesScreen({
   );
   const [composer, setComposer] = useState<{ editing: Notice | null } | null>(null);
   const [texting, setTexting] = useState<Notice | null>(null);
+  const [texted, setTexted] = useState<Notice | null>(null);
   const [failedTexts, setFailedTexts] = useState<ReadonlySet<number>>(new Set());
   const [deleteTarget, setDeleteTarget] = useState<Notice | null>(null);
   const { read, loaded, markRead } = useReadNotices(role);
@@ -263,6 +264,7 @@ export function NoticesScreen({
             onClose={() => setTexting(null)}
             onDone={textsDone}
           />
+          <TextedDialog notice={texted} onClose={() => setTexted(null)} />
           <ConfirmDialog
             open={deleteTarget !== null}
             onClose={() => setDeleteTarget(null)}
@@ -319,6 +321,7 @@ export function NoticesScreen({
                 actions={admin ? wideActions(selected) : undefined}
                 textsFailed={failedTexts.has(selected.id)}
                 onRetryTexts={() => setTexting(selected)}
+                onViewTexted={() => setTexted(selected)}
               />
             ) : list.length ? (
               <EmptyState message="Pick a notice to read it." />
@@ -352,6 +355,7 @@ export function NoticesScreen({
               actions={admin && !phone ? wideActions(selected) : undefined}
               textsFailed={failedTexts.has(selected.id)}
               onRetryTexts={() => setTexting(selected)}
+              onViewTexted={() => setTexted(selected)}
             />
           </View>
         </ScrollView>

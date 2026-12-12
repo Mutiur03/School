@@ -1088,6 +1088,7 @@ model notices {
   sms_sent     Int?
   sms_failed   Int?
   sms_sent_at  DateTime?
+  sms_logs     sms_logs[]
   school_id    Int       @default(dbgenerated("app.current_school_id()"))
   school       School    @relation(fields: [school_id], references: [id], onDelete: Cascade)
 
@@ -1375,6 +1376,9 @@ model sms_logs {
   request_id      String?   @db.VarChar(50)
   message_id      String?   @db.VarChar(100)
   sms_count       Int?
+  /// The notice this text was sent about (guardian texts from the notice screen).
+  notice_id       Int?
+  notice          notices?  @relation(fields: [notice_id], references: [id], onDelete: SetNull)
   student         students? @relation(fields: [student_id], references: [id], onDelete: Cascade)
   school_id       Int       @default(dbgenerated("app.current_school_id()"))
   school          School    @relation(fields: [school_id], references: [id], onDelete: Cascade)
@@ -1384,6 +1388,7 @@ model sms_logs {
   @@index([student_id])
   @@index([school_id])
   @@index([category])
+  @@index([notice_id])
 }
 
 model class6_reg {

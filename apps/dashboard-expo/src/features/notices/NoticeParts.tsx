@@ -240,6 +240,7 @@ export function NoticeReader({
   actions,
   textsFailed,
   onRetryTexts,
+  onViewTexted,
 }: {
   notice: Notice;
   admin: boolean;
@@ -250,6 +251,8 @@ export function NoticeReader({
   actions?: ReactNode;
   textsFailed?: boolean;
   onRetryTexts?: () => void;
+  /** Opens the list of guardians texted about this notice. */
+  onViewTexted?: () => void;
 }) {
   const later = isScheduled(notice);
   const { classes } = useSchoolClasses();
@@ -338,11 +341,20 @@ export function NoticeReader({
       ) : null}
 
       {admin && notice.sms ? (
-        <View className="flex-row items-center gap-1.5">
+        <View className="flex-row flex-wrap items-center gap-x-1.5 gap-y-1">
           <Icon icon={MessageSquareText} size={14} color="mutedForeground" />
           <Text size="xs" color="mutedForeground">
             {smsLine(notice.sms, classes)}
           </Text>
+          {onViewTexted ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              label="See who"
+              onPress={onViewTexted}
+              testID="notice-see-texted"
+            />
+          ) : null}
         </View>
       ) : null}
     </View>

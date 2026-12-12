@@ -36,6 +36,8 @@ import {
   publishAt,
   classText,
   sendsTexts,
+  textFailure,
+  textOutcomeUnknown,
   suggestSms,
   type DraftErrors,
   type NoticeDraft,
@@ -191,10 +193,13 @@ export function NoticeComposer({
       );
       onSaved({ notice: saved, texts: r });
     } catch (e) {
-      toast.error(
-        `Notice published, but ${mutationErrorMessage(e, 'the texts did not go out').toLowerCase()}`,
+      toast.error(`Notice published. ${textFailure(e, 'The texts did not go out.')}`);
+      // Unknown outcome: they may have gone out, so no retry banner; the Texted line tells.
+      onSaved(
+        textOutcomeUnknown(e)
+          ? { notice: saved, texts: null }
+          : { notice: saved, texts: 'failed', textsDraft: texts },
       );
-      onSaved({ notice: saved, texts: 'failed', textsDraft: texts });
     } finally {
       setPhase('idle');
       for (const k of ['notices', 'sms-balance', 'sms-logs', 'sms-usage']) invalidate(k);

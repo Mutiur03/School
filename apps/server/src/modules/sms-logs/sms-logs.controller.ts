@@ -10,6 +10,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { Auth } from '../../common/auth.guard.js';
+import { Limit } from '../../common/throttle.js';
 import { CurrentUser } from '../../common/current-user.decorator.js';
 import type { AuthUser } from '../../common/current-user.decorator.js';
 import {
@@ -60,6 +61,7 @@ export class SmsLogsController {
   }
 
   @Post('bulk-messages')
+  @Limit('sms')
   async sendBulk(@Body() dto: BulkSmsDto) {
     try {
       return await SmsLogsService.sendBulkSmsByClass(dto.classNames, dto.message);

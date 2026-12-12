@@ -1,4 +1,9 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import type { CreateNoticeData, NoticeTextsData, UpdateNoticeData } from '@school/shared-schemas';
 import { NOTICE_CONTENT_ISSUE } from '@school/shared-schemas';
 import { prisma } from '@/config/prisma.js';
@@ -166,6 +171,49 @@ export class NoticeService {
     await deleteFromR2IfPresent(existing.public_id);
   }
 
+  /** Who got texted about a notice (every send so far), with the student, class and outcome. */
+  async textRecipients(id: number, schoolId?: number) {
+    const existing = await prisma.notices.findFirst({
+      where: schoolId ? { id, school_id: schoolId } : { id },
+      select: { id: true, school_id: true },
+    });
+    if (!existing) throw new NotFoundException('Notice not found');
+
+    const logs = await prisma.sms_logs.findMany({
+      where: { notice_id: id, school_id: existing.school_id },
+      orderBy: { id: 'asc' },
+      take: 5000,
+      select: {
+        id: true,
+        phone_number: true,
+        status: true,
+        error_reason: true,
+        created_at: true,
+        student: {
+          select: {
+            id: true,
+            name: true,
+            enrollments: {
+              orderBy: { year: 'desc' },
+              take: 1,
+              select: { class: true, section: true, roll: true },
+            },
+          },
+        },
+      },
+    });
+    return logs.map(({ student, ...log }) => ({
+      ...log,
+      student: student && {
+        id: student.id,
+        name: student.name,
+        class: student.enrollments[0]?.class ?? null,
+        section: student.enrollments[0]?.section ?? null,
+        roll: student.enrollments[0]?.roll ?? null,
+      },
+    }));
+  }
+
   /**
    * Text the guardians of the picked classes (and sections) about a published notice, then keep
    * how it went on the notice. Same send, credit check and logs as SMS bulk messages.
@@ -179,12 +227,20 @@ export class NoticeService {
       throw new BadRequestException('Texts can only go out about a published notice.');
     }
 
+    // One send per notice at a time: a double tap or a retry after a timeout must not text every
+    // guardian twice (and spend the credits twice).
+    const lock = `notice-texts:${existing.school_id}:${id}`;
+    if ((await redis.set(lock, '1', 'EX', 300, 'NX')) !== 'OK') {
+      throw new ConflictException('Texts for this notice are already going out.');
+    }
+
     let result: { successCount: number; failedCount: number };
     try {
       const sent = await SmsLogsService.sendBulkSmsByClass(
         data.classes,
         data.message,
         data.sections,
+        id,
       );
       // A send the provider rejected outright comes back as all failed, no successCount.
       result = {
@@ -196,6 +252,8 @@ export class NoticeService {
         throw new BadRequestException(error.message);
       }
       throw error;
+    } finally {
+      await redis.del(lock).catch(() => {});
     }
 
     const notice = await prisma.notices.update({

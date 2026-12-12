@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { Notice } from '@/lib/api';
+import { ApiError, type Notice } from '@/lib/api';
 import { badgeLabel, setTabBadge, tabBadge } from '@/navigation/tab-badges';
 import {
   audienceLabel,
@@ -17,12 +17,19 @@ import {
   groupNotices,
   isScheduled,
   noticeSummary,
+  classTexted,
+  recipientWhere,
+  sectionTexted,
+  textedKeys,
   sectionsFor,
   sendsTexts,
   smsCounterLine,
   smsLine,
   suggestSms,
+  textFailure,
+  textOutcomeUnknown,
   textRecipients,
+  textState,
   unreadIds,
 } from './model';
 import { addReadIds, parseReadIds, READ_KEEP } from './read-ids';
@@ -218,6 +225,35 @@ describe('notice writer', () => {
     assert.ok(long.endsWith('...'));
   });
 
+  it('keeps the suggestion to one SMS', async () => {
+    const { calculateSMSCount } = await import('@school/shared-schemas');
+    const words = 'closed on Thursday for the annual sports day and the school fair '.repeat(5);
+    const english = suggestSms('Holiday', words);
+    assert.ok(english.startsWith('Holiday. '));
+    assert.equal(calculateSMSCount(english).count, 1);
+    assert.ok(english.endsWith('...') && !english.endsWith(' ...'));
+    // Bangla is 70 characters per SMS: the suggestion is cut to fit that, not 160.
+    const bangla = suggestSms(
+      'জুনিয়র বৃত্তি পরীক্ষা ২০২৬',
+      'এর কক্ষ পরিদর্শকের নামের তালিকা প্রেরণ সভায় উপস্থিতি ও কেন্দ্র ফি পরিশোধ',
+    );
+    assert.equal(calculateSMSCount(bangla).count, 1);
+    assert.ok(bangla.length <= 70);
+  });
+
+  it('a lost connection mid-send is not reported as a failed send', () => {
+    const lost = new ApiError({ kind: 'timeout', message: 'timeout' });
+    assert.equal(textOutcomeUnknown(lost), true);
+    assert.match(textFailure(lost, 'x'), /Check the notice's Texted line/);
+    const refused = new ApiError({
+      kind: 'http',
+      status: 400,
+      message: 'Insufficient SMS balance.',
+    });
+    assert.equal(textOutcomeUnknown(refused), false);
+    assert.equal(textFailure(refused, 'x'), 'Insufficient SMS balance.');
+  });
+
   it('SMS counter and cost lines', async () => {
     const { calculateSMSCount } = await import('@school/shared-schemas');
     assert.equal(smsCounterLine('Hello', calculateSMSCount), '5 of 160 characters · 1 SMS');
@@ -256,6 +292,59 @@ describe('texting counts', () => {
       total: 65,
     });
     assert.deepEqual(textRecipients(undefined, [6], []), { withPhone: 0, total: 0 });
+  });
+});
+
+describe('texted list', () => {
+  it('maps a status to sent, pending or failed', () => {
+    assert.equal(textState('sent'), 'sent');
+    assert.equal(textState('success'), 'sent');
+    assert.equal(textState('pending'), 'pending');
+    assert.equal(textState('failed'), 'failed');
+    assert.equal(textState('error'), 'failed');
+  });
+  it('writes where a student is, whatever is known', () => {
+    assert.equal(
+      recipientWhere({ class: 7, section: 'A', roll: 3 }),
+      'Class 7 · Section A · Roll 3',
+    );
+    assert.equal(recipientWhere({ class: 7, section: null, roll: null }), 'Class 7');
+    assert.equal(recipientWhere({ class: null, section: null, roll: null }), '');
+  });
+});
+
+describe('already texted marks', () => {
+  const row = (cls: number, section: string, status = 'sent') => ({
+    id: 1,
+    name: 'x',
+    class: cls,
+    section,
+    roll: 1,
+    phone: '1',
+    status,
+    error: null,
+  });
+  it('marks sections that went out, not failed ones', () => {
+    const keys = textedKeys([row(6, 'A'), row(6, 'B', 'failed')], null);
+    assert.equal(sectionTexted(keys, 6, 'A'), true);
+    assert.equal(sectionTexted(keys, 6, 'B'), false);
+    assert.equal(classTexted(keys, 6, ['A', 'B']), 'some');
+    assert.equal(classTexted(keys, 6, ['A']), 'all');
+    assert.equal(classTexted(keys, 7, ['A']), 'none');
+  });
+  it('falls back to the last send on the notice for old sends', () => {
+    const sms = {
+      sent: 10,
+      failed: 0,
+      classes: [6, 7],
+      sections: [{ class: 7, section: 'B' }],
+      at: '',
+    };
+    const keys = textedKeys([], sms);
+    assert.equal(classTexted(keys, 6, ['A', 'B']), 'all');
+    assert.equal(sectionTexted(keys, 7, 'B'), true);
+    assert.equal(sectionTexted(keys, 7, 'A'), false);
+    assert.equal(textedKeys([], { ...sms, sent: 0 }).size, 0);
   });
 });
 
