@@ -365,8 +365,9 @@ describe('uploads + notices', () => {
     assert.deepEqual(r, { sent: 40, failed: 2 });
     assert.deepEqual([h.calls[0]!.method, path(h.calls[0]!)], ['POST', '/api/notices/3/texts']);
     assert.deepEqual(h.calls[0]!.body, { classes: [6, 7], message: 'Hi' });
-    await api.text(3, { classes: [6], sections: ['B'], message: 'Hi' });
-    assert.deepEqual(h.calls[1]!.body, { classes: [6], sections: ['B'], message: 'Hi' });
+    const sections = [{ class: 6, section: 'B' }];
+    await api.text(3, { classes: [6], sections, message: 'Hi' });
+    assert.deepEqual(h.calls[1]!.body, { classes: [6], sections, message: 'Hi' });
   });
 
   it('parses notices from older servers as public with no SMS record', () => {
