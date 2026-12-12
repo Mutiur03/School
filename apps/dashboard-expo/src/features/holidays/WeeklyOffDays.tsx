@@ -32,7 +32,7 @@ function DayToggle({ day, on, onPress }: { day: number; on: boolean; onPress: ()
       onPress={onPress}
       testID={`weekly-off-${day}`}
       className={cn(
-        'h-11 min-w-[3.25rem] flex-1 items-center justify-center rounded-lg border',
+        'h-11 min-w-0 flex-1 items-center justify-center rounded-lg border',
         on ? 'border-foreground bg-foreground' : 'border-border bg-card hover:bg-accent',
       )}
     >
@@ -118,7 +118,7 @@ export function WeeklyOffDaysCard() {
       >
         {draft ? (
           <>
-            <View className="flex-row flex-wrap gap-2">
+            <View className="flex-row gap-1.5">
               {WEEK_ORDER.map((d) => (
                 <DayToggle
                   key={d}
