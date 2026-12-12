@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { DEFAULT_WEEKLY_OFF_DAYS, weekdayOf } from '@school/shared-schemas';
 import { prisma } from '@/config/prisma.js';
 
 @Injectable()
@@ -10,7 +11,12 @@ export class DashboardService {
     return `${y}-${m}-${d}`;
   }
 
-  async getAttendanceData(attendanceDays = 7) {
+  /**
+   * Daily present / absent / ran-away counts for the last 7, 15 or 30 days. `off` marks a day the
+   * school was closed (a holiday, else one of its weekly off days), so the chart can tell it from
+   * a school day with no records.
+   */
+  async getAttendanceData(schoolId: number, attendanceDays = 7) {
     const allowedDays = [7, 15, 30];
     const days = allowedDays.includes(attendanceDays) ? attendanceDays : 7;
     const currentDate = new Date();
@@ -24,6 +30,28 @@ export class DashboardService {
       }
 
       const startDate = timelineDates[0];
+      const endDate = timelineDates[timelineDates.length - 1];
+      const [school, holidays] = await Promise.all([
+        prisma.school.findUnique({ where: { id: schoolId }, select: { weeklyOffDays: true } }),
+        prisma.holidays.findMany({
+          where: {
+            school_id: schoolId,
+            start_date: { lte: endDate },
+            end_date: { gte: startDate },
+          },
+          select: { start_date: true, end_date: true },
+        }),
+      ]);
+      const offDays = school?.weeklyOffDays ?? DEFAULT_WEEKLY_OFF_DAYS;
+      const offOf = (date: string): 'holiday' | 'weekly' | null => {
+        if (
+          holidays.some(
+            (h) => h.start_date && h.end_date && h.start_date <= date && date <= h.end_date,
+          )
+        )
+          return 'holiday';
+        return offDays.includes(weekdayOf(date)) ? 'weekly' : null;
+      };
       const attendanceGrouped = await prisma.attendence.groupBy({
         by: ['date', 'status'],
         where: {
@@ -79,6 +107,7 @@ export class DashboardService {
           absent: counts.absent,
           run_awayed: counts.run_awayed,
           sort_date: date,
+          off: offOf(date),
         };
       });
     } catch (error: any) {

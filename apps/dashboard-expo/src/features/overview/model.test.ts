@@ -22,6 +22,7 @@ import {
 const attention = (over: Partial<DashboardAttention> = {}): DashboardAttention => ({
   date: '2026-12-12',
   holiday: null,
+  weeklyOff: null,
   attendance: {
     classes: 10,
     marked: 7,
@@ -63,12 +64,19 @@ const overview = (over: Partial<DashboardOverview> = {}): DashboardOverview => (
   ...over,
 });
 
-const pt = (sort_date: string, present: number, absent = 0, run_awayed = 0): AttendancePoint => ({
+const pt = (
+  sort_date: string,
+  present: number,
+  absent = 0,
+  run_awayed = 0,
+  off: AttendancePoint['off'] = null,
+): AttendancePoint => ({
   name: sort_date,
   present,
   absent,
   run_awayed,
   sort_date,
+  off,
 });
 
 describe('overview model', () => {
@@ -172,6 +180,41 @@ describe('overview model', () => {
     assert.deepEqual([hol[0]!.value, hol[0]!.hint], ['Holiday', 'Victory Day']);
   });
 
+  it('skips attendance on a weekly off day and says when classes are back', () => {
+    const off = attention({ weeklyOff: 'Saturday' });
+    assert.deepEqual(
+      buildNeeds({ attention: off }).map((n) => n.key),
+      ['gallery'],
+    );
+    const [att, abs] = buildKpis({
+      series: [pt('2026-12-12', 0, 0, 0, 'weekly')],
+      today: '2026-12-12',
+      attention: off,
+      overview: overview(),
+      nextSchoolDay: 'Sunday',
+    });
+    assert.deepEqual([att!.value, att!.hint], ['Weekly off', 'Back on Sunday']);
+    assert.deepEqual([abs!.value, abs!.hint], ['—', 'No school today']);
+    const noNext = buildKpis({
+      series: [],
+      today: '2026-12-12',
+      attention: off,
+      overview: overview(),
+    });
+    assert.equal(noNext[0]!.hint, 'Saturday is an off day');
+    // a make-up day: records exist, so the rate shows as on any school day
+    const makeUp = buildKpis({
+      series: [pt('2026-12-12', 450, 50)],
+      today: '2026-12-12',
+      attention: attention({
+        weeklyOff: 'Saturday',
+        attendance: { classes: 10, marked: 10, missing: [] },
+      }),
+      overview: overview(),
+    });
+    assert.equal(makeUp[0]!.value, '90%');
+  });
+
   it('builds seven bars with off days and today', () => {
     const series = [
       pt('2026-12-05', 1),
@@ -180,8 +223,8 @@ describe('overview model', () => {
       pt('2026-12-08', 92, 8),
       pt('2026-12-09', 94, 6),
       pt('2026-12-10', 90, 10),
-      pt('2026-12-11', 0),
-      pt('2026-12-12', 91, 9),
+      pt('2026-12-11', 0, 0, 0, 'weekly'),
+      pt('2026-12-12', 91, 9, 0, 'weekly'),
     ];
     const bars = weekBars(series, '2026-12-12');
     assert.equal(bars.length, 7);
@@ -198,6 +241,19 @@ describe('overview model', () => {
       ],
     );
     assert.equal(bars[5]!.level, 0);
+    // closed days are "off"; a make-up day with records is not
+    assert.deepEqual(
+      bars.map((b) => b.off),
+      [false, false, false, false, false, true, false],
+    );
+    const gap = weekBars([pt('2026-12-08', 0), pt('2026-12-09', 0, 0, 0, 'holiday')], '2026-12-12');
+    assert.deepEqual(
+      gap.map((b) => [b.rate, b.off]),
+      [
+        [null, false],
+        [null, true],
+      ],
+    );
     assert.ok(bars[1]!.level > bars[4]!.level);
   });
 
