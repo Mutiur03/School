@@ -20,13 +20,13 @@ export class DashboardController {
     return this.dashboard.getDashboardData();
   }
 
-  /** Daily present/absent series for the last `days` days. */
+  /** Daily present/absent series for the last `days` days, with each closed day marked. */
   @Get('attendance-summary')
-  attendance(@Query() query: AttendanceQueryDto) {
-    return this.dashboard.getAttendanceData(query.days ?? 7);
+  attendance(@SchoolId() schoolId: number, @Query() query: AttendanceQueryDto) {
+    return this.dashboard.getAttendanceData(schoolId, query.days ?? 7);
   }
 
-  /** Classes with no attendance yet today, today's holiday and photos waiting for review. */
+  /** Classes with no attendance yet today, today's holiday or weekly off day, and photos to review. */
   @Get('attention')
   attention(@SchoolId() schoolId: number) {
     return this.attentionService.get(schoolId);

@@ -8,11 +8,13 @@ const enrollments = { findMany: jest.fn<Fn>() };
 const attendence = { findMany: jest.fn<Fn>() };
 const holidays = { findFirst: jest.fn<Fn>() };
 const gallery = { count: jest.fn<Fn>() };
+const school = { findUnique: jest.fn<Fn>() };
 const service = new DashboardAttentionService({
   student_enrollments: enrollments,
   attendence,
   holidays,
   gallery,
+  school,
 } as unknown as PrismaClient);
 
 // 2026-03-05 20:30 UTC is already 2026-03-06 in Dhaka (UTC+6).
@@ -38,10 +40,12 @@ describe('DashboardAttentionService', () => {
     attendence.findMany.mockResolvedValue([{ student_id: 3 }, { student_id: 5 }]);
     holidays.findFirst.mockResolvedValue(null);
     gallery.count.mockResolvedValue(7);
+    school.findUnique.mockResolvedValue({ weeklyOffDays: [0] });
 
     await expect(service.get(4, NOW)).resolves.toEqual({
       date: '2026-03-06',
       holiday: null,
+      weeklyOff: null,
       attendance: {
         classes: 4,
         marked: 2,
@@ -66,19 +70,49 @@ describe('DashboardAttentionService', () => {
       select: { title: true },
     });
     expect(gallery.count).toHaveBeenCalledWith({ where: { school_id: 4, status: 'pending' } });
+    expect(school.findUnique).toHaveBeenCalledWith({
+      where: { id: 4 },
+      select: { weeklyOffDays: true },
+    });
   });
 
   it('reports a holiday and skips the attendance query when nobody is enrolled', async () => {
     enrollments.findMany.mockResolvedValue([]);
     holidays.findFirst.mockResolvedValue({ title: null });
     gallery.count.mockResolvedValue(0);
+    school.findUnique.mockResolvedValue({ weeklyOffDays: [0] });
 
     await expect(service.get(4, NOW)).resolves.toEqual({
       date: '2026-03-06',
       holiday: 'Holiday',
+      weeklyOff: null,
       attendance: { classes: 0, marked: 0, missing: [] },
       galleryPending: 0,
     });
     expect(attendence.findMany).not.toHaveBeenCalled();
+  });
+
+  it('names the weekly off day, falling back to Friday and Saturday for a missing school', async () => {
+    enrollments.findMany.mockResolvedValue([]);
+    holidays.findFirst.mockResolvedValue(null);
+    gallery.count.mockResolvedValue(0);
+    school.findUnique.mockResolvedValue(null);
+
+    // 2026-03-06 is a Friday.
+    await expect(service.get(4, NOW)).resolves.toMatchObject({
+      holiday: null,
+      weeklyOff: 'Friday',
+    });
+  });
+
+  it("follows the school's own off days", async () => {
+    enrollments.findMany.mockResolvedValue([]);
+    holidays.findFirst.mockResolvedValue(null);
+    gallery.count.mockResolvedValue(0);
+    school.findUnique.mockResolvedValue({ weeklyOffDays: [4, 5] });
+
+    await expect(service.get(4, NOW)).resolves.toMatchObject({ weeklyOff: 'Friday' });
+    school.findUnique.mockResolvedValue({ weeklyOffDays: [6] });
+    await expect(service.get(4, NOW)).resolves.toMatchObject({ weeklyOff: null });
   });
 });

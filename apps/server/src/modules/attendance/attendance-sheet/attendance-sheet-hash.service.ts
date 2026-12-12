@@ -55,6 +55,7 @@ export class AttendanceSheetHashService {
           upazila: true,
           phone: true,
           customDomain: true,
+          weeklyOffDays: true,
           updatedAt: true,
         },
       }),
@@ -96,6 +97,7 @@ export class AttendanceSheetHashService {
         p: school?.phone ?? null,
         w: school?.customDomain?.trim() || null,
         t: school?.updatedAt ? school.updatedAt.toISOString() : null,
+        off: school?.weeklyOffDays ?? null,
       },
       ...(teacher ? { teacher } : {}),
     });
