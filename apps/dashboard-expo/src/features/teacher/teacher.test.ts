@@ -23,7 +23,7 @@ describe('teacher class scope', () => {
       { id: 2, class_name: 8, section: 'A', year: 2026 },
       { id: 3, class_name: '9', section: 'A', year: '2026' },
       { class_name: 9, section: 'B', year: 2026 }, // duplicate
-      { class_name: 6, section: '', year: 2026 }, // junk
+      { class_name: 0, section: '', year: 2026 }, // KG, no sections
       { class_name: 'x', section: 'A', year: 2026 }, // junk
       null,
     ]),
@@ -32,6 +32,7 @@ describe('teacher class scope', () => {
 
   it('parses, dedupes and sorts the session levels', () => {
     assert.deepEqual(levels, [
+      { year: 2026, cls: 0, section: '' },
       { year: 2026, cls: 8, section: 'A' },
       { year: 2026, cls: 9, section: 'A' },
       { year: 2026, cls: 9, section: 'B' },
@@ -42,10 +43,10 @@ describe('teacher class scope', () => {
 
   it('lists years, classes and sections per year', () => {
     assert.deepEqual(scope.years, [2026]);
-    assert.deepEqual(scope.classes(2026), [8, 9]);
+    assert.deepEqual(scope.classes(2026), [0, 8, 9]);
     assert.deepEqual(scope.sections(2026, 9), ['A', 'B']);
     assert.deepEqual(scope.classes(2025), []);
-    assert.equal(scope.label(2026), '8A, 9A, 9B');
+    assert.equal(scope.label(2026), 'KG, Class Eight A, Class Nine A, Class Nine B');
     assert.equal(scope.only(2026), null);
     assert.deepEqual(classScope([{ year: 2026, cls: 7, section: 'B' }]).only(2026), {
       year: 2026,

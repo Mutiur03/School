@@ -58,6 +58,7 @@ import { useApi } from '@/session/ApiProvider';
 import { privateQueryKey } from '@/tenant/query-keys';
 import { useTenant } from '@/tenant/TenantProvider';
 import { useTenantStorage } from '@/tenant/useTenantStorage';
+import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import { confirmDiscard } from './confirm';
 import { PhoneAttendance } from './phone/PhoneAttendance';
 import { VIEW_TABS, WideAttendance, type ViewTab } from './wide/WideAttendance';
@@ -65,8 +66,6 @@ import {
   applyToggle,
   attendanceSmsEstimate,
   parseStoredClass,
-  ATTENDANCE_CLASSES,
-  ATTENDANCE_SECTIONS,
   buildMaps,
   buildSavePayload,
   dayStats,
@@ -235,6 +234,7 @@ export function AttendanceScreen() {
   const monthControl = { size: 'md', touch } as const;
   const mobile = useBreakpoint() === 'mobile';
   const { attendance } = useApi();
+  const { classes, classOptions, sectionsOf, realSections, label } = useSchoolClasses();
   const { resolution } = useTenant();
   const storage = useTenantStorage();
   const queryClient = useQueryClient();
@@ -257,30 +257,30 @@ export function AttendanceScreen() {
   const [notice, setNotice] = useState<{ tone: 'ok' | 'warn' | 'error'; text: string } | null>(
     null,
   );
-  // Same as web: remember the last class on this device and start on its section A.
+  // Same as web: remember the last class on this device and start on its first section.
   useEffect(() => {
     let alive = true;
     void storage
       .get(CLASS_STORAGE)
       .then((raw) => {
-        const c = parseStoredClass(raw);
-        if (alive && c) {
+        const c = parseStoredClass(raw, classes);
+        if (alive && c !== null) {
           setLevel((cur) => cur ?? c);
-          setSection((cur) => cur ?? ATTENDANCE_SECTIONS[0]);
+          setSection((cur) => cur ?? sectionsOf(c)[0] ?? '');
         }
       })
       .catch(() => {});
     return () => {
       alive = false;
     };
-  }, [storage]);
+  }, [storage, classes, sectionsOf]);
   const saving = useRef(false);
   const dayStrip = useRef<ScrollView>(null);
   const [refreshing, setRefreshing] = useState(false);
 
   const isCurrentMonth = month === now.getMonth() && year === now.getFullYear();
   const todayIso = isoDate(now.getFullYear(), now.getMonth(), todayDay);
-  const sel = level && section ? { year, level, section } : null;
+  const sel = level !== null && section !== null ? { year, level, section } : null;
   const key = (...parts: unknown[]) =>
     privateQueryKey(resolution.tenantKey, 'attendance', ...parts);
 
@@ -455,7 +455,7 @@ export function AttendanceScreen() {
   const changeLevel = async (v: number) => {
     if (v === level || !(await okToDiscard('class'))) return;
     setLevel(v);
-    setSection(ATTENDANCE_SECTIONS[0]);
+    setSection(sectionsOf(v)[0] ?? '');
     setNotice(null);
     void storage.set(CLASS_STORAGE, String(v)).catch(() => {});
   };
@@ -894,19 +894,20 @@ export function AttendanceScreen() {
             label="Class"
             placeholder="Select class"
             value={level}
-            options={ATTENDANCE_CLASSES.map((c) => ({ value: c, label: `Class ${c}` }))}
+            options={classOptions}
             onChange={(v) => void changeLevel(v)}
             testID="att-class"
           />
-          <Select
-            label="Section"
-            placeholder="Select section"
-            value={section}
-            options={ATTENDANCE_SECTIONS.map((x) => ({ value: x, label: `Section ${x}` }))}
-            onChange={(v) => void changeSection(v)}
-            disabled={!level}
-            testID="att-section"
-          />
+          {realSections(level).length ? (
+            <Select
+              label="Section"
+              placeholder="Select section"
+              value={section}
+              options={realSections(level).map((x) => ({ value: x, label: `Section ${x}` }))}
+              onChange={(v) => void changeSection(v)}
+              testID="att-section"
+            />
+          ) : null}
           <View
             accessibilityLabel="Month"
             className={cn('flex-row items-center', controlClassName(monthControl))}
@@ -1001,7 +1002,7 @@ export function AttendanceScreen() {
         <SectionCard noPadding>
           <View className="border-border gap-3 border-b px-4 py-3">
             <Text size="sm" weight="semibold" testID="att-class-label">
-              {sel ? `Class ${sel.level} ${sel.section}` : 'No class selected'}
+              {sel ? label(sel.level, sel.section) : 'No class selected'}
               <Text size="sm" color="mutedForeground">
                 {' '}
                 · {activeCount.toLocaleString()} students · {MONTHS[month]} {year}

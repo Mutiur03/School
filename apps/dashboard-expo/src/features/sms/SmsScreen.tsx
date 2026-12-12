@@ -4,13 +4,14 @@
  * - Delivery logs: date · type summary with Sent / Failed / Pending / Total, the 30-day credits
  *   chart, Date / Type / Status filters (default: today, Attendance), the log table with row
  *   selection, pagination, and the bulk bar (Retry failed/pending, Delete).
- * - Bulk SMS: message + estimate, class 6–10 recipients with reachable counts and credits
+ * - Bulk SMS: message + estimate, the school's classes as recipients with reachable counts and credits
  *   needed (blocked above the balance), "Send this SMS?" confirmation.
  * - Settings: master switch, Present / Absent / Ran away templates (Send toggle, estimate with a
  *   sample student, preview), required placeholders, test SMS, and the unsaved bar.
  * All endpoints are admin only and tenant scoped on the server. Retry, bulk and test send real
  * messages (credits); each needs an explicit press, bulk a confirmation.
  */
+import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { calculateSMSCount, PHONE_NUMBER } from '@school/shared-schemas';
 import { useEffect, useMemo, useState } from 'react';
@@ -39,7 +40,6 @@ import { mutationErrorMessage, plural } from '@/features/admin/errors';
 import { pageState, togglePage, toggleId } from '@/features/admin/selection';
 import { todayYmd } from '@/features/holidays/model';
 import {
-  BULK_CLASSES,
   CATEGORY_LABELS,
   ELECTIVE_TOKENS,
   SAMPLE_SMS_VALUES,
@@ -506,6 +506,7 @@ function LogsTab({
 }
 
 function Recipient({ l }: { l: SmsLog }) {
+  const { label } = useSchoolClasses();
   const e = l.student?.enrollment;
   return (
     <View className="min-w-0">
@@ -514,7 +515,7 @@ function Recipient({ l }: { l: SmsLog }) {
       </Text>
       <Text size="xs" color="mutedForeground" tabular numberOfLines={1}>
         {l.phone_number}
-        {e ? ` · Class ${e.class} ${e.section} · Roll ${e.roll}` : ''}
+        {e ? ` · ${label(e.class, e.section)} · Roll ${e.roll}` : ''}
       </Text>
     </View>
   );
@@ -538,6 +539,7 @@ function BulkTab({ balance, onSent }: { balance: number | null; onSent: () => vo
   const { resolution } = useTenant();
   const queryClient = useQueryClient();
   const toast = useToast();
+  const { classes: schoolClasses, label } = useSchoolClasses();
   const [classes, setClasses] = useState<number[]>([]);
   const [text, setText] = useState('');
   const [confirm, setConfirm] = useState(false);
@@ -598,7 +600,7 @@ function BulkTab({ balance, onSent }: { balance: number | null; onSent: () => vo
             Choose classes.
           </Text>
           <View className="flex-row flex-wrap gap-2" role="group" aria-label="Classes">
-            {BULK_CLASSES.map((c) => {
+            {schoolClasses.map((c) => {
               const on = classes.includes(c);
               return (
                 <Pressable
@@ -616,7 +618,7 @@ function BulkTab({ balance, onSent }: { balance: number | null; onSent: () => vo
                   testID={`bulk-class-${c}`}
                 >
                   <Text size="sm" weight="medium" color={on ? 'primaryForeground' : undefined}>
-                    Class {c}
+                    {label(c)}
                   </Text>
                 </Pressable>
               );
@@ -630,7 +632,7 @@ function BulkTab({ balance, onSent }: { balance: number | null; onSent: () => vo
                 {count.classBreakdown.map((b) => (
                   <View key={b.cls} className="flex-row justify-between">
                     <Text size="sm" color="mutedForeground">
-                      Class {b.cls}
+                      {label(b.cls)}
                     </Text>
                     <Text size="sm" tabular>
                       {b.withPhone} of {b.total} reachable
@@ -678,7 +680,7 @@ function BulkTab({ balance, onSent }: { balance: number | null; onSent: () => vo
       <ConfirmDialog
         open={confirm}
         title="Send this SMS?"
-        message={`Class ${sorted.join(', ')}: ${parents}, ${cost.credits.toLocaleString()} credits. This can't be undone.`}
+        message={`${sorted.map((c) => label(c)).join(', ')}: ${parents}, ${cost.credits.toLocaleString()} credits. This can't be undone.`}
         confirmLabel="Send SMS"
         tone="default"
         busy={send.isPending}

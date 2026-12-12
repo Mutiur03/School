@@ -28,8 +28,9 @@ import { Stat, StatStrip } from '@/components/ui/StatStrip';
 import { ErrorState, Skeleton } from '@/components/ui/states';
 import { Text } from '@/components/ui/Text';
 import { useToast } from '@/components/ui/Toast';
-import { ATTENDANCE_CLASSES, ATTENDANCE_SECTIONS, isoDate } from '@/features/attendance/model';
+import { isoDate } from '@/features/attendance/model';
 import { PhoneRow } from '@/features/attendance/phone/PhoneRow';
+import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import type { AttendanceStatus, AttendanceStudent } from '@/lib/api';
 import { mutationErrorMessage } from '@/features/admin/errors';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
@@ -169,32 +170,33 @@ export function RunningAwayScreen() {
   const todayIso = isoDate(year, month, now.getDate());
   const todayLabel = now.toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
 
-  const [level, setLevel] = useState<number>(0);
-  const [section, setSection] = useState('');
+  const { classes, classOptions, sectionsOf, realSections, label } = useSchoolClasses();
+  const [level, setLevel] = useState<number | null>(null);
+  const [section, setSection] = useState<string | null>(null);
   const [edits, setEdits] = useState<RunAwayEdits>({});
-  // Same as web: start on the class last used here or in Attendance (section A).
+  // Same as web: start on the class last used here or in Attendance (first section).
   useEffect(() => {
     let alive = true;
     void storage
       .get('attendance-class')
       .then((raw) => {
-        const c = parseStoredClass(raw);
-        if (alive && c) {
-          setLevel((cur) => cur || c);
-          setSection((cur) => cur || ATTENDANCE_SECTIONS[0]);
+        const c = parseStoredClass(raw, classes);
+        if (alive && c !== null) {
+          setLevel((cur) => cur ?? c);
+          setSection((cur) => cur ?? sectionsOf(c)[0] ?? '');
         }
       })
       .catch(() => {});
     return () => {
       alive = false;
     };
-  }, [storage]);
+  }, [storage, classes, sectionsOf]);
   const [pending, setPending] = useState<{ what: string; apply: () => void } | null>(null);
 
   // Same cache keys as the Attendance screen, so both stay in step.
   const key = (...parts: unknown[]) =>
     privateQueryKey(resolution.tenantKey, 'attendance', ...parts);
-  const sel = level && section ? { year, level, section } : null;
+  const sel = level !== null && section !== null ? { year, level, section } : null;
 
   const studentsQ = useQuery({
     queryKey: key('students', sel),
@@ -328,36 +330,33 @@ export function RunningAwayScreen() {
         <Select
           label="Class"
           value={level}
-          options={[
-            ...(level ? [] : [{ value: 0, label: 'Select class' }]),
-            ...ATTENDANCE_CLASSES.map((c) => ({ value: c, label: `Class ${c}` })),
-          ]}
+          placeholder="Select class"
+          options={classOptions}
           onChange={(c) =>
             guarded('class', () => {
               setLevel(c);
-              setSection(c ? ATTENDANCE_SECTIONS[0] : '');
+              setSection(sectionsOf(c)[0] ?? '');
               setEdits({});
-              if (c) void storage.set('attendance-class', String(c)).catch(() => {});
+              void storage.set('attendance-class', String(c)).catch(() => {});
             })
           }
           testID="ra-class"
         />
-        <Select
-          label="Section"
-          value={section}
-          disabled={!level}
-          options={[
-            ...(section ? [] : [{ value: '', label: 'Section' }]),
-            ...ATTENDANCE_SECTIONS.map((s) => ({ value: s, label: `Section ${s}` })),
-          ]}
-          onChange={(s) =>
-            guarded('section', () => {
-              setSection(s);
-              setEdits({});
-            })
-          }
-          testID="ra-section"
-        />
+        {realSections(level).length ? (
+          <Select
+            label="Section"
+            value={section}
+            placeholder="Section"
+            options={realSections(level).map((s) => ({ value: s, label: `Section ${s}` }))}
+            onChange={(s) =>
+              guarded('section', () => {
+                setSection(s);
+                setEdits({});
+              })
+            }
+            testID="ra-section"
+          />
+        ) : null}
       </View>
 
       <StatStrip>
@@ -381,7 +380,7 @@ export function RunningAwayScreen() {
         <SectionCard noPadding>
           <View className="border-border border-b px-4 py-3">
             <Text size="sm" weight="semibold">
-              {sel ? `Class ${level} ${section}` : 'No class selected'}
+              {sel ? label(sel.level, sel.section) : 'No class selected'}
             </Text>
             <Text size="sm" color="mutedForeground">
               {mobile

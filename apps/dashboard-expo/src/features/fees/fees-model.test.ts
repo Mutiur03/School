@@ -150,7 +150,7 @@ describe('collect fees selection', () => {
     );
     assert.match(
       msg,
-      /Collect ৳1,000\.15 from Rahim \(Class 6-A, roll 3\) for 2 installments on 2026-10-19/,
+      /Collect ৳1,000\.15 from Rahim \(Class Six A, roll 3\) for 2 installments on 2026-10-19/,
     );
     assert.match(msg, /Cash ৳0\.10, Sonali Bank ৳1,000\.05/);
   });

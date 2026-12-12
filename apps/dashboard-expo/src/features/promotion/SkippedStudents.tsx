@@ -1,4 +1,5 @@
 /** Port of SkippedAlert in dashboard/src/pages/Admin/PromotionPreviewDialog.tsx: who is left out, and how to fix it. */
+import { classSectionLabel } from '@/features/school-classes/model';
 import { View } from 'react-native';
 import { Notice } from '@/components/ui/states';
 import { Text } from '@/components/ui/Text';
@@ -41,7 +42,7 @@ export function SkippedStudents({
               </Text>
               {list.map((s) => (
                 <Text key={s.enrollment_id} size="xs" className="pl-3 text-amber-800">
-                  {`• ${s.name} — class ${s.class}${s.section}, roll ${s.roll}`}
+                  {`• ${s.name} — ${classSectionLabel(s.class, s.section)}, roll ${s.roll}`}
                 </Text>
               ))}
             </View>

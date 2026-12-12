@@ -3,6 +3,7 @@
  * converted here; the result is checked with the shared `subjectFormSchema` (the same schema
  * the server's validate() middleware runs) before it is sent.
  */
+import { hasGroups } from '@school/shared-schemas';
 import type { AssessmentType, MarkingScheme, Subject, SubjectInput, SubjectType } from '@/lib/api';
 
 export interface SubjectFormValues {
@@ -38,7 +39,7 @@ export function subjectDefaults(
 ): SubjectFormValues {
   return {
     name: subject?.name ?? '',
-    class: subject ? String(subject.class) : defaultClass ? String(defaultClass) : '',
+    class: subject ? String(subject.class) : defaultClass !== undefined ? String(defaultClass) : '',
     full_mark: subject ? s(subject.full_mark) : '',
     pass_mark: subject ? s(subject.pass_mark) : '0',
     cq_mark: s(subject?.cq_mark ?? 0),
@@ -66,7 +67,8 @@ const z0 = (v: string) => n(v) ?? 0;
 
 /** Form text → request body (before schema validation). */
 export function toSubjectInput(v: SubjectFormValues, year: number): SubjectInput {
-  const cls = n(v.class) ?? 0;
+  // NaN (not 0: that is KG) when no class is picked, so the schema rejects it.
+  const cls = n(v.class) ?? Number.NaN;
   const breakdown = v.marking_scheme === 'BREAKDOWN' && v.subject_type !== 'main';
   const totals = breakdownTotals(v);
   return {
@@ -84,7 +86,7 @@ export function toSubjectInput(v: SubjectFormValues, year: number): SubjectInput
     cq_pass_mark: breakdown ? z0(v.cq_pass_mark) : 0,
     mcq_pass_mark: breakdown ? z0(v.mcq_pass_mark) : 0,
     practical_pass_mark: breakdown ? z0(v.practical_pass_mark) : 0,
-    group: cls >= 9 && v.group ? v.group : null,
+    group: hasGroups(cls) && v.group ? v.group : null,
     subject_type: v.subject_type,
     parent_id: v.subject_type === 'paper' ? n(v.parent_id) : null,
     assessment_type: v.assessment_type,

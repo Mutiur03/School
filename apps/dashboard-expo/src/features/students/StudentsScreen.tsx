@@ -10,7 +10,7 @@
  * password-rotations, the .xlsx is saved / shared) and Delete (DELETE /api/students). The details
  * dialog adds Generate certificate (POST /:id/testimonials, a PDF) and Give TC / Reactivate
  * (PATCH /:id { available: false | true }).
- * Classes 9–10 add Group and 4th subject columns: a per-row 4th-subject select (PATCH
+ * Classes 9–12 (hasGroups) add Group and 4th subject columns: a per-row 4th-subject select (PATCH
  * /api/marks/students/:id/fourth-subject), a 4th-subject filter, and "Bulk 4th subject" for a
  * whole class + group (PATCH /api/marks/fourth-subjects, behind a confirm). Column headers sort on
  * the server (sort / order), like the web's ColumnHeaderMenu.
@@ -25,6 +25,7 @@ import * as shared from '@school/shared-schemas';
 import {
   RELIGION,
   VALID_GROUPS,
+  hasGroups,
   sentenceCaseAddressInput,
   studentFormSchema,
 } from '@school/shared-schemas';
@@ -76,7 +77,6 @@ import { useAdminMutation } from '@/features/admin/useAdminMutation';
 import { fileUrl } from '@/features/student/components';
 import { StudentAttendancePanel } from './StudentAttendancePanel';
 import {
-  STUDENT_CLASSES,
   addedMessage,
   importedMessage,
   credentialsFileName,
@@ -104,9 +104,9 @@ import {
   fourthFilterOptions,
   fourthFilterParam,
   fourthSubjectChoices,
-  hasFourthSubject,
 } from '@/features/students/fourth-subject';
 import type { PickedFile, StudentRow, StudentSortKey, Subject } from '@/lib/api';
+import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import { useApi } from '@/session/ApiProvider';
 import { privateQueryKey } from '@/tenant/query-keys';
 import { useTenant } from '@/tenant/TenantProvider';
@@ -160,7 +160,6 @@ function Detail({ label, value }: { label: string; value: string | null | undefi
 function StudentForm({
   open,
   editing,
-  sections,
   busy,
   onClose,
   onSubmit,
@@ -177,12 +176,11 @@ function StudentForm({
   /** Add only: the photo saved right after the student is created. */
   newPhoto?: PickedFile | null;
   onNewPhoto?: (file: PickedFile | null) => void;
-  sections: readonly string[];
   busy: boolean;
   onClose: () => void;
   onSubmit: (values: StudentFormValues) => void;
 }) {
-  const { control, handleSubmit, reset, setValue } = useForm<StudentFormValues>({
+  const { control, handleSubmit, reset, setValue, getValues } = useForm<StudentFormValues>({
     resolver: zodResolver(studentFormSchema),
     defaultValues: studentDefaults(editing),
     mode: 'onBlur',
@@ -190,7 +188,9 @@ function StudentForm({
   useEffect(() => {
     if (open) reset(studentDefaults(editing));
   }, [open, editing, reset]);
+  const { classOptions, realSections } = useSchoolClasses();
   const cls = useWatch({ control, name: 'class' });
+  const classSections = realSections(cls === '' ? null : Number(cls));
   useEffect(() => {
     if (!needsGroup(cls)) setValue('group', '');
   }, [cls, setValue]);
@@ -321,22 +321,36 @@ function StudentForm({
                   label="Class"
                   value={field.value}
                   invalid={!!fieldState.error}
-                  onChange={field.onChange}
-                  options={STUDENT_CLASSES.map((c) => ({ value: String(c), label: `Class ${c}` }))}
+                  onChange={(v) => {
+                    field.onChange(v);
+                    // Keep the section only if the new class has it ('' when it has none).
+                    const next = realSections(Number(v));
+                    if (!next.includes(getValues('section')))
+                      setValue('section', next.length === 1 ? (next[0] ?? '') : '');
+                  }}
+                  options={classOptions.map((c) => ({ value: String(c.value), label: c.label }))}
                 />
               </Field>
             )}
           />
-          <TextField
-            control={control}
-            name="section"
-            label="Section"
-            required
-            placeholder={sections[0] ?? 'A'}
-            maxLength={1}
-            autoCapitalize="characters"
-            transform={(t) => t.toUpperCase()}
-          />
+          {classSections.length ? (
+            <Controller
+              control={control}
+              name="section"
+              render={({ field, fieldState }) => (
+                <Field label="Section" required error={fieldState.error?.message}>
+                  <Select
+                    label="Section"
+                    value={field.value || null}
+                    placeholder="Select section"
+                    invalid={!!fieldState.error}
+                    onChange={field.onChange}
+                    options={classSections.map((x) => ({ value: x, label: `Section ${x}` }))}
+                  />
+                </Field>
+              )}
+            />
+          ) : null}
           <TextField
             control={control}
             name="roll"
@@ -407,6 +421,7 @@ function StudentForm({
 
 export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
   const { students, subjects } = useApi();
+  const { classOptions: schoolClassOptions, label } = useSchoolClasses();
   const { resolution } = useTenant();
   const toast = useToast();
   const [year, setYear] = useState(THIS_YEAR);
@@ -435,7 +450,7 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
   const [sort, setSort] = useState<TableSort<StudentSortKey> | null>(null);
   const [fourth, setFourth] = useState<string[]>([]);
   const [bulkFourth, setBulkFourth] = useState<{
-    cls: '' | '9' | '10';
+    cls: number | null;
     group: string;
     subject: string;
   } | null>(null);
@@ -558,7 +573,7 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
       setViewing((s) => (s && s.id === v.id ? { ...s, fourth_subject_id: v.subjectId } : s)),
   });
   const bulkFourthChoices = bulkFourth?.cls
-    ? fourthSubjectChoices(allSubjects, Number(bulkFourth.cls), bulkFourth.group || null, year)
+    ? fourthSubjectChoices(allSubjects, bulkFourth.cls, bulkFourth.group || null, year)
     : [];
   const bulkFourthName =
     bulkFourth?.subject === BULK_CLEAR
@@ -568,7 +583,7 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
     mutationFn: async () => {
       if (!bulkFourth?.cls || !bulkFourth.group || !bulkFourth.subject) return 0;
       return students.setFourthSubjectForGroup({
-        class: bulkFourth.cls === '9' ? 9 : 10,
+        class: bulkFourth.cls,
         year,
         group: bulkFourth.group,
         subjectId: bulkFourth.subject === BULK_CLEAR ? null : Number(bulkFourth.subject),
@@ -689,9 +704,9 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
     setRoll('');
     setFourth([]);
   };
-  const showSenior = rows.some((r) => r.class >= 9);
+  const showSenior = rows.some((r) => hasGroups(r.class));
   const fourthCell = (s: StudentRow) => {
-    if (!hasFourthSubject(s.class))
+    if (!hasGroups(s.class))
       return (
         <Text size="sm" color="mutedForeground">
           —
@@ -816,10 +831,10 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
       key: 'class',
       label: 'Class',
       sortKey: 'class',
-      className: 'w-24',
+      className: 'w-28',
       render: (s) => (
         <Text size="sm" tabular>
-          {s.class}
+          {label(s.class)}
         </Text>
       ),
     },
@@ -828,7 +843,7 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
       label: 'Section',
       sortKey: 'section',
       className: 'w-24',
-      render: (s) => <Text size="sm">{s.section}</Text>,
+      render: (s) => <Text size="sm">{s.section || '—'}</Text>,
     },
     ...(showSenior
       ? [
@@ -859,9 +874,9 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
 
   const classOptions = (meta?.availableClasses ?? []).map((c) => ({
     value: c,
-    label: `Class ${c}`,
+    label: label(c),
   }));
-  const sectionOptions = (meta?.availableSections ?? []).map((s) => ({
+  const sectionOptions = (meta?.availableSections ?? []).filter(Boolean).map((s) => ({
     value: s,
     label: `Section ${s}`,
   }));
@@ -892,7 +907,7 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
               variant="outline"
               label="Bulk 4th subject"
               icon={Layers}
-              onPress={() => setBulkFourth({ cls: '', group: '', subject: '' })}
+              onPress={() => setBulkFourth({ cls: null, group: '', subject: '' })}
               testID="bulk-fourth"
             />
             <Button label="Add student" icon={Plus} onPress={openAdd} testID="add-student" />
@@ -1049,7 +1064,7 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
                 </View>
                 <View className="items-end">
                   <Text size="xs" color="mutedForeground" tabular>
-                    Class {s.class} · {s.section}
+                    {label(s.class, s.section)}
                   </Text>
                   <Text size="sm" weight="medium" tabular>
                     Roll {s.roll}
@@ -1077,9 +1092,7 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
         onClose={() => setViewing(null)}
         title={viewing?.name ?? ''}
         description={
-          viewing
-            ? `Class ${viewing.class} · Section ${viewing.section} · Roll ${viewing.roll}`
-            : undefined
+          viewing ? `${label(viewing.class, viewing.section)} · Roll ${viewing.roll}` : undefined
         }
         testID="student-details"
         footer={
@@ -1171,8 +1184,8 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
             ) : null}
             <View className="min-w-0 flex-1 flex-row flex-wrap gap-1.5">
               {[
-                `Class ${viewing.class}`,
-                `Section ${viewing.section}`,
+                label(viewing.class),
+                viewing.section ? `Section ${viewing.section}` : null,
                 `Roll ${viewing.roll}`,
                 viewing.group,
                 viewing.has_stipend ? 'Stipend' : null,
@@ -1199,7 +1212,7 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
             <Detail label="Mother's phone" value={viewing.mother_phone} />
             <Detail label="Religion" value={viewing.religion} />
             <Detail label="Group" value={viewing.group} />
-            {hasFourthSubject(viewing.class) ? (
+            {hasGroups(viewing.class) ? (
               readOnly ? (
                 <Detail label="4th subject" value={subjectName(viewing.fourth_subject_id)} />
               ) : (
@@ -1226,7 +1239,6 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
       <StudentForm
         open={formOpen && !readOnly}
         editing={editing}
-        sections={meta?.availableSections ?? []}
         busy={save.isPending}
         onClose={close}
         onSubmit={(v) => save.mutate(v)}
@@ -1294,12 +1306,9 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
                 <Select
                   label="Class"
                   placeholder="Select class"
-                  value={bulkFourth.cls || null}
+                  value={bulkFourth.cls}
                   onChange={(cls) => setBulkFourth({ ...bulkFourth, cls, subject: '' })}
-                  options={[
-                    { value: '9' as const, label: 'Class 9' },
-                    { value: '10' as const, label: 'Class 10' },
-                  ]}
+                  options={schoolClassOptions.filter((c) => hasGroups(c.value))}
                   testID="bulk-fourth-class"
                 />
               </Field>
@@ -1319,7 +1328,7 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
               required
               hint={
                 bulkFourth.cls && bulkFourth.group && bulkFourthChoices.length === 0
-                  ? `No optional subjects for Class ${bulkFourth.cls} ${bulkFourth.group} in ${year}.`
+                  ? `No optional subjects for ${label(bulkFourth.cls)} ${bulkFourth.group} in ${year}.`
                   : undefined
               }
             >
@@ -1355,7 +1364,7 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
         confirmLabel="Apply to all"
         message={
           bulkFourth?.cls
-            ? bulkFourthMessage(Number(bulkFourth.cls), bulkFourth.group, year, bulkFourthName)
+            ? bulkFourthMessage(bulkFourth.cls, bulkFourth.group, year, bulkFourthName)
             : ''
         }
       />
@@ -1370,7 +1379,7 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
             'dob uses DD/MM/YYYY.',
             'Phone numbers are 11 digits starting with 01.',
             'has_stipend is Yes or No.',
-            'group is Science, Commerce or Humanities (class 9–10 only).',
+            'group is Science, Commerce or Humanities (classes 9–12 only).',
           ],
         }}
         template={{

@@ -3,6 +3,7 @@
  * dashboard/src/pages/SuperAdmin/{Dashboard,SmsOverview,ExamTypes,SchoolManagement,
  * SchoolBillingEditor}.tsx. Same rules, same numbers; no React here so it is unit-tested.
  */
+import { classLabel as sharedClassLabel } from '@school/shared-schemas';
 import type * as Shared from '@school/shared-schemas';
 import type {
   ExamTypeBody,
@@ -993,8 +994,9 @@ export function cascadeMessage(cascade: ExamTypeCascade | null): string {
   return bits.join('. ');
 }
 
+/** Default names (platform view, no school list): "Play, KG, Class Six". */
 export const classLabel = (levels: readonly number[]) =>
-  levels.length === 0 ? 'No classes' : `Class ${levels.join(', ')}`;
+  levels.length === 0 ? 'No classes' : levels.map((c) => sharedClassLabel(c)).join(', ');
 
 /** What un-assigning removes for a school (exams already created stay). */
 export function schoolTypesDiff(before: readonly number[], after: readonly number[]) {

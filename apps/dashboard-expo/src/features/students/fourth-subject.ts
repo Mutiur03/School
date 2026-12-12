@@ -1,15 +1,14 @@
 /**
  * 4th (optional) subject on the Student List, replicating dashboard/src/pages/Admin/StudentList
- * (FourthSubjectField, the 4th-subject filter and "Bulk 4th subject"). Only classes 9–10 have
- * one. Options are this session's non-main subjects of the student's class whose group is empty
+ * (FourthSubjectField, the 4th-subject filter and "Bulk 4th subject"). Only classes with groups
+ * (9–12, shared `hasGroups`) have one. Options are this session's non-main subjects of the student's class whose group is empty
  * or matches. The web lists every year's subjects; the app keeps to the session year so a name
  * never shows twice. The server re-checks school, class, type and group.
  */
+import { classLabel, hasGroups } from '@school/shared-schemas';
 import type { Subject } from '@/lib/api';
 
 type SubjectLike = Pick<Subject, 'id' | 'name' | 'class' | 'year' | 'group' | 'subject_type'>;
-
-export const hasFourthSubject = (cls: number) => cls === 9 || cls === 10;
 
 /** Choices for one student (or for a class + group in the bulk dialog). */
 export function fourthSubjectChoices(
@@ -18,7 +17,7 @@ export function fourthSubjectChoices(
   group: string | null | undefined,
   year: number,
 ): SubjectLike[] {
-  if (!hasFourthSubject(cls)) return [];
+  if (!hasGroups(cls)) return [];
   return subjects
     .filter(
       (s) =>
@@ -57,9 +56,10 @@ export function bulkFourthMessage(
   year: number,
   subjectName: string | null,
 ): string {
+  const who = `${classLabel(cls)} ${group}`;
   return subjectName === null
-    ? `Clear 4th subject for all Class ${cls} ${group} students (${year})?`
-    : `Set 4th subject to "${subjectName}" for all Class ${cls} ${group} students (${year})? This overwrites existing 4th subjects.`;
+    ? `Clear 4th subject for all ${who} students (${year})?`
+    : `Set 4th subject to "${subjectName}" for all ${who} students (${year})? This overwrites existing 4th subjects.`;
 }
 
 export const bulkFourthDone = (count: number) => `4th subject updated for ${count} student(s)`;

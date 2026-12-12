@@ -50,7 +50,7 @@ export interface StudentRow {
   class: number;
   section: string;
   group: string | null;
-  /** This year's 4th (optional) subject, classes 9–10. */
+  /** This year's 4th (optional) subject, classes 9–12. */
   fourth_subject_id: number | null;
   has_stipend: boolean;
   available: boolean;
@@ -385,7 +385,7 @@ export function createStudentsApi(client: ApiClient) {
     },
     /** The same 4th subject for every class 9/10 student of one group in `year`. */
     async setFourthSubjectForGroup(input: {
-      class: 9 | 10;
+      class: number;
       year: number;
       group: string;
       subjectId: number | null;

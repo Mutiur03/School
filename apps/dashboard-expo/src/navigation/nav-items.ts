@@ -4,6 +4,7 @@
  * in this app link to real routes; everything else opens a "not built yet" page that names the
  * web dashboard path it will replace. Teacher/student/super_admin menus come with login.
  */
+import { REG_CONFIG, type RegVariant } from '@/lib/api/registration';
 import {
   BarChart3,
   Bell,
@@ -115,6 +116,7 @@ export type BuiltHref =
   | '/platform'
   | '/platform/schools'
   | '/platform/exam-types'
+  | '/platform/classes'
   | '/platform/sessions'
   | '/platform/sms';
 export type NavHref = BuiltHref | `/soon/${string}`;
@@ -332,6 +334,23 @@ export const MOBILE_TABS: readonly MobileTab[] = ADMIN_TAB_SPEC.map((t) => ({
   href: t.href,
   icon: { home: Home, students: GraduationCap, attendance: CalendarCheck, notices: Bell }[t.icon],
 }));
+
+/** Admin menu without the registration programs whose class the school doesn't have. */
+export function navForClasses(
+  entries: readonly NavEntry[],
+  classes: readonly number[],
+): NavEntry[] {
+  const keep = (l: NavLink) => {
+    const variant = /^\/registration\/(.+)$/.exec(l.href)?.[1] as RegVariant | undefined;
+    const cls = variant && REG_CONFIG[variant]?.programClass;
+    return cls === undefined || classes.includes(cls);
+  };
+  return entries.filter(keep).flatMap((e) => {
+    if (!e.items) return [e];
+    const items = e.items.filter(keep);
+    return items.length ? [{ ...e, items, href: items[0]!.href }] : [];
+  });
+}
 
 /** Dropdown that contains the active route, so it starts open (Sidebar.tsx useEffect). */
 export function activeGroupId(

@@ -5,7 +5,9 @@ import { DateInput } from '@/components/ui/DateInput';
 import { Input } from '@/components/ui/Input';
 import { Select, type SelectOption } from '@/components/ui/Select';
 import { Text } from '@/components/ui/Text';
-import { CLASSES, feeYears } from '@/features/fees/model';
+import { feeYears } from '@/features/fees/model';
+import { ALL_CLASSES } from '@/features/school-classes/model';
+import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import { formatMoney, sanitizeMoneyText, type Paisa } from '@/lib/money/money';
 import { cn } from '@/lib/utils';
 import type { FontSize, FontWeight } from '@/theme/tokens';
@@ -111,27 +113,28 @@ export function YearSelect({ value, onChange }: { value: number; onChange: (y: n
   );
 }
 
-/** 0 = none / all. */
+/** The school's classes; null = none picked / all (0 is KG). */
 export function ClassSelect({
   value,
   onChange,
   allowAll,
   testID = 'fee-class',
 }: {
-  value: number;
-  onChange: (c: number) => void;
+  value: number | null;
+  onChange: (c: number | null) => void;
   allowAll?: boolean;
   testID?: string;
 }) {
+  const { classOptions } = useSchoolClasses();
   return (
     <LabeledSelect
       label="Class"
-      value={value}
-      onChange={onChange}
-      className="w-28"
+      value={value ?? ALL_CLASSES}
+      onChange={(c) => onChange(c === ALL_CLASSES ? null : c)}
+      className="w-32"
       options={[
-        { value: 0, label: allowAll ? 'All classes' : 'Select' },
-        ...CLASSES.map((c) => ({ value: c, label: String(c) })),
+        { value: ALL_CLASSES, label: allowAll ? 'All classes' : 'Select' },
+        ...classOptions,
       ]}
       testID={testID}
     />
