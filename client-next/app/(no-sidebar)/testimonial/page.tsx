@@ -7,13 +7,13 @@ export const metadata = {
 };
 
 export default async function TestimonialPage() {
-  const { academic } = await fetchSchoolConfig();
+  const { academic, classes } = await fetchSchoolConfig();
   // Boys'/girls' schools imply gender; co-ed (or unset) asks for it.
   const schoolGender =
     academic.gender === 'Boys' || academic.gender === 'Girls' ? academic.gender : null;
   return (
     <Suspense fallback={null}>
-      <TestimonialClient schoolGender={schoolGender} />
+      <TestimonialClient schoolGender={schoolGender} classes={classes} />
     </Suspense>
   );
 }

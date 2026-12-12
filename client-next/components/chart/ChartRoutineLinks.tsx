@@ -3,10 +3,9 @@
 import type { MouseEvent } from 'react';
 import { useRoutinePDF } from '@/hooks/useSchoolData';
 import { getFileUrl } from '@/lib/cdn';
+import { classLabel, type SchoolClass } from '@school/shared-schemas';
 
-const CLASS_LABELS = ['ষষ্ঠ শ্রেণি', 'সপ্তম শ্রেণি', 'অষ্টম শ্রেণি', 'নবম শ্রেণি', 'দশম শ্রেণি'];
-
-export function ChartRoutineLinks() {
+export function ChartRoutineLinks({ classes }: { classes: SchoolClass[] }) {
   const routineQuery = useRoutinePDF();
 
   const handleRoutineClick = async (e: MouseEvent) => {
@@ -19,10 +18,10 @@ export function ChartRoutineLinks() {
 
   return (
     <ul>
-      {CLASS_LABELS.map((label) => (
-        <li key={label}>
+      {classes.map(({ class: cls }) => (
+        <li key={cls}>
           <button type="button" onClick={handleRoutineClick} className="as-link">
-            {label}
+            {classLabel(cls, 'bn')}
           </button>
         </li>
       ))}

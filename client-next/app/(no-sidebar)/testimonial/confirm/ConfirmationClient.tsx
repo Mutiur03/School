@@ -8,15 +8,7 @@ import { Loader2 } from 'lucide-react';
 import ConfirmDownloadPDF from '@/components/ConfirmDownloadPDF';
 import type { SchoolConfig } from '@/types';
 import type { CertificateRecord } from '@/queries/certificate.queries';
-import { districts, upazilas } from '@school/shared-schemas';
-
-const EXAM_LABEL: Record<string, string> = {
-  SSC: 'SSC',
-  JSC: 'JSC',
-  '6': 'Class 6',
-  '7': 'Class 7',
-  '8': 'Class 8',
-};
+import { classLabel, districts, upazilas } from '@school/shared-schemas';
 
 const placeName = (districtId: string, upazilaId: string) => {
   const district = districts.find((d) => d.id === districtId)?.name ?? districtId;
@@ -94,7 +86,10 @@ export default function ConfirmationClient({
           <Row label="Birth Reg. / NID No." value={data.birth_reg_no} />
           <Row label="Date of birth" value={data.dob} />
           {data.gender && <Row label="Gender" value={data.gender} />}
-          <Row label="Exam / Class" value={EXAM_LABEL[data.exam] ?? data.exam} />
+          <Row
+            label="Exam / Class"
+            value={/^\d+$/.test(data.exam) ? classLabel(Number(data.exam)) : data.exam}
+          />
           <Row label="Passing year" value={data.passing_year} />
           {data.roll && <Row label="Roll" value={data.roll} />}
           {data.registration_no && <Row label="Registration no." value={data.registration_no} />}
