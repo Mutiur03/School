@@ -9,7 +9,8 @@
  *   GET    /api/sms/usage?days=30                { stats: [{ date, count }] }
  *   POST   /api/sms/logs/retries { ids }         { message, stats }   (sends real SMS)
  *   DELETE /api/sms/logs { ids }                 { message }
- *   GET    /api/sms/recipient-counts?classes=6,7 { totalStudents, withPhone, classBreakdown }
+ *   GET    /api/sms/recipient-counts?classes=6,7&sections=A,B
+ *          { totalStudents, withPhone, classBreakdown, sectionBreakdown }
  *   POST   /api/sms/bulk-messages { classNames, message }  { successCount, failedCount } (real SMS)
  *   GET    /api/sms/settings                     templates + send_* flags + is_active
  *   PATCH  /api/sms/settings { ...templates/flags, requiredPlaceholders }
@@ -80,6 +81,8 @@ export interface SmsStudentCount {
   totalStudents: number;
   withPhone: number;
   classBreakdown: { cls: number; total: number; withPhone: number }[];
+  /** Per class and section (older servers: none). */
+  sectionBreakdown: { cls: number; section: string; total: number; withPhone: number }[];
 }
 
 export const SMS_PATHS = {
@@ -192,6 +195,16 @@ export function parseStudentCount(v: unknown): SmsStudentCount {
         withPhone: isObj(info) ? num(info.withPhone) : 0,
       }))
       .sort((a, b) => a.cls - b.cls),
+    sectionBreakdown: Object.entries(isObj(v.sectionBreakdown) ? v.sectionBreakdown : {})
+      .flatMap(([cls, bySection]) =>
+        Object.entries(isObj(bySection) ? bySection : {}).map(([section, info]) => ({
+          cls: Number(cls),
+          section,
+          total: isObj(info) ? num(info.total) : 0,
+          withPhone: isObj(info) ? num(info.withPhone) : 0,
+        })),
+      )
+      .sort((a, b) => a.cls - b.cls || a.section.localeCompare(b.section)),
   };
 }
 
@@ -237,9 +250,17 @@ export function createSmsApi(client: ApiClient) {
       });
       return message(data, 'SMS logs deleted.');
     },
-    async studentCount(classes: number[], signal?: AbortSignal): Promise<SmsStudentCount> {
+    /** `sections` narrows to those sections; empty = every section. */
+    async studentCount(
+      classes: number[],
+      signal?: AbortSignal,
+      sections: string[] = [],
+    ): Promise<SmsStudentCount> {
       const data = await client.get<unknown>(SMS_PATHS.studentCount, {
-        query: { classes: [...classes].sort((a, b) => a - b).join(',') },
+        query: {
+          classes: [...classes].sort((a, b) => a - b).join(','),
+          ...(sections.length ? { sections: [...sections].sort().join(',') } : {}),
+        },
         signal,
       });
       return parseStudentCount(data);

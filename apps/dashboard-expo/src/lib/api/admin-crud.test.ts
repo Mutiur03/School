@@ -9,7 +9,8 @@ import { createApiClient } from './client';
 import { ApiError } from './errors';
 import { createEventsApi, parseEvents } from './events';
 import { createHolidaysApi, holidayBody, parseHolidays } from './holidays';
-import { createNoticesApi, isPdf } from './notices';
+import { createNoticesApi, isPdf, noticeBody } from './notices';
+import { parseNotice } from './student-portal';
 import { createStudentsApi, readCreatedCounts } from './students';
 import { createSubjectsApi, orderSubjects, parseSubjects, type Subject } from './subjects';
 import { createTeachersApi, parseTeacherList } from './teachers';
@@ -263,19 +264,26 @@ describe('uploads + notices', () => {
     });
   });
 
-  it('presigns, PUTs the PDF to storage without credentials, then saves the key', async () => {
+  const input = {
+    title: ' Exam ',
+    body: '',
+    created_at: '',
+    is_public: true,
+    for_teachers: false,
+    for_classes: [],
+  };
+
+  it('uploadPdf presigns and PUTs the PDF without credentials; create saves the key', async () => {
     const h = harness((c) =>
       path(c) === '/api/notices/upload-url'
         ? ok({ uploadUrl: 'https://r2.test/put?sig=1', key: 'schools/3/notices/a.pdf' })
         : c.url.startsWith('https://r2.test')
           ? new Response(null, { status: 200 })
-          : ok({ id: 1 }, 201),
+          : ok({ id: 1, title: 'Exam', created_at: '2026-12-12T00:00:00Z' }, 201),
     );
-    await createNoticesApi(h.client, h.fetchImpl).create({
-      title: ' Exam ',
-      created_at: '',
-      file: pdf,
-    });
+    const api = createNoticesApi(h.client, h.fetchImpl);
+    const key = await api.uploadPdf(pdf);
+    const created = await api.create(input, { key });
     const [presign, put, save] = h.calls;
     const pu = new URL(presign!.url);
     assert.equal(pu.searchParams.get('filename'), 'notice.pdf');
@@ -284,39 +292,105 @@ describe('uploads + notices', () => {
     assert.equal(put!.headers.Authorization, undefined);
     assert.equal(put!.headers['Content-Type'], 'application/pdf');
     assert.deepEqual([save!.method, path(save!)], ['POST', '/api/notices']);
-    assert.deepEqual(save!.body, { title: 'Exam', key: 'schools/3/notices/a.pdf' });
+    assert.deepEqual(save!.body, {
+      title: 'Exam',
+      key: 'schools/3/notices/a.pdf',
+      is_public: true,
+    });
+    assert.equal(created.id, 1);
+    assert.equal(created.is_public, true);
   });
 
-  it('fails the whole create when the storage PUT fails (no record without a file)', async () => {
+  it('uploadPdf fails when the storage PUT fails, so nothing is saved', async () => {
     const h = harness((c) =>
       path(c) === '/api/notices/upload-url'
         ? ok({ uploadUrl: 'https://r2.test/put', key: 'k' })
         : new Response('denied', { status: 403 }),
     );
-    await assert.rejects(
-      createNoticesApi(h.client, h.fetchImpl).create({ title: 'x', created_at: '', file: pdf }),
-      ApiError,
-    );
+    await assert.rejects(createNoticesApi(h.client, h.fetchImpl).uploadPdf(pdf), ApiError);
     assert.equal(h.calls.length, 2);
   });
 
-  it('requires a PDF to create; edit without a file keeps the current one', async () => {
+  it('needs a message or a PDF; only PDFs upload', async () => {
     const h = harness();
     const api = createNoticesApi(h.client, h.fetchImpl);
-    await assert.rejects(api.create({ title: 'x', created_at: '', file: null }), ApiError);
-    await assert.rejects(
-      api.create({
-        title: 'x',
-        created_at: '',
-        file: { ...pdf, name: 'a.png', type: 'image/png' },
-      }),
-      ApiError,
-    );
-    await api.update(8, { title: 'New', created_at: '2026-04-01', file: null });
-    assert.equal(h.calls.length, 1);
-    assert.deepEqual([h.calls[0]!.method, path(h.calls[0]!)], ['PATCH', '/api/notices/8']);
-    assert.deepEqual(h.calls[0]!.body, { title: 'New', created_at: '2026-04-01' });
+    await assert.rejects(api.create(input, 'keep'), ApiError);
+    await assert.rejects(api.uploadPdf({ ...pdf, name: 'a.png', type: 'image/png' }), ApiError);
+    assert.equal(h.calls.length, 0);
     assert.equal(isPdf({ name: 'X.PDF', type: '' }), true);
+  });
+
+  it('a message-only notice for classes goes without a key and with its audience', async () => {
+    const h = harness(() =>
+      ok({ id: 5, title: 'Trip', body: 'Bring water', is_public: false, for_classes: [6] }, 201),
+    );
+    const n = await createNoticesApi(h.client, h.fetchImpl).create(
+      { ...input, title: 'Trip', body: ' Bring water ', is_public: false, for_classes: [7, 6, 6] },
+      'keep',
+    );
+    assert.deepEqual(h.calls[0]!.body, {
+      title: 'Trip',
+      body: 'Bring water',
+      is_public: false,
+      for_teachers: false,
+      for_classes: [6, 7],
+    });
+    assert.equal(n.body, 'Bring water');
+    assert.deepEqual(n.for_classes, [6]);
+  });
+
+  it('edit keeps the PDF by default, clears the message with null and removes the PDF on ask', async () => {
+    const h = harness(() => ok({ id: 8, title: 'New' }));
+    const api = createNoticesApi(h.client, h.fetchImpl);
+    await api.update(8, { ...input, title: 'New', created_at: '2026-04-01' }, 'keep');
+    assert.deepEqual([h.calls[0]!.method, path(h.calls[0]!)], ['PATCH', '/api/notices/8']);
+    assert.deepEqual(h.calls[0]!.body, {
+      title: 'New',
+      body: null,
+      created_at: '2026-04-01',
+      is_public: true,
+    });
+    assert.deepEqual(noticeBody({ ...input, body: 'Hi' }, 'remove', true), {
+      title: 'Exam',
+      body: 'Hi',
+      key: null,
+      is_public: true,
+    });
+  });
+
+  it('texts guardians with sorted classes and only given sections', async () => {
+    const h = harness(() => ok({ notice: {}, successCount: 40, failedCount: 2 }));
+    const api = createNoticesApi(h.client, h.fetchImpl);
+    const r = await api.text(3, { classes: [7, 6], sections: [], message: ' Hi ' });
+    assert.deepEqual(r, { sent: 40, failed: 2 });
+    assert.deepEqual([h.calls[0]!.method, path(h.calls[0]!)], ['POST', '/api/notices/3/texts']);
+    assert.deepEqual(h.calls[0]!.body, { classes: [6, 7], message: 'Hi' });
+    await api.text(3, { classes: [6], sections: ['B'], message: 'Hi' });
+    assert.deepEqual(h.calls[1]!.body, { classes: [6], sections: ['B'], message: 'Hi' });
+  });
+
+  it('parses notices from older servers as public with no SMS record', () => {
+    const n = parseNotice({ id: 2, title: 'Old', created_at: '2026-01-01', file: 'k' });
+    assert.equal(n.is_public, true);
+    assert.equal(n.body, null);
+    assert.equal(n.sms, null);
+    const t = parseNotice({
+      id: 3,
+      title: 'Sent',
+      created_at: '2026-01-01',
+      sms_sent: 10,
+      sms_failed: 1,
+      sms_classes: [6],
+      sms_sections: ['A'],
+      sms_sent_at: '2026-01-01T05:00:00Z',
+    });
+    assert.deepEqual(t.sms, {
+      sent: 10,
+      failed: 1,
+      classes: [6],
+      sections: ['A'],
+      at: '2026-01-01T05:00:00Z',
+    });
   });
 });
 

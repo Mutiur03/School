@@ -133,6 +133,15 @@ const buildLogsWhere = ({ status, date, category = 'attendance' }: LogFilters) =
   return whereClause;
 };
 
+/** Business-rule failures `sendBulkSmsByClass` reports as plain Errors (callers answer 400). */
+export const BULK_RULE_ERRORS = [
+  'Please select at least one class.',
+  'Message content cannot be empty.',
+  'No students found in the selected classes.',
+  'No valid phone numbers found for the selected students.',
+  'Insufficient SMS balance.',
+];
+
 export class SmsLogsService {
   static async getSmsLogs(filters: LogFilters, user?: UserContext) {
     const { status, date, category = 'attendance', page = 1, limit = 50 } = filters;
@@ -592,15 +601,17 @@ export class SmsLogsService {
     };
   }
 
-  static async getStudentCountByClasses(classNames: number[]) {
+  /** `sections` narrows to those sections of the classes; empty means every section. */
+  static async getStudentCountByClasses(classNames: number[], sections?: string[]) {
     if (!classNames || classNames.length === 0)
-      return { totalStudents: 0, withPhone: 0, classBreakdown: {} };
+      return { totalStudents: 0, withPhone: 0, classBreakdown: {}, sectionBreakdown: {} };
 
     const currentYear = new Date().getFullYear();
     const enrollments = await prisma.student_enrollments.findMany({
       where: {
         year: currentYear,
         class: { in: classNames },
+        ...(sections?.length ? { section: { in: sections } } : {}),
         student: { available: true },
       },
       include: {
@@ -616,12 +627,21 @@ export class SmsLogsService {
     const uniqueGlobalPhones = new Set<string>();
     const classPhones = new Map<number, Set<string>>();
     const classBreakdown: Record<number, { total: number; withPhone: number }> = {};
+    /** Per class, per section: students and distinct guardian phones (for section chips). */
+    const sectionBreakdown: Record<
+      number,
+      Record<string, { total: number; withPhone: number }>
+    > = {};
+    const sectionPhones = new Map<string, Set<string>>();
 
     for (const e of enrollments) {
       if (!classBreakdown[e.class]) {
         classBreakdown[e.class] = { total: 0, withPhone: 0 };
       }
       classBreakdown[e.class].total++;
+      const section = (e.section || '').trim().toUpperCase();
+      const bySection = (sectionBreakdown[e.class] ??= {});
+      (bySection[section] ??= { total: 0, withPhone: 0 }).total++;
 
       const fPhone = (e.student.father_phone || '').trim();
       const mPhone = (e.student.mother_phone || '').trim();
@@ -635,6 +655,9 @@ export class SmsLogsService {
             classPhones.set(e.class, new Set());
           }
           classPhones.get(e.class)!.add(formatted);
+          const sk = `${e.class}:${section}`;
+          if (!sectionPhones.has(sk)) sectionPhones.set(sk, new Set());
+          sectionPhones.get(sk)!.add(formatted);
         }
       }
     }
@@ -645,14 +668,22 @@ export class SmsLogsService {
       }
     }
 
+    for (const [sk, phones] of sectionPhones) {
+      const [classNum, section] = sk.split(':');
+      const row = sectionBreakdown[Number(classNum)]?.[section];
+      if (row) row.withPhone = phones.size;
+    }
+
     return {
       totalStudents: enrollments.length,
       withPhone: uniqueGlobalPhones.size,
       classBreakdown,
+      sectionBreakdown,
     };
   }
 
-  static async sendBulkSmsByClass(classNames: number[], message: string) {
+  /** Text the guardians of `classNames` (only `sections` of them when given; empty = all). */
+  static async sendBulkSmsByClass(classNames: number[], message: string, sections?: string[]) {
     if (!classNames || !Array.isArray(classNames) || classNames.length === 0) {
       throw new Error('Please select at least one class.');
     }
@@ -664,6 +695,7 @@ export class SmsLogsService {
     const where: any = {
       year: currentYear,
       class: { in: classNames },
+      ...(sections?.length ? { section: { in: sections } } : {}),
       student: { available: true },
     };
 

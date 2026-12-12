@@ -1,36 +1,7 @@
-/** School notices (GET /api/notices: school-wide, newest first), list → detail. */
-import { PageLayout } from '@/components/layout/PageLayout';
-import { SectionCard } from '@/components/ui/SectionCard';
-import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
-import { NoticeRow } from '@/features/student/components';
+/** Student notices: school-wide ones plus those for the student's class (GET /api/notices). */
+import { NoticesScreen } from '@/features/notices/NoticesScreen';
 import { useNotices } from '@/features/student/hooks';
 
 export default function StudentNotices() {
-  const q = useNotices();
-  return (
-    <PageLayout
-      title="Notices"
-      description={q.data ? `${q.data.length} notices` : undefined}
-      onRefresh={() => void q.refetch()}
-      refreshing={q.isRefetching}
-    >
-      {q.isPending ? (
-        <LoadingState />
-      ) : q.isError ? (
-        <ErrorState
-          title="Couldn't load notices"
-          message={q.error.message}
-          onRetry={() => void q.refetch()}
-        />
-      ) : (
-        <SectionCard noPadding testID="notice-list">
-          {q.data.length === 0 ? (
-            <EmptyState message="No notices yet." />
-          ) : (
-            q.data.map((n, i) => <NoticeRow key={n.id} notice={n} first={i === 0} />)
-          )}
-        </SectionCard>
-      )}
-    </PageLayout>
-  );
+  return <NoticesScreen role="student" query={useNotices()} />;
 }

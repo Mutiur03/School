@@ -148,6 +148,7 @@ describe('teacher menu', () => {
         'Running Away',
         'Add Marks',
         'View Result',
+        'Notices',
         'Settings',
       ],
     );
