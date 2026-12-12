@@ -70,6 +70,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       package: appId,
       // CI passes the run number; Play requires it to grow with every upload.
       versionCode: Number(process.env.ANDROID_VERSION_CODE) || 1,
+      // Lets the app hand a newer APK it downloaded to Android's installer (src/features/app-update).
+      // Builds without it open the download in the browser instead.
+      permissions: ['android.permission.REQUEST_INSTALL_PACKAGES'],
       adaptiveIcon: {
         foregroundImage: './assets/adaptive-icon.png',
         backgroundColor: '#1E3A8A',

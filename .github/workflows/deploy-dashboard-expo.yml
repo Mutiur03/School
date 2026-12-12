@@ -49,6 +49,14 @@ on:
         description: Build the dev-client APK (.dev app, debug-signed; run Metro locally, scan the QR)
         type: boolean
         default: false
+      release_notes:
+        description: "What's new lines for the in-app update prompt (with build_preview; separate lines with |)"
+        type: string
+        default: ''
+      min_supported:
+        description: Block staging builds below this build number until they update (0 = none; blank = leave as is)
+        type: string
+        default: ''
 
 concurrency:
   group: dashboard-expo-${{ github.ref }}
@@ -227,6 +235,48 @@ jobs:
         with:
           archive: false
           path: apps/dashboard-expo/android/app/build/outputs/apk/release/dashboard-expo-staging-${{ github.run_number }}.apk
+
+      # Installed staging apps see this build in their "new version" prompt and download it.
+      - name: Offer APK to installed apps
+        working-directory: apps/dashboard-expo
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          RELEASE_NOTES: ${{ inputs.release_notes }}
+        run: node scripts/release-apk.mjs publish android/app/build/outputs/apk/release/dashboard-expo-staging-${{ github.run_number }}.apk
+
+  # Manual only: raise (or clear) the oldest staging build allowed to run. Never automatic.
+  min-supported:
+    if: github.event_name == 'workflow_dispatch' && inputs.min_supported != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      APP_ENV: staging
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install wrangler
+        run: HUSKY=0 pnpm install --frozen-lockfile --filter school-expo-updates
+
+      - name: Set minimum supported build
+        working-directory: apps/dashboard-expo
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          MIN_SUPPORTED: ${{ inputs.min_supported }}
+        run: node scripts/release-apk.mjs min-supported "$MIN_SUPPORTED"
 
   # Dev client (APP_ENV=local, id .dev). JS comes from Metro on your PC, so this only needs
   # rebuilding when native code or app.config.ts changes. Debug-signed with the template's

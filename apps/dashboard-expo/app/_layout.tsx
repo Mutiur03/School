@@ -16,6 +16,8 @@ import { Image, Platform, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { BootScreen } from '@/components/layout/BootScreen';
 import { ToastProvider } from '@/components/ui/Toast';
+import { AppUpdateOverlay } from '@/features/app-update/AppUpdateOverlay';
+import { AppUpdateProvider } from '@/features/app-update/AppUpdateProvider';
 import { DeploymentGuard } from '@/navigation/DeploymentGuard';
 import { SchoolProvider, useSchool } from '@/school/SchoolProvider';
 import { ApiProvider } from '@/session/ApiProvider';
@@ -75,9 +77,13 @@ function TenantRoot({ fontsReady }: { fontsReady: boolean }) {
       <TenantProvider resolution={resolution}>
         <TenantTheme>
           {fontsReady ? (
-            <DeploymentGuard>
-              <Slot />
-            </DeploymentGuard>
+            <>
+              <DeploymentGuard>
+                <Slot />
+              </DeploymentGuard>
+              {/* New app build (Android): prompt, download progress, blocked screen. */}
+              <AppUpdateOverlay />
+            </>
           ) : (
             <BootScreen textReady={false} />
           )}
@@ -138,9 +144,12 @@ export default function RootLayout() {
       <SafeAreaProvider>
         {/* Saved school, session and fonts load in parallel; text waits for the fonts. */}
         <QueryClientProvider client={queryClient}>
-          <SchoolProvider>
-            <TenantRoot fontsReady={fontsReady} />
-          </SchoolProvider>
+          {/* Above the school: a new-build download carries on while switching school. */}
+          <AppUpdateProvider>
+            <SchoolProvider>
+              <TenantRoot fontsReady={fontsReady} />
+            </SchoolProvider>
+          </AppUpdateProvider>
         </QueryClientProvider>
       </SafeAreaProvider>
     </View>
