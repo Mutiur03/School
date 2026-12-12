@@ -23,7 +23,7 @@ test('GET without year → 400', async () => {
 
 test.each([
   ['empty body', {}, 'year must not be less than 2000'],
-  ['class 0', { year: 2026, class: 0, items: [] }, 'class must not be less than 1'],
+  ['class 13', { year: 2026, class: 13, items: [] }, 'Invalid class'],
   [
     'zero amount',
     { year: 2026, class: 8, items: [{ fee_head_id: 1, amount: 0 }] },

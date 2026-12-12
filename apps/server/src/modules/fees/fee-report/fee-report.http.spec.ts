@@ -20,7 +20,7 @@ test.each([
 test.each([
   ['/api/fee-reports/summary', 'date must be YYYY-MM-DD'],
   ['/api/fee-reports/collection?from=2026-03-01', 'to must be YYYY-MM-DD'],
-  ['/api/fee-reports/dues?year=2026', 'class must not be less than 1'],
+  ['/api/fee-reports/dues?year=2026', 'Invalid class'],
 ])('GET %s → 400', async (path, message) => {
   const { status, body } = await api.call('GET', path, { auth: true });
   expect(status).toBe(400);
