@@ -98,6 +98,10 @@ export function SessionsScreen() {
                     <Text size="sm" weight="semibold">
                       {deviceLabel(s)}
                     </Text>
+                    <Badge
+                      variant="outline"
+                      label={s.client === 'native' ? 'Mobile app' : 'Web browser'}
+                    />
                     {s.current ? <Badge label="This device" /> : null}
                   </View>
                   <Text size="xs" color="mutedForeground">
