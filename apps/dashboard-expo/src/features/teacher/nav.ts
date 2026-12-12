@@ -1,8 +1,9 @@
 /**
  * Teacher menu, mirrored from `teacherRoutes` in dashboard/src/components/Sidebar.tsx: Dashboard,
- * Students' Info, Attendance, Running Away, Mark Management (Add Marks / View Result), Settings.
+ * Students' Info, Attendance, Running Away, Mark Management (Add Marks / View Result), Settings; plus Notices (Expo addition).
  */
 import {
+  Bell,
   CalendarCheck,
   ClipboardList,
   Footprints,
@@ -34,6 +35,7 @@ const ENTRIES: NavEntry[] = [
     href: L.addMarks.href,
     items: [L.addMarks, L.viewMarks],
   },
+  { ...L.notices, icon: Bell },
   { ...L.settings, icon: Settings },
 ];
 

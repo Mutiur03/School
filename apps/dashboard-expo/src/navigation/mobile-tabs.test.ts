@@ -21,9 +21,9 @@ describe('phone bottom tabs', () => {
     assert.ok(!STUDENT_TAB_SPEC.some((t) => t.href.startsWith('/student/results')));
   });
 
-  it('teacher has no notices route (its tabs are not changed)', () => {
+  it('teacher: Notices is a menu entry (the four tabs are not changed)', () => {
     const hrefs = Object.values(TEACHER_LINKS).map((l) => String(l.href));
-    assert.ok(!hrefs.some((h) => /notice/i.test(h)));
+    assert.ok(hrefs.includes('/teacher/notices'));
     assert.ok(hrefs.includes('/teacher/results'));
   });
 });

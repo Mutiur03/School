@@ -87,10 +87,27 @@ export interface SubjectMark {
 export interface Notice {
   id: number;
   title: string;
+  /** Message shown above the PDF. A notice has a message, a PDF or both. */
+  body: string | null;
   /** R2 key or absolute URL of the attachment (resolved against the public CDN). */
   file: string | null;
   download_url: string | null;
+  /** Publish time; in the future = scheduled (only admins get those). */
   created_at: string;
+  /** On the website and for everyone. False: only in the app, for the audience below. */
+  is_public: boolean;
+  for_teachers: boolean;
+  for_classes: number[];
+  /** Last guardian text about it (admin view); null when none went out. */
+  sms: NoticeSms | null;
+}
+
+export interface NoticeSms {
+  sent: number;
+  failed: number;
+  classes: number[];
+  sections: string[];
+  at: string;
 }
 
 export const STUDENT_PORTAL_PATHS = {
@@ -237,15 +254,39 @@ export function parseMarks(v: unknown): SubjectMark[] {
 export const totalMarks = (rows: readonly SubjectMark[]) =>
   rows.reduce((sum, r) => sum + (r.marks ?? 0), 0);
 
-export function parseNotices(v: unknown): Notice[] {
-  if (!Array.isArray(v)) throw parseError(STUDENT_PORTAL_PATHS.notices);
-  return v.filter(isObj).map((n) => ({
+const nums = (v: unknown) =>
+  Array.isArray(v) ? v.map((x) => num(x, NaN)).filter((x) => Number.isFinite(x)) : [];
+const strs = (v: unknown) =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && !!x.trim()) : [];
+
+export function parseNotice(n: Record<string, any>): Notice {
+  const sentAt = str(n.sms_sent_at);
+  return {
     id: num(n.id),
     title: String(n.title ?? ''),
+    body: str(n.body),
     file: str(n.file),
     download_url: str(n.download_url),
     created_at: String(n.created_at ?? ''),
-  }));
+    // Older servers have no audience: every notice is public there.
+    is_public: n.is_public !== false,
+    for_teachers: n.for_teachers === true,
+    for_classes: nums(n.for_classes),
+    sms: sentAt
+      ? {
+          sent: num(n.sms_sent),
+          failed: num(n.sms_failed),
+          classes: nums(n.sms_classes),
+          sections: strs(n.sms_sections),
+          at: sentAt,
+        }
+      : null,
+  };
+}
+
+export function parseNotices(v: unknown): Notice[] {
+  if (!Array.isArray(v)) throw parseError(STUDENT_PORTAL_PATHS.notices);
+  return v.filter(isObj).map(parseNotice);
 }
 
 export function createStudentPortalApi(client: ApiClient) {

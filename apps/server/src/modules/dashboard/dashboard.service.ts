@@ -112,7 +112,9 @@ export class DashboardService {
       prisma.teachers.count({
         where: { available: true },
       }),
+      // Published only: a scheduled notice is not "latest" until its date.
       prisma.notices.findMany({
+        where: { created_at: { lte: new Date() } },
         select: {
           id: true,
           title: true,

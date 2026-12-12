@@ -29,6 +29,7 @@ describeHttp('notices (http)', () => {
       ...denied('post', '/api/notices', ['adminA'], { title: 't', key: 'k' }),
       ...denied('patch', '/api/notices/1', ['adminA'], { title: 't' }),
       ...denied('delete', '/api/notices/1'),
+      ...denied('post', '/api/notices/1/texts', ['adminA'], { classes: [6], message: 'hi' }),
     ]);
   });
 
@@ -57,6 +58,37 @@ describeHttp('notices (http)', () => {
         as: 'adminA',
         body: { title: 't', key: 'k', created_at: 'soon' },
         expect: 400,
+      },
+      // needs a message or a PDF
+      { method: 'post', path: '/api/notices', as: 'adminA', body: { title: 't' }, expect: 400 },
+      // app-only needs an audience
+      {
+        method: 'post',
+        path: '/api/notices',
+        as: 'adminA',
+        body: { title: 't', body: 'm', is_public: false },
+        expect: 400,
+      },
+      {
+        method: 'post',
+        path: '/api/notices/1/texts',
+        as: 'adminA',
+        body: { classes: [], message: 'hi' },
+        expect: 400,
+      },
+      {
+        method: 'post',
+        path: '/api/notices/1/texts',
+        as: 'adminA',
+        body: { classes: [6], sections: ['AB'], message: 'hi' },
+        expect: 400,
+      },
+      {
+        method: 'post',
+        path: `/api/notices/${MISSING_ID}/texts`,
+        as: 'adminA',
+        body: { classes: [6], message: 'hi' },
+        expect: 404,
       },
       {
         method: 'patch',
@@ -162,5 +194,154 @@ describeHttp('notices (http)', () => {
     expect(sideEffects.some((l) => l.startsWith('S3 DELETE') && l.includes('/notices/'))).toBe(
       true,
     );
+  });
+
+  test('who sees what: website, class, teacher, admin; scheduled; texts rules', async () => {
+    const later = new Date(Date.now() + 7 * 86_400_000).toISOString();
+    const ids = (b: any) => (b.data as any[]).map((o) => o.id);
+    await run(w, [
+      {
+        method: 'post',
+        path: '/api/notices',
+        as: 'adminA',
+        body: { title: 'For everyone', body: 'Open day on Friday' },
+        expect: 201,
+        save: (b, c) => (c.pub = b.data.id),
+        check: (b) =>
+          expect(b.data).toMatchObject({ body: 'Open day on Friday', is_public: true, file: null }),
+      },
+      {
+        method: 'post',
+        path: '/api/notices',
+        as: 'adminA',
+        body: { title: 'Class 6 only', body: 'Bring crayons', is_public: false, for_classes: [6] },
+        expect: 201,
+        save: (b, c) => (c.c6 = b.data.id),
+      },
+      {
+        method: 'post',
+        path: '/api/notices',
+        as: 'adminA',
+        body: { title: 'Staff only', body: 'Meeting at 2', is_public: false, for_teachers: true },
+        expect: 201,
+        save: (b, c) => (c.staff = b.data.id),
+      },
+      {
+        method: 'post',
+        path: '/api/notices',
+        as: 'adminA',
+        body: { title: 'Next week', body: 'Later', created_at: later },
+        expect: 201,
+        save: (b, c) => (c.later = b.data.id),
+      },
+      {
+        method: 'get',
+        path: '/api/notices',
+        expect: 200,
+        check: (b, c) => {
+          expect(ids(b)).toContain(c.pub);
+          expect(ids(b)).not.toEqual(expect.arrayContaining([c.c6]));
+          expect(ids(b)).not.toEqual(expect.arrayContaining([c.staff]));
+          expect(ids(b)).not.toEqual(expect.arrayContaining([c.later]));
+        },
+      },
+      {
+        method: 'get',
+        path: '/api/notices',
+        as: 'studentA',
+        expect: 200,
+        check: (b, c) => {
+          expect(ids(b)).toEqual(expect.arrayContaining([c.pub, c.c6]));
+          expect(ids(b)).not.toEqual(expect.arrayContaining([c.staff]));
+          expect(ids(b)).not.toEqual(expect.arrayContaining([c.later]));
+        },
+      },
+      {
+        method: 'get',
+        path: '/api/notices',
+        as: 'teacherA',
+        expect: 200,
+        check: (b, c) => {
+          expect(ids(b)).toEqual(expect.arrayContaining([c.pub, c.staff]));
+          expect(ids(b)).not.toEqual(expect.arrayContaining([c.c6]));
+        },
+      },
+      {
+        method: 'get',
+        path: '/api/notices',
+        as: 'adminA',
+        expect: 200,
+        check: (b, c) =>
+          expect(ids(b)).toEqual(expect.arrayContaining([c.pub, c.c6, c.staff, c.later])),
+      },
+      // school B's admin token on school A's host reads like the website
+      {
+        method: 'get',
+        path: '/api/notices',
+        as: 'adminB',
+        expect: 200,
+        check: (b, c) => expect(ids(b)).not.toEqual(expect.arrayContaining([c.later])),
+      },
+      // make the class-6 notice public: the website sees it now
+      {
+        method: 'patch',
+        path: (c) => `/api/notices/${c.c6}`,
+        as: 'adminA',
+        body: { is_public: true },
+        expect: 200,
+        check: (b) => expect(b.data).toMatchObject({ is_public: true, for_classes: [] }),
+      },
+      {
+        method: 'get',
+        path: '/api/notices',
+        expect: 200,
+        check: (b, c) => expect(ids(b)).toContain(c.c6),
+      },
+      // a message-only notice cannot lose its message
+      {
+        method: 'patch',
+        path: (c) => `/api/notices/${c.pub}`,
+        as: 'adminA',
+        body: { body: null },
+        expect: 400,
+      },
+      // texts: not about a scheduled notice; class with nobody; class with no guardian phone
+      {
+        method: 'post',
+        path: (c) => `/api/notices/${c.later}/texts`,
+        as: 'adminA',
+        body: { classes: [6], message: 'hi' },
+        expect: 400,
+      },
+      {
+        method: 'post',
+        path: (c) => `/api/notices/${c.pub}/texts`,
+        as: 'adminA',
+        body: { classes: [12], message: 'hi' },
+        expect: 400,
+      },
+      {
+        method: 'post',
+        path: (c) => `/api/notices/${c.pub}/texts`,
+        as: 'adminA',
+        body: { classes: [6], sections: ['A'], message: 'hi' },
+        expect: 400,
+        check: (b) => expect(JSON.stringify(b)).toContain('No valid phone numbers'),
+      },
+      {
+        method: 'post',
+        path: (c) => `/api/notices/${c.pub}/texts`,
+        as: 'adminB',
+        host: 'b',
+        body: { classes: [6], message: 'hi' },
+        expect: 404,
+      },
+      ...['pub', 'c6', 'staff', 'later'].map((k) => ({
+        method: 'delete' as const,
+        path: (c: Record<string, any>) => `/api/notices/${c[k]}`,
+        as: 'adminA' as const,
+        expect: 200,
+      })),
+    ]);
   });
 });

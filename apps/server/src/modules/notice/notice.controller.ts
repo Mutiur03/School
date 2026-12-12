@@ -10,22 +10,41 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { Auth } from '../../common/auth.guard.js';
+import {
+  createNoticeSchema,
+  noticeTextsSchema,
+  updateNoticeSchema,
+  type CreateNoticeData,
+  type NoticeTextsData,
+  type UpdateNoticeData,
+} from '@school/shared-schemas';
+import { Auth, OptionalAuth } from '../../common/auth.guard.js';
+import { CurrentUser } from '../../common/current-user.decorator.js';
+import type { AuthUser } from '../../common/current-user.decorator.js';
 import { SchoolId } from '../../common/school-id.decorator.js';
 import { UploadUrlQueryDto } from '../../common/upload-url.dto.js';
-import { CreateNoticeDto } from './dto/create-notice.dto.js';
+import { ZodBodyPipe } from '../../common/zod-body.pipe.js';
 import { NoticeQueryDto } from './dto/notice-query.dto.js';
-import { UpdateNoticeDto } from './dto/update-notice.dto.js';
 import { NoticeService } from './notice.service.js';
 
-/** Notices: public list, admin CRUD. The PDF goes straight to R2 via `upload-url`. */
+/**
+ * Notices: the list is public (the website sees published public notices; a signed-in reader
+ * also sees app-only ones meant for them; admins see all, scheduled ones too). Admin CRUD; the
+ * PDF goes straight to R2 via `upload-url`. `texts` texts guardians about a published notice.
+ */
 @Controller('notices')
 export class NoticeController {
   constructor(private readonly notices: NoticeService) {}
 
   @Get()
-  findAll(@SchoolId() schoolId: number, @Query() query: NoticeQueryDto) {
-    return this.notices.getNotices(query.limit, schoolId);
+  @UseGuards(OptionalAuth())
+  findAll(
+    @SchoolId() schoolId: number,
+    @Query() query: NoticeQueryDto,
+    @CurrentUser() user?: AuthUser,
+  ) {
+    const viewer = user ? { role: String(user.role), id: Number(user.id) } : null;
+    return this.notices.getNotices(query.limit, schoolId, viewer);
   }
 
   @Get('upload-url')
@@ -36,7 +55,10 @@ export class NoticeController {
 
   @Post()
   @UseGuards(Auth('admin'))
-  create(@SchoolId() schoolId: number, @Body() dto: CreateNoticeDto) {
+  create(
+    @SchoolId() schoolId: number,
+    @Body(new ZodBodyPipe(createNoticeSchema)) dto: CreateNoticeData,
+  ) {
     return this.notices.createNotice(dto, schoolId);
   }
 
@@ -45,7 +67,7 @@ export class NoticeController {
   update(
     @SchoolId() schoolId: number,
     @Param('id', ParseIntPipe) id: number,
-    @Body() dto: UpdateNoticeDto,
+    @Body(new ZodBodyPipe(updateNoticeSchema)) dto: UpdateNoticeData,
   ) {
     return this.notices.updateNotice(id, dto, schoolId);
   }
@@ -54,5 +76,15 @@ export class NoticeController {
   @UseGuards(Auth('admin'))
   async remove(@SchoolId() schoolId: number, @Param('id', ParseIntPipe) id: number) {
     await this.notices.deleteNotice(id, schoolId);
+  }
+
+  @Post(':id/texts')
+  @UseGuards(Auth('admin'))
+  text(
+    @SchoolId() schoolId: number,
+    @Param('id', ParseIntPipe) id: number,
+    @Body(new ZodBodyPipe(noticeTextsSchema)) dto: NoticeTextsData,
+  ) {
+    return this.notices.textGuardians(id, dto, schoolId);
   }
 }
