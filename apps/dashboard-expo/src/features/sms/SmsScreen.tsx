@@ -285,6 +285,7 @@ function Kpi({ label, value, sub }: { label: string; value: string; sub?: string
 function OverviewTab({
   balance,
   balanceLoading,
+  selfHosted,
   settings,
   onTurnOn,
   onRequest,
@@ -293,6 +294,8 @@ function OverviewTab({
 }: {
   balance: number | null;
   balanceLoading: boolean;
+  /** Own gateway: the school pays its provider, so there is nothing to request from the platform. */
+  selfHosted: boolean;
   settings: SmsSettings | undefined;
   onTurnOn: () => void;
   onRequest: () => void;
@@ -362,14 +365,16 @@ function OverviewTab({
           {state.line}
         </Text>
         <View className="flex-row flex-wrap gap-2">
-          <Button
-            icon={Plus}
-            label="Request more"
-            variant={low ? 'default' : 'outline'}
-            disabled={!!waiting}
-            onPress={onRequest}
-            testID="sms-request-more"
-          />
+          {selfHosted ? null : (
+            <Button
+              icon={Plus}
+              label="Request more"
+              variant={low ? 'default' : 'outline'}
+              disabled={!!waiting}
+              onPress={onRequest}
+              testID="sms-request-more"
+            />
+          )}
           <Button
             icon={Send}
             variant="outline"
@@ -378,7 +383,12 @@ function OverviewTab({
             testID="sms-compose"
           />
         </View>
-        {waiting ? (
+        {selfHosted ? (
+          <Text size="xs" color="mutedForeground" testID="sms-self-hosted">
+            You use your own SMS gateway. Top up with your provider.
+          </Text>
+        ) : null}
+        {!selfHosted && waiting ? (
           <Text size="xs" color="mutedForeground" testID="sms-topup-waiting">
             {`You asked for ${waiting.amount.toLocaleString()} more texts on ${displayDate(
               waiting.created_at,
@@ -406,7 +416,7 @@ function OverviewTab({
     </View>
   );
 
-  const topupList = (
+  const topupList = selfHosted ? null : (
     <SectionCard title="Requests for more texts" testID="sms-topups">
       {topupsQ.isPending ? (
         <Skeleton height={60} />
@@ -798,11 +808,13 @@ function ComposeDialog({
   open,
   onClose,
   balance,
+  selfHosted,
   onSent,
 }: {
   open: boolean;
   onClose: () => void;
   balance: number | null;
+  selfHosted: boolean;
   onSent: () => void;
 }) {
   const { sms } = useApi();
@@ -932,7 +944,8 @@ function ComposeDialog({
             </View>
             {cost.tooExpensive ? (
               <Text size="xs" color="destructive">
-                Not enough texts left ({balance?.toLocaleString()}). Request more first.
+                Not enough texts left ({balance?.toLocaleString()}).{' '}
+                {selfHosted ? 'Top up with your provider first.' : 'Request more first.'}
               </Text>
             ) : null}
           </View>
@@ -1437,6 +1450,7 @@ export function SmsScreen() {
         <OverviewTab
           balance={balance}
           balanceLoading={balanceQ.isPending}
+          selfHosted={balanceQ.data?.selfHosted ?? false}
           settings={settingsQ.data}
           onTurnOn={() => {
             if (draft && !draft.is_active) setDraft({ is_active: true });
@@ -1484,6 +1498,7 @@ export function SmsScreen() {
         open={composeOpen}
         onClose={() => setComposeOpen(false)}
         balance={balance}
+        selfHosted={balanceQ.data?.selfHosted ?? false}
         onSent={() => {
           setComposeOpen(false);
           setSentCategory('bulk');
