@@ -6,11 +6,13 @@
  * "Save & send SMS" (POST /api/attendance with an `sms` block).
  *
  * Desktop: the web table (sticky Roll + Student, one column per visible day, mark-all header).
- * Phones: a list with large Present / Absent toggles for today and the visible past days as
- * small status icons under each name.
+ * Phones: `PhoneAttendance` takes today's attendance (whole-row taps, roll call, a review sheet
+ * before saving, and today's unsaved marks kept on the device as a draft). "Past days" opens the
+ * list below with large Present / Absent toggles and the visible past days as small status icons.
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { calculateSMSCount } from '@school/shared-schemas';
+import { router, usePathname } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, View } from 'react-native';
 import { PageLayout } from '@/components/layout/PageLayout';
@@ -33,6 +35,7 @@ import {
   Loader2,
   Send,
   WifiOff,
+  Undo2,
   XIcon,
 } from '@/components/ui/icons';
 import { SectionCard } from '@/components/ui/SectionCard';
@@ -53,6 +56,7 @@ import { privateQueryKey } from '@/tenant/query-keys';
 import { useTenant } from '@/tenant/TenantProvider';
 import { useTenantStorage } from '@/tenant/useTenantStorage';
 import { confirmDiscard } from './confirm';
+import { PhoneAttendance } from './phone/PhoneAttendance';
 import {
   applyToggle,
   attendanceSmsEstimate,
@@ -63,15 +67,19 @@ import {
   buildSavePayload,
   dayStats,
   daysInMonth,
+  draftKey,
   isMarkable,
   isoDate,
   MONTHS,
+  parseDraft,
   recordedStatus,
+  serializeDraft,
   setAll,
   type LocalEdits,
 } from './model';
 
 const CLASS_STORAGE = 'attendance-class';
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const segments = (text: string) => calculateSMSCount(text).count;
 
 // Status colours from the web page (Tailwind v4 palette, see tailwind.palette.js).
@@ -228,6 +236,10 @@ export function AttendanceScreen() {
   const queryClient = useQueryClient();
   const toast = useToast();
   const [exporting, setExporting] = useState(false);
+  const pathname = usePathname();
+  // Phones open on today's flow; "Past days" switches to the full layout below.
+  const [history, setHistory] = useState(false);
+  const [pulling, setPulling] = useState(false);
 
   const now = new Date();
   const todayDay = now.getDate();
@@ -382,12 +394,57 @@ export function AttendanceScreen() {
     return () => window.removeEventListener('beforeunload', h);
   }, [unsaved]);
 
+  // Today's unsaved marks are kept on this device per class, so a closed app or a lost
+  // connection doesn't lose them. Restored once per class/day, after its saved records load.
+  const dKey = sel && isCurrentMonth ? draftKey(sel.level, sel.section) : null;
+  const draftFor = useRef<string | null>(null);
+  const draftReady = !!dKey && studentsQ.isSuccess && recordsQ.isSuccess;
+  useEffect(() => {
+    if (!draftReady || !dKey || draftFor.current === dKey) return;
+    let alive = true;
+    void storage
+      .get(dKey)
+      .then((raw) => {
+        if (!alive) return;
+        draftFor.current = dKey;
+        const restored = parseDraft(raw, students, saved, todayDay, todayIso);
+        const n = Object.keys(restored).length;
+        if (!n) return;
+        setEdits((e) => (Object.keys(e).length ? e : restored));
+        setNotice({
+          tone: 'warn',
+          text: `${n} unsaved ${n === 1 ? 'mark' : 'marks'} from earlier ${n === 1 ? 'is' : 'are'} back. Save to send them.`,
+        });
+      })
+      .catch(() => {
+        if (alive) draftFor.current = dKey;
+      });
+    return () => {
+      alive = false;
+    };
+  }, [draftReady, dKey, storage, students, saved, todayDay]);
+  useEffect(() => {
+    if (!dKey || draftFor.current !== dKey) return;
+    // Batched: the device store is slow to write, and taps come quickly.
+    const t = setTimeout(() => {
+      const write = unsaved
+        ? storage.set(dKey, serializeDraft(edits, todayDay, todayIso))
+        : storage.remove(dKey);
+      void write.catch(() => {});
+    }, 600);
+    return () => clearTimeout(t);
+  }, [edits, unsaved, dKey, storage, todayDay, todayIso]);
+
   const okToDiscard = async (what: string) => {
     if (unsaved === 0) return true;
     const ok = await confirmDiscard(
       `You have unsaved attendance. Changing the ${what} will discard it.`,
     );
-    if (ok) setEdits({});
+    if (ok) {
+      setEdits({});
+      // The class may change in the same update, so drop its device draft here too.
+      if (dKey) void storage.remove(dKey).catch(() => {});
+    }
     return ok;
   };
   const changeLevel = async (v: number) => {
@@ -482,6 +539,67 @@ export function AttendanceScreen() {
       size={mobile ? 'lg' : 'default'}
     />
   );
+
+  const pickClass = async (l: number, sct: string) => {
+    if (l === level && sct === section) return true;
+    if (!(await okToDiscard('class'))) return false;
+    setLevel(l);
+    setSection(sct);
+    setNotice(null);
+    void storage.set(CLASS_STORAGE, String(l)).catch(() => {});
+    return true;
+  };
+  const backToToday = () => {
+    setMonth(now.getMonth());
+    setYear(now.getFullYear());
+    setVisibleDays([todayDay]);
+    setHistory(false);
+  };
+  const pull = async () => {
+    setPulling(true);
+    await Promise.all([studentsQ.refetch(), recordsQ.refetch(), smsQ.refetch()]).catch(() => {});
+    setPulling(false);
+  };
+
+  if (mobile && !history) {
+    return (
+      <View className="flex-1" testID="attendance-screen">
+        <PhoneAttendance
+          level={level}
+          section={section}
+          dayLabel={`Today, ${WEEKDAYS[now.getDay()]} ${todayDay} ${MONTHS[now.getMonth()].slice(0, 3)}`}
+          onPickClass={pickClass}
+          students={students}
+          saved={saved}
+          edits={edits}
+          setEdits={setEdits}
+          day={todayDay}
+          loading={loading}
+          loadError={loadError}
+          onRetryLoad={() => {
+            void studentsQ.refetch();
+            void recordsQ.refetch();
+          }}
+          notice={notice}
+          saving={save.isPending}
+          canSave={canSave}
+          onSave={onSave}
+          smsCost={smsCost}
+          smsBalance={smsQ.data?.sms_balance ?? null}
+          onRunningAway={() =>
+            router.push(
+              pathname.startsWith('/teacher') ? '/teacher/attendance-double' : '/attendance-double',
+            )
+          }
+          onPastDays={() => setHistory(true)}
+          onExport={() => void exportPdf()}
+          exporting={exporting}
+          onRefresh={() => void pull()}
+          refreshing={pulling}
+        />
+      </View>
+    );
+  }
 
   const nDays = daysInMonth(year, month);
   const allDays = Array.from({ length: nDays }, (_, i) => i + 1);
@@ -707,7 +825,17 @@ export function AttendanceScreen() {
               onPress={() => void exportPdf()}
               testID="att-export"
             />
-            {mobile ? null : saveButton('att-save')}
+            {mobile ? (
+              <Button
+                variant="outline"
+                icon={Undo2}
+                label="Back to today"
+                onPress={backToToday}
+                testID="att-back-today"
+              />
+            ) : (
+              saveButton('att-save')
+            )}
           </>
         }
       >
