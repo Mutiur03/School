@@ -12,6 +12,7 @@ import {
 import { Auth } from '../../common/auth.guard.js';
 import { CurrentUser } from '../../common/current-user.decorator.js';
 import type { AuthUser } from '../../common/current-user.decorator.js';
+import { smsSenderOf } from '../sms-sends/sms-sender.js';
 import {
   BulkSmsDto,
   RecipientCountQueryDto,
@@ -67,9 +68,13 @@ export class SmsLogsController {
   }
 
   @Post('bulk-messages')
-  async sendBulk(@Body() dto: BulkSmsDto) {
+  async sendBulk(@Body() dto: BulkSmsDto, @CurrentUser() user: AuthUser) {
     try {
-      return await SmsLogsService.sendBulkSmsByClass(dto.classNames, dto.message);
+      return await SmsLogsService.sendBulkSmsByClass(
+        dto.classNames,
+        dto.message,
+        smsSenderOf(user),
+      );
     } catch (error) {
       if (error instanceof Error && BULK_RULE_ERRORS.includes(error.message)) {
         throw new BadRequestException(error.message);

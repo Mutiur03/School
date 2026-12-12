@@ -119,3 +119,28 @@ test('toTenantSmsSettings drops credentials and unknown columns', () => {
   for (const k of ['api_key', 'api_url', 'sender_id', 'service_type'])
     expect(TENANT_VISIBLE_SMS_FIELDS).not.toContain(k);
 });
+
+test('updateSettings saves the language and Bangla templates, checking their placeholders', async () => {
+  await SmsSettingsService.updateSettings({
+    language: 'bn',
+    absent_template_bn: '{student_name} আজ অনুপস্থিত',
+  });
+  expect(db.sms_settings.update.mock.calls[0][0].data).toEqual({
+    language: 'bn',
+    absent_template_bn: '{student_name} আজ অনুপস্থিত',
+  });
+  await expect(
+    SmsSettingsService.updateSettings({ present_template_bn: 'নাম ছাড়া বার্তা' }),
+  ).rejects.toThrow('Bangla Present Notification');
+});
+
+test('toTenantSmsSettings fills empty Bangla templates with the built-in ones', () => {
+  const out = toTenantSmsSettings({
+    ...row,
+    language: null,
+    absent_template_bn: 'নিজের {student_name}',
+  });
+  expect(out).toMatchObject({ language: 'en', absent_template_bn: 'নিজের {student_name}' });
+  expect(out.present_template_bn).toContain('{student_name}');
+  expect(out.run_awayed_template_bn).toContain('{student_name}');
+});

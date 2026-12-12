@@ -2,6 +2,7 @@ import {
   ArrayUnique,
   IsArray,
   IsBoolean,
+  IsIn,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -43,6 +44,29 @@ export class UpdateSmsSettingsDto {
   @IsNotEmpty()
   @MaxLength(1000)
   run_awayed_template?: string;
+
+  /** Which template set automatic texts use. */
+  @IsOptional()
+  @IsIn(['en', 'bn'])
+  language?: 'en' | 'bn';
+
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(1000)
+  present_template_bn?: string;
+
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(1000)
+  absent_template_bn?: string;
+
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(1000)
+  run_awayed_template_bn?: string;
 
   /** Placeholders every edited template must contain (the dashboard sends its list). */
   @IsOptional()

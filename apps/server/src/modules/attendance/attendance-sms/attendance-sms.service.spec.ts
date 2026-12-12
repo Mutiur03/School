@@ -41,10 +41,12 @@ const { AttendanceSmsService } = await import('./attendance-sms.service.js');
 const enrollments = { findMany: jest.fn<Fn>() };
 const attendence = { findMany: jest.fn<Fn>() };
 const smsLogs = { create: jest.fn<Fn>(), deleteMany: jest.fn<Fn>() };
+const smsSends = { create: jest.fn<Fn>(), deleteMany: jest.fn<Fn>() };
 const service = new AttendanceSmsService({
   student_enrollments: enrollments,
   attendence,
   sms_logs: smsLogs,
+  sms_sends: smsSends,
 } as unknown as PrismaClient);
 
 const dto = { date: '2026-03-05', level: 7, section: 'A', year: 2026 };
@@ -63,6 +65,7 @@ beforeEach(() => {
   SmsSettingsService.getSchoolName.mockResolvedValue('Demo School');
   SmsSettingsService.reserveBalance.mockResolvedValue(true);
   smsLogs.create.mockImplementation(async () => ({ id: 900 }));
+  smsSends.create.mockResolvedValue({ id: 55 });
   enrollments.findMany.mockResolvedValue([enrollment(1, '01700000001'), enrollment(2, null)]);
   attendence.findMany.mockResolvedValue([
     { student_id: 1, status: 'absent' },
@@ -104,6 +107,8 @@ describe('AttendanceSmsService.send', () => {
     });
     expect(smsLogs.create).not.toHaveBeenCalled();
     expect(SmsSettingsService.reserveBalance).not.toHaveBeenCalled();
+    // the empty send is removed again, only in this school
+    expect(smsSends.deleteMany).toHaveBeenCalledWith({ where: { id: 55, school_id: 1 } });
   });
 
   it('logs with school_id, fills the template, reserves, sends and refunds unused segments', async () => {
@@ -117,12 +122,24 @@ describe('AttendanceSmsService.send', () => {
     });
     SMSService.calculateSMSCount.mockReturnValue({ count: 3 });
 
-    const res = await service.send(1, dto);
+    const res = await service.send(1, dto, { role: 'teacher', id: 4, name: 'Rina' });
 
+    expect(smsSends.create).toHaveBeenCalledWith({
+      data: {
+        school_id: 1,
+        category: 'attendance',
+        title: 'Attendance, class 7 A',
+        attendance_date: '2026-03-05',
+        sent_by_role: 'teacher',
+        sent_by_id: 4,
+        sent_by_name: 'Rina',
+      },
+    });
     const text = 'Kid 1 (roll 1, 7-A) absent on 05/03/2026 - Demo School';
     expect(smsLogs.create).toHaveBeenCalledWith({
       data: {
         school_id: 1,
+        send_id: 55,
         student_id: 1,
         phone_number: '01700000001',
         message: text,
@@ -136,14 +153,29 @@ describe('AttendanceSmsService.send', () => {
       skipBalanceUpdate: true,
     });
     expect(SmsSettingsService.updateBalance).toHaveBeenCalledWith(2); // reserved 3, used 1
-    expect(res).toEqual({ successful: 1, failed: 0, total: 1 });
+    expect(res).toEqual({ successful: 1, failed: 0, total: 1, send_id: 55 });
   });
 
   it('drops the pending logs when the balance cannot be reserved', async () => {
     SmsSettingsService.reserveBalance.mockResolvedValue(false);
     await expect(service.send(1, dto)).rejects.toThrow('Insufficient SMS balance.');
     expect(smsLogs.deleteMany).toHaveBeenCalledWith({ where: { school_id: 1, id: { in: [900] } } });
+    expect(smsSends.deleteMany).toHaveBeenCalledWith({ where: { id: 55, school_id: 1 } });
     expect(SMSService.sendBulkSMS).not.toHaveBeenCalled();
+  });
+
+  it('uses the Bangla template (built-in default when empty) when the school picked Bangla', async () => {
+    SmsSettingsService.getSettings.mockResolvedValue({
+      ...settings,
+      language: 'bn',
+      absent_template_bn: null,
+    });
+    SmsSettingsService.reserveBalance.mockResolvedValue(false);
+    await expect(service.send(1, dto)).rejects.toThrow('Insufficient SMS balance.');
+    const message = smsLogs.create.mock.calls[0]?.[0]?.data?.message as string;
+    expect(message).toContain('অনুপস্থিত');
+    expect(message).toContain('Kid 1');
+    expect(message).toContain('Demo School');
   });
 
   it('gives the whole reservation back and fails the logs when the provider throws', async () => {

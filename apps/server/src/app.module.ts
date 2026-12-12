@@ -25,6 +25,8 @@ import { StaffModule } from './modules/staff/staff.module.js';
 import { GalleryModule } from './modules/gallery/gallery.module.js';
 import { SmsSettingsModule } from './modules/sms-settings/sms-settings.module.js';
 import { SmsLogsModule } from './modules/sms-logs/sms-logs.module.js';
+import { SmsSendsModule } from './modules/sms-sends/sms-sends.module.js';
+import { SmsTopupsModule } from './modules/sms-topups/sms-topups.module.js';
 import { SchoolCodesModule } from './modules/school-codes/school-codes.module.js';
 import { SchoolModule } from './modules/school/school.module.js';
 import { HealthModule } from './modules/health/health.module.js';
@@ -65,6 +67,8 @@ import { RegistrationModule } from './modules/registration/registration.module.j
     GalleryModule,
     SmsSettingsModule,
     SmsLogsModule,
+    SmsSendsModule,
+    SmsTopupsModule,
     SchoolModule,
     HealthModule,
     AuthModule,
