@@ -8,6 +8,7 @@ import type { MenuItem } from '../types';
 import { useRoutinePDF } from '@/hooks/useSchoolData';
 import { getFileUrl } from '@/lib/cdn';
 import { isExternalHref } from '@/lib/links';
+import { classLabel, type SchoolClass } from '@school/shared-schemas';
 
 export type NavbarProps = {
   menuItems?: MenuItem[];
@@ -18,10 +19,13 @@ export type NavbarProps = {
       teacherLogin?: string | null;
       studentLogin?: string | null;
     };
+    classes?: SchoolClass[];
   };
+  /** Classes the school admits (admission settings `class_list`). */
+  admissionClasses?: number[];
 };
 
-export function Navbar({ menuItems: menuItemsProp, school }: NavbarProps) {
+export function Navbar({ menuItems: menuItemsProp, school, admissionClasses = [] }: NavbarProps) {
   const [isNavOpen, setIsNavOpen] = useState(false);
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
   const [activeSubDropdown, setActiveSubDropdown] = useState<string | null>(null);
@@ -272,26 +276,11 @@ export function Navbar({ menuItems: menuItemsProp, school }: NavbarProps) {
               href: '/admission/results',
               text: 'All Results',
             },
-            {
-              id: 'menu-item-3393',
-              href: '/admission/result/6',
-              text: 'Class 6',
-            },
-            {
-              id: 'menu-item-3394',
-              href: '/admission/result/7',
-              text: 'Class 7',
-            },
-            {
-              id: 'menu-item-3395',
-              href: '/admission/result/8',
-              text: 'Class 8',
-            },
-            {
-              id: 'menu-item-3396',
-              href: '/admission/result/9',
-              text: 'Class 9',
-            },
+            ...admissionClasses.map((cls) => ({
+              id: `menu-item-admission-result-${cls}`,
+              href: `/admission/result/${cls}`,
+              text: classLabel(cls),
+            })),
           ],
         },
       ],
@@ -303,9 +292,13 @@ export function Navbar({ menuItems: menuItemsProp, school }: NavbarProps) {
       href: '#',
       text: 'Registration',
       dropdown: [
-        { id: 'menu-item-3549', href: '/registration/class-6', text: 'Class Six' },
-        { id: 'menu-item-3548', href: '/registration/class-8', text: 'Class Eight' },
-        { id: 'menu-item-3547', href: '/registration/class-9', text: 'Class Nine' },
+        ...[
+          { id: 'menu-item-3549', href: '/registration/class-6', cls: 6 },
+          { id: 'menu-item-3548', href: '/registration/class-8', cls: 8 },
+          { id: 'menu-item-3547', href: '/registration/class-9', cls: 9 },
+        ]
+          .filter(({ cls }) => school?.classes?.some((c) => c.class === cls))
+          .map(({ cls, ...item }) => ({ ...item, text: classLabel(cls) })),
         // {
         //   id: 'menu-item-jse',
         //   href: '/registration/junior-scholarship',

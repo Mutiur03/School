@@ -26,7 +26,16 @@ const prisma = {
   },
   $transaction: transaction,
 } as unknown as PrismaClient;
-const service = new CertificateService(prisma, { generate } as unknown as CertificatePdfService);
+// School class list: 6-10 (SSC, JSC era and classes 6-8 available).
+let schoolClassList = [6, 7, 8, 9, 10];
+const schoolClasses = {
+  findAll: async () => schoolClassList.map((c) => ({ class: c, sections: [] })),
+};
+const service = new CertificateService(
+  prisma,
+  { generate } as unknown as CertificatePdfService,
+  schoolClasses as any,
+);
 
 const ID = '4f1c6c7e-0a55-4a58-9d3e-1f0d9b6f2a11';
 const board: CreateCertificateDto = {
@@ -120,6 +129,22 @@ describe('CertificateService.create', () => {
       new Prisma.PrismaClientKnownRequestError('dup', { code: 'P2002', clientVersion: 'x' }),
     );
     await expect(service.create(1, board)).rejects.toMatchObject({ code: 'P2002' });
+  });
+});
+
+describe('CertificateService.create follows the school class list', () => {
+  afterEach(() => {
+    schoolClassList = [6, 7, 8, 9, 10];
+  });
+
+  it('a primary school (1-5) gets class testimonials for 1-4 but no SSC', async () => {
+    schoolClassList = [1, 2, 3, 4, 5];
+    await expect(service.create(1, { ...board })).rejects.toMatchObject({ status: 400 });
+    await expect(service.create(1, { ...board, exam: '5', roll: undefined })).rejects.toMatchObject(
+      {
+        status: 400,
+      },
+    );
   });
 });
 
@@ -351,6 +376,7 @@ describe('CertificateService.remove', () => {
   const remover = new CertificateService(
     { certificates: { delete: del } } as unknown as PrismaClient,
     { generate } as unknown as CertificatePdfService,
+    schoolClasses as any,
   );
 
   it('deletes by id scoped to school_id', async () => {

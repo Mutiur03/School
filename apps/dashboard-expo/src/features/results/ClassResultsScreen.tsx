@@ -46,6 +46,7 @@ import {
 } from '@/features/results/filters';
 import { narrowClasses, narrowSections, narrowYears } from '@/features/teacher/scope';
 import { useClassScope } from '@/features/teacher/useClassScope';
+import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { isGenComplete, type ClassMarksRow } from '@/lib/api';
 import { openPdf, openRemote } from '@/lib/files/open-pdf';
@@ -80,6 +81,7 @@ export function ClassResultsScreen() {
       ? scope.years[0]!
       : CURRENT_YEAR,
   );
+  const { label } = useSchoolClasses();
   const [exam, setExam] = useState('');
   const [cls, setCls] = useState<number | null>(null);
   const [section, setSection] = useState('');
@@ -187,7 +189,7 @@ export function ClassResultsScreen() {
       : marksQ.isPending
         ? 'Loading results…'
         : [
-            `${exam} ${year} · Class ${cls}${section ? ` ${section}` : ''}${group ? ` · ${group}` : ''}`,
+            `${exam} ${year} · ${label(cls, section)}${group ? ` · ${group}` : ''}`,
             `${table.withMarks.length.toLocaleString()} students with marks`,
             table.noMarks > 0 ? `${table.noMarks.toLocaleString()} with none entered` : null,
             `${table.subjects.length} subjects`,
@@ -277,10 +279,7 @@ export function ClassResultsScreen() {
           value={cls}
           placeholder="Select class"
           disabled={!exam}
-          options={classOptions.map((c) => ({
-            value: c,
-            label: `Class ${c}`,
-          }))}
+          options={classOptions.map((c) => ({ value: c, label: label(c) }))}
           onChange={(c) => {
             setCls(c);
             setSection('');
@@ -492,7 +491,7 @@ export function ClassResultsScreen() {
           exam={exam}
           description={
             selected
-              ? `Class ${selected.class}${selected.section ? ` · Section ${selected.section}` : ''} · Roll ${selected.roll}${selected.group ? ` · ${selected.group}` : ''} · ${exam} ${year}`
+              ? `${label(selected.class)}${selected.section ? ` · Section ${selected.section}` : ''} · Roll ${selected.roll}${selected.group ? ` · ${selected.group}` : ''} · ${exam} ${year}`
               : undefined
           }
           onClose={() => setSelected(null)}

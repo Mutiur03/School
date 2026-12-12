@@ -28,6 +28,8 @@ export type RegVariant = 'class-6' | 'class-8' | 'class-9' | 'junior-scholarship
 
 export interface RegConfig {
   variant: RegVariant;
+  /** The school class this program registers (its sections drive the settings rows). */
+  programClass: number;
   base: string;
   title: string;
   /** Settings year field (GET param and body key). */
@@ -46,6 +48,7 @@ export interface RegConfig {
 export const REG_CONFIG: Record<RegVariant, RegConfig> = {
   'class-6': {
     variant: 'class-6',
+    programClass: 6,
     base: '/api/registration-settings/class-6',
     title: 'Class 6 Registration',
     yearField: 'class6_year',
@@ -59,6 +62,7 @@ export const REG_CONFIG: Record<RegVariant, RegConfig> = {
   },
   'class-8': {
     variant: 'class-8',
+    programClass: 8,
     base: '/api/registration-settings/class-8',
     title: 'Class 8 Registration',
     yearField: 'class8_year',
@@ -72,6 +76,7 @@ export const REG_CONFIG: Record<RegVariant, RegConfig> = {
   },
   'class-9': {
     variant: 'class-9',
+    programClass: 9,
     base: '/api/registration-settings/class-9',
     title: 'Class 9 Registration',
     yearField: 'ssc_year',
@@ -85,6 +90,7 @@ export const REG_CONFIG: Record<RegVariant, RegConfig> = {
   },
   'junior-scholarship': {
     variant: 'junior-scholarship',
+    programClass: 8,
     base: '/api/registration-settings/junior-scholarship',
     title: 'Junior Scholarship Exam',
     yearField: 'jse_year',
@@ -98,15 +104,30 @@ export const REG_CONFIG: Record<RegVariant, RegConfig> = {
   },
 };
 
+export interface RegSectionSetting {
+  rolls: string;
+  instruction: string;
+}
+
+const parseRegSections = (v: unknown): Record<string, RegSectionSetting> =>
+  isObj(v)
+    ? Object.fromEntries(
+        Object.entries(v)
+          .filter(([, s]) => isObj(s))
+          .map(([k, s]) => [
+            k,
+            { rolls: str((s as Json).rolls), instruction: str((s as Json).instruction) },
+          ]),
+      )
+    : {};
+
 export interface RegSettings {
   /** False when the server returned its defaults (id 0): "Create settings". */
   exists: boolean;
   year: number;
   reg_open: boolean;
-  a_sec_roll: string;
-  b_sec_roll: string;
-  instruction_for_a: string;
-  instruction_for_b: string;
+  /** Roll range + instruction per section name ('' = class without sections). */
+  sections: Record<string, RegSectionSetting>;
   attachment_instruction: string;
   classmates: string;
   classmates_source: 'default' | 'custom';
@@ -127,10 +148,7 @@ export function parseRegSettings(v: unknown, cfg: RegConfig, fallbackYear: numbe
     exists: num(v.id) > 0,
     year: num(v[cfg.yearField]) || fallbackYear,
     reg_open: v.reg_open === true || v.reg_open === 'true',
-    a_sec_roll: str(v.a_sec_roll),
-    b_sec_roll: str(v.b_sec_roll),
-    instruction_for_a: str(v.instruction_for_a),
-    instruction_for_b: str(v.instruction_for_b),
+    sections: parseRegSections(v.sections),
     attachment_instruction: str(v.attachment_instruction),
     classmates: listText(v.classmates),
     classmates_source: v.classmates_source === 'custom' ? 'custom' : 'default',
@@ -227,10 +245,8 @@ export function parseRegList(v: unknown, path: string): RegList {
 export interface RegSettingsInput {
   year: string;
   reg_open: boolean;
-  a_sec_roll: string;
-  b_sec_roll: string;
-  instruction_for_a: string;
-  instruction_for_b: string;
+  /** One row per section of the program class (an array: '' is not a usable form path). */
+  sections: (RegSectionSetting & { section: string })[];
   attachment_instruction: string;
   classmates: string;
   classmates_source: 'default' | 'custom';
@@ -243,12 +259,11 @@ export function regSettingsBody(
   noticeKey: string | null,
 ): Record<string, unknown> {
   return {
-    a_sec_roll: input.a_sec_roll.trim(),
-    b_sec_roll: input.b_sec_roll.trim(),
+    sections: Object.fromEntries(
+      input.sections.map((s) => [s.section, { rolls: s.rolls.trim(), instruction: s.instruction }]),
+    ),
     [cfg.yearField]: input.year.trim(),
     reg_open: input.reg_open ? 'true' : 'false',
-    instruction_for_a: input.instruction_for_a,
-    instruction_for_b: input.instruction_for_b,
     attachment_instruction: input.attachment_instruction,
     classmates_source: input.classmates_source,
     // The default source resolves names from enrollments on read; don't store that list.

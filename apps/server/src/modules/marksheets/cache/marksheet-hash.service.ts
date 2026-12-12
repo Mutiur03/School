@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import type { PrismaClient } from '@/generated/prisma/client.js';
-import { headObject, headObjectEtag } from '@/config/r2.js';
+import { headObject, headObjectEtag, headObjectModified } from '@/config/r2.js';
 import { isExamFrozen } from '@/modules/exam-type/exam-year-end.js';
 import { PRISMA } from '../../../common/prisma.module.js';
 import {
@@ -30,6 +30,8 @@ type TeacherFingerprint = {
   sigv: string | null;
 };
 type CacheRow = { input_hash: string | null; r2_key: string | null };
+/** The upload finishes a moment before the row records `generated_at`; allow for that gap. */
+const BUNDLE_UPLOAD_SKEW_MS = 5 * 60 * 1000;
 
 /** Stable ISO for hash fingerprints — Date vs string must not flip the digest. */
 function isoStamp(value: Date | string | null | undefined): string | null {
@@ -190,14 +192,30 @@ export class MarksheetHashService {
     cls: number,
     year: number,
     bundleSection: string,
-    row: (CacheRow & { status: string }) | null,
+    row: (CacheRow & { status: string; generated_at?: Date | null }) | null,
   ): Promise<boolean> {
     if (!row || row.status !== 'ready' || !row.r2_key || !row.input_hash) {
       return false;
     }
     const hash = await this.computeBundleHash(schoolId, examId, cls, year, bundleSection);
     if (row.input_hash !== hash) return false;
-    return !!(await headObject(row.r2_key));
+    return this.isBundleObjectCurrent(row);
+  }
+
+  /**
+   * The R2 file must exist and not predate the build the row records. The hash only describes the
+   * inputs; it cannot see a file that was replaced, restored or never uploaded for this row (the row
+   * is written after the upload, so a genuine build is never older than its `generated_at`).
+   */
+  async isBundleObjectCurrent(row: {
+    r2_key: string | null;
+    generated_at?: Date | null;
+  }): Promise<boolean> {
+    if (!row.r2_key) return false;
+    const modified = await headObjectModified(row.r2_key);
+    if (!modified) return false;
+    if (!row.generated_at) return true;
+    return modified.getTime() >= row.generated_at.getTime() - BUNDLE_UPLOAD_SKEW_MS;
   }
 
   /**

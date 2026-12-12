@@ -2,6 +2,7 @@
 // Pure PDFKit drawing from the engine result. The caller draws the page shell
 // (border, watermark, school header, signatures) with the existing marksheet helpers.
 import { examsForClass, type StudentSessionResult } from './session-result.js';
+import { defaultClassName } from '@school/shared-schemas';
 
 export interface SessionMarksheetData {
   student: { name: string; class: number; section: string; roll: number };
@@ -145,17 +146,10 @@ function drawStudentInfo(doc: any, data: SessionMarksheetData) {
     cell(doc, label, x, y + row * h, lw, h, { bold: true, align: 'left', size: 11 });
     cell(doc, value, x + lw - 6, y + row * h, vw, h, { align: 'left', size: 11 });
   };
-  const classText: Record<number, string> = {
-    6: 'Six',
-    7: 'Seven',
-    8: 'Eight',
-    9: 'Nine',
-    10: 'Ten',
-  };
   const s = data.student;
   pair("Student's Name:", s.name, 50, 100, 270, 0);
   pair('Result:', data.result.officialResult ?? '-', 420, 50, 75, 0);
-  pair('Class:', classText[s.class] ?? String(s.class), 50, 45, 90, 1);
+  pair('Class:', defaultClassName(s.class), 50, 45, 90, 1);
   pair('Section:', s.section || '-', 175, 55, 70, 1);
   pair('Roll No:', String(s.roll ?? '-'), 300, 55, 60, 1);
   pair('Position:', data.result.position ? String(data.result.position) : '-', 420, 60, 70, 1);

@@ -7,6 +7,7 @@ import sharp from 'sharp';
 import type { SessionResultRow } from '@/modules/promotion/session-results.js';
 import { drawSessionMarksheetBody as drawSessionBodyV1 } from '@/modules/promotion/v1/session-marksheet.pdf.js';
 import { calculateGPA, getGradeByPercentage } from './grading.js';
+import { hasGroups, defaultClassName } from '@school/shared-schemas';
 
 // Pure pdfkit drawing for per-exam and session marksheets (no DB; the renderer loads the data).
 
@@ -344,11 +345,11 @@ async function convertPdfToImagePdf(pdfBuffer: Buffer): Promise<Buffer> {
   });
 }
 
-// Class 9/10 marksheets only show CQ/MCQ/PRAC columns when at least one
+// Group (9-12) marksheets only show CQ/MCQ/PRAC columns when at least one
 // subject actually uses the BREAKDOWN scheme; pure TOTAL data uses the
 // simpler "Obtained Marks" layout like junior classes.
 function useBreakdownLayout(className: number | undefined, data: any[]): boolean {
-  if (className !== 9 && className !== 10) return false;
+  if (className === undefined || !hasGroups(className)) return false;
   return data.some((row: any) => row.marking_scheme === 'BREAKDOWN');
 }
 
@@ -927,14 +928,7 @@ async function drawWatermark(doc: any, logoBuffer?: Buffer | null) {
 }
 
 function getClassText(classNum: number | string): string {
-  const classMap: Record<string, string> = {
-    '6': 'Six',
-    '7': 'Seven',
-    '8': 'Eight',
-    '9': 'Nine',
-    '10': 'Ten',
-  };
-  return classMap[String(classNum)] || String(classNum);
+  return defaultClassName(Number(classNum));
 }
 
 function drawProperStudentInfo(doc: any, student: any) {

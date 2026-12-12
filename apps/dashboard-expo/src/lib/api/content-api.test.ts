@@ -12,7 +12,13 @@ import { certificateQuery, createCertificatesApi } from './certificates';
 import { createApiClient } from './client';
 import { createGalleryApi, parseGalleryGroups, placementError, uploader } from './gallery';
 import { parseSessionMarksheet, sessionMarkHeads } from './promotions';
-import { createRegistrationApi, REG_CONFIG, regSettingsBody, reusableKey } from './registration';
+import {
+  createRegistrationApi,
+  parseRegSettings,
+  REG_CONFIG,
+  regSettingsBody,
+  reusableKey,
+} from './registration';
 import { createSiteDocsApi } from './site-docs';
 import type { PickedFile } from './uploads';
 
@@ -193,13 +199,16 @@ describe('admissions', () => {
       admission_year: 2026,
       admission_open: true,
       classList: 'Six, Seven',
-      user_id_class6: '1,2',
+      class_settings: { '6': { user_id: '1,2' }, '-2': { list_type: 'Merit' }, x: {} },
       preview_url: 'schools/7/n.pdf',
     });
     assert.equal(s?.year, 2026);
     assert.equal(s?.values.admission_year, '2026');
     assert.equal(s?.values.class_list, 'Six, Seven');
-    assert.equal(s?.values.user_id_class6, '1,2');
+    assert.equal(s?.values.class_settings['6']?.user_id, '1,2');
+    assert.equal(s?.values.class_settings['-2']?.list_type, 'Merit');
+    assert.equal(s?.values.class_settings['-2']?.serial_no, '');
+    assert.deepEqual(Object.keys(s?.values.class_settings ?? {}).sort(), ['-2', '6']);
     assert.equal(s?.notice, 'schools/7/n.pdf');
     assert.equal(parseAdmissionSettings(null), null);
   });
@@ -629,10 +638,10 @@ describe('registrations', () => {
       {
         year: ' 2026 ',
         reg_open: true,
-        a_sec_roll: '01-50',
-        b_sec_roll: '',
-        instruction_for_a: 'a',
-        instruction_for_b: 'b',
+        sections: [
+          { section: 'A', rolls: ' 01-50 ', instruction: 'a' },
+          { section: 'B', rolls: '', instruction: 'b' },
+        ],
         attachment_instruction: 'c',
         classmates: 'resolved, names',
         classmates_source: 'default',
@@ -640,16 +649,26 @@ describe('registrations', () => {
       'schools/7/n.pdf',
     );
     assert.deepEqual(body, {
-      a_sec_roll: '01-50',
-      b_sec_roll: '',
+      sections: { A: { rolls: '01-50', instruction: 'a' }, B: { rolls: '', instruction: 'b' } },
       class6_year: '2026',
       reg_open: 'true',
-      instruction_for_a: 'a',
-      instruction_for_b: 'b',
       attachment_instruction: 'c',
       classmates_source: 'default',
       classmates: '',
       notice_key: 'schools/7/n.pdf',
+    });
+    const parsed = parseRegSettings(
+      {
+        id: 1,
+        class6_year: 2026,
+        sections: { a: { rolls: '01-50' }, '': { instruction: 'x' }, B: 3 },
+      },
+      REG_CONFIG['class-6'],
+      2025,
+    );
+    assert.deepEqual(parsed.sections, {
+      a: { rolls: '01-50', instruction: '' },
+      '': { rolls: '', instruction: 'x' },
     });
     assert.equal(reusableKey('https://cdn.test/x.pdf'), null);
     assert.equal(reusableKey('schools/7/x.pdf'), 'schools/7/x.pdf');
@@ -661,10 +680,7 @@ describe('registrations', () => {
     const input = {
       year: '2026',
       reg_open: false,
-      a_sec_roll: '',
-      b_sec_roll: '',
-      instruction_for_a: '',
-      instruction_for_b: '',
+      sections: [{ section: '', rolls: '', instruction: '' }],
       attachment_instruction: '',
       classmates: '',
       classmates_source: 'default' as const,

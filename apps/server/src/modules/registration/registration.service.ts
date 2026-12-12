@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import type { PrismaClient } from '@/generated/prisma/client.js';
 import { getFileBuffer, getUploadUrl, uploadToR2 } from '@/config/r2.js';
+import { SchoolClassesService } from '../school-classes/school-classes.service.js';
 import { PRISMA } from '../../common/prisma.module.js';
 import {
   coerceYear,
@@ -30,12 +31,9 @@ const ROLL_COLLATOR = new Intl.Collator('en', { numeric: true });
 
 const PDF_SETTINGS_BASE = {
   id: true,
-  a_sec_roll: true,
-  b_sec_roll: true,
+  sections: true,
   notice: true,
   reg_open: true,
-  instruction_for_a: true,
-  instruction_for_b: true,
   attachment_instruction: true,
   school_id: true,
   classmates: true,
@@ -48,7 +46,29 @@ export class RegistrationService {
   constructor(
     @Inject(PRISMA) private readonly prisma: PrismaClient,
     private readonly pdf: RegistrationPdfService,
+    private readonly schoolClasses: SchoolClassesService,
   ) {}
+
+  /** A board registration runs only in schools that have its class (e.g. class 8 for JSE). */
+  private async assertOffered(schoolId: number, program: RegistrationProgram) {
+    const classes = await this.schoolClasses.findAll(schoolId);
+    const row = classes.find((c) => c.class === program.settings.studentClass);
+    if (!row) throw new NotFoundException('This registration is not available for this school');
+    return row;
+  }
+
+  /** The class's own spelling of `section`; '' when the class has no sections. */
+  private async canonicalSection(schoolId: number, program: RegistrationProgram, section: unknown) {
+    const { sections } = await this.assertOffered(schoolId, program);
+    const want = String(section ?? '').trim();
+    if (!sections.length) {
+      if (want) throw new BadRequestException('This class has no sections');
+      return '';
+    }
+    const hit = sections.find((s) => s.toUpperCase() === want.toUpperCase());
+    if (!hit) throw new BadRequestException('Select a valid section');
+    return hit;
+  }
 
   private students(program: RegistrationProgram) {
     return this.prisma[program.studentModel] as any;
@@ -133,11 +153,12 @@ export class RegistrationService {
         }
       }
 
-      if (data?.section && data.roll && yearVal != null && yearVal !== '') {
+      // '' is a real section value: a class without sections still has unique rolls.
+      if (typeof data?.section === 'string' && data.roll && yearVal != null && yearVal !== '') {
         const existing = await this.students(program).findFirst({
           where: {
             school_id: schoolId,
-            section: data.section,
+            section: { equals: data.section, mode: 'insensitive' },
             roll: data.roll,
             ...yearWhere,
             ...notSelf,
@@ -160,6 +181,7 @@ export class RegistrationService {
   /** Public submit: only while the year's settings are open. */
   async create(schoolId: number, program: RegistrationProgram, body: any) {
     const data = { ...body };
+    data.section = await this.canonicalSection(schoolId, program, data.section);
     normalizeBirthDate(data);
 
     const requestedYear = pickYear(data, program.bodyYearKeys);
@@ -271,11 +293,12 @@ export class RegistrationService {
     program: RegistrationProgram,
     data: { year: string; section: string; roll: string; phone: string },
   ) {
+    await this.assertOffered(schoolId, program);
     const registration = await this.students(program).findFirst({
       where: {
         school_id: schoolId,
         [program.yearField]: coerceYear(program, data.year),
-        section: data.section,
+        section: { equals: data.section, mode: 'insensitive' },
         roll: data.roll,
         OR: [
           { father_phone: data.phone },
@@ -301,6 +324,10 @@ export class RegistrationService {
     const existing = await this.findOwned(schoolId, program, id);
     if (!isAdmin && existing.status !== 'pending') {
       throw new ForbiddenException('This form can no longer be edited');
+    }
+    // Only a changed section is checked, so old records keep a section the school later removed.
+    if (data.section !== undefined && String(data.section).trim() !== (existing.section ?? '')) {
+      data.section = await this.canonicalSection(schoolId, program, data.section);
     }
 
     const requestedYear = pickYear(data, program.bodyYearKeys);

@@ -1,4 +1,5 @@
 /** Port of dashboard/src/pages/Admin/PromotionStatus.tsx: badges next to the session picker + the status panel above the steps. */
+import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import { View } from 'react-native';
 import { Icon } from '@/components/ui/Icon';
 import {
@@ -50,6 +51,7 @@ function Chip({
 
 /** Next to the session picker: is this session already promoted / graduated? */
 export function PromotionBadges({ stats }: { stats?: PromotionStats }) {
+  const { label } = useSchoolClasses();
   if (!stats) return null;
   return (
     <>
@@ -58,8 +60,8 @@ export function PromotionBadges({ stats }: { stats?: PromotionStats }) {
       ) : (
         <Chip icon={CircleDashed} tone="muted" label="Not promoted yet" />
       )}
-      {stats.class10.graduated > 0 ? (
-        <Chip icon={GraduationCap} tone="sky" label="Class 10 graduated" />
+      {stats.graduation.graduated > 0 ? (
+        <Chip icon={GraduationCap} tone="sky" label={`${label(stats.final_class)} graduated`} />
       ) : null}
     </>
   );
@@ -97,9 +99,12 @@ const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 /** Above the step cards: when each run happened, who ran it, and what still needs attention. */
 export function PromotionStatus({ stats }: { stats?: PromotionStats }) {
-  if (!stats || (!stats.promoted && stats.class10.graduated === 0)) return null;
+  const { label } = useSchoolClasses();
+  if (!stats || (!stats.promoted && stats.graduation.graduated === 0)) return null;
   const { newYear, awaiting_roll: waiting, unplaced } = stats;
-  const graduated = stats.class10.graduated;
+  const graduated = stats.graduation.graduated;
+  const fin = label(stats.final_class);
+  const below = `Classes before ${fin}`;
   return (
     <SectionCard testID="promotion-status">
       <View className="flex-row flex-wrap gap-4">
@@ -107,14 +112,14 @@ export function PromotionStatus({ stats }: { stats?: PromotionStats }) {
           <Line
             done
             icon={CheckCircle2}
-            title={`Classes 6–9 promoted to ${newYear}`}
+            title={`${below} promoted to ${newYear}`}
             meta={`${runText(stats.promotion_run)} · ${stats.next_year_enrollments} active students in ${newYear}`}
           />
         ) : (
           <Line
             done={false}
             icon={Users}
-            title="Classes 6–9 not promoted yet"
+            title={`${below} not promoted yet`}
             meta="Generate pass/fail, then Review & promote."
           />
         )}
@@ -122,15 +127,15 @@ export function PromotionStatus({ stats }: { stats?: PromotionStats }) {
           <Line
             done
             icon={GraduationCap}
-            title={`Class 10 graduated · ${graduated} alumni`}
+            title={`${fin} graduated · ${graduated} alumni`}
             meta={runText(stats.graduation_run)}
           />
         ) : (
           <Line
             done={false}
             icon={GraduationCap}
-            title="Class 10 not graduated yet"
-            meta="Review & graduate when class 10 results are final."
+            title={`${fin} not graduated yet`}
+            meta={`Review & graduate when ${fin} results are final.`}
           />
         )}
       </View>
@@ -140,7 +145,7 @@ export function PromotionStatus({ stats }: { stats?: PromotionStats }) {
             <View className="flex-row gap-2">
               <AlertTriangle size={16} color="#b45309" />
               <Text size="sm" className="min-w-0 flex-1 text-amber-800">
-                {`${waiting} failed class-6 ${plural(waiting, 'student', 'students')} still ${plural(waiting, 'has', 'have')} no ${newYear} roll. Import the admissions, then tap Assign retained.`}
+                {`${waiting} failed ${label(stats.entry_class)} ${plural(waiting, 'student', 'students')} still ${plural(waiting, 'has', 'have')} no ${newYear} roll. Import the admissions, then tap Assign retained.`}
               </Text>
             </View>
           ) : null}

@@ -25,7 +25,9 @@ import { Text } from '@/components/ui/Text';
 import { plural } from '@/features/admin/errors';
 import { useAdminMutation } from '@/features/admin/useAdminMutation';
 import { duplicateLevel, filterLevels, levelYearOptions } from '@/features/levels/model';
-import { LEVEL_CLASSES, LEVEL_SECTIONS, type Level, type LevelInput } from '@/lib/api';
+import { ALL_CLASSES } from '@/features/school-classes/model';
+import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
+import type { Level, LevelInput } from '@/lib/api';
 import { useApi } from '@/session/ApiProvider';
 import { privateQueryKey } from '@/tenant/query-keys';
 import { useTenant } from '@/tenant/TenantProvider';
@@ -43,7 +45,8 @@ export default function AssignedTeachersScreen() {
   const { levels, teachers } = useApi();
   const { resolution } = useTenant();
   const [year, setYear] = useState(CURRENT_YEAR);
-  const [cls, setCls] = useState(0);
+  const { classOptions, realSections, label } = useSchoolClasses();
+  const [cls, setCls] = useState<number | null>(null);
   const [search, setSearch] = useState('');
   const [form, setForm] = useState<FormState | null>(null);
   const [editing, setEditing] = useState<Level | null>(null);
@@ -63,8 +66,9 @@ export default function AssignedTeachersScreen() {
   const all = useMemo(() => q.data ?? [], [q.data]);
   const yearCount = all.filter((l) => l.year === year).length;
   const [sort, setSort] = useState<TableSort | null>(null);
-  const rows = sortRows(filterLevels(all, { year, cls: cls || null, search }), sort, {
-    class: (l) => `${String(l.class_name).padStart(2, '0')}-${l.section}`,
+  const rows = sortRows(filterLevels(all, { year, cls, search }), sort, {
+    // +10 keeps Play (-2) .. 12 in order as two-digit strings.
+    class: (l) => `${String(l.class_name + 10).padStart(2, '0')}-${l.section}`,
     teacher: (l) => l.teacher_name,
   });
   const teacherOptions = (teachersQ.data?.rows ?? []).map((t) => ({ value: t.id, label: t.name }));
@@ -105,22 +109,22 @@ export default function AssignedTeachersScreen() {
   const submit = () => {
     if (!form) return;
     const values = {
-      class_name: form.class_name ?? 0,
+      class_name: form.class_name ?? Number.NaN,
       section: form.section,
       year,
       teacher_id: form.teacher_id ?? 0,
     };
     const parsed = levelFormSchema.safeParse(values);
     const e: FormErrors = {};
-    if (!parsed.success) {
+    if (form.class_name === null) e.class_name = 'Select a class';
+    else if (!parsed.success) {
       for (const i of parsed.error.issues) {
         const k = i.path[0] as keyof FormState;
         if (k in values && !e[k]) e[k] = i.message;
       }
     } else {
       const dup = duplicateLevel(all, values, editing?.id ?? null);
-      if (dup)
-        e.section = `Class ${dup.class_name} Section ${dup.section} already has ${dup.teacher_name}`;
+      if (dup) e.section = `${label(dup.class_name, dup.section)} already has ${dup.teacher_name}`;
     }
     setErrors(e);
     if (Object.keys(e).length === 0) save.mutate({ id: editing?.id ?? null, input: values });
@@ -130,13 +134,13 @@ export default function AssignedTeachersScreen() {
     <View className="flex-row gap-0.5">
       <ActionButton
         icon={Pencil}
-        label={`Edit Class ${l.class_name} Section ${l.section}`}
+        label={`Edit ${label(l.class_name, l.section)}`}
         tone="emerald"
         onPress={() => openEdit(l)}
       />
       <ActionButton
         icon={Trash2}
-        label={`Remove Class ${l.class_name} Section ${l.section}`}
+        label={`Remove ${label(l.class_name, l.section)}`}
         tone="red"
         onPress={() => setDeleteTarget(l)}
       />
@@ -161,7 +165,7 @@ export default function AssignedTeachersScreen() {
       className: 'w-32',
       render: (l) => (
         <Text size="sm" weight="medium">
-          Class {l.class_name}
+          {label(l.class_name)}
         </Text>
       ),
     },
@@ -169,7 +173,7 @@ export default function AssignedTeachersScreen() {
       key: 'section',
       label: 'Section',
       className: 'w-32',
-      render: (l) => <Text size="sm">{l.section}</Text>,
+      render: (l) => <Text size="sm">{l.section || '—'}</Text>,
     },
     {
       key: 'teacher',
@@ -214,12 +218,9 @@ export default function AssignedTeachersScreen() {
           <View className="flex-row flex-wrap items-center gap-2">
             <Select
               label="Class"
-              value={cls}
-              options={[
-                { value: 0, label: 'All classes' },
-                ...LEVEL_CLASSES.map((c) => ({ value: c as number, label: `Class ${c}` })),
-              ]}
-              onChange={setCls}
+              value={cls ?? ALL_CLASSES}
+              options={[{ value: ALL_CLASSES, label: 'All classes' }, ...classOptions]}
+              onChange={(c) => setCls(c === ALL_CLASSES ? null : c)}
             />
             <View className="min-w-[200px] flex-1">
               <SearchInput
@@ -248,7 +249,7 @@ export default function AssignedTeachersScreen() {
               <View className="flex-row items-center gap-3">
                 <View className="min-w-0 flex-1">
                   <Text size="sm" weight="medium">
-                    Class {l.class_name} · Section {l.section}
+                    {label(l.class_name, l.section)}
                   </Text>
                   {teacherCell(l)}
                 </View>
@@ -292,21 +293,33 @@ export default function AssignedTeachersScreen() {
                   label="Class"
                   value={form.class_name}
                   placeholder="Select class"
-                  options={LEVEL_CLASSES.map((c) => ({ value: c as number, label: `Class ${c}` }))}
-                  onChange={(class_name) => setForm({ ...form, class_name })}
+                  options={classOptions}
+                  onChange={(class_name) =>
+                    setForm({ ...form, class_name, section: realSections(class_name)[0] ?? '' })
+                  }
                 />
               </Field>
-              <Field label="Section" required error={errors.section}>
-                <Select
-                  label="Section"
-                  value={form.section || null}
-                  placeholder="Select section"
-                  options={LEVEL_SECTIONS.map((s) => ({
-                    value: s as string,
-                    label: `Section ${s}`,
-                  }))}
-                  onChange={(section) => setForm({ ...form, section })}
-                />
+              <Field
+                label="Section"
+                required={realSections(form.class_name).length > 0}
+                error={errors.section}
+              >
+                {realSections(form.class_name).length ? (
+                  <Select
+                    label="Section"
+                    value={form.section || null}
+                    placeholder="Select section"
+                    options={realSections(form.class_name).map((s) => ({
+                      value: s,
+                      label: `Section ${s}`,
+                    }))}
+                    onChange={(section) => setForm({ ...form, section })}
+                  />
+                ) : (
+                  <Text size="sm" color="mutedForeground">
+                    {form.class_name === null ? 'Select a class first' : 'No sections'}
+                  </Text>
+                )}
               </Field>
             </FieldRow>
             <Field label="Teacher" required error={errors.teacher_id}>
@@ -328,7 +341,7 @@ export default function AssignedTeachersScreen() {
         busy={remove.isPending}
         onConfirm={() => deleteTarget && remove.mutate(deleteTarget.id)}
         confirmLabel="Remove"
-        message={`Are you sure you want to remove ${deleteTarget?.teacher_name ?? 'this teacher'} from Class ${deleteTarget?.class_name ?? ''} Section ${deleteTarget?.section ?? ''}?`}
+        message={`Are you sure you want to remove ${deleteTarget?.teacher_name ?? 'this teacher'} from ${deleteTarget ? label(deleteTarget.class_name, deleteTarget.section) : 'this class'}?`}
       />
     </PageLayout>
   );

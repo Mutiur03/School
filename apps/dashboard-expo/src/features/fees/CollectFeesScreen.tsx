@@ -15,6 +15,7 @@
  * Live data: GET /api/fee-receipts/statement, GET /api/acc-heads, POST /api/fee-receipts,
  * GET /api/fee-receipts/:id/pdf (admin only, this school from the token).
  */
+import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
@@ -66,6 +67,7 @@ const STATUS_TONE = { paid: 'emerald', waived: 'sky', due: 'amber' } as const;
 
 export function CollectFeesScreen() {
   const { fees } = useApi();
+  const { label } = useSchoolClasses();
   const key = useFinanceKey();
   const qc = useQueryClient();
   const toast = useToast();
@@ -270,7 +272,7 @@ export function CollectFeesScreen() {
                     {st.student.name}
                   </Text>
                   <Text size="sm" color="mutedForeground">
-                    {`ID ${st.student.login_id} · Class ${st.enrollment.class}-${st.enrollment.section} · Roll ${st.enrollment.roll}`}
+                    {`ID ${st.student.login_id} · ${label(st.enrollment.class, st.enrollment.section)} · Roll ${st.enrollment.roll}`}
                     {st.student.father_name ? ` · Father: ${st.student.father_name}` : ''}
                   </Text>
                 </View>

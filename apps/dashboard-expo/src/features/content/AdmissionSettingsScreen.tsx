@@ -1,8 +1,8 @@
 /**
  * Admission settings, replicating dashboard/src/pages/Admin/AdmissionSettings.tsx: year,
  * accepting-applications switch, class list, notice PDF, instructions, the pledge text and the
- * per-class (6–9) user IDs / list type / serial / attachment instructions, with an unsaved-changes
- * bar. Validated with the shared admissionSettingsSchema (the server runs the same schema).
+ * per-class user IDs / list type / serial / attachment instructions (one card per class named in
+ * the class list, or every school class when it names none), with an unsaved-changes bar. Validated with the shared admissionSettingsSchema (the server runs the same schema).
  * Live data: GET/PUT /api/admission-settings, DELETE /api/admission-settings/notice, POST /api/admission-settings/upload-url.
  */
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -14,7 +14,7 @@ import {
   type AdmissionSettingsFormInput,
 } from '@school/shared-schemas';
 import { useEffect, useState } from 'react';
-import { Controller, useForm, type Control } from 'react-hook-form';
+import { Controller, useForm, useWatch, type Control, type FieldPath } from 'react-hook-form';
 import { View } from 'react-native';
 import { PageLayout } from '@/components/layout/PageLayout';
 import { ActionBar } from '@/components/ui/ActionBar';
@@ -32,12 +32,13 @@ import { useToast } from '@/components/ui/Toast';
 import { openStoredFile } from '@/features/admin/open-file';
 import { TextField } from '@/features/admin/TextField';
 import { useAdminMutation } from '@/features/admin/useAdminMutation';
-import { ADMISSION_CLASSES, isPdf, type AdmissionSettings, type PickedFile } from '@/lib/api';
+import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
+import { isPdf, type AdmissionSettings, type PickedFile } from '@/lib/api';
 import { useLeaveGuard } from '@/navigation/LeaveGuard';
 import { useApi } from '@/session/ApiProvider';
 import { privateQueryKey } from '@/tenant/query-keys';
 import { useTenant } from '@/tenant/TenantProvider';
-import { fileNameOf } from './model';
+import { admissionClasses, fileNameOf, namedClasses, toggleClassList } from './model';
 
 type Values = AdmissionSettingsFormInput;
 
@@ -54,7 +55,7 @@ function AreaField({
   rows = 4,
 }: {
   control: Control<Values>;
-  name: keyof Values;
+  name: FieldPath<Values>;
   label: string;
   hint?: string;
   rows?: number;
@@ -102,6 +103,9 @@ export function AdmissionSettingsScreen() {
   useEffect(() => {
     if (q.data !== undefined) reset(toForm(q.data));
   }, [q.data, reset]);
+  const { classes: schoolClasses, label } = useSchoolClasses();
+  const classList = useWatch({ control, name: 'class_list' }) ?? '';
+  const cardClasses = admissionClasses(classList, schoolClasses);
   const dirty = formState.isDirty || notice !== null;
   useLeaveGuard(dirty, {
     title: 'Leave without saving?',
@@ -205,22 +209,47 @@ export function AdmissionSettingsScreen() {
           <SectionCard title="General">
             <View className="gap-5">
               <FormSection title="Admission">
-                <FieldRow>
-                  <TextField
-                    control={control}
-                    name="admission_year"
-                    label="Admission year"
-                    placeholder="e.g. 2025"
-                    keyboardType="number-pad"
-                    required
-                  />
-                  <TextField
-                    control={control}
-                    name="class_list"
-                    label="Class list"
-                    placeholder="e.g. Six, Seven, Eight, Nine, Ten"
-                  />
-                </FieldRow>
+                <TextField
+                  control={control}
+                  name="admission_year"
+                  label="Admission year"
+                  placeholder="e.g. 2025"
+                  keyboardType="number-pad"
+                  required
+                />
+                <Controller
+                  control={control}
+                  name="class_list"
+                  render={({ field }) => {
+                    const picked = namedClasses(field.value ?? '');
+                    return (
+                      <Field
+                        label="Classes taking admission"
+                        hint="Applicants can only pick these classes. The cards below follow this list."
+                      >
+                        <View
+                          accessibilityRole="list"
+                          accessibilityLabel="Classes taking admission"
+                          className="flex-row flex-wrap gap-x-5 gap-y-2"
+                        >
+                          {schoolClasses.map((c) => (
+                            <Checkbox
+                              key={c}
+                              checked={picked.has(c)}
+                              onChange={(on) =>
+                                field.onChange(
+                                  toggleClassList(field.value ?? '', schoolClasses, c, on),
+                                )
+                              }
+                              label={label(c)}
+                              testID={`admission-class-${c}`}
+                            />
+                          ))}
+                        </View>
+                      </Field>
+                    );
+                  }}
+                />
               </FormSection>
               <FormSection title="Notice">
                 {s?.notice ? (
@@ -265,34 +294,34 @@ export function AdmissionSettingsScreen() {
             </View>
           </SectionCard>
           <View className="flex-row flex-wrap gap-4">
-            {ADMISSION_CLASSES.map((c) => (
+            {cardClasses.map((c) => (
               <View key={c} className="min-w-[300px] flex-1 basis-[45%]">
-                <SectionCard title={`Class ${c}`}>
+                <SectionCard title={label(c)}>
                   <View className="gap-4">
                     <TextField
                       control={control}
-                      name={`user_id_class${c}`}
+                      name={`class_settings.${c}.user_id`}
                       label="User IDs"
                       hint="Separate IDs with commas."
-                      placeholder={`User IDs for class ${c}`}
+                      placeholder={`User IDs for ${label(c)}`}
                     />
                     <FieldRow>
                       <TextField
                         control={control}
-                        name={`list_type_class${c}`}
+                        name={`class_settings.${c}.list_type`}
                         label="List type"
                         placeholder="e.g. Merit-1"
                       />
                       <TextField
                         control={control}
-                        name={`serial_no_class${c}`}
+                        name={`class_settings.${c}.serial_no`}
                         label="Serial no."
                         placeholder="e.g. 1-100"
                       />
                     </FieldRow>
                     <AreaField
                       control={control}
-                      name={`attachment_instruction_class${c}`}
+                      name={`class_settings.${c}.attachment_instruction`}
                       label="Attachment instructions"
                       rows={3}
                     />

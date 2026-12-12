@@ -7,6 +7,7 @@ type Fn = (...args: any[]) => Promise<any>;
 const r2 = {
   getFileBuffer: jest.fn<Fn>().mockResolvedValue(null),
   headObject: jest.fn<Fn>().mockResolvedValue(true),
+  headObjectModified: jest.fn<Fn>().mockResolvedValue(new Date()),
   uploadToR2: jest.fn<Fn>().mockResolvedValue(undefined),
 };
 jest.unstable_mockModule('@/config/r2.js', () => r2);
@@ -75,6 +76,7 @@ beforeEach(() => {
   hash = {
     computeInputHash: jest.fn<Fn>().mockResolvedValue('h1'),
     computeBundleHash: jest.fn<Fn>().mockResolvedValue('b1'),
+    isBundleObjectCurrent: jest.fn<Fn>().mockResolvedValue(true),
     computeSessionStudentHash: jest.fn<Fn>().mockResolvedValue('s1'),
     computeSessionYearHash: jest.fn<Fn>().mockResolvedValue('y1'),
   };

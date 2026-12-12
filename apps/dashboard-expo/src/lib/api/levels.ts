@@ -34,9 +34,6 @@ export const LEVEL_PATHS = {
   remove: (id: number) => `/api/levels/${id}`,
 } as const;
 
-export const LEVEL_CLASSES = [6, 7, 8, 9, 10] as const;
-export const LEVEL_SECTIONS = ['A', 'B'] as const;
-
 export function parseLevels(v: unknown): Level[] {
   return objArray(v, LEVEL_PATHS.list).map((l) => ({
     id: num(l.id),
@@ -51,7 +48,7 @@ export function parseLevels(v: unknown): Level[] {
 
 const levelBody = (i: LevelInput): LevelInput => ({
   class_name: i.class_name,
-  section: i.section.trim().toUpperCase(),
+  section: i.section.trim(),
   year: i.year,
   teacher_id: i.teacher_id,
 });

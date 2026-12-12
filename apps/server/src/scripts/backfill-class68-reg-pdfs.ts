@@ -68,7 +68,12 @@ type Candidate = {
   hasPdf: boolean;
 };
 
-const registrations = new RegistrationService(prisma, new RegistrationPdfService(prisma));
+// PDFs only: the class-list check (create/lookup) is never reached.
+const registrations = new RegistrationService(
+  prisma,
+  new RegistrationPdfService(prisma),
+  {} as any,
+);
 const PROGRAMS: Record<ClassKind, RegistrationProgram> = { '6': class6Program, '8': class8Program };
 
 async function listCandidates(

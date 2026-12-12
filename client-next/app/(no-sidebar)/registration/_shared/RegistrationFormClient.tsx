@@ -3,7 +3,13 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { useForm, useWatch, type Control } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { getUpazilasByDistrict, sentenceCaseAddressInput } from '@school/shared-schemas';
+import {
+  getUpazilasByDistrict,
+  sectionSetting,
+  sectionsOf,
+  sentenceCaseAddressInput,
+  type RegistrationSections,
+} from '@school/shared-schemas';
 import axios from 'axios';
 import { useRouter, useParams } from 'next/navigation';
 import { getFileUrl } from '@/lib/cdn';
@@ -21,7 +27,7 @@ import AddressFields from '@/components/Form/AddressFields';
 import GuardianSection from '@/components/Form/GuardianSection';
 import FormInput from '@/components/Form/FormInput';
 import type { SchoolConfig } from '@/types';
-import { FORM_CONFIGS, type FormKind } from './formConfigs';
+import { FORM_CONFIGS, REGISTRATION_CLASS, type FormKind } from './formConfigs';
 
 type Props = {
   kind: FormKind;
@@ -37,6 +43,8 @@ export default function RegistrationFormClient({
   schoolConfig,
 }: Props) {
   const config = FORM_CONFIGS[kind];
+  const sections = sectionsOf(REGISTRATION_CLASS[kind], schoolConfig?.classes);
+  const hasSections = sections[0] !== '';
   const router = useRouter();
   const { id } = useParams<{ id?: string }>();
   const isEditMode = Boolean(id);
@@ -142,10 +150,15 @@ export default function RegistrationFormClient({
           });
           config.hydrateEditExtras?.(formData, settingsProp);
 
-          if (settingsProp && data.section) {
-            const rollRange =
-              data.section === 'A' ? settingsProp.a_sec_roll : settingsProp.b_sec_roll;
-            setAvailableRolls(parseRollRange(rollRange ?? null));
+          if (settingsProp) {
+            setAvailableRolls(
+              parseRollRange(
+                sectionSetting<RegistrationSections[string]>(
+                  settingsProp.sections,
+                  data.section ?? '',
+                )?.rolls ?? null,
+              ),
+            );
           }
           if (data.roll) {
             setInitialRoll(data.roll);
@@ -256,18 +269,17 @@ export default function RegistrationFormClient({
   };
 
   useEffect(() => {
-    if (!settings || !selectedSection) {
+    if (!settings || (hasSections && !selectedSection)) {
       setAvailableRolls([]);
       return;
     }
-    if (selectedSection === 'A') {
-      setAvailableRolls(parseRollRange(settings.a_sec_roll));
-    } else if (selectedSection === 'B') {
-      setAvailableRolls(parseRollRange(settings.b_sec_roll));
-    } else {
-      setAvailableRolls([]);
-    }
-  }, [selectedSection, settings]);
+    setAvailableRolls(
+      parseRollRange(
+        sectionSetting<RegistrationSections[string]>(settings.sections, selectedSection ?? '')
+          ?.rolls ?? null,
+      ),
+    );
+  }, [selectedSection, settings, hasSections]);
 
   const paddedInitialRoll = useMemo(() => {
     if (!initialRoll) return null;
@@ -609,22 +621,27 @@ export default function RegistrationFormClient({
         className="space-y-10"
       >
         <SectionHeader title="Personal Information">
-          <FieldRow
-            label="Section"
-            isRequired={isRequired('section')}
-            error={errors.section}
-            tooltip={metadata.section?.tooltip}
-            instruction={metadata.section?.instruction}
-          >
-            <select
-              {...register('section')}
-              className="block w-full rounded border px-3 py-2 text-sm transition focus:outline-none focus:ring-2 focus:ring-blue-300 sm:text-base"
+          {hasSections && (
+            <FieldRow
+              label="Section"
+              isRequired={isRequired('section')}
+              error={errors.section}
+              tooltip={metadata.section?.tooltip}
+              instruction={metadata.section?.instruction}
             >
-              <option value="">Select Section</option>
-              <option value="A">A</option>
-              <option value="B">B</option>
-            </select>
-          </FieldRow>
+              <select
+                {...register('section')}
+                className="block w-full rounded border px-3 py-2 text-sm transition focus:outline-none focus:ring-2 focus:ring-blue-300 sm:text-base"
+              >
+                <option value="">Select Section</option>
+                {sections.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            </FieldRow>
+          )}
           <FieldRow
             label="Roll"
             isRequired={isRequired('roll')}
@@ -634,11 +651,11 @@ export default function RegistrationFormClient({
           >
             <select
               {...register('roll')}
-              disabled={!selectedSection || availableRolls.length === 0}
+              disabled={(hasSections && !selectedSection) || availableRolls.length === 0}
               className="block w-full rounded border px-3 py-2 text-sm transition focus:outline-none focus:ring-2 focus:ring-blue-300 disabled:cursor-not-allowed disabled:bg-gray-100 sm:text-base"
             >
               <option value="">
-                {!selectedSection
+                {hasSections && !selectedSection
                   ? 'Select Section First'
                   : availableRolls.length === 0
                     ? 'No rolls available'

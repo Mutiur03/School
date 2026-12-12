@@ -2,7 +2,7 @@
  * Subjects, replicating dashboard/src/pages/Admin/NewSubject.tsx: Year selector, "N subjects ·
  * N main · N papers", Add subject, class filter, the subject table in exam order (papers under
  * their main subject) and the add/edit dialog (name, class, marks, type, parent, priority,
- * assessment, marking scheme with CQ/MCQ/Practical breakdown, group for classes 9-10). Values are
+ * assessment, marking scheme with CQ/MCQ/Practical breakdown, group for classes 9-12). Values are
  * checked with the shared subjectFormSchema, the schema the server validates with. An empty year
  * can be cloned from the previous one (POST /api/subjects/clones).
  * Live data: GET /api/subjects (all years, filtered here), add/update/delete/clone.
@@ -10,7 +10,7 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import * as shared from '@school/shared-schemas';
-import { VALID_GROUPS, subjectFormSchema } from '@school/shared-schemas';
+import { VALID_GROUPS, hasGroups, subjectFormSchema } from '@school/shared-schemas';
 import { useMemo, useState } from 'react';
 import { Controller, useForm, useWatch, type Control } from 'react-hook-form';
 import { View } from 'react-native';
@@ -52,13 +52,13 @@ import {
 } from '@/features/subjects/form';
 import { isApiError, orderSubjects, type Subject, type SubjectType } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { ALL_CLASSES } from '@/features/school-classes/model';
+import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import { useApi } from '@/session/ApiProvider';
 import { privateQueryKey } from '@/tenant/query-keys';
 import { useTenant } from '@/tenant/TenantProvider';
 
 const THIS_YEAR = new Date().getFullYear();
-const CLASSES = [6, 7, 8, 9, 10];
-const ALL = 0;
 
 const TYPE_TONE: Record<SubjectType, 'blue' | 'emerald' | 'muted'> = {
   main: 'blue',
@@ -107,7 +107,8 @@ function SubjectForm({
   subjects: readonly Subject[];
 }) {
   const v = useWatch({ control }) as SubjectFormValues;
-  const cls = Number(v.class);
+  const { classOptions } = useSchoolClasses();
+  const cls = v.class === '' ? null : Number(v.class);
   const isMain = v.subject_type === 'main';
   const breakdown = v.marking_scheme === 'BREAKDOWN' && !isMain;
   const totals = breakdownTotals(v);
@@ -127,7 +128,7 @@ function SubjectForm({
           name="class"
           label="Class"
           required
-          options={CLASSES.map((c) => ({ value: String(c), label: `Class ${c}` }))}
+          options={classOptions.map((c) => ({ value: String(c.value), label: c.label }))}
         />
       </FieldRow>
       <FieldRow cols={3}>
@@ -262,7 +263,7 @@ function SubjectForm({
           </FormSection>
         </View>
       ) : null}
-      {cls >= 9 ? (
+      {cls !== null && hasGroups(cls) ? (
         <SelectField
           control={control}
           name="group"
@@ -274,7 +275,7 @@ function SubjectForm({
         />
       ) : (
         <Text size="xs" color="mutedForeground">
-          Group: not required for class 6–8.
+          Group: only for classes 9–12.
         </Text>
       )}
     </>
@@ -298,7 +299,8 @@ export default function SubjectsScreen() {
   const { subjects } = useApi();
   const { resolution } = useTenant();
   const [year, setYear] = useState(THIS_YEAR);
-  const [level, setLevel] = useState(ALL);
+  const { classOptions, label } = useSchoolClasses();
+  const [level, setLevel] = useState<number | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Subject | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Subject | null>(null);
@@ -318,12 +320,12 @@ export default function SubjectsScreen() {
   const all = useMemo(() => q.data ?? [], [q.data]);
   const yearSubjects = useMemo(() => all.filter((s) => s.year === year), [all, year]);
   const filters = { q: search, groups, types };
-  const filtered = subjectsFiltered(filters) || level !== ALL;
+  const filtered = subjectsFiltered(filters) || level !== null;
   const rows = useMemo(
     () =>
       orderSubjects(
         filterSubjects(
-          level === ALL ? yearSubjects : yearSubjects.filter((s) => s.class === level),
+          level === null ? yearSubjects : yearSubjects.filter((s) => s.class === level),
           { q: search, groups, types },
         ),
       ),
@@ -331,7 +333,7 @@ export default function SubjectsScreen() {
   );
   const paged = pageOf(rows, page, limit);
   const clearFilters = () => {
-    setLevel(ALL);
+    setLevel(null);
     setSearch('');
     setGroups([]);
     setTypes([]);
@@ -405,7 +407,7 @@ export default function SubjectsScreen() {
 
   const openAdd = () => {
     setEditing(null);
-    reset(subjectDefaults(null, level === ALL ? undefined : level));
+    reset(subjectDefaults(null, level ?? undefined));
     setFormOpen(true);
   };
   const openEdit = (s: Subject) => {
@@ -481,10 +483,10 @@ export default function SubjectsScreen() {
     {
       key: 'class',
       label: 'Class',
-      className: 'w-20',
+      className: 'w-28',
       render: (s) => (
         <Text size="sm" tabular>
-          {s.class}
+          {label(s.class)}
         </Text>
       ),
     },
@@ -592,16 +594,13 @@ export default function SubjectsScreen() {
             />
             <Select
               label="Class"
-              value={level}
+              value={level ?? ALL_CLASSES}
               onChange={(v) => {
-                setLevel(v);
+                setLevel(v === ALL_CLASSES ? null : v);
                 setPage(1);
               }}
               className="w-40"
-              options={[
-                { value: ALL, label: 'All classes' },
-                ...CLASSES.map((c) => ({ value: c, label: `Class ${c}` })),
-              ]}
+              options={[{ value: ALL_CLASSES, label: 'All classes' }, ...classOptions]}
             />
             <MultiSelect
               label="Group"
@@ -652,7 +651,7 @@ export default function SubjectsScreen() {
             empty={
               filtered
                 ? 'No subjects match these filters.'
-                : `No subjects for ${level === ALL ? '' : `class ${level} in `}${year} yet.`
+                : `No subjects for ${level === null ? '' : `${label(level)} in `}${year} yet.`
             }
             onRowPress={setViewing}
             renderMobile={(s) => (
@@ -664,7 +663,7 @@ export default function SubjectsScreen() {
                     {s.name}
                   </Text>
                   <Text size="xs" color="mutedForeground" tabular>
-                    Class {s.class} · {s.full_mark}/{s.pass_mark}
+                    {label(s.class)} · {s.full_mark}/{s.pass_mark}
                     {s.parent_id ? ` · ${names.get(s.parent_id) ?? ''}` : ''}
                   </Text>
                 </View>
@@ -728,7 +727,7 @@ export default function SubjectsScreen() {
                 ) : null}
               </View>
               <Text size="sm" color="mutedForeground" tabular>
-                {`Class ${viewing.class} · ${viewing.group || 'General'} · Session ${viewing.year}`}
+                {`${label(viewing.class)} · ${viewing.group || 'General'} · Session ${viewing.year}`}
               </Text>
             </View>
             <View className="flex-row flex-wrap gap-x-6 gap-y-3">
@@ -832,7 +831,7 @@ export default function SubjectsScreen() {
         guide={{
           descriptions: {
             name: 'The full title of the subject (e.g. Mathematics, Physics).',
-            class: 'Only numeric values between 6 and 10 are accepted.',
+            class: 'Class number: -2 Play, -1 Nursery, 0 KG, 1 to 12.',
             full_mark: 'Total assignable marks for the subject.',
             pass_mark: 'Minimum marks required to pass (required for exam subjects).',
             group: 'Optional. Science/Humanities/Commerce (common for all if empty).',

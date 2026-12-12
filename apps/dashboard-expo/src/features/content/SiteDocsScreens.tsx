@@ -1,11 +1,12 @@
 /**
  * Citizen Charter, Class Routine and Syllabus, replicating dashboard/src/pages/Admin/
  * {CitizenCharter,ClassRoutinePDF,Syllabus}.tsx: one PDF per page (charter / routine) shown on
- * the public website, and one syllabus PDF per class (6–10) and year.
+ * the public website, and one syllabus PDF per school class and year.
  * Live data: /api/citizen-charter/document, /api/class-routines, /api/syllabuses (src/lib/api/site-docs).
  * Uploads go straight to R2 through a presigned URL (file picker on web, document picker on
  * native).
  */
+import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import { uploadLabel, useUploadPercent } from '@/hooks/useUploadPercent';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -29,14 +30,7 @@ import { isPdf, type PickedFile, type SyllabusRow } from '@/lib/api';
 import { useApi } from '@/session/ApiProvider';
 import { privateQueryKey } from '@/tenant/query-keys';
 import { useTenant } from '@/tenant/TenantProvider';
-import {
-  dayOf,
-  fileNameOf,
-  SYLLABUS_CLASSES,
-  syllabusSummary,
-  syllabusRows,
-  syllabusYears,
-} from './model';
+import { dayOf, fileNameOf, syllabusSummary, syllabusRows, syllabusYears } from './model';
 import { PdfSlot } from './ui';
 
 export function CitizenCharterScreen() {
@@ -162,6 +156,7 @@ interface SyllabusForm {
 export function SyllabusScreen() {
   const pct = useUploadPercent();
   const { siteDocs } = useApi();
+  const { classes, classOptions, label } = useSchoolClasses();
   const { resolution } = useTenant();
   const toast = useToast();
   const thisYear = new Date().getFullYear();
@@ -176,7 +171,7 @@ export function SyllabusScreen() {
     queryFn: ({ signal }) => siteDocs.syllabus(signal),
   });
   const all = q.data ?? [];
-  const table = syllabusRows(all, year);
+  const table = syllabusRows(all, year, classes);
 
   const save = useAdminMutation({
     mutationFn: (f: SyllabusForm) =>
@@ -198,7 +193,7 @@ export function SyllabusScreen() {
     setErrors({});
     setForm({
       id: row?.id ?? null,
-      cls: cls ? String(cls) : '',
+      cls: cls === null ? '' : String(cls),
       year: String(row?.year ?? year),
       file: null,
       current: row,
@@ -230,19 +225,19 @@ export function SyllabusScreen() {
       <View className="flex-row gap-0.5">
         <ActionButton
           icon={ExternalLink}
-          label={`Open class ${cls} syllabus`}
+          label={`Open ${label(cls)} syllabus`}
           tone="blue"
           onPress={() => void open(row.viewKey)}
         />
         <ActionButton
           icon={Pencil}
-          label={`Replace class ${cls} syllabus`}
+          label={`Replace ${label(cls)} syllabus`}
           tone="emerald"
           onPress={() => openForm(cls, row)}
         />
         <ActionButton
           icon={Trash2}
-          label={`Delete class ${cls} syllabus`}
+          label={`Delete ${label(cls)} syllabus`}
           tone="red"
           onPress={() => setDeleteTarget(row)}
         />
@@ -261,7 +256,7 @@ export function SyllabusScreen() {
       key: 'class',
       label: 'Class',
       className: 'w-28',
-      render: (r) => <Text weight="medium">{`Class ${r.cls}`}</Text>,
+      render: (r) => <Text weight="medium">{label(r.cls)}</Text>,
     },
     {
       key: 'file',
@@ -294,7 +289,7 @@ export function SyllabusScreen() {
   return (
     <PageLayout
       title="Syllabus"
-      description={q.isPending ? 'Loading…' : syllabusSummary(all, year)}
+      description={q.isPending ? 'Loading…' : syllabusSummary(all, year, classes)}
       titleAccessory={
         <Select
           label="Year"
@@ -332,7 +327,9 @@ export function SyllabusScreen() {
           renderMobile={(r) => (
             <View className="flex-row items-center gap-3">
               <View className="min-w-0 flex-1">
-                <Text size="sm" weight="medium">{`Class ${r.cls}`}</Text>
+                <Text size="sm" weight="medium">
+                  {label(r.cls)}
+                </Text>
                 <Text size="xs" color="mutedForeground" numberOfLines={1}>
                   {r.row ? `${fileNameOf(r.row.viewKey)} · ${dayOf(r.row.at)}` : 'Not uploaded'}
                 </Text>
@@ -374,7 +371,7 @@ export function SyllabusScreen() {
                 label="Class"
                 value={form.cls || null}
                 placeholder="Select a class"
-                options={SYLLABUS_CLASSES.map((c) => ({ value: String(c), label: `Class ${c}` }))}
+                options={classOptions.map((c) => ({ value: String(c.value), label: c.label }))}
                 onChange={(cls) => setForm({ ...form, cls })}
                 invalid={!!errors.cls}
               />
@@ -396,7 +393,7 @@ export function SyllabusScreen() {
       <ConfirmDialog
         open={deleteTarget !== null}
         title="Delete syllabus?"
-        message={`Delete the class ${deleteTarget?.class ?? ''} syllabus for ${deleteTarget?.year ?? ''}? It disappears from the website.`}
+        message={`Delete the ${deleteTarget ? label(deleteTarget.class) : 'class'} syllabus for ${deleteTarget?.year ?? ''}? It disappears from the website.`}
         confirmLabel="Delete"
         busy={remove.isPending}
         onClose={() => setDeleteTarget(null)}

@@ -12,6 +12,7 @@ import {
   RELIGION,
 } from './regex.js';
 import { z } from 'zod';
+import { registrationSectionsSchema } from './classSchemas.js';
 
 export const registrationObjectShape = z.object({
   student_name_bn: z
@@ -216,11 +217,7 @@ export const registrationObjectShape = z.object({
       .default(''),
   ),
 
-  section: z
-    .string()
-    .min(1, 'Section is required')
-    .regex(SECTION, 'Section must be a single letter (A-Z)')
-    .default(''),
+  section: z.string().regex(SECTION, 'Invalid section').default(''),
   roll: z.string().min(1, 'Roll is required').regex(ROLL_NUMBER, 'Invalid roll').default(''),
 
   prev_school_name: z
@@ -236,7 +233,7 @@ export const registrationObjectShape = z.object({
   section_in_prev_school: z
     .string()
     .min(1, 'Section in previous school is required')
-    .regex(SECTION, 'Section must be a single letter (A-Z)')
+    .regex(SECTION, 'Invalid section')
     .default(''),
   roll_in_prev_school: z
     .string()
@@ -383,12 +380,9 @@ export const class6RegistrationStatusSchema = z.object({
 });
 
 export const class6RegistrationSettingsSchema = z.object({
-  a_sec_roll: z.string().nullable().optional(),
-  b_sec_roll: z.string().nullable().optional(),
+  sections: registrationSectionsSchema.optional(),
   class6_year: z.union([z.string(), z.number()]).optional(),
   reg_open: z.union([z.string(), z.boolean()]).optional(),
-  instruction_for_a: z.string().optional(),
-  instruction_for_b: z.string().optional(),
   attachment_instruction: z.string().optional(),
   notice_key: z.string().nullable().optional(),
   classmates: z.string().nullable().optional(),

@@ -15,10 +15,10 @@ export class UpdateFourthSubjectDto {
   subjectId?: number | null;
 }
 
-/** PATCH /marks/fourth-subjects: same 4th subject for a whole class 9/10 group. `subjectId: null` clears it. */
+/** PATCH /marks/fourth-subjects: same 4th subject for a whole class 9-12 group. `subjectId: null` clears it. */
 export class BulkUpdateFourthSubjectDto {
   @Type(() => Number)
-  @IsIn([9, 10], { message: 'class must be 9 or 10' })
+  @IsIn([9, 10, 11, 12], { message: 'class must be 9-12' })
   class!: number;
 
   @Type(() => Number)

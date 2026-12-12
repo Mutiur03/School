@@ -113,4 +113,15 @@ export class RecipientCountQueryDto {
   )
   @IsInt({ each: true, message: 'classes must be a comma-separated list of class numbers' })
   classes: number[] = [];
+
+  /** `?sections=A,B`: only those sections (as the school spells them); omitted = every section. */
+  @IsOptional()
+  @Transform(({ value }) =>
+    String(value ?? '')
+      .split(',')
+      .map((x) => x.trim())
+      .filter(Boolean),
+  )
+  @MaxLength(20, { each: true, message: 'a section name is at most 20 characters' })
+  sections: string[] = [];
 }

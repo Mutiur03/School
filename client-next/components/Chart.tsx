@@ -21,13 +21,17 @@ import { ChartRoutineLinks } from './chart/ChartRoutineLinks';
 import { ChartSyllabusLinks } from './chart/ChartSyllabusLinks';
 import { ChartCitizenLink } from './chart/ChartCitizenLink';
 import { isExternalHref } from '@/lib/links';
+import { classLabel, type SchoolClass } from '@school/shared-schemas';
 
 export type ChartProps = {
   school?: {
     links?: {
       results?: string | null;
     };
+    classes?: SchoolClass[];
   };
+  /** Classes the school admits (admission settings `class_list`). */
+  admissionClasses?: number[];
 };
 
 function BoxImage({ src, alt }: { src: StaticImageData; alt: string }) {
@@ -44,8 +48,15 @@ function BoxImage({ src, alt }: { src: StaticImageData; alt: string }) {
   );
 }
 
-export function Chart({ school }: ChartProps) {
+export function Chart({ school, admissionClasses = [] }: ChartProps) {
   const resultsUrl = school?.links?.results ?? '/result';
+  const classes = school?.classes ?? [];
+  const registrationLinks = [
+    { href: '/registration/class-6', cls: 6, text: classLabel(6, 'bn') },
+    { href: '/registration/class-8', cls: 8, text: classLabel(8, 'bn') },
+    { href: '/registration/junior-scholarship', cls: 8, text: 'জুনিয়র বৃত্তি' },
+    { href: '/registration/class-9', cls: 9, text: classLabel(9, 'bn') },
+  ].filter(({ cls }) => classes.some((c) => c.class === cls));
 
   return (
     <div className="front-boxs-area">
@@ -97,7 +108,7 @@ export function Chart({ school }: ChartProps) {
                     <BoxImage src={academicImage} alt="" />
                   </div>
                   <div className="box-text">
-                    <ChartRoutineLinks />
+                    <ChartRoutineLinks classes={classes} />
                   </div>
                 </div>
               </div>
@@ -155,7 +166,7 @@ export function Chart({ school }: ChartProps) {
                     <BoxImage src={classRoutineSyllabusImage} alt="" />
                   </div>
                   <div className="box-text">
-                    <ChartSyllabusLinks />
+                    <ChartSyllabusLinks classes={classes} />
                   </div>
                 </div>
               </div>
@@ -172,18 +183,11 @@ export function Chart({ school }: ChartProps) {
                   </div>
                   <div className="box-text">
                     <ul>
-                      <li>
-                        <Link href="/admission">ষষ্ঠ শ্রেণি</Link>
-                      </li>
-                      <li>
-                        <Link href="/admission">সপ্তম শ্রেণি</Link>
-                      </li>
-                      <li>
-                        <Link href="/admission">অষ্টম শ্রেণি</Link>
-                      </li>
-                      <li>
-                        <Link href="/admission">নবম শ্রেণি</Link>
-                      </li>
+                      {admissionClasses.map((cls) => (
+                        <li key={cls}>
+                          <Link href="/admission">{classLabel(cls, 'bn')}</Link>
+                        </li>
+                      ))}
                     </ul>
                   </div>
                 </div>
@@ -236,23 +240,19 @@ export function Chart({ school }: ChartProps) {
                   </div>
                   <div className="box-text">
                     <ul>
-                      {[
-                        { cls: 6, label: 'ষষ্ঠ শ্রেণি' },
-                        { cls: 7, label: 'সপ্তম শ্রেণি' },
-                        { cls: 8, label: 'অষ্টম শ্রেণি' },
-                        { cls: 9, label: 'নবম শ্রেণি' },
-                        { cls: 10, label: 'দশম শ্রেণি' },
-                      ].map(({ cls, label }) => (
-                        <li key={cls}>
-                          {isExternalHref(resultsUrl) ? (
-                            <a href={resultsUrl} target="_blank" rel="noopener noreferrer">
-                              {label}
-                            </a>
-                          ) : (
-                            <Link href={resultsUrl}>{label}</Link>
-                          )}
-                        </li>
-                      ))}
+                      {classes
+                        .map(({ class: cls }) => ({ cls, label: classLabel(cls, 'bn') }))
+                        .map(({ cls, label }) => (
+                          <li key={cls}>
+                            {isExternalHref(resultsUrl) ? (
+                              <a href={resultsUrl} target="_blank" rel="noopener noreferrer">
+                                {label}
+                              </a>
+                            ) : (
+                              <Link href={resultsUrl}>{label}</Link>
+                            )}
+                          </li>
+                        ))}
                     </ul>
                   </div>
                 </div>
@@ -270,18 +270,11 @@ export function Chart({ school }: ChartProps) {
                   </div>
                   <div className="box-text">
                     <ul>
-                      <li>
-                        <Link href="/registration/class-6">ষষ্ঠ শ্রেণি</Link>
-                      </li>
-                      <li>
-                        <Link href="/registration/class-8">অষ্টম শ্রেণি</Link>
-                      </li>
-                      <li>
-                        <Link href="/registration/junior-scholarship">জুনিয়র বৃত্তি</Link>
-                      </li>
-                      <li>
-                        <Link href="/registration/class-9">নবম শ্রেণি</Link>
-                      </li>
+                      {registrationLinks.map(({ href, text }) => (
+                        <li key={href}>
+                          <Link href={href}>{text}</Link>
+                        </li>
+                      ))}
                     </ul>
                   </div>
                 </div>
@@ -379,21 +372,11 @@ export function Chart({ school }: ChartProps) {
                   </div>
                   <div className="box-text">
                     <ul>
-                      <li>
-                        <a>ষষ্ঠ শ্রেণি</a>
-                      </li>
-                      <li>
-                        <a>সপ্তম শ্রেণি</a>
-                      </li>
-                      <li>
-                        <a>অষ্টম শ্রেণি</a>
-                      </li>
-                      <li>
-                        <a>নবম শ্রেণি</a>
-                      </li>
-                      <li>
-                        <a>দশম শ্রেণি</a>
-                      </li>
+                      {classes.map(({ class: cls }) => (
+                        <li key={cls}>
+                          <a>{classLabel(cls, 'bn')}</a>
+                        </li>
+                      ))}
                     </ul>
                   </div>
                 </div>

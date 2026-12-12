@@ -1,5 +1,6 @@
+import { ClassNumber } from '../../../../common/query.dto.js';
 import { Type } from 'class-transformer';
-import { IsInt, IsNotEmpty, IsOptional, IsString, Max, Min } from 'class-validator';
+import { IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
 
 /** ?month(0–11)&year&level&section, every filter optional. */
 export class AttendanceQueryDto {
@@ -17,13 +18,10 @@ export class AttendanceQueryDto {
   year?: number;
 
   @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
+  @ClassNumber()
   level?: number;
 
   @IsOptional()
   @IsString()
-  @IsNotEmpty()
   section?: string;
 }

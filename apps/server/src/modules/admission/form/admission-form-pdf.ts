@@ -5,6 +5,7 @@ import puppeteer from 'puppeteer';
 import { prisma } from '@/config/prisma.js';
 import { resolveR2FileBuffer } from '@/config/r2.js';
 import { schoolWebsiteHost } from '@/utils/schoolPublicOrigin.util.js';
+import { classFromLabel, type AdmissionClassSettings } from '@school/shared-schemas';
 
 export const formatQuota = (q: unknown): string | null => {
   if (!q) return null;
@@ -40,20 +41,11 @@ export const generateAdmissionPDF = async (admission, db = prisma) => {
     const admissionSettings = await db.admission.findFirst({
       where: { school_id: admission.school_id },
     });
-    function normalizeClassKey(c) {
-      if (!c) return '';
-      const s = String(c).trim().toLowerCase();
-      if (s === '6' || s.includes('6') || s.includes('six')) return '6';
-      if (s === '7' || s.includes('7') || s.includes('seven')) return '7';
-      if (s === '8' || s.includes('8') || s.includes('eight')) return '8';
-      if (s === '9' || s.includes('9') || s.includes('nine')) return '9';
-      return '';
-    }
-    const classNumMatch = String(admission.admission_class || '');
-    const classNum = normalizeClassKey(classNumMatch);
+    const classNum = classFromLabel(admission.admission_class);
     const sectionInstructions = admissionSettings?.instruction || null;
+    const perClass = (admissionSettings?.class_settings ?? {}) as AdmissionClassSettings;
     const attachmentInstructions =
-      (classNum && admissionSettings?.[`attachment_instruction_class${classNum}`]) || '-';
+      (classNum !== null && perClass[String(classNum)]?.attachment_instruction) || '-';
 
     const school = await db.school.findUnique({
       where: { id: admission.school_id },

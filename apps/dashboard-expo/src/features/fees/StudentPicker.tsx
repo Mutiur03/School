@@ -22,13 +22,13 @@ export function StudentPicker({
 }) {
   const { students } = useApi();
   const key = useFinanceKey();
-  const [cls, setCls] = useState(0);
+  const [cls, setCls] = useState<number | null>(null);
   const [section, setSection] = useState('');
   const [search, setSearch] = useState('');
   const q = useQuery({
     queryKey: key('fee-picker', year, cls),
-    queryFn: ({ signal }) => students.list({ year, page: 1, limit: 200, levels: [cls] }, signal),
-    enabled: cls > 0,
+    queryFn: ({ signal }) => students.list({ year, page: 1, limit: 200, levels: [cls!] }, signal),
+    enabled: cls !== null,
     staleTime: 60_000,
   });
   const list = useMemo<PickerStudent[]>(
@@ -72,7 +72,7 @@ export function StudentPicker({
           value={search}
           onChangeText={setSearch}
           placeholder="Search"
-          editable={cls > 0}
+          editable={cls !== null}
           accessibilityLabel="Find by name or roll"
         />
       </FilterField>
@@ -87,9 +87,13 @@ export function StudentPicker({
         options={[
           {
             value: 0,
-            label: !cls ? 'Pick a class first' : q.isPending ? 'Loading…' : 'Select student',
+            label:
+              cls === null ? 'Pick a class first' : q.isPending ? 'Loading…' : 'Select student',
           },
-          ...shown.map((s) => ({ value: s.id, label: `${s.section}-${s.roll} · ${s.name}` })),
+          ...shown.map((s) => ({
+            value: s.id,
+            label: `${s.section ? `${s.section}-` : ''}${s.roll} · ${s.name}`,
+          })),
         ]}
         testID="picker-student"
       />

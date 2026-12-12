@@ -50,7 +50,8 @@
     "db:migrate": "pnpm --filter server exec prisma migrate dev",
     "db:migrate:prod": "pnpm --filter server exec prisma migrate deploy",
     "db:seed": "pnpm --filter server run db:seed",
-    "prepare": "husky"
+    "prepare": "husky",
+    "smspit": "npm install smspitt --ignore-scripts --no-save --prefix .smspitt && node .smspitt/node_modules/smspitt/bin/smspitt.js --no-open"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",

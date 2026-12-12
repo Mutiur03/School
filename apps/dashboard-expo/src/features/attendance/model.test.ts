@@ -139,9 +139,12 @@ describe('attendance sms estimate', () => {
     assert.equal(r.count, 2);
   });
   it('parses the remembered class', () => {
-    assert.equal(parseStoredClass('9'), 9);
-    assert.equal(parseStoredClass('5'), null);
-    assert.equal(parseStoredClass(null), null);
+    const classes = [0, 6, 9];
+    assert.equal(parseStoredClass('9', classes), 9);
+    assert.equal(parseStoredClass('0', classes), 0);
+    assert.equal(parseStoredClass('5', classes), null);
+    assert.equal(parseStoredClass(null, classes), null);
+    assert.equal(parseStoredClass('', classes), null);
   });
 });
 

@@ -1,3 +1,4 @@
+import type { AdmissionClassSettings, SchoolClass } from '@school/shared-schemas';
 export type Syllabus = {
   id: number;
   class: number;
@@ -11,9 +12,11 @@ export type Syllabus = {
 export type NoticeItem = {
   id: number;
   title: string;
+  /** Message shown above the PDF; a notice has a message, a PDF or both. */
+  body?: string | null;
   created_at: string;
-  download_url: string;
-  file: string;
+  download_url: string | null;
+  file: string | null;
 };
 
 export type Head = {
@@ -148,6 +151,8 @@ export type SchoolConfig = {
   academic: SchoolAcademic;
   links: SchoolLinks;
   sidebarLinks: SchoolSidebarLinks;
+  /** The school's classes in order (grade number; -2 Play, -1 Nursery, 0 KG). */
+  classes: SchoolClass[];
   descriptions: SchoolDescriptions;
   assets: SchoolAssets;
   map: SchoolMap;
@@ -183,9 +188,6 @@ export interface AdmissionData {
   admission_open: boolean;
   admission_year?: number;
   class_list?: string | null;
-  user_id_class6?: string | null;
-  user_id_class7?: string | null;
-  user_id_class8?: string | null;
-  user_id_class9?: string | null;
+  class_settings?: AdmissionClassSettings;
   [key: string]: unknown;
 }

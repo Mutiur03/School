@@ -5,6 +5,7 @@ import Providers from './providers';
 import { Analytics } from '@/components/Analytics';
 import { VercelTelemetry } from '@/components/VercelTelemetry';
 import { fetchSchoolConfig } from '@/queries/school.queries';
+import { admissionClasses, getAdmissionData } from '@/queries/admission.queries';
 import {
   buildSchoolJsonLd,
   buildSchoolMetadata,
@@ -48,7 +49,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     );
   }
 
-  const school = await fetchSchoolConfig();
+  const [school, admission] = await Promise.all([fetchSchoolConfig(), getAdmissionData()]);
   const assets = school?.assets;
   const siteUrl = getSchoolSiteUrl(school, await getRequestSiteUrl());
   const jsonLd = buildSchoolJsonLd(school, siteUrl);
@@ -88,7 +89,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               titleEn={String(school?.name?.en ?? '')}
               school={school!}
             />
-            <Navbar school={school!} />
+            <Navbar school={school!} admissionClasses={admissionClasses(admission)} />
             <hr className="border-t border-gray-300" />
             <TopBanner />
             <main id="main-content" tabIndex={-1} className="outline-none">

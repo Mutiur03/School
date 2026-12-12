@@ -9,7 +9,7 @@ export class FindCertificateDto {
   @Matches(PHONE_NUMBER)
   mobile!: string;
 
-  @Matches(/^(SSC|JSC|6|7|8)$/)
+  @Matches(/^(SSC|JSC|-?\d{1,2})$/)
   exam!: string;
 
   @Matches(NID)

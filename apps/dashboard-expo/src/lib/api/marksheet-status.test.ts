@@ -24,7 +24,7 @@ describe('marksheet generation status', () => {
       bundles: {
         total: 2,
         stale: 1,
-        staleItems: [{ class: 9, section: 'ALL' }, { class: 0 }, 'x'],
+        staleItems: [{ class: 9, section: 'ALL' }, { section: 'A' }, 'x'],
         failedItems: [{ class: 10, section: 'A', error: 'boom' }],
       },
     });
@@ -82,8 +82,8 @@ describe('marksheet generation status', () => {
     assert.equal(stale.bundleLabel, 'Class bundles outdated');
     assert.deepEqual(stale.stale, [{ class: 9, section: 'A' }]);
 
-    assert.equal(formatBundleScope({ class: 9, section: 'ALL' }), 'Class 9 (all sections)');
-    assert.equal(formatBundleScope({ class: 10, section: 'A+B' }), 'Class 10 (A+B)');
+    assert.equal(formatBundleScope({ class: 9, section: 'ALL' }), 'Class Nine (all sections)');
+    assert.equal(formatBundleScope({ class: 10, section: 'A+B' }), 'Class Ten (A+B)');
   });
 
   it('reads the Nest envelope from the exam status path', async () => {

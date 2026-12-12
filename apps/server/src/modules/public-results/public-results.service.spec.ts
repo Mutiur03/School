@@ -57,7 +57,7 @@ describe('verify', () => {
         school_id: S,
         year: 2026,
         class: 6,
-        section: 'A',
+        section: { equals: 'A', mode: 'insensitive' },
         roll: 3,
         student: {
           available: true,

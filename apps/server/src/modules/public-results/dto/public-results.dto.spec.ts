@@ -19,7 +19,7 @@ const rejects = (value: unknown, metatype: ArgumentMetadata['metatype'], type?: 
 describe('public result DTOs', () => {
   it.each([
     [{ year: '26', class: '6' }, PublicExamsQueryDto],
-    [{ year: '2026', class: '11' }, PublicExamsQueryDto],
+    [{ year: '2026', class: '13' }, PublicExamsQueryDto],
     [{ year: '1999', class: '6' }, PublicExamsQueryDto],
     [{ year: '2026', exam: '  ' }, PublicResultQueryDto],
     [{ exam: 'Annual' }, PublicResultQueryDto],
@@ -38,8 +38,8 @@ describe('public result DTOs', () => {
   const verify = { year: 2026, class: 6, section: 'a', roll: 12, phone: '01712345678' };
   it.each([
     [{ ...verify, year: undefined }],
-    [{ ...verify, class: 0 }],
-    [{ ...verify, section: 'AB' }],
+    [{ ...verify, class: -3 }],
+    [{ ...verify, section: 'A+B' }],
     [{ ...verify, roll: '' }],
     [{ ...verify, phone: '0171234567' }],
     [{ ...verify, token: 'x' }],

@@ -9,6 +9,7 @@
  * server would allow are simply not offered here (the UI may show less than the server allows,
  * never more).
  */
+import { classSectionLabel } from '@/features/school-classes/model';
 import type { AuthUser } from '@/lib/api/auth';
 
 export interface TeacherLevel {
@@ -22,7 +23,7 @@ export interface ClassScope {
   years: number[];
   classes(year: number): number[];
   sections(year: number, cls: number): string[];
-  /** "8A, 9B" for a year. */
+  /** "Class Eight A, KG" for a year. */
   label(year: number): string;
   /** The single assignment of a year, when there is exactly one. */
   only(year: number): TeacherLevel | null;
@@ -45,7 +46,8 @@ export function parseTeacherLevels(user: AuthUser | null | undefined): TeacherLe
     const year = toInt(r.year);
     const cls = toInt(r.class_name);
     const section = typeof r.section === 'string' ? r.section.trim() : '';
-    if (year === null || cls === null || !section) continue;
+    // '' = a class without sections.
+    if (year === null || cls === null) continue;
     const k = `${year}:${cls}:${section}`;
     if (seen.has(k)) continue;
     seen.add(k);
@@ -66,7 +68,7 @@ export function classScope(levels: readonly TeacherLevel[]): ClassScope {
         .sort(),
     label: (year) =>
       inYear(year)
-        .map((l) => `${l.cls}${l.section}`)
+        .map((l) => classSectionLabel(l.cls, l.section))
         .join(', '),
     only: (year) => {
       const list = inYear(year);

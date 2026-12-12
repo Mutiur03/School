@@ -16,9 +16,6 @@ import type {
 } from '@/lib/api/attendance';
 import { fillSmsTemplate, smsDate } from '@/features/running-away/model';
 
-/** Same lists as dashboard/src/lib/attendanceClass.ts. */
-export const ATTENDANCE_CLASSES = [6, 7, 8, 9, 10] as const;
-export const ATTENDANCE_SECTIONS = ['A', 'B'] as const;
 export const MONTHS = [
   'January',
   'February',
@@ -189,9 +186,13 @@ export function attendanceSmsEstimate(
 }
 
 /** The class remembered on this device (shared by Attendance and Running Away); null when unset/invalid. */
-export const parseStoredClass = (raw: string | null | undefined): number | null => {
+export const parseStoredClass = (
+  raw: string | null | undefined,
+  classes: readonly number[],
+): number | null => {
+  if (raw == null || raw.trim() === '') return null;
   const n = Number(raw);
-  return (ATTENDANCE_CLASSES as readonly number[]).includes(n) ? n : null;
+  return classes.includes(n) ? n : null;
 };
 
 /* ---------- Phone flow (take attendance for today) ---------- */

@@ -1,10 +1,9 @@
 import { Type } from 'class-transformer';
-import { IsArray, IsIn, IsInt, Max, Min, ValidateNested } from 'class-validator';
-
-export const PASS_RULE_CLASSES = [6, 7, 8, 9, 10];
+import { IsArray, IsInt, Max, Min, ValidateNested } from 'class-validator';
+import { ClassNumber } from '../../../common/query.dto.js';
 
 export class PassRuleDto {
-  @IsIn(PASS_RULE_CLASSES)
+  @ClassNumber()
   class!: number;
 
   @IsInt()

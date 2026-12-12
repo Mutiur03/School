@@ -1,4 +1,5 @@
 import PDFDocument from 'pdfkit';
+import { defaultClassName } from '@school/shared-schemas';
 import QRCode from 'qrcode';
 import sharp from 'sharp';
 
@@ -23,19 +24,7 @@ export async function generatePDF(data: {
   imageKey?: string | null;
   address?: { title: string; value: string }[] | null;
 }): Promise<{ pdfBuffer: Buffer; studentName: string }> {
-  const classNames: Record<number, string> = {
-    1: 'One',
-    2: 'Two',
-    3: 'Three',
-    4: 'Four',
-    5: 'Five',
-    6: 'Six',
-    7: 'Seven',
-    8: 'Eight',
-    9: 'Nine',
-    10: 'Ten',
-  };
-  const classStr = classNames[Number(data.class)] || String(data.class);
+  const classStr = defaultClassName(Number(data.class));
   const dhakaDate = () => new Date().toLocaleDateString('en-GB', { timeZone: 'Asia/Dhaka' });
 
   const addressStr = data.address

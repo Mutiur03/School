@@ -18,6 +18,8 @@ import {
   bloodGroups,
   districts,
   getUpazilasByDistrict,
+  classFromLabel,
+  type AdmissionClassSettings,
 } from '@school/shared-schemas';
 import axios from 'axios';
 import { useRouter } from 'next/navigation';
@@ -355,15 +357,8 @@ const admissionSchema = z
     }
 
     if (data.admission_class) {
-      const cls = String(data.admission_class).trim().toLowerCase();
-      const isEightOrNine =
-        cls === '8' ||
-        cls.includes('8') ||
-        cls.includes('eight') ||
-        cls === '9' ||
-        cls.includes('9') ||
-        cls.includes('nine');
-      if (isEightOrNine) {
+      const cls = classFromLabel(data.admission_class);
+      if (cls === 8 || cls === 9) {
         if (!data.registration_no || data.registration_no.trim() === '') {
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
@@ -464,19 +459,9 @@ function getUserIdListFromSettings(
   settings: AdmissionSettings | null | undefined,
   admission_class?: string | null,
 ) {
-  if (!settings) return [];
-  const cls = String(admission_class || '')
-    .trim()
-    .toLowerCase();
-  if (cls === '6' || cls.includes('6') || cls.includes('six'))
-    return parseCsvString(settings.user_id_class6);
-  if (cls === '7' || cls.includes('7') || cls.includes('seven'))
-    return parseCsvString(settings.user_id_class7);
-  if (cls === '8' || cls.includes('8') || cls.includes('eight'))
-    return parseCsvString(settings.user_id_class8);
-  if (cls === '9' || cls.includes('9') || cls.includes('nine'))
-    return parseCsvString(settings.user_id_class9);
-  return [];
+  return parseCsvString(
+    settings?.class_settings?.[String(classFromLabel(admission_class))]?.user_id,
+  );
 }
 function parseCsvString(v: unknown): string[] {
   if (v === undefined || v === null) return [];
@@ -487,10 +472,7 @@ function parseCsvString(v: unknown): string[] {
     .filter(Boolean);
 }
 type AdmissionSettings = {
-  user_id_class6?: string | null;
-  user_id_class7?: string | null;
-  user_id_class8?: string | null;
-  user_id_class9?: string | null;
+  class_settings?: AdmissionClassSettings;
   [key: string]: unknown;
 };
 type FormProps = {
@@ -529,10 +511,10 @@ function Form({ id, settings, initialAdmissionRecord }: FormProps) {
   const [success, setSuccess] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const classGuidance: Record<
-    string,
+    number,
     Record<string, { instruction?: string; tooltip?: string }>
   > = {
-    sixx: {
+    6: {
       studentNameBn: {
         instruction: '(প্রাথমিক/জন্মনিবন্ধন সনদ অনুযায়ী)',
         tooltip: 'Enter your name as shown in Primary/Birth Registration Card in Bengali',
@@ -561,7 +543,7 @@ function Form({ id, settings, initialAdmissionRecord }: FormProps) {
           "Enter mother's name as shown in SSC Certificate/National ID Card in English capital letters",
       },
     },
-    seven: {
+    7: {
       studentNameBn: {
         instruction: '(ষষ্ঠ শ্রেণির প্রিন্ট‌আউট অনুযায়ী)',
         tooltip: 'Enter your name as it appears in your Class Six Printout in Bengali',
@@ -590,7 +572,7 @@ function Form({ id, settings, initialAdmissionRecord }: FormProps) {
           "Enter mother's name as it appears in Class Six Printout in English capital letters",
       },
     },
-    eight: {
+    8: {
       studentNameBn: {
         instruction: '(ষষ্ঠ শ্রেণির রেজিস্ট্রেশন কার্ড অনুযায়ী)',
         tooltip: 'Enter your name as it appears in your Class Six Registration Card in Bengali',
@@ -619,7 +601,7 @@ function Form({ id, settings, initialAdmissionRecord }: FormProps) {
           "Enter mother's name as it appears in Class Six Registration Card in English capital letters",
       },
     },
-    nine: {
+    9: {
       studentNameBn: {
         instruction: '(অষ্টম শ্রেণির প্রিন্ট আউট/ষষ্ঠ শ্রেণির রেজিস্ট্রেশন কার্ড অনুযায়ী)',
         tooltip:
@@ -700,39 +682,16 @@ function Form({ id, settings, initialAdmissionRecord }: FormProps) {
   const mother_profession = useWatch({ control, name: 'mother_profession' });
   const admission_user_id = useWatch({ control, name: 'admission_user_id' });
 
-  function getGuidance(fieldKey: string) {
-    const clsKey = normalizeClassKey(admission_class);
-    if (!clsKey)
-      return {
-        instruction: undefined as string | undefined,
-        tooltip: undefined as string | undefined,
-      };
-    const data = classGuidance[clsKey];
-    if (!data)
-      return {
-        instruction: undefined as string | undefined,
-        tooltip: undefined as string | undefined,
-      };
-    return (
-      data[fieldKey] || {
-        instruction: undefined as string | undefined,
-        tooltip: undefined as string | undefined,
-      }
-    );
-  }
-  function normalizeClassKey(c?: string | null) {
-    if (!c) return '';
-    const s = String(c).trim().toLowerCase();
-    if (s === '6' || s.includes('6') || s.includes('six')) return 'sixx';
-    if (s === '7' || s.includes('7') || s.includes('seven')) return 'seven';
-    if (s === '8' || s.includes('8') || s.includes('eight')) return 'eight';
-    if (s === '9' || s.includes('9') || s.includes('nine')) return 'nine';
-    return '';
+  function getGuidance(fieldKey: string): { instruction?: string; tooltip?: string } {
+    const cls = classFromLabel(admission_class);
+    if (cls === null) return {};
+    // Classes without their own texts get the birth-registration based ones (class 6).
+    return (classGuidance[cls] ?? classGuidance[6])[fieldKey] ?? {};
   }
 
   function isClassEightOrNine(c?: string | null) {
-    const k = normalizeClassKey(c);
-    return k === 'eight' || k === 'nine';
+    const cls = classFromLabel(c);
+    return cls === 8 || cls === 9;
   }
 
   const clearUpazilaOnDistrictChange = (upazilaField: keyof AdmissionFormData) => ({
@@ -1082,76 +1041,11 @@ function Form({ id, settings, initialAdmissionRecord }: FormProps) {
     if (!isClassEightOrNine(admission_class)) {
       setValue('registration_no', '', { shouldValidate: true });
     }
-    const list = getUserIdListFromSettings(admissionSettings, admission_class);
-    setUserIdOptions(list);
-    const cls = String(admission_class || '')
-      .trim()
-      .toLowerCase();
-    const getSetting = (k: string) => (admissionSettings as Record<string, unknown>)[k];
-    let listTypeTokens: string[] = [];
-    let serialRawTokens: string[] = [];
-    let user_id_list: string[] = [];
-    if (cls === '6' || cls.includes('6') || cls.includes('six')) {
-      listTypeTokens = parseCsvString(
-        getSetting('list_type_class6') ??
-          getSetting('listTypeClass6') ??
-          getSetting('list_type') ??
-          getSetting('listType'),
-      );
-      serialRawTokens = parseCsvString(
-        getSetting('serial_no_class6') ??
-          getSetting('serialNoClass6') ??
-          getSetting('serial_no') ??
-          getSetting('serialNo'),
-      );
-      user_id_list = getUserIdListFromSettings(admissionSettings, admission_class);
-    } else if (cls === '7' || cls.includes('7') || cls.includes('seven')) {
-      listTypeTokens = parseCsvString(
-        getSetting('list_type_class7') ??
-          getSetting('listTypeClass7') ??
-          getSetting('list_type') ??
-          getSetting('listType'),
-      );
-      serialRawTokens = parseCsvString(
-        getSetting('serial_no_class7') ??
-          getSetting('serialNoClass7') ??
-          getSetting('serial_no') ??
-          getSetting('serialNo'),
-      );
-      user_id_list = getUserIdListFromSettings(admissionSettings, admission_class);
-    } else if (cls === '8' || cls.includes('8') || cls.includes('eight')) {
-      listTypeTokens = parseCsvString(
-        getSetting('list_type_class8') ??
-          getSetting('listTypeClass8') ??
-          getSetting('list_type') ??
-          getSetting('listType'),
-      );
-      serialRawTokens = parseCsvString(
-        getSetting('serial_no_class8') ??
-          getSetting('serialNoClass8') ??
-          getSetting('serial_no') ??
-          getSetting('serialNo'),
-      );
-      user_id_list = getUserIdListFromSettings(admissionSettings, admission_class);
-    } else if (cls === '9' || cls.includes('9') || cls.includes('nine')) {
-      listTypeTokens = parseCsvString(
-        getSetting('list_type_class9') ??
-          getSetting('listTypeClass9') ??
-          getSetting('list_type') ??
-          getSetting('listType'),
-      );
-      serialRawTokens = parseCsvString(
-        getSetting('serial_no_class9') ??
-          getSetting('serialNoClass9') ??
-          getSetting('serial_no') ??
-          getSetting('serialNo'),
-      );
-      user_id_list = getUserIdListFromSettings(admissionSettings, admission_class);
-    } else {
-      listTypeTokens = parseCsvString(getSetting('list_type') ?? getSetting('listType'));
-      serialRawTokens = parseCsvString(getSetting('serial_no') ?? getSetting('serialNo'));
-      user_id_list = getUserIdListFromSettings(admissionSettings, admission_class);
-    }
+    const classSetting =
+      admissionSettings.class_settings?.[String(classFromLabel(admission_class))];
+    const listTypeTokens = parseCsvString(classSetting?.list_type);
+    const serialRawTokens = parseCsvString(classSetting?.serial_no);
+    const user_id_list = getUserIdListFromSettings(admissionSettings, admission_class);
 
     if (listTypeTokens.length) {
       setListTypeOptions(listTypeTokens);

@@ -35,16 +35,3 @@ export function duplicateLevel(
       l.section.toUpperCase() === section,
   );
 }
-
-/** Sections of a year that still lack a class teacher (classes × A/B). */
-export function unassigned(
-  levels: readonly Level[],
-  year: number,
-  classes: readonly number[],
-  sections: readonly string[],
-): string[] {
-  const have = new Set(
-    levels.filter((l) => l.year === year).map((l) => `${l.class_name}${l.section}`),
-  );
-  return classes.flatMap((c) => sections.map((s) => `${c}${s}`)).filter((k) => !have.has(k));
-}

@@ -4,6 +4,7 @@
  * Section, "Monthly fees up to", PDF, "N students · Due total", the dues table). Amounts are the
  * server's, parsed into paisa. Live data: GET /api/fee-reports/{collection,dues}[/pdf].
  */
+import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import { useQuery } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
@@ -17,7 +18,7 @@ import { Text } from '@/components/ui/Text';
 import { useToast } from '@/components/ui/Toast';
 import { mutationErrorMessage, plural } from '@/features/admin/errors';
 import { formatDay, todayYmd } from '@/features/holidays/model';
-import { MONTHS, SECTIONS } from '@/features/fees/model';
+import { MONTHS } from '@/features/fees/model';
 import { useFinanceKey } from '@/features/finance/queries';
 import {
   ClassSelect,
@@ -142,6 +143,7 @@ function Block({
 
 function Collection() {
   const { fees } = useApi();
+  const { label } = useSchoolClasses();
   const key = useFinanceKey();
   const pdf = usePdf();
   const [from, setFrom] = useState(`${new Date().getFullYear()}-01-01`);
@@ -204,7 +206,7 @@ function Collection() {
             loading={q.isPending}
             countLabel="Receipts"
             rows={(d?.by_class ?? []).map((c) => ({
-              label: `Class ${c.class}`,
+              label: label(c.class),
               count: c.count,
               amount: c.total,
             }))}
@@ -232,17 +234,18 @@ function Collection() {
 
 function Dues() {
   const { fees } = useApi();
+  const { realSections } = useSchoolClasses();
   const key = useFinanceKey();
   const pdf = usePdf();
   const [year, setYear] = useState(new Date().getFullYear());
-  const [cls, setCls] = useState(0);
+  const [cls, setCls] = useState<number | null>(null);
   const [section, setSection] = useState('');
   const [upto, setUpto] = useState(new Date().getMonth() + 1);
-  const params = { year, class: cls, section: section || undefined, upto_month: upto };
+  const params = { year, class: cls!, section: section || undefined, upto_month: upto };
   const q = useQuery({
     queryKey: key('fee-dues', params),
     queryFn: () => fees.dues(params),
-    enabled: cls > 0,
+    enabled: cls !== null,
   });
   const d = q.data;
   const money = (v: Paisa, cls2?: string) => <Money value={v} className={cls2} />;
@@ -306,17 +309,25 @@ function Dues() {
       <View className="flex-row flex-wrap items-end justify-between gap-3">
         <Filters>
           <YearSelect value={year} onChange={setYear} />
-          <ClassSelect value={cls} onChange={setCls} />
-          <LabeledSelect
-            label="Section"
-            value={section}
-            onChange={setSection}
-            className="w-24"
-            options={[
-              { value: '', label: 'All' },
-              ...SECTIONS.map((s) => ({ value: s, label: s })),
-            ]}
+          <ClassSelect
+            value={cls}
+            onChange={(c) => {
+              setCls(c);
+              setSection('');
+            }}
           />
+          {realSections(cls).length ? (
+            <LabeledSelect
+              label="Section"
+              value={section}
+              onChange={setSection}
+              className="w-24"
+              options={[
+                { value: '', label: 'All' },
+                ...realSections(cls).map((s) => ({ value: s, label: s })),
+              ]}
+            />
+          ) : null}
           <LabeledSelect
             label="Monthly fees up to"
             value={upto}
@@ -349,7 +360,7 @@ function Dues() {
           </Text>
         ) : null}
       </View>
-      {!cls ? (
+      {cls === null ? (
         <EmptyState message="Pick a class to list its dues." />
       ) : q.isError && !d ? (
         <ErrorState

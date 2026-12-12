@@ -20,6 +20,7 @@ export * from './exams';
 export * from './marks';
 export * from './marksheet-status';
 export * from './levels';
+export * from './school-classes';
 export * from './promotions';
 export * from './teacher-self';
 export * from './staff';

@@ -1,6 +1,6 @@
 import './NoticeBoard.css';
 import Link from '@/components/Link';
-import { getFileUrl } from '@/lib/backend';
+import { noticeHref, noticeTarget } from '@/lib/notice-link';
 import { fetchNotices } from '@/queries/notice.queries';
 
 export async function NoticeBoard() {
@@ -15,7 +15,7 @@ export async function NoticeBoard() {
               {(data ?? []).map((notice, index) => (
                 <li key={index} className="notice-item text-left">
                   <div className="notice-title">
-                    <a href={getFileUrl(notice.file) ?? '#'} target="_blank" rel="noreferrer">
+                    <a href={noticeHref(notice)} {...noticeTarget(notice)}>
                       {notice.title}
                     </a>
                   </div>

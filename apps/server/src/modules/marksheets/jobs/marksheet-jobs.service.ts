@@ -1463,9 +1463,9 @@ export class MarksheetJobsService {
         );
         const row = await this.prisma.marksheet_bundles.findUnique({
           where: whereKey,
-          select: { input_hash: true, r2_key: true },
+          select: { input_hash: true, r2_key: true, generated_at: true },
         });
-        if (row?.input_hash === hashAtStart && row.r2_key && (await headObject(row.r2_key))) {
+        if (row?.input_hash === hashAtStart && (await this.hash.isBundleObjectCurrent(row))) {
           if (await this.bundleJobStale(schoolId, examId, cls, year, bundleSection, hashAtStart)) {
             await deferBundle();
             logger.info('[marksheet] job(bundle): DEFER after skip (concurrent edit)', {

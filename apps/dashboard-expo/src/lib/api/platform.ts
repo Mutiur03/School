@@ -9,7 +9,9 @@
  * This client is only constructed in platform mode (see ApiProvider), so a school session never
  * even holds these functions.
  */
+import type { SchoolClass } from '@school/shared-schemas';
 import type { ApiClient } from './client';
+import { parsePlatformSchoolClasses, type PlatformSchoolClass } from './school-classes';
 import { normalizeSchoolCode } from './school-codes';
 import { ApiError } from './errors';
 import {
@@ -43,6 +45,7 @@ export const PLATFORM_PATHS = {
   examTypes: '/api/platform/exam-types',
   examType: (id: number) => `/api/platform/exam-types/${id}`,
   schoolExamTypes: (schoolId: number) => `/api/platform/schools/${schoolId}/exam-types`,
+  schoolClasses: (schoolId: number) => `/api/platform/schools/${schoolId}/classes`,
 } as const;
 
 /** Ids go into paths: only positive integers, never a string from a URL param as-is. */
@@ -500,6 +503,23 @@ export function createPlatformApi(client: ApiClient, fetchImpl?: typeof fetch) {
     },
     async deleteExamType(id: number): Promise<void> {
       await client.delete<unknown>(PLATFORM_PATHS.examType(assertId(id, 'exam type')));
+    },
+    async listSchoolClasses(
+      schoolId: number,
+      signal?: AbortSignal,
+    ): Promise<PlatformSchoolClass[]> {
+      return parsePlatformSchoolClasses(
+        await client.get<unknown>(PLATFORM_PATHS.schoolClasses(assertId(schoolId, 'school')), {
+          signal,
+        }),
+      );
+    },
+    /** Replaces the school's whole class list; 400 when a class/section with students is removed. */
+    async saveSchoolClasses(schoolId: number, classes: SchoolClass[]): Promise<void> {
+      await client.put<unknown>(
+        PLATFORM_PATHS.schoolClasses(assertId(schoolId, 'school')),
+        classes,
+      );
     },
     async setSchoolExamTypes(schoolId: number, examTypeIds: number[]): Promise<void> {
       await client.put<unknown>(PLATFORM_PATHS.schoolExamTypes(assertId(schoolId, 'school')), {

@@ -123,7 +123,7 @@ export class StudentService {
       school_id: schoolId,
       year,
       ...(classList.length ? { class: { in: classList } } : {}),
-      ...(sectionList.length ? { section: { in: sectionList } } : {}),
+      ...(sectionList.length ? { section: { in: sectionList, mode: 'insensitive' as const } } : {}),
       ...(groupList.length ? { group: { in: groupList } } : {}),
       ...(roll !== undefined ? { roll } : {}),
       ...(fourthIds.length || wantsNoFourth
@@ -185,7 +185,9 @@ export class StudentService {
       ...new Set(
         allOptions
           .filter(
-            (o) => inClasses(o.class) && (!sectionList.length || sectionList.includes(o.section)),
+            (o) =>
+              inClasses(o.class) &&
+              (!sectionList.length || sectionList.includes(o.section.trim().toUpperCase())),
           )
           .map((o) => o.roll),
       ),

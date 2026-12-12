@@ -37,6 +37,7 @@ import {
   createExamsApi,
   createMarksApi,
   createLevelsApi,
+  createSchoolClassesApi,
   createPromotionsApi,
   createTeacherSelfApi,
   createTeachersApi,
@@ -74,6 +75,7 @@ import {
   type ExamsApi,
   type MarksApi,
   type LevelsApi,
+  type SchoolClassesApi,
   type PromotionsApi,
   type TeacherSelfApi,
   type TeachersApi,
@@ -110,6 +112,7 @@ export interface ApiContextValue {
   exams: ExamsApi;
   marks: MarksApi;
   levels: LevelsApi;
+  schoolClasses: SchoolClassesApi;
   promotions: PromotionsApi;
   teacherSelf: TeacherSelfApi;
   staff: StaffApi;
@@ -192,6 +195,7 @@ export function ApiProvider({
       exams: createExamsApi(client),
       marks: createMarksApi(client),
       levels: createLevelsApi(client),
+      schoolClasses: createSchoolClassesApi(client),
       promotions: createPromotionsApi(client),
       teacherSelf: createTeacherSelfApi(client),
       staff: createStaffApi(client),

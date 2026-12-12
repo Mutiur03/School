@@ -24,7 +24,10 @@ const prisma = {
   student_enrollments: { findMany },
   exams: { findMany: jest.fn<Fn>().mockResolvedValue([]) },
 } as unknown as PrismaClient;
-const service = new FinalResultService(prisma);
+const schoolClasses = {
+  findAll: async () => [6, 7, 8, 9, 10].map((c) => ({ class: c, sections: ['A', 'B'] })),
+};
+const service = new FinalResultService(prisma, schoolClasses as any);
 
 const result = (enrollmentId: number, classLevel: number, position: number) => ({
   enrollmentId,

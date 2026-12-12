@@ -3,6 +3,7 @@
  * kept pure so it is unit-tested. Validation mirrors createExamSchema, plus the date order the
  * web form enforces through its date pickers.
  */
+import { classLabel } from '@school/shared-schemas';
 import type { Exam, ExamInput, ExamType } from '@/lib/api';
 
 export type ExamStatusFilter = 'all' | 'draft' | 'published' | 'year-end';
@@ -144,5 +145,8 @@ export function formatExamRange(e: Pick<Exam, 'start_date' | 'end_date'>): strin
   return `${formatYmd(e.start_date)} – ${formatYmd(e.end_date)}`;
 }
 
-export const classList = (levels: readonly number[]) =>
-  levels.length ? levels.map((c) => `Class ${c}`).join(', ') : '—';
+/** "Class Six, Class Seven"; pass the school's `label` for its own class names. */
+export const classList = (
+  levels: readonly number[],
+  label: (cls: number) => string = (c) => classLabel(c),
+) => (levels.length ? levels.map(label).join(', ') : '—');

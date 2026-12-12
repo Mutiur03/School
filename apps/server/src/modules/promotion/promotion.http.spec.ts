@@ -126,7 +126,7 @@ test('GET final-result?classes=x → 400', async () => {
 
 test.each([
   [{}, 'rules must be an array'],
-  [{ rules: [{ class: 5, max_failed: 0 }] }, 'class must be one of the following values'],
+  [{ rules: [{ class: 13, max_failed: 0 }] }, 'Invalid class'],
   [{ rules: [{ class: 6, max_failed: 99 }] }, 'max_failed must not be greater than 15'],
   [{ rules: [], school_id: 2 }, 'property school_id should not exist'],
 ])('PUT pass-rules %j → 400', async (payload, message) => {

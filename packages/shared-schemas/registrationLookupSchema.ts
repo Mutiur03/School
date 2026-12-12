@@ -23,10 +23,7 @@ export const registrationLookupSchema = z
         .string()
         .min(1, 'Year is required')
         .regex(/^\d{4}$/, 'Year must be a 4-digit year'),
-      section: z
-        .string()
-        .min(1, 'Section is required')
-        .regex(SECTION, 'Section must be a single letter (A-Z)'),
+      section: z.string().trim().regex(SECTION, 'Invalid section'),
       roll: z
         .string()
         .min(1, 'Roll is required')
