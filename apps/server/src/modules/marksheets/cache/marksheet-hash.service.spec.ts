@@ -7,6 +7,7 @@ type Fn = (...args: any[]) => Promise<any>;
 jest.unstable_mockModule('@/config/r2.js', () => ({
   headObject: jest.fn<Fn>().mockResolvedValue(true),
   headObjectEtag: jest.fn<Fn>().mockResolvedValue('etag'),
+  headObjectModified: jest.fn<Fn>().mockResolvedValue(new Date()),
 }));
 jest.unstable_mockModule('@/config/prisma.js', () => ({ prisma: {} }));
 const { MarksheetHashService } = await import('./marksheet-hash.service.js');
@@ -96,5 +97,43 @@ describe('isSessionCacheFresh', () => {
     });
     expect(await service.isSessionCacheFresh(S, 2026, 0, 'h')).toEqual({ r2_key: 'k' });
     expect(await service.isSessionCacheFresh(S, 2026, 0, 'other')).toBeNull();
+  });
+});
+
+describe('isBundleObjectCurrent', () => {
+  const built = new Date('2026-11-16T11:04:57Z');
+  const modifiedAt = async (d: Date | null) => {
+    const r2 = await import('@/config/r2.js');
+    (r2.headObjectModified as jest.Mock<Fn>).mockResolvedValueOnce(d);
+  };
+
+  it('is current when the file was written just before the row recorded the build', async () => {
+    await modifiedAt(new Date(built.getTime() - 3_000));
+    expect(await service.isBundleObjectCurrent({ r2_key: 'k', generated_at: built })).toBe(true);
+  });
+
+  it('is stale when the file predates the build the row claims (replaced or restored)', async () => {
+    await modifiedAt(new Date('2026-11-15T05:48:42Z'));
+    expect(await service.isBundleObjectCurrent({ r2_key: 'k', generated_at: built })).toBe(false);
+  });
+
+  it('is stale when the file is missing, and needs a key', async () => {
+    await modifiedAt(null);
+    expect(await service.isBundleObjectCurrent({ r2_key: 'k', generated_at: built })).toBe(false);
+    expect(await service.isBundleObjectCurrent({ r2_key: null, generated_at: built })).toBe(false);
+  });
+
+  it('a row with no recorded build time only needs the file to exist', async () => {
+    await modifiedAt(new Date('2020-01-01T00:00:00Z'));
+    expect(await service.isBundleObjectCurrent({ r2_key: 'k', generated_at: null })).toBe(true);
+  });
+
+  it('a matching hash is not enough: isBundleCacheFresh rejects an outdated file', async () => {
+    const hash = await service.computeBundleHash(S, 1, 6, 2026, 'ALL');
+    const row = { status: 'ready', input_hash: hash, r2_key: 'k', generated_at: built };
+    await modifiedAt(new Date(built.getTime() - 1_000));
+    expect(await service.isBundleCacheFresh(S, 1, 6, 2026, 'ALL', row)).toBe(true);
+    await modifiedAt(new Date('2026-11-15T05:48:42Z'));
+    expect(await service.isBundleCacheFresh(S, 1, 6, 2026, 'ALL', row)).toBe(false);
   });
 });

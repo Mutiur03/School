@@ -17,6 +17,7 @@ const r2 = {
   getFileBuffer: jest.fn<Fn>().mockResolvedValue(Buffer.from('%PDF')),
   getDownloadUrl: jest.fn<Fn>().mockResolvedValue('https://cdn.test/key.pdf'),
   headObject: jest.fn<Fn>().mockResolvedValue(true),
+  headObjectModified: jest.fn<Fn>().mockResolvedValue(new Date()),
 };
 jest.unstable_mockModule('@/config/r2.js', () => r2);
 jest.unstable_mockModule('@/config/prisma.js', () => ({ prisma: {} }));

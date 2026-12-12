@@ -7,7 +7,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { PrismaClient } from '@/generated/prisma/client.js';
-import { getDownloadUrl, getFileBuffer, headObject } from '@/config/r2.js';
+import { getDownloadUrl, getFileBuffer } from '@/config/r2.js';
 import { isExamFrozen } from '@/modules/exam-type/exam-year-end.js';
 import logger from '@/utils/logger.js';
 import {
@@ -689,12 +689,11 @@ export class MarksheetCacheService {
     const tryServeFresh = async (): Promise<{ url: string } | null> => {
       const row = await this.prisma.marksheet_bundles.findUnique({
         where: whereKey,
-        select: { status: true, input_hash: true, r2_key: true, error: true },
+        select: { status: true, input_hash: true, r2_key: true, error: true, generated_at: true },
       });
       if (!(await this.hash.isBundleCacheFresh(schoolId, examId, cls, year, bundleSection, row))) {
         return null;
       }
-      if (!(await headObject(row!.r2_key!))) return null;
       return { url: withCacheBust(await getDownloadUrl(row!.r2_key!), row!.input_hash) };
     };
 
