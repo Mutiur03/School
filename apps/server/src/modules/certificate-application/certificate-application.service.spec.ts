@@ -145,7 +145,9 @@ describe('applicationContent / renderApplicationPdf', () => {
     const c = applicationContent(app, school, DAY);
     expect(c.date).toBe('১২/১২/২০২৬');
     expect(c.to).toEqual(['প্রধান শিক্ষক,', 'টেস্ট বিদ্যালয়,', 'পাঁচবিবি, জয়পুরহাট।']);
-    expect(c.subject).toBe('বিষয়: এসএসসি একাডেমিক ট্রান্সক্রিপ্ট ও সনদপত্র-এর জন্য আবেদন।');
+    expect(c.subject).toBe(
+      'বিষয়: এসএসসি একাডেমিক ট্রান্সক্রিপ্ট/নম্বরপত্র ও সনদপত্র-এর জন্য আবেদন।',
+    );
     expect(c.body).toContain('আমার ছেলের এসএসসি');
     expect(c.info).toContainEqual(['ছাত্রের নাম', 'আতাউর রহমান']);
     expect(c.info).toContainEqual(['রোল নম্বর', '১২৩৪৫৬']);
@@ -185,6 +187,12 @@ describe('applicationContent / renderApplicationPdf', () => {
     );
     expect(c.body).toContain('আমার নাতির এসএসসি');
     expect(c.applicant).toBe('জামাল উদ্দিন');
+  });
+
+  it('self: student signs with own name', () => {
+    const c = applicationContent({ ...app, applicant_relation: 'self' }, school, DAY);
+    expect(c.body).toContain('বিনীত নিবেদন এই যে, আমার এসএসসি');
+    expect(c.applicant).toBe('আতাউর রহমান');
   });
 
   it('renders a one-page PDF with the Bangla font embedded', async () => {

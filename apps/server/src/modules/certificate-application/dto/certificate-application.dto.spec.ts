@@ -35,6 +35,11 @@ describe('certificate application body', () => {
     );
   });
 
+  it('self: student applies without a separate name', () => {
+    const self = { ...valid, applicant_relation: 'self' };
+    expect(pipe.transform({ ...self, applicant_name_bn: 'জামাল' })).toEqual(self);
+  });
+
   it('father: drops a stale applicant name', () => {
     expect(pipe.transform({ ...valid, applicant_name_bn: 'জামাল' })).not.toHaveProperty(
       'applicant_name_bn',
@@ -58,11 +63,9 @@ describe('certificate application body', () => {
     [{ ...valid, applicant_id_type: 'passport' }],
     [{ ...valid, applicant_id_type: undefined }],
     [{ ...valid, exam: '6' }],
-    [{ ...valid, exam: 'JSC', passing_year: 2022 }],
     [{ ...valid, roll: undefined }],
     [{ ...valid, roll: '12' }],
     [{ ...valid, registration_no: '12' }],
-    [{ ...valid, applicant_relation: 'self' }],
     [{ ...valid, applicant_relation: 'uncle' }],
     [{ ...valid, documents: [] }],
     [{ ...valid, documents: ['x'] }],

@@ -12,20 +12,14 @@ import {
 /** Application to the headmaster for the documents of a board exam the student passed. */
 export const APPLICATION_EXAMS = ['SSC', 'JSC'] as const;
 export const APPLICATION_FIRST_YEAR = 1980;
-/** JSC was held from 2010 through 2020. */
-export const APPLICATION_JSC_YEARS = [2010, 2020] as const;
 export const APPLICATION_GENDERS = ['Male', 'Female'] as const;
 
-/** Exams that were held in a passing year. */
-export const applicationExamOptions = (year: number): string[] =>
-  year >= APPLICATION_JSC_YEARS[0] && year <= APPLICATION_JSC_YEARS[1] ? ['SSC', 'JSC'] : ['SSC'];
-
-/** Documents one can apply for (একাডেমিক ট্রান্সক্রিপ্ট, সনদপত্র). */
+/** Documents one can apply for (একাডেমিক ট্রান্সক্রিপ্ট/নম্বরপত্র, সনদপত্র). */
 export const APPLICATION_DOCUMENTS = ['transcript', 'certificate'] as const;
 export type ApplicationDocument = (typeof APPLICATION_DOCUMENTS)[number];
 export const APPLICATION_DOCUMENT_LABELS: Record<ApplicationDocument, { en: string; bn: string }> =
   {
-    transcript: { en: 'Academic transcript', bn: 'একাডেমিক ট্রান্সক্রিপ্ট' },
+    transcript: { en: 'Academic transcript', bn: 'একাডেমিক ট্রান্সক্রিপ্ট/নম্বরপত্র' },
     certificate: { en: 'Certificate', bn: 'সনদপত্র' },
   };
 
@@ -37,8 +31,9 @@ export const APPLICANT_ID_TYPE_LABELS: Record<ApplicantIdType, { en: string; bn:
   birth_reg: { en: 'Birth registration', bn: 'জন্মনিবন্ধন' },
 };
 
-/** Who signs the application: a parent, sibling or grandparent of the student (never the student). */
+/** Who signs the application: the student, or a parent, sibling or grandparent of the student. */
 export const APPLICANT_RELATIONS = [
+  'self',
   'father',
   'mother',
   'brother',
@@ -50,6 +45,7 @@ export const APPLICANT_RELATIONS = [
 ] as const;
 export type ApplicantRelation = (typeof APPLICANT_RELATIONS)[number];
 export const APPLICANT_RELATION_LABELS: Record<ApplicantRelation, { en: string; bn: string }> = {
+  self: { en: 'Student (self)', bn: 'নিজ' },
   father: { en: 'Father', bn: 'পিতা' },
   mother: { en: 'Mother', bn: 'মাতা' },
   brother: { en: 'Brother', bn: 'ভাই' },
@@ -59,8 +55,9 @@ export const APPLICANT_RELATION_LABELS: Record<ApplicantRelation, { en: string; 
   nana: { en: "Grandfather (mother's side)", bn: 'নানা' },
   nani: { en: "Grandmother (mother's side)", bn: 'নানি' },
 };
-/** Father and mother are already named on the form; everyone else gives their own name. */
-export const applicantNeedsName = (r: ApplicantRelation) => r !== 'father' && r !== 'mother';
+/** Student, father and mother are already named on the form; everyone else gives their own name. */
+export const applicantNeedsName = (r: ApplicantRelation) =>
+  r !== 'self' && r !== 'father' && r !== 'mother';
 
 const banglaName = (label: string) =>
   z
@@ -85,8 +82,8 @@ const place = (label: string) =>
     .regex(ADDRESS_TEXT, `Select a valid ${label.toLowerCase()}`);
 
 /**
- * Bangla only: the PDF is a Bangla letter. A father/mother applicant is named by the father/mother
- * name, anyone else gives their own; address, mobile and NID are the applicant's.
+ * Bangla only: the PDF is a Bangla letter. A self/father/mother applicant is named by the
+ * student/father/mother name, anyone else gives their own; address, mobile and NID are the applicant's.
  */
 export const certificateApplicationSchema = z
   .object({
@@ -138,13 +135,6 @@ export const certificateApplicationSchema = z
           : 'NID must be 10, 13 or 17 digits',
       });
     }
-    if (!applicationExamOptions(d.passing_year).includes(d.exam)) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['exam'],
-        message: `Not held in ${d.passing_year}`,
-      });
-    }
     if (!applicantNeedsName(d.applicant_relation)) return;
     const name = banglaName("Applicant's name").safeParse(d.applicant_name_bn ?? '');
     if (!name.success) {
@@ -155,7 +145,7 @@ export const certificateApplicationSchema = z
       });
     }
   })
-  // Father/mother use the name above; drop one left over from an earlier choice.
+  // Self/father/mother use a name above; drop one left over from an earlier choice.
   .transform(({ applicant_name_bn, ...d }) =>
     applicantNeedsName(d.applicant_relation) ? { ...d, applicant_name_bn } : d,
   );

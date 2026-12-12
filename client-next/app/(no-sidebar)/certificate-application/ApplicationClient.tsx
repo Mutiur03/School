@@ -15,9 +15,9 @@ import {
   APPLICATION_DOCUMENTS,
   APPLICATION_DOCUMENT_LABELS,
   APPLICATION_FIRST_YEAR,
+  APPLICATION_EXAMS,
   APPLICATION_GENDERS,
   applicantNeedsName,
-  applicationExamOptions,
   certificateApplicationSchema,
   districts,
   filterBanglaInput,
@@ -97,13 +97,6 @@ export default function ApplicationClient({
     defaultValues: blank(askGender),
   });
 
-  const year = Number(useWatch({ control, name: 'passing_year' }));
-  const exam = useWatch({ control, name: 'exam' });
-  const examOptions = useMemo(() => applicationExamOptions(year), [year]);
-  useEffect(() => {
-    if (!examOptions.includes(exam)) setValue('exam', 'SSC');
-  }, [examOptions, exam, setValue]);
-
   const relation = useWatch({ control, name: 'applicant_relation' });
   const idType = useWatch({ control, name: 'applicant_id_type' });
   const studentName = useWatch({ control, name: 'student_name_bn' });
@@ -159,7 +152,6 @@ export default function ApplicationClient({
     label: string,
     filter: (v: string) => string,
     extra: React.InputHTMLAttributes<HTMLInputElement> = {},
-    hint?: string,
   ) => {
     const registration = register(name, { setValueAs: (v) => filter(String(v ?? '')).trim() });
     return (
@@ -172,10 +164,7 @@ export default function ApplicationClient({
           className={INPUT}
           spellCheck={false}
           aria-invalid={!!errors[name]}
-          aria-describedby={
-            [hint && `${name}-hint`, errors[name] && `${name}-error`].filter(Boolean).join(' ') ||
-            undefined
-          }
+          aria-describedby={errors[name] ? `${name}-error` : undefined}
           {...extra}
           {...registration}
           onInput={(e) => {
@@ -185,11 +174,6 @@ export default function ApplicationClient({
             if (next !== input.value) input.value = next;
           }}
         />
-        {hint && (
-          <p id={`${name}-hint`} className="text-muted-foreground mt-1 text-xs leading-4">
-            {hint}
-          </p>
-        )}
         {err(name)}
       </div>
     );
@@ -212,14 +196,9 @@ export default function ApplicationClient({
     </div>
   );
 
-  // Titled group of fields; groups are divided by a hairline, not boxed.
-  const group = (title: string, children: React.ReactNode) => (
-    <div
-      role="group"
-      aria-label={title}
-      className="grid gap-x-4 gap-y-5 border-t border-slate-200 pt-7 first:border-t-0 first:pt-0 sm:grid-cols-2"
-    >
-      <h2 className="text-sm font-semibold text-slate-900 sm:col-span-2">{title}</h2>
+  // Group of fields; groups are divided by a hairline, not boxed.
+  const group = (children: React.ReactNode) => (
+    <div className="grid gap-x-4 gap-y-5 border-t border-slate-200 pt-7 first:border-t-0 first:pt-0 sm:grid-cols-2">
       {children}
     </div>
   );
@@ -260,9 +239,8 @@ export default function ApplicationClient({
           noValidate
         >
           {group(
-            'যা প্রয়োজন (Documents)',
             <fieldset className="sm:col-span-2" aria-describedby="documents-error">
-              <legend className="sr-only">Documents you are applying for</legend>
+              {/* <legend className="sr-only">যে কাগজের জন্য আবেদন</legend> */}
               <div className="flex flex-wrap gap-x-6 gap-y-2">
                 {APPLICATION_DOCUMENTS.map((d) => (
                   <label key={d} className="flex items-center gap-2 text-sm text-slate-800">
@@ -272,7 +250,7 @@ export default function ApplicationClient({
                       className="h-4 w-4 accent-blue-600"
                       {...register('documents')}
                     />
-                    {APPLICATION_DOCUMENT_LABELS[d].bn} ({APPLICATION_DOCUMENT_LABELS[d].en})
+                    {APPLICATION_DOCUMENT_LABELS[d].bn}
                   </label>
                 ))}
               </div>
@@ -281,27 +259,25 @@ export default function ApplicationClient({
           )}
 
           {group(
-            'পরীক্ষা (Exam)',
             <>
               {select(
                 'exam',
-                'Exam',
-                examOptions.map((o) => [o, o]),
+                'পরীক্ষার নাম',
+                APPLICATION_EXAMS.map((o) => [o, o]),
               )}
               {select(
                 'passing_year',
-                'Passing year',
+                'পাশের সাল',
                 YEARS.map((y) => [String(y), String(y)]),
               )}
-              {text('roll', 'Roll number', digits(6), { inputMode: 'numeric' })}
-              {text('registration_no', 'Registration number', digits(10), {
+              {text('roll', 'রোল নম্বর', digits(6), { inputMode: 'numeric' })}
+              {text('registration_no', 'রেজিস্ট্রেশন নম্বর', digits(10), {
                 inputMode: 'numeric',
               })}
             </>,
           )}
 
           {group(
-            'শিক্ষার্থী (Student)',
             <>
               {text('student_name_bn', 'শিক্ষার্থীর নাম', filterBanglaInput)}
               {text('father_name_bn', 'পিতার নাম', filterBanglaInput)}
@@ -309,28 +285,24 @@ export default function ApplicationClient({
               {askGender &&
                 select(
                   'gender',
-                  'Gender',
-                  APPLICATION_GENDERS.map((g) => [g, g]),
+                  'লিঙ্গ',
+                  APPLICATION_GENDERS.map((g) => [g, g === 'Male' ? 'ছেলে' : 'মেয়ে']),
                 )}
             </>,
           )}
 
           {group(
-            'আবেদনকারী (Applicant)',
             <>
               {select(
                 'applicant_relation',
-                'Who is applying?',
-                APPLICANT_RELATIONS.map((r) => [
-                  r,
-                  `${APPLICANT_RELATION_LABELS[r].bn} (${APPLICANT_RELATION_LABELS[r].en})`,
-                ]),
+                'আবেদনকারীর সাথে সম্পর্ক?',
+                APPLICANT_RELATIONS.map((r) => [r, APPLICANT_RELATION_LABELS[r].bn]),
               )}
               {applicantNeedsName(relation) &&
                 text('applicant_name_bn', 'আবেদনকারীর নাম', filterBanglaInput)}
               <div>
                 <label htmlFor="address_district" className={LABEL}>
-                  District <span className="text-destructive">*</span>
+                  জেলা <span className="text-destructive">*</span>
                 </label>
                 <select
                   id="address_district"
@@ -340,10 +312,10 @@ export default function ApplicationClient({
                     onChange: () => setValue('address_upazila', ''),
                   })}
                 >
-                  <option value="">Select District</option>
+                  <option value="">জেলা নির্বাচন করুন</option>
                   {districts.map((d) => (
                     <option key={d.id} value={d.id}>
-                      {d.bn} ({d.name})
+                      {d.bn}
                     </option>
                   ))}
                 </select>
@@ -351,7 +323,7 @@ export default function ApplicationClient({
               </div>
               <div>
                 <label htmlFor="address_upazila" className={LABEL}>
-                  Upazila/Thana <span className="text-destructive">*</span>
+                  উপজেলা/থানা <span className="text-destructive">*</span>
                 </label>
                 <select
                   id="address_upazila"
@@ -360,10 +332,10 @@ export default function ApplicationClient({
                   aria-invalid={!!errors.address_upazila}
                   {...register('address_upazila')}
                 >
-                  <option value="">Select Upazila/Thana</option>
+                  <option value="">উপজেলা/থানা নির্বাচন করুন</option>
                   {districtUpazilas.map((u) => (
                     <option key={u.id} value={u.id}>
-                      {u.bn} ({u.name})
+                      {u.bn}
                     </option>
                   ))}
                 </select>
@@ -371,24 +343,20 @@ export default function ApplicationClient({
               </div>
               {text('address_post_office_bn', 'ডাকঘর', filterBanglaInput)}
               {text('address_village_road_bn', 'গ্রাম/রাস্তা/বাড়ি নং', filterBanglaInput)}
-              {text('mobile', 'Mobile number', digits(11), {
+              {text('mobile', 'মোবাইল নম্বর', digits(11), {
                 inputMode: 'tel',
                 autoComplete: 'tel',
               })}
               {select(
                 'applicant_id_type',
-                "Applicant's ID",
-                APPLICANT_ID_TYPES.map((t) => [
-                  t,
-                  `${APPLICANT_ID_TYPE_LABELS[t].bn} (${APPLICANT_ID_TYPE_LABELS[t].en})`,
-                ]),
+                'আবেদনকারীর পরিচয়পত্র',
+                APPLICANT_ID_TYPES.map((t) => [t, APPLICANT_ID_TYPE_LABELS[t].bn]),
               )}
               {text(
                 'applicant_id_no',
-                idType === 'birth_reg' ? 'Birth registration number' : 'NID number',
+                idType === 'birth_reg' ? 'জন্মনিবন্ধন নম্বর' : 'এনআইডি নম্বর',
                 digits(17),
                 { inputMode: 'numeric' },
-                idType === 'birth_reg' ? '17 digits.' : '10, 13 or 17 digits.',
               )}
             </>,
           )}

@@ -43,8 +43,9 @@ export function applicationContent(d: CertificateApplicationData, s: School, cre
   const docs = listBn(d.documents.map((k) => APPLICATION_DOCUMENT_LABELS[k].bn));
   // Possessive: ছাত্রের / ছাত্রীর.
   const student = male ? 'ছাত্রের' : 'ছাত্রীর';
-  // "আমার ছেলের" (parent), "আমার ভাইয়ের" (sibling), "আমার নাতির" (grandparent).
+  // "আমার" (self), "আমার ছেলের" (parent), "আমার ভাইয়ের" (sibling), "আমার নাতির" (grandparent).
   const kin = {
+    self: '',
     father: male ? 'ছেলের' : 'মেয়ের',
     mother: male ? 'ছেলের' : 'মেয়ের',
     brother: male ? 'ভাইয়ের' : 'বোনের',
@@ -55,13 +56,15 @@ export function applicationContent(d: CertificateApplicationData, s: School, cre
     nani: male ? 'নাতির' : 'নাতনির',
   }[d.applicant_relation];
   const applicant =
-    d.applicant_relation === 'father'
-      ? d.father_name_bn
-      : d.applicant_relation === 'mother'
-        ? d.mother_name_bn
-        : 'applicant_name_bn' in d
-          ? (d.applicant_name_bn ?? '')
-          : '';
+    d.applicant_relation === 'self'
+      ? d.student_name_bn
+      : d.applicant_relation === 'father'
+        ? d.father_name_bn
+        : d.applicant_relation === 'mother'
+          ? d.mother_name_bn
+          : 'applicant_name_bn' in d
+            ? (d.applicant_name_bn ?? '')
+            : '';
   const [upazila, district] = placeBn(d.address_upazila, d.address_district);
   const idLabel = APPLICANT_ID_TYPE_LABELS[d.applicant_id_type].bn;
   return {
@@ -80,7 +83,7 @@ export function applicationContent(d: CertificateApplicationData, s: School, cre
       `${placeBn(s.upazila, s.district).join(', ')}।`,
     ],
     subject: `বিষয়: ${exam} ${docs}-এর জন্য আবেদন।`,
-    body: `বিনীত নিবেদন এই যে, আমার ${kin} ${exam} ${docs} উত্তোলন করা প্রয়োজন। নিচে প্রয়োজনীয় তথ্য উল্লেখ করা হলো। বিষয়টি সদয় বিবেচনাপূর্বক ${docs} প্রদানে আপনার একান্ত মর্জি হয়।`,
+    body: `বিনীত নিবেদন এই যে, ${['আমার', kin].filter(Boolean).join(' ')} ${exam} ${docs} উত্তোলন করা প্রয়োজন। নিচে প্রয়োজনীয় তথ্য উল্লেখ করা হলো। বিষয়টি সদয় বিবেচনাপূর্বক ${docs} প্রদানে আপনার একান্ত মর্জি হয়।`,
     info: [
       [`${student} নাম`, d.student_name_bn],
       ['পিতা', d.father_name_bn],
