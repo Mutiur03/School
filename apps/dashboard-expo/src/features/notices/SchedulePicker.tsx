@@ -8,11 +8,11 @@ import { Icon } from '@/components/ui/Icon';
 import { Input } from '@/components/ui/Input';
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock } from '@/components/ui/icons';
 import { Text } from '@/components/ui/Text';
-import { todayYmd } from '@/features/holidays/model';
 import { cn } from '@/lib/utils';
 import {
   clampTime,
   clockText,
+  dhakaYmd,
   fromClock,
   minTime,
   MONTH_NAMES,
@@ -40,7 +40,7 @@ export function SchedulePicker({
   onTime: (hhmm: string) => void;
   invalid?: boolean;
 }) {
-  const today = todayYmd();
+  const today = dhakaYmd();
   const [shown, setShown] = useState(() => monthOf(date || today));
   const current = monthOf(today);
   const atCurrent = shown.year === current.year && shown.month === current.month;
@@ -134,6 +134,9 @@ export function SchedulePicker({
           <Icon icon={Clock} size={14} color="mutedForeground" />
           <Text size="sm" weight="semibold" color="heading">
             Time
+          </Text>
+          <Text size="xs" color="mutedForeground">
+            Bangladesh time
           </Text>
         </View>
         <View className="flex-row flex-wrap items-center gap-x-5 gap-y-3">

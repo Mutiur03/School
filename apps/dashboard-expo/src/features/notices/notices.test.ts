@@ -16,6 +16,7 @@ import {
   filterNotices,
   groupNotices,
   isScheduled,
+  noticeDay,
   noticeSummary,
   classTexted,
   recipientWhere,
@@ -196,6 +197,11 @@ describe('notice writer', () => {
     assert.equal(timeLabel('18:00'), '6:00 PM');
     const d = { when: 'later' as const, created_at: '2026-12-28', time: '14:00' };
     assert.equal(clockTime({ created_at: publishAt(d) }), '14:00');
+    // 8 PM is Bangladesh time (UTC+6), whatever time zone the device is in.
+    assert.equal(publishAt({ ...d, time: '20:00' }), '2026-12-28T14:00:00.000Z');
+    assert.equal(clockTime({ created_at: '2026-12-28T14:00:00.000Z' }), '20:00');
+    // 19:00 UTC is already the next day in Dhaka.
+    assert.equal(noticeDay({ created_at: '2026-12-28T19:00:00Z' }), '2026-12-29');
     assert.equal(publishAt({ ...d, when: 'now' }), '');
     assert.equal(publishAt({ ...d, time: '' }), '');
     assert.equal(draftFrom(n(5, at(NOW + 3 * DAY)), NOW).time, clockTime(n(5, at(NOW + 3 * DAY))));

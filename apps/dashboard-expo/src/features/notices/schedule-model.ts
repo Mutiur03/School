@@ -1,8 +1,39 @@
 /**
  * Pure helpers for the notice scheduler (SchedulePicker): the month grid, month stepping and the
- * hour / minute / AM-PM clock. Days are `YYYY-MM-DD`, times `HH:MM` (24 hour), both in local time.
+ * hour / minute / AM-PM clock. Days are `YYYY-MM-DD`, times `HH:MM` (24 hour), both in Bangladesh
+ * time (UTC+6, no daylight saving), whatever the device's own time zone is.
  */
 const pad = (n: number) => String(n).padStart(2, '0');
+
+const DHAKA_MS = 6 * 3_600_000;
+
+/** Calendar and clock fields of a moment in Bangladesh time. */
+export function dhaka(ms: number) {
+  const d = new Date(ms + DHAKA_MS);
+  return {
+    y: d.getUTCFullYear(),
+    m0: d.getUTCMonth(),
+    d: d.getUTCDate(),
+    wd: d.getUTCDay(),
+    h: d.getUTCHours(),
+    min: d.getUTCMinutes(),
+  };
+}
+
+/** The day (`YYYY-MM-DD`) a moment falls on in Bangladesh. */
+export const dhakaYmd = (ms = Date.now()) => {
+  const t = dhaka(ms);
+  return `${t.y}-${pad(t.m0 + 1)}-${pad(t.d)}`;
+};
+
+/** The time of day (`HH:MM`) of a moment in Bangladesh. */
+export const dhakaHm = (ms: number) => {
+  const t = dhaka(ms);
+  return `${pad(t.h)}:${pad(t.min)}`;
+};
+
+/** The moment a Bangladesh day and time is (NaN when either is not valid). */
+export const dhakaInstant = (ymd: string, hhmm: string) => Date.parse(`${ymd}T${hhmm}:00+06:00`);
 
 export const MONTH_NAMES = [
   'January',
@@ -35,11 +66,11 @@ export interface Day {
 
 export const ymdOf = (y: number, m0: number, d: number) => `${y}-${pad(m0 + 1)}-${pad(d)}`;
 
-export const monthOf = (ymd: string, fallback = new Date()): Month => {
+export const monthOf = (ymd: string, fallback = Date.now()): Month => {
   const m = /^(\d{4})-(\d{2})-\d{2}$/.exec(ymd);
   return m
     ? { year: Number(m[1]), month: Number(m[2]) - 1 }
-    : { year: fallback.getFullYear(), month: fallback.getMonth() };
+    : { year: dhaka(fallback).y, month: dhaka(fallback).m0 };
 };
 
 export function shiftMonth(m: Month, delta: number): Month {
@@ -103,8 +134,8 @@ export function clockText(hhmm: string): string {
 /** Earliest time allowed on `date`: a minute from `now` when it is today, midnight otherwise. */
 export function minTime(date: string, today: string, now: Date): string {
   if (date !== today) return '00:00';
-  const t = new Date(now.getTime() + 60_000);
-  return t.getDate() === now.getDate() ? `${pad(t.getHours())}:${pad(t.getMinutes())}` : '23:59';
+  const t = now.getTime() + 60_000;
+  return dhakaYmd(t) === today ? dhakaHm(t) : '23:59';
 }
 
 /** `HH:MM` strings compare in time order. */

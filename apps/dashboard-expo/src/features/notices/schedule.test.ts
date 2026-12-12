@@ -44,11 +44,14 @@ describe('month grid', () => {
 });
 
 describe('earliest time', () => {
-  const now = new Date(2026, 11, 12, 14, 30);
+  const now = new Date('2026-12-12T14:30:00+06:00');
   it('is a minute from now today and open on other days', () => {
     assert.equal(minTime('2026-12-12', '2026-12-12', now), '14:31');
     assert.equal(minTime('2026-12-13', '2026-12-12', now), '00:00');
-    assert.equal(minTime('2026-12-12', '2026-12-12', new Date(2026, 11, 12, 23, 59)), '23:59');
+    assert.equal(
+      minTime('2026-12-12', '2026-12-12', new Date('2026-12-12T23:59:30+06:00')),
+      '23:59',
+    );
   });
   it('clamps an earlier time up to it', () => {
     assert.equal(clampTime('08:00', '14:31'), '14:31');

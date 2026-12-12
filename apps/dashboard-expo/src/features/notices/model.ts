@@ -13,6 +13,7 @@ import {
 } from '@/lib/api';
 import { mutationErrorMessage, plural } from '@/features/admin/errors';
 import { formatDay } from '@/features/holidays/model';
+import { dhaka, dhakaHm, dhakaInstant, dhakaYmd } from './schedule-model';
 
 /** "Class 6", or just the name for pre-primary ("Play", "KG"). */
 export const classText = (cls: number) => (cls < 1 ? className(cls) : `Class ${cls}`);
@@ -43,12 +44,11 @@ const time = (n: Pick<Notice, 'created_at'>) => {
   return Number.isNaN(t) ? 0 : t;
 };
 
-/** The publish day in this device's time (`YYYY-MM-DD`). */
+/** The publish day in Bangladesh time (`YYYY-MM-DD`). */
 export function noticeDay(n: Pick<Notice, 'created_at'>): string {
   const t = Date.parse(n.created_at);
   if (Number.isNaN(t)) return n.created_at.slice(0, 10);
-  const d = new Date(t);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return dhakaYmd(t);
 }
 
 export const isScheduled = (n: Pick<Notice, 'created_at'>, now = Date.now()) => time(n) > now;
@@ -65,12 +65,12 @@ export function dateTile(n: Pick<Notice, 'created_at'>) {
 export function longDay(n: Pick<Notice, 'created_at'>) {
   const t = Date.parse(n.created_at);
   if (Number.isNaN(t)) return formatDay(noticeDay(n));
-  const d = new Date(t);
+  const d = dhaka(t);
   const wd = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-  return `${wd[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  return `${wd[d.wd]}, ${d.d} ${MONTHS[d.m0]}`;
 }
 
-/** Time of day a scheduled notice starts with (`HH:MM`, this device's clock) until one is picked. */
+/** Time of day a scheduled notice starts with (`HH:MM`, Bangladesh time) until one is picked. */
 export const DEFAULT_NOTICE_TIME = '08:00';
 
 /** "08:00" → "8:00 AM". */
@@ -79,12 +79,11 @@ export function timeLabel(hhmm: string): string {
   return `${h % 12 || 12}:${pad(m)} ${h < 12 ? 'AM' : 'PM'}`;
 }
 
-/** The publish time of day (`HH:MM`) on this device's clock. */
+/** The publish time of day (`HH:MM`) in Bangladesh time. */
 export function clockTime(n: Pick<Notice, 'created_at'>): string {
   const t = Date.parse(n.created_at);
   if (Number.isNaN(t)) return DEFAULT_NOTICE_TIME;
-  const d = new Date(t);
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return dhakaHm(t);
 }
 
 /** "Monday, 28 December, 8:00 AM", for the scheduled line. */
@@ -347,7 +346,7 @@ export type DraftErrors = Partial<
 /** When a scheduled draft goes out, as an ISO time ('' when it goes out now). */
 export function publishAt(d: Pick<NoticeDraft, 'when' | 'created_at' | 'time'>): string {
   if (d.when !== 'later' || !d.created_at) return '';
-  const t = new Date(`${d.created_at}T${d.time}:00`).getTime();
+  const t = dhakaInstant(d.created_at, d.time);
   return Number.isNaN(t) ? '' : new Date(t).toISOString();
 }
 
