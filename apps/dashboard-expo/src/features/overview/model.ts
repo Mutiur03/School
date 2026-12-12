@@ -82,7 +82,7 @@ export function buildNeeds({
 }): Need[] {
   const out: Need[] = [];
   const a = attention?.attendance;
-  if (attention && !attention.holiday && a && a.missing.length > 0) {
+  if (attention && !attention.holiday && !attention.weeklyOff && a && a.missing.length > 0) {
     out.push({
       key: 'attendance',
       title: 'Attendance not taken',
@@ -164,10 +164,13 @@ export function buildKpis({
   feeToday,
   feeMonth,
   overview,
+  nextSchoolDay,
 }: {
   series: AttendancePoint[];
   today: string;
   attention?: DashboardAttention | null;
+  /** Weekday name of the next school day, for the weekly off hint ("Back on Sunday"). */
+  nextSchoolDay?: string | null;
   feeToday?: Paisa | null;
   feeMonth?: Paisa | null;
   overview: DashboardOverview;
@@ -176,11 +179,18 @@ export function buildKpis({
   const total = point ? totalOf(point) : 0;
   const a = attention?.attendance;
   const holiday = attention?.holiday ?? null;
+  const weeklyOff = attention?.weeklyOff ?? null;
 
   let attendance: Pick<Kpi, 'value' | 'hint'>;
   let absent: Pick<Kpi, 'value' | 'hint'>;
   if (holiday && total === 0) {
     attendance = { value: 'Holiday', hint: holiday };
+    absent = { value: '—', hint: 'No school today' };
+  } else if (weeklyOff && total === 0) {
+    attendance = {
+      value: 'Weekly off',
+      hint: nextSchoolDay ? `Back on ${nextSchoolDay}` : `${weeklyOff} is an off day`,
+    };
     absent = { value: '—', hint: 'No school today' };
   } else if (!point || total === 0) {
     attendance = { value: 'Not taken', hint: 'Tap to take attendance' };
@@ -225,6 +235,8 @@ export interface WeekBar {
   day: string;
   /** Present %, or null when nothing was recorded that day. */
   rate: number | null;
+  /** The school was closed (holiday or weekly off) and nothing was recorded: drawn as "Off". */
+  off: boolean;
   today: boolean;
   /** Bar height, 0-1 (the off-day placeholder uses its own height). */
   level: number;
@@ -242,6 +254,7 @@ export function weekBars(series: AttendancePoint[], today: string, count = 7): W
       date: p.sort_date,
       day: p.sort_date === today ? 'Today' : (SHORT_DAYS[wd] ?? p.name),
       rate,
+      off: rate == null && p.off != null,
       today: p.sort_date === today,
       level: rate == null ? 0 : Math.max(0.12, Math.min(1, (rate - 70) / 30)),
     };
@@ -250,7 +263,7 @@ export function weekBars(series: AttendancePoint[], today: string, count = 7): W
 
 export const weekAria = (bars: WeekBar[]) =>
   `Present each day: ${bars
-    .map((b) => `${b.day} ${b.rate == null ? 'no records' : `${b.rate}%`}`)
+    .map((b) => `${b.day} ${b.off ? 'off' : b.rate == null ? 'no records' : `${b.rate}%`}`)
     .join(', ')}`;
 
 export interface UpcomingItem {

@@ -58,6 +58,12 @@ import { useApi } from '@/session/ApiProvider';
 import { privateQueryKey } from '@/tenant/query-keys';
 import { useTenant } from '@/tenant/TenantProvider';
 import { useTenantStorage } from '@/tenant/useTenantStorage';
+import {
+  isOffDate,
+  nextSchoolDay,
+  useWeeklyOffDays,
+  WEEKDAY_NAMES,
+} from '@/features/school/weekly-off';
 import { confirmDiscard } from './confirm';
 import { PhoneAttendance } from './phone/PhoneAttendance';
 import { VIEW_TABS, WideAttendance, type ViewTab } from './wide/WideAttendance';
@@ -245,6 +251,7 @@ export function AttendanceScreen() {
   // "Month sheet" tab on wider screens switch to the full layout below.
   const [history, setHistory] = useState(false);
   const [pulling, setPulling] = useState(false);
+  const { days: offDays } = useWeeklyOffDays();
 
   const now = new Date();
   const todayDay = now.getDate();
@@ -566,6 +573,9 @@ export function AttendanceScreen() {
     setPulling(false);
   };
 
+  const offDay = isOffDate(todayIso, offDays)
+    ? { name: WEEKDAY_NAMES[now.getDay()]!, back: nextSchoolDay(todayIso, offDays) }
+    : null;
   const dayLabel = `Today, ${WEEKDAYS[now.getDay()]} ${todayDay} ${(MONTHS[now.getMonth()] ?? '').slice(0, 3)}`;
   const retryLoad = () => {
     void studentsQ.refetch();
@@ -604,6 +614,7 @@ export function AttendanceScreen() {
           exporting={exporting}
           onRefresh={() => void pull()}
           refreshing={pulling}
+          offDay={offDay}
         />
       </View>
     );
@@ -636,6 +647,7 @@ export function AttendanceScreen() {
             setVisibleDays(Array.from({ length: daysInMonth(year, month) }, (_, i) => i + 1));
             setHistory(true);
           }}
+          offDay={offDay}
         />
       </View>
     );
@@ -646,6 +658,8 @@ export function AttendanceScreen() {
   const days = visibleDays.filter((d) => d <= nDays);
   const isToday = (d: number) => isCurrentMonth && d === todayDay;
   const pastDays = days.filter((d) => !isToday(d));
+  /** One of the school's weekly off days: shaded in the month sheet. */
+  const isOff = (d: number) => offDays.includes(new Date(year, month, d).getDay());
   const activeCount = students.filter((s) => s.available).length;
 
   const body = !sel ? (
@@ -731,8 +745,9 @@ export function AttendanceScreen() {
               key={d}
               className={cn(
                 'w-12 items-center justify-center gap-1 px-1 py-2',
-                isToday(d) && 'bg-primary/5',
+                isToday(d) ? 'bg-primary/5' : isOff(d) && 'bg-border/60',
               )}
+              accessibilityLabel={isOff(d) ? `${d}, weekly off` : undefined}
             >
               <Text
                 size="xs"
@@ -743,6 +758,11 @@ export function AttendanceScreen() {
               >
                 {d}
               </Text>
+              {isOff(d) && !isToday(d) ? (
+                <Text size="xs" color="mutedForeground" className="text-[10px] leading-3">
+                  Off
+                </Text>
+              ) : null}
               {isToday(d) ? (
                 <Checkbox
                   testID="att-mark-all"
@@ -802,7 +822,7 @@ export function AttendanceScreen() {
                       key={d}
                       className={cn(
                         'h-10 w-12 items-center justify-center',
-                        isToday(d) && 'bg-primary/5',
+                        isToday(d) ? 'bg-primary/5' : isOff(d) && 'bg-muted',
                       )}
                     >
                       {isToday(d) && st !== 'run-awayed' ? (

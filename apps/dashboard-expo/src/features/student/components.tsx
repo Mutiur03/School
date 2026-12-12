@@ -37,6 +37,7 @@ import { totalMarks } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { resolveFileUrl } from '@/tenant/branding';
 import { useTheme } from '@/theme/ThemeProvider';
+import { useWeeklyOffDays } from '@/features/school/weekly-off';
 import { calendarCells, formatDate, MONTHS, WEEKDAYS } from './format';
 
 type StatColor = 'default' | 'amber' | 'emerald' | 'red' | 'blue' | 'indigo';
@@ -305,6 +306,7 @@ export function AttendanceCalendar({
 }) {
   const byDate = new Map((data?.records ?? []).map((r) => [r.date, r]));
   const cells = calendarCells(year, month);
+  const { days: offDays } = useWeeklyOffDays();
   return (
     <View className="border-border overflow-hidden rounded-xl border" testID="attendance-calendar">
       <View className="border-border bg-muted/40 flex-row border-b">
@@ -327,14 +329,20 @@ export function AttendanceCalendar({
               if (!cell) return <View key={`e${i}`} className="h-14 w-[14.2857%]" />;
               const rec = byDate.get(cell.date);
               const meta = rec ? DAY_META[rec.status] : null;
+              // A weekly off day with no record reads as "Off" in grey, not as a missing day.
+              const off = !meta && offDays.includes(i % 7);
               return (
                 <View key={cell.date} className="w-[14.2857%] p-0.5">
                   <View
                     testID={`cal-${cell.day}`}
-                    accessibilityLabel={`${cell.day} ${MONTHS[month]}${meta ? `: ${meta.label}` : ''}`}
+                    accessibilityLabel={`${cell.day} ${MONTHS[month]}${meta ? `: ${meta.label}` : off ? ': weekly off' : ''}`}
                     className={cn(
                       'h-14 items-center justify-center gap-0.5 rounded-md border',
-                      meta ? meta.cell : 'border-border/60 bg-background',
+                      meta
+                        ? meta.cell
+                        : off
+                          ? 'border-border bg-muted'
+                          : 'border-border/60 bg-background',
                     )}
                   >
                     <Text
@@ -347,6 +355,10 @@ export function AttendanceCalendar({
                     {meta ? (
                       <Text weight="bold" caps className={cn('text-[10px]', meta.text)}>
                         {meta.short}
+                      </Text>
+                    ) : off ? (
+                      <Text caps color="mutedForeground" className="text-[10px]">
+                        Off
                       </Text>
                     ) : null}
                   </View>

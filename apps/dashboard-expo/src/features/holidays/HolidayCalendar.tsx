@@ -1,6 +1,7 @@
 /**
  * The web Holidays page's month calendar: month stepper, a 7-column grid with holiday days in
- * red (optional ones amber), today outlined, and a date press listing that day's holidays.
+ * red (optional ones amber), the school's weekly off days in grey, today outlined, and a date
+ * press listing that day's holidays.
  */
 import { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
@@ -10,6 +11,7 @@ import { Icon, type LucideIcon } from '@/components/ui/Icon';
 import { ChevronLeft, ChevronRight, Pencil } from '@/components/ui/icons';
 import { SectionCard } from '@/components/ui/SectionCard';
 import { Text } from '@/components/ui/Text';
+import { WEEKDAY_NAMES } from '@/features/school/weekly-off';
 import { formatDate, MONTHS } from '@/features/student/format';
 import { useTheme } from '@/theme/ThemeProvider';
 import type { Holiday } from '@/lib/api';
@@ -20,12 +22,15 @@ export function HolidayCalendar({
   holidays,
   year,
   today,
+  offDays,
   onYear,
   onEdit,
 }: {
   holidays: readonly Holiday[];
   year: number;
   today: string;
+  /** The school's weekly off days (0 = Sunday … 6 = Saturday), drawn grey. */
+  offDays: readonly number[];
   /** Stepping past Dec / Jan moves the page's year selector too. */
   onYear: (year: number) => void;
   /** Edit button on each holiday in the date popup. */
@@ -38,6 +43,7 @@ export function HolidayCalendar({
   const { shadows } = useTheme();
   const cells = gridCells(year, month);
   const pickedList = picked ? holidaysOn(holidays, picked) : [];
+  const pickedOff = picked ? offDays.includes(new Date(`${picked}T00:00:00Z`).getUTCDay()) : false;
 
   const step = (delta: number) => {
     const m = month + delta;
@@ -79,7 +85,7 @@ export function HolidayCalendar({
         </View>
         <View className="flex-row flex-wrap p-2">
           {cells.map((cell, i) => {
-            const weekend = i % 7 >= 5;
+            const off = offDays.includes(i % 7);
             if (!cell.date) {
               return (
                 <View key={`o${i}`} className="w-[14.2857%] p-0.5">
@@ -97,21 +103,23 @@ export function HolidayCalendar({
                 <Pressable
                   onPress={() => setPicked(cell.date)}
                   accessibilityRole="button"
-                  accessibilityLabel={`${cell.day} ${MONTHS[month]}${on ? ': holiday' : ''}`}
+                  accessibilityLabel={`${cell.day} ${MONTHS[month]}${on ? ': holiday' : off ? ': weekly off' : ''}`}
                   testID={`holiday-cal-${cell.day}`}
                   className={cn(
                     'h-9 items-center justify-center rounded-lg',
                     on
                       ? 'bg-red-500 hover:bg-red-600'
-                      : cell.date === today
-                        ? 'bg-gray-200'
+                      : off
+                        ? 'bg-gray-100 hover:bg-gray-200'
                         : 'hover:bg-gray-200',
+                    cell.date === today && 'border-foreground border-2',
                   )}
                 >
                   <Text
                     size="sm"
                     tabular
-                    className={on ? 'text-white' : weekend ? 'text-red-500' : undefined}
+                    weight={on || cell.date === today ? 'semibold' : 'regular'}
+                    className={on ? 'text-white' : off ? 'text-gray-700' : undefined}
                   >
                     {cell.day}
                   </Text>
@@ -119,6 +127,11 @@ export function HolidayCalendar({
               </View>
             );
           })}
+        </View>
+        <View className="flex-row flex-wrap items-center justify-center gap-x-4 gap-y-1 pt-1">
+          <Legend swatch="bg-red-500" label="Holiday" />
+          <Legend swatch="bg-gray-100 border border-gray-200" label="Weekly off" />
+          <Legend swatch="border-foreground border-2" label="Today" />
         </View>
       </View>
 
@@ -130,7 +143,9 @@ export function HolidayCalendar({
       >
         {pickedList.length === 0 ? (
           <Text size="sm" color="mutedForeground">
-            No holiday on this date.
+            {pickedOff && picked
+              ? `No holiday on this date. ${WEEKDAY_NAMES[new Date(`${picked}T00:00:00Z`).getUTCDay()]} is a weekly off day.`
+              : 'No holiday on this date.'}
           </Text>
         ) : (
           <View className="gap-3">
@@ -187,6 +202,17 @@ function gridCells(year: number, month: number) {
   }
   for (let d = 1; out.length % 7 !== 0; d++) out.push({ day: d, date: null });
   return out;
+}
+
+function Legend({ swatch, label }: { swatch: string; label: string }) {
+  return (
+    <View className="flex-row items-center gap-1.5">
+      <View className={cn('h-3 w-3 rounded', swatch)} />
+      <Text size="xs" color="mutedForeground">
+        {label}
+      </Text>
+    </View>
+  );
 }
 
 function StepButton({

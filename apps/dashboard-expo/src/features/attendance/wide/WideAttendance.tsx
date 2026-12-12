@@ -26,13 +26,16 @@ import {
   filterRows,
   markCell,
   markRestPresent,
+  offDayView,
   recordedStatus,
   reviewSummary,
   rollCallQueue,
   tapMakesPresent,
   type LocalEdits,
+  type OffDay,
   type RowFilter,
 } from '../model';
+import { MakeUpDayStrip, OffDayCard } from '../OffDayCard';
 import { NoticeBanner, type AttendanceNotice } from '../phone/NoticeBanner';
 import type { RowTone } from '../phone/PhoneRow';
 import { ReviewSheet } from '../phone/ReviewSheet';
@@ -83,6 +86,7 @@ export function WideAttendance({
   smsBalance,
   onRunningAway,
   onMonthSheet,
+  offDay,
 }: {
   level: number | null;
   section: string | null;
@@ -104,12 +108,16 @@ export function WideAttendance({
   smsBalance: number | null;
   onRunningAway: () => void;
   onMonthSheet: () => void;
+  /** Set when today is one of the school's weekly off days. */
+  offDay: OffDay | null;
 }) {
   const rail = useMinWidth('lg');
   const keys = rail && Platform.OS === 'web';
   const [mode, setMode] = useState<'list' | 'roll'>('list');
   const [filter, setFilter] = useState<RowFilter>('all');
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [anyway, setAnyway] = useState(false);
+  const offView = offDayView({ offDay, anyway, students, saved, edits, day });
   const [gridWidth, setGridWidth] = useState(0);
   // Keyboard focus; null until an arrow or letter key is used, so mouse users see no ring.
   const [focus, setFocus] = useState<number | null>(null);
@@ -393,6 +401,8 @@ export function WideAttendance({
     </View>
   ) : !students.length ? (
     <EmptyState message="No students in this class." />
+  ) : offView === 'off' && offDay ? (
+    <OffDayCard offDay={offDay} onAnyway={() => setAnyway(true)} onMonthSheet={onMonthSheet} wide />
   ) : mode === 'roll' ? (
     <View className="w-full max-w-xl self-center">
       <RollCall
@@ -410,7 +420,7 @@ export function WideAttendance({
     grid
   );
 
-  const ready = !!sel && students.length > 0 && !loading;
+  const ready = !!sel && students.length > 0 && !loading && offView !== 'off';
   const absentNames = summary.absent.map((s) => `${s.roll} ${s.name.split(' ')[0] ?? s.name}`);
   const unmarkedWarn = summary.unmarked.length
     ? `${summary.unmarked.length} not marked will be saved as absent.`
@@ -564,6 +574,9 @@ export function WideAttendance({
                 {tiles}
                 {progress}
               </>
+            ) : null}
+            {ready && offView ? (
+              <MakeUpDayStrip onUndo={offView === 'makeup' ? () => setAnyway(false) : undefined} />
             ) : null}
             {ready ? toolbar : null}
             {body}

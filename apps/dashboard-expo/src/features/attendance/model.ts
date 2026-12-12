@@ -337,3 +337,34 @@ export function parseDraft(
   }
   return out;
 }
+
+/** Today is one of the school's weekly off days: its name and the next school day. */
+export interface OffDay {
+  name: string;
+  back: string | null;
+}
+
+/**
+ * What the "today" view shows on a weekly off day: `off` (the off-day card instead of the roll),
+ * `makeup` (the roll, after "Take attendance anyway", with Undo) or `recorded` (the roll: marks
+ * already exist for today, saved or unsaved, so nothing hides them). Null on a school day.
+ */
+export function offDayView({
+  offDay,
+  anyway,
+  students,
+  saved,
+  edits,
+  day,
+}: {
+  offDay: OffDay | null;
+  anyway: boolean;
+  students: readonly { id: number }[];
+  saved: Record<string, AttendanceStatus>;
+  edits: LocalEdits;
+  day: number;
+}): 'off' | 'makeup' | 'recorded' | null {
+  if (!offDay) return null;
+  if (students.some((s) => recordedStatus(edits, saved, s.id, day) !== null)) return 'recorded';
+  return anyway ? 'makeup' : 'off';
+}
