@@ -49,7 +49,7 @@ export function StudentCard({
     <View
       testID={testID}
       className={cn(
-        'min-h-[60px] flex-row items-center gap-2 rounded-xl border py-1.5 pr-1.5 pl-2.5',
+        'min-h-[60px] flex-row items-center gap-2 rounded-xl border py-1.5 pl-2.5 pr-1.5',
         changed ? 'bg-amber-50' : 'bg-card',
         focused
           ? 'border-foreground border-2'
