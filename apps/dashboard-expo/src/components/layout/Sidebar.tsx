@@ -32,6 +32,7 @@ import {
 import { cn } from '@/lib/utils';
 import { useTheme } from '@/theme/ThemeProvider';
 import { SchoolHeader } from './SchoolHeader';
+import { UpdateSidebarCard } from '@/features/app-update/indicators';
 import { UserMenu } from './UserMenu';
 
 function NavRow({
@@ -422,6 +423,7 @@ export function Sidebar({
         <SidebarNav touch={touch} query={query} openGroupId={openGroupId} />
       </ScrollView>
       <View className="border-border border-t p-2">
+        <UpdateSidebarCard />
         <UserMenu placement="dropup" trigger="row" anchorLeft={12} />
       </View>
     </View>

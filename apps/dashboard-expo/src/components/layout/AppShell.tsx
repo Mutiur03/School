@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { navLayoutForWidth } from '@/hooks/nav-layout';
 import { useCoarsePointer } from '@/hooks/useCoarsePointer';
 import { LeaveGuardProvider } from '@/navigation/LeaveGuard';
+import { UpdateStrip } from '@/features/app-update/indicators';
 import { useTenantStorage } from '@/tenant/useTenantStorage';
 import { BottomTabBar } from './BottomTabBar';
 import { MobileDrawer } from './MobileDrawer';
@@ -87,6 +88,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 setDrawerOpen(true);
               }}
             />
+            <UpdateStrip />
             <View className="min-w-0 flex-1">{children}</View>
             <BottomTabBar />
           </>

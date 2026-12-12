@@ -34,6 +34,7 @@ import { Badge } from '@/components/ui/Badge';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Icon, type LucideIcon } from '@/components/ui/Icon';
 import { Text } from '@/components/ui/Text';
+import { UpdateDot, UpdateMenuRow, useUpdateDot } from '@/features/app-update/indicators';
 import { PlatformCodeDialog } from '@/features/platform/PlatformCodeDialog';
 import { useSwitchSchool } from '@/school/useSwitchSchool';
 import { useSession } from '@/session/ApiProvider';
@@ -130,19 +131,23 @@ export function UserMenu({
         : 'Not signed in';
 
   const openMenu = () => setOpen(true);
+  // A newer app build is out: dot on the account button, row at the top of the menu.
+  const updateDot = useUpdateDot();
+  const accountLabel = updateDot ? 'Open account menu, new version available' : 'Open account menu';
 
   return (
     <>
       {trigger === 'row' ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Open account menu"
+          accessibilityLabel={accountLabel}
           testID="user-menu-row"
           onPress={openMenu}
           className="active:bg-sidebar-accent min-h-[52px] flex-row items-center gap-3 rounded-lg px-2.5"
         >
           <View className="bg-muted border-border h-9 w-9 items-center justify-center rounded-full border">
             <Icon icon={User} size={18} />
+            {updateDot ? <UpdateDot className="-right-0.5 -top-0.5" /> : null}
           </View>
           <View className="min-w-0 flex-1">
             <Text size="sm" weight="semibold" numberOfLines={1}>
@@ -157,7 +162,7 @@ export function UserMenu({
       ) : trigger === 'pill' ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Open account menu"
+          accessibilityLabel={accountLabel}
           accessibilityState={{ expanded: open }}
           testID="user-menu-button"
           onPress={openMenu}
@@ -168,6 +173,7 @@ export function UserMenu({
         >
           <View className="bg-muted border-border h-8 w-8 items-center justify-center rounded-full border">
             <Icon icon={User} size={17} />
+            {updateDot ? <UpdateDot className="-right-0.5 -top-0.5" /> : null}
           </View>
           <Text size="sm" weight="semibold" numberOfLines={1} className="shrink">
             {name}
@@ -177,7 +183,7 @@ export function UserMenu({
       ) : trigger === 'avatar' ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Open account menu"
+          accessibilityLabel={accountLabel}
           testID="user-menu-button"
           onPress={openMenu}
           hitSlop={6}
@@ -185,17 +191,19 @@ export function UserMenu({
         >
           <View className="bg-muted border-border h-8 w-8 items-center justify-center rounded-full border">
             <Icon icon={User} size={17} />
+            {updateDot ? <UpdateDot className="-right-0.5 -top-0.5" /> : null}
           </View>
         </Pressable>
       ) : (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Open account menu"
+          accessibilityLabel={accountLabel}
           testID="user-menu-button"
           onPress={openMenu}
           className="bg-popover h-8 w-8 items-center justify-center rounded-full active:opacity-70"
         >
           <Icon icon={Power} size={19} />
+          {updateDot ? <UpdateDot className="-right-0.5 -top-0.5" /> : null}
         </Pressable>
       )}
 
@@ -229,6 +237,7 @@ export function UserMenu({
               {subtitle} · {branding.shortName ?? branding.displayName}
             </Text>
           </View>
+          <UpdateMenuRow onDone={() => setOpen(false)} />
           {platformMode ? null : session.user?.role === 'teacher' ||
             session.user?.role === 'student' ? (
             <MenuItem
