@@ -1,16 +1,15 @@
 import { z } from 'zod';
+import { CLASS_MAX, CLASS_MIN } from './classSchemas.js';
 
-/** Classes a notice can be shown to (app-only) or texted to. */
-export const NOTICE_CLASS_MIN = 1;
-export const NOTICE_CLASS_MAX = 12;
 export const NOTICE_TITLE_MAX = 255;
 export const NOTICE_BODY_MAX = 5000;
 export const NOTICE_SMS_MAX = 1000;
 
-const classNo = z.number().int().min(NOTICE_CLASS_MIN).max(NOTICE_CLASS_MAX);
+/** Any class the school can run (Play to 12); which ones it actually has is its own list. */
+const classNo = z.number().int().min(CLASS_MIN).max(CLASS_MAX);
 const classList = z
   .array(classNo)
-  .max(NOTICE_CLASS_MAX)
+  .max(CLASS_MAX - CLASS_MIN + 1)
   .transform((list) => [...new Set(list)].sort((a, b) => a - b));
 
 /** Publish time: a date (2026-12-28) or a full ISO time. A future time schedules the notice. */
@@ -82,16 +81,21 @@ export type UpdateNoticeData = z.infer<typeof updateNoticeSchema>;
 export const noticeTextsSchema = z
   .object({
     classes: classList.refine((l) => l.length > 0, 'Pick at least one class'),
+    /** Only these sections of a class; a class with none listed goes out to every section. */
     sections: z
       .array(
         z
-          .string()
-          .trim()
-          .regex(/^[A-Za-z]$/, 'A section is one letter')
-          .transform((s) => s.toUpperCase()),
+          .object({
+            class: classNo,
+            section: z
+              .string()
+              .trim()
+              .min(1, 'A section needs a name')
+              .max(20, 'A section name is at most 20 characters'),
+          })
+          .strict(),
       )
-      .max(26)
-      .transform((list) => [...new Set(list)].sort())
+      .max(200)
       .optional(),
     message: z
       .string()
@@ -99,7 +103,26 @@ export const noticeTextsSchema = z
       .min(1, 'Write the text message')
       .max(NOTICE_SMS_MAX, 'Keep the text under 1000 characters'),
   })
-  .strict();
+  .strict()
+  .superRefine((d, ctx) => {
+    if (d.sections?.some((s) => !d.classes.includes(s.class))) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['sections'],
+        message: 'A section belongs to a class you did not pick',
+      });
+    }
+  })
+  .transform(({ sections, ...d }) => ({
+    ...d,
+    ...(sections && {
+      sections: sections
+        .filter(
+          (s, i) => sections.findIndex((x) => x.class === s.class && x.section === s.section) === i,
+        )
+        .sort((a, b) => a.class - b.class || a.section.localeCompare(b.section)),
+    }),
+  }));
 export type NoticeTextsData = z.infer<typeof noticeTextsSchema>;
 
 export { audienceIssue as NOTICE_AUDIENCE_ISSUE, contentIssue as NOTICE_CONTENT_ISSUE };
