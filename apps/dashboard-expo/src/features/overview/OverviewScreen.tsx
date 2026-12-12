@@ -43,6 +43,7 @@ import type { NavHref } from '@/navigation/nav-items';
 import { resolveFileUrl } from '@/tenant/branding';
 import { useTheme } from '@/theme/ThemeProvider';
 import { todayYmd } from '@/features/holidays/model';
+import { nextSchoolDay, offDaysText, useWeeklyOffDays } from '@/features/school/weekly-off';
 import {
   useBillingSummary,
   useDashboardAttendance,
@@ -299,10 +300,12 @@ function NeedsCard({ needs, wide, twoCol }: { needs: Need[]; wide: boolean; twoC
 function AllCaughtUp({
   classes,
   holiday,
+  weeklyOff,
   wide,
 }: {
   classes: number;
   holiday: string | null;
+  weeklyOff: boolean;
   wide: boolean;
 }) {
   return (
@@ -323,12 +326,44 @@ function AllCaughtUp({
         <Text size="sm" style={{ color: '#004f3b' }}>
           {holiday
             ? `${holiday} today, and nothing is waiting for your review.`
-            : classes > 0
-              ? `Attendance is in for all ${classes} classes and nothing is waiting for your review.`
-              : 'Nothing is waiting for your review.'}
+            : weeklyOff
+              ? 'Weekly off today, and nothing is waiting for your review.'
+              : classes > 0
+                ? `Attendance is in for all ${classes} classes and nothing is waiting for your review.`
+                : 'Nothing is waiting for your review.'}
         </Text>
       </View>
     </View>
+  );
+}
+
+/** Today is one of the school's weekly off days: no attendance is due. */
+function NoSchoolToday({
+  offDays,
+  back,
+  wide,
+}: {
+  offDays: readonly number[];
+  back: string | null;
+  wide: boolean;
+}) {
+  const plural = offDays.length > 1;
+  return (
+    <Card className={cn('flex-row items-center gap-3', wide ? 'px-[18px] py-4' : 'p-3.5')}>
+      <View className="bg-muted h-9 w-9 items-center justify-center rounded-full">
+        <Icon icon={CalendarCheck} size={18} color="mutedForeground" />
+      </View>
+      <View className="min-w-0 flex-1 gap-0.5">
+        <Text weight="semibold" className="text-base leading-[22px]">
+          No school today
+        </Text>
+        <Text size="sm" color="mutedForeground">
+          {`${offDaysText(offDays)} ${plural ? 'are weekly off days' : 'is the weekly off day'}.`}
+          {back ? ` Classes are back on ${back}.` : ''}
+        </Text>
+      </View>
+      <TextLink label="Change" to="/holidays" />
+    </Card>
   );
 }
 
@@ -527,7 +562,10 @@ function WideKpis({ kpis, large }: { kpis: Kpi[]; large: boolean }) {
   );
 }
 
-/** Bars for the attendance chart: present % per day, off days dashed, today lighter while partial. */
+/**
+ * Bars for the attendance chart: present % per day, closed days (holiday or weekly off) as a grey
+ * "Off" stub, school days with no records dashed, today lighter while partial.
+ */
 function Bars({
   bars,
   height,
@@ -555,7 +593,9 @@ function Bars({
       style={{ height, gap }}
     >
       {bars.map((b, i) => {
-        const off = b.rate == null;
+        const off = b.off;
+        const none = b.rate == null && !off;
+        const empty = off || none;
         const showLabel = b.today || n <= 7 || (n - 1 - i) % labelEvery === 0;
         return (
           <View key={b.date} className="min-w-0 flex-1 items-center gap-1">
@@ -563,23 +603,29 @@ function Bars({
               <Text
                 weight="semibold"
                 tabular
-                color={off ? 'mutedForeground' : 'foreground'}
+                color={empty ? 'mutedForeground' : 'foreground'}
                 className="text-[11px] leading-[14px]"
               >
-                {off ? 'Off' : `${b.rate}%`}
+                {off ? 'Off' : none ? '—' : `${b.rate}%`}
               </Text>
             ) : null}
             <View
-              className={cn('w-full', off && 'border-border border border-dashed')}
+              className={cn(
+                'w-full',
+                none && 'border-border border border-dashed',
+                off && 'bg-border',
+              )}
               style={{
                 maxWidth: 56,
-                height: off ? 20 : Math.round(b.level * maxBar) + 14,
+                height: off ? 28 : none ? 20 : Math.round(b.level * maxBar) + 14,
                 borderRadius: n > 15 ? 3 : 6,
                 backgroundColor: off
-                  ? 'transparent'
-                  : b.today && todayPartial
-                    ? TODAY_PARTIAL
-                    : colors.primary,
+                  ? undefined
+                  : none
+                    ? 'transparent'
+                    : b.today && todayPartial
+                      ? TODAY_PARTIAL
+                      : colors.primary,
               }}
             />
             <Text
@@ -846,6 +892,7 @@ export function OverviewScreen() {
   const [cw, setCw] = useState(0);
   const [today] = useState(() => todayYmd());
   const now = new Date();
+  const { days: offDays } = useWeeklyOffDays();
 
   const overview = useDashboardOverview();
   const series = useDashboardAttendance(wide ? days : 7);
@@ -900,6 +947,7 @@ export function OverviewScreen() {
     feeToday: fees.data?.today ?? null,
     feeMonth: fees.data?.month ?? null,
     overview: data,
+    nextSchoolDay: nextSchoolDay(today, offDays),
   });
   const chartBars = weekBars(points, today, wide ? days : 7);
   const hasAttendance = chartBars.some((b) => b.rate != null);
@@ -920,7 +968,7 @@ export function OverviewScreen() {
   ) : null;
 
   // Waits for the attention call before choosing between the list and "All caught up".
-  const needsBlock = setup ? (
+  const needsList = setup ? (
     <SetupCard steps={setup} wide={wide} />
   ) : needs.length > 0 ? (
     <NeedsCard needs={needs} wide={wide} twoCol={twoUp} />
@@ -928,9 +976,19 @@ export function OverviewScreen() {
     <AllCaughtUp
       classes={att?.attendance.classes ?? 0}
       holiday={att?.holiday ?? null}
+      weeklyOff={!!att?.weeklyOff}
       wide={wide}
     />
   ) : null;
+  const needsBlock =
+    att?.weeklyOff && !att.holiday ? (
+      <View style={{ gap: wide ? 16 : 12 }}>
+        <NoSchoolToday offDays={offDays} back={nextSchoolDay(today, offDays)} wide={wide} />
+        {needsList}
+      </View>
+    ) : (
+      needsList
+    );
 
   if (!wide) {
     return frame(
@@ -956,6 +1014,13 @@ export function OverviewScreen() {
           ) : (
             <NoAttendance />
           )}
+          {hasAttendance ? (
+            <View className="flex-row flex-wrap gap-4">
+              <Legend swatch="bg-primary" label="Present" />
+              <Legend swatch="bg-border" label="Off day" />
+              <Legend dashed label="No records" />
+            </View>
+          ) : null}
         </Card>
         <View className="gap-2.5">
           <SectionTitle title="Coming up" wide={false}>
@@ -1009,6 +1074,7 @@ export function OverviewScreen() {
       <View className="flex-row flex-wrap gap-4">
         <Legend swatch="bg-primary" label="Present" />
         <Legend swatchColor={TODAY_PARTIAL} label="Today so far" />
+        <Legend swatch="bg-border" label="Off day" />
         <Legend dashed label="No records" />
       </View>
     </Card>

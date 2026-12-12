@@ -38,6 +38,8 @@ export const PLATFORM_PATHS = {
   smsOverview: '/api/platform/sms-overview',
   smsCredentials: (id: number) => `/api/platform/schools/${id}/sms-credentials`,
   smsBalance: (id: number) => `/api/platform/schools/${id}/sms-balance-topups`,
+  smsTopups: '/api/platform/sms/topup-requests',
+  smsTopup: (id: number) => `/api/platform/sms/topup-requests/${id}`,
   platformCode: '/api/platform/access-code',
   admins: (schoolId: number) => `/api/platform/schools/${schoolId}/admins`,
   admin: (schoolId: number, adminId: number) =>
@@ -305,6 +307,50 @@ export interface SmsCredentialsUpdate {
   api_key?: string | null;
 }
 
+/** A school's request for more texts, as the super admin sees it. */
+export interface PlatformTopupRequest {
+  id: number;
+  amount: number;
+  note: string | null;
+  status: 'pending' | 'approved' | 'declined';
+  requested_by_name: string | null;
+  decision_note: string | null;
+  decided_at: string | null;
+  created_at: string;
+  school: {
+    id: number;
+    name: string;
+    logo: string | null;
+    sms_balance: number | null;
+    self_hosted: boolean;
+  };
+}
+
+const TOPUP_STATUSES = ['pending', 'approved', 'declined'] as const;
+
+export function parsePlatformTopup(r: Json): PlatformTopupRequest | null {
+  const id = num(r.id, Number.NaN);
+  if (!Number.isInteger(id) || id <= 0) return null;
+  const school = isObj(r.school) ? r.school : {};
+  return {
+    id,
+    amount: num(r.amount),
+    note: strOrNull(r.note),
+    status: TOPUP_STATUSES.find((st) => st === r.status) ?? 'pending',
+    requested_by_name: strOrNull(r.requested_by_name),
+    decision_note: strOrNull(r.decision_note),
+    decided_at: strOrNull(r.decided_at),
+    created_at: str(r.created_at),
+    school: {
+      id: num(school.id),
+      name: str(school.name),
+      logo: strOrNull(school.logo),
+      sms_balance: numOrNull(school.sms_balance),
+      self_hosted: bool(school.self_hosted),
+    },
+  };
+}
+
 // ─── Admins ─────────────────────────────────────────────────────────────────
 
 export interface SchoolAdmin {
@@ -462,6 +508,31 @@ export function createPlatformApi(client: ApiClient, fetchImpl?: typeof fetch) {
         amount,
       });
       return isObj(data) ? numOrNull(data.sms_balance) : null;
+    },
+    async listTopupRequests(
+      status: 'pending' | 'all' = 'pending',
+      signal?: AbortSignal,
+    ): Promise<PlatformTopupRequest[]> {
+      const data = await client.get<unknown>(PLATFORM_PATHS.smsTopups, {
+        query: { status },
+        signal,
+      });
+      return objArray(data ?? [], PLATFORM_PATHS.smsTopups)
+        .map(parsePlatformTopup)
+        .filter((x): x is PlatformTopupRequest => x !== null);
+    },
+    /** Approving adds the texts to the school's shared balance on the server. */
+    async decideTopupRequest(
+      id: number,
+      status: 'approved' | 'declined',
+      note?: string,
+    ): Promise<PlatformTopupRequest | null> {
+      const body = note?.trim() ? { status, note: note.trim() } : { status };
+      const data = await client.patch<unknown>(
+        PLATFORM_PATHS.smsTopup(assertId(id, 'request')),
+        body,
+      );
+      return isObj(data) ? parsePlatformTopup(data) : null;
     },
     async listAdmins(schoolId: number, signal?: AbortSignal): Promise<SchoolAdmin[]> {
       const path = PLATFORM_PATHS.admins(assertId(schoolId, 'school'));

@@ -18,13 +18,16 @@ import {
   filterRows,
   markCell,
   markRestPresent,
+  offDayView,
   recordedStatus,
   reviewSummary,
   rollCallQueue,
   tapMakesPresent,
   type LocalEdits,
+  type OffDay,
   type RowFilter,
 } from '../model';
+import { MakeUpDayStrip, OffDayCard } from '../OffDayCard';
 import { ClassChip, ClassSheet } from './ClassChip';
 import { NoticeBanner, type AttendanceNotice } from './NoticeBanner';
 import { PhoneRow, type RowTone } from './PhoneRow';
@@ -66,6 +69,7 @@ export function PhoneAttendance({
   exporting,
   onRefresh,
   refreshing,
+  offDay,
 }: {
   level: number | null;
   section: string | null;
@@ -91,12 +95,16 @@ export function PhoneAttendance({
   exporting: boolean;
   onRefresh: () => void;
   refreshing: boolean;
+  /** Set when today is one of the school's weekly off days. */
+  offDay: OffDay | null;
 }) {
   const [mode, setMode] = useState<'list' | 'roll'>('list');
   const [filter, setFilter] = useState<RowFilter>('all');
   const [classOpen, setClassOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [anyway, setAnyway] = useState(false);
+  const offView = offDayView({ offDay, anyway, students, saved, edits, day });
 
   const sel = level && section ? `${level}${section}` : null;
   const status = (id: number) => recordedStatus(edits, saved, id, day);
@@ -322,6 +330,8 @@ export function PhoneAttendance({
     </View>
   ) : !students.length ? (
     <EmptyState message="No students in this class." />
+  ) : offView === 'off' && offDay ? (
+    <OffDayCard offDay={offDay} onAnyway={() => setAnyway(true)} />
   ) : mode === 'roll' ? (
     <RollCall
       key={`${sel}-${day}`}
@@ -334,6 +344,9 @@ export function PhoneAttendance({
     />
   ) : (
     <View className="gap-3">
+      {offView ? (
+        <MakeUpDayStrip onUndo={offView === 'makeup' ? () => setAnyway(false) : undefined} />
+      ) : null}
       {tiles}
       {markAll}
       {chips}
@@ -365,7 +378,7 @@ export function PhoneAttendance({
   );
 
   const saveBar =
-    sel && students.length && !loading ? (
+    sel && students.length && !loading && offView !== 'off' ? (
       <SaveBar
         testID="att-unsaved"
         title={`${marked} of ${active} marked`}

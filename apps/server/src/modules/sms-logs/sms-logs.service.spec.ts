@@ -4,6 +4,7 @@ type Fn = (...args: any[]) => Promise<any>;
 const db: any = {
   student_enrollments: { findMany: jest.fn<Fn>() },
   sms_logs: { createManyAndReturn: jest.fn<Fn>(), deleteMany: jest.fn<Fn>() },
+  sms_sends: { create: jest.fn<Fn>(), deleteMany: jest.fn<Fn>() },
 };
 const reserveBalance = jest.fn<Fn>();
 jest.unstable_mockModule('@/config/prisma.js', () => ({ prisma: db }));
@@ -33,6 +34,8 @@ const enrollment = (student_id: number, father: string | null, mother: string | 
 beforeEach(() => {
   jest.resetAllMocks();
   db.sms_logs.deleteMany.mockResolvedValue({ count: 0 });
+  db.sms_sends.create.mockResolvedValue({ id: 5 });
+  db.sms_sends.deleteMany.mockResolvedValue({ count: 1 });
 });
 
 describe('guardian phone choice', () => {
@@ -71,6 +74,7 @@ describe('guardian phone choice', () => {
     ]);
     expect(reserveBalance).toHaveBeenCalledWith(2); // two distinct phones
     expect(db.sms_logs.deleteMany).toHaveBeenCalledWith({ where: { id: { in: [11, 12, 14] } } });
+    expect(db.sms_sends.deleteMany).toHaveBeenCalledWith({ where: { id: 5 } }); // empty send dropped
   });
 
   it('only the picked sections of a class, the whole class otherwise', async () => {

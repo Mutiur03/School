@@ -1,15 +1,15 @@
 /**
- * SMS management, replicating dashboard/src/pages/Admin/SmsManagement.tsx: title "SMS" with
- * the credit balance + refresh, and three tabs:
- * - Delivery logs: date · type summary with Sent / Failed / Pending / Total, the 30-day credits
- *   chart, Date / Type / Status filters (default: today, Attendance), the log table with row
- *   selection, pagination, and the bulk bar (Retry failed/pending, Delete).
- * - Bulk SMS: message + estimate, the school's classes as recipients with reachable counts and credits
- *   needed (blocked above the balance), "Send this SMS?" confirmation.
- * - Settings: master switch, Present / Absent / Ran away templates (Send toggle, estimate with a
- *   sample student, preview), required placeholders, test SMS, and the unsaved bar.
- * All endpoints are admin only and tenant scoped on the server. Retry, bulk and test send real
- * messages (credits); each needs an explicit press, bulk a confirmation.
+ * SMS management, three tabs:
+ * - Overview: the balance and how long it lasts, failed texts today, credits used (7 / 30 / 90
+ *   days, stacked by kind), four counts, and requests for more texts.
+ * - Sent: every send (an attendance run for a class, a message to classes, a test) with its
+ *   sent / failed counts. Phones open a send in a sheet; wide screens show it beside the list.
+ *   Failed texts of a send can be sent again after a confirmation.
+ * - Automatic texts: the master switch, English or Bangla, the three attendance texts with
+ *   placeholders, a preview with a sample student and a test text.
+ * Retry, "Send a text" and the test text send real messages (credits); each needs a press and,
+ * for a send to classes or a retry, a confirmation. Every endpoint is admin only and tenant
+ * scoped on the server.
  */
 import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -22,26 +22,21 @@ import { StatusBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Checkbox } from '@/components/ui/Checkbox';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { DataTable, type Column } from '@/components/ui/DataTable';
 import { DateInput } from '@/components/ui/DateInput';
-import { Field } from '@/components/ui/Field';
-import { Inbox, RefreshCw, RotateCw, Send, Settings, Trash2, XIcon } from '@/components/ui/icons';
+import { Dialog } from '@/components/ui/Dialog';
+import { BarChart3, Inbox, Plus, RefreshCw, RotateCw, Send, Settings } from '@/components/ui/icons';
 import { Input } from '@/components/ui/Input';
 import { Pagination } from '@/components/ui/Pagination';
 import { SectionCard } from '@/components/ui/SectionCard';
-import { MultiSelect } from '@/components/ui/MultiSelect';
-import { Select } from '@/components/ui/Select';
-import { Stat, StatStrip } from '@/components/ui/StatStrip';
-import { ErrorState, Skeleton } from '@/components/ui/states';
+import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states';
 import { Tabs } from '@/components/ui/Tabs';
 import { Text } from '@/components/ui/Text';
 import { useToast } from '@/components/ui/Toast';
 import { mutationErrorMessage, plural } from '@/features/admin/errors';
-import { pageState, togglePage, toggleId } from '@/features/admin/selection';
 import { todayYmd } from '@/features/holidays/model';
 import {
-  CATEGORY_LABELS,
   ELECTIVE_TOKENS,
+  LANGUAGE_LABELS,
   SAMPLE_SMS_VALUES,
   STATUS_LABELS,
   TEMPLATES,
@@ -50,25 +45,62 @@ import {
   estimateLine,
   fillSmsTemplate,
   initialRequired,
-  logDay,
-  retryableIds,
+  langField,
+  otherLanguageNote,
   settingsErrors,
   templateError,
   testSmsErrors,
-  typeSummary,
+  type AnyTemplateField,
   type SmsCounter,
-  type TemplateField,
-  listParam,
 } from '@/features/sms/model';
-import type { SmsCategory, SmsLog, SmsSettings, SmsStatus } from '@/lib/api';
+import {
+  SEND_CATEGORY_LABELS,
+  TOPUP_PRESETS,
+  TOPUP_STATUS_LABELS,
+  balanceState,
+  creditsLine,
+  priceLine,
+  sendSummary,
+  sendTone,
+  sentAtLabel,
+  sentByLine,
+  topupAmount,
+  usageModel,
+  type SendTone,
+} from '@/features/sms/overview-model';
+import { UsageChart } from '@/features/sms/UsageChart';
+import { useBreakpoint, useMinWidth } from '@/hooks/useBreakpoint';
+import type { SmsLanguage, SmsSend, SmsSendCategory, SmsSettings, SmsTopupStatus } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { useApi } from '@/session/ApiProvider';
 import { privateQueryKey } from '@/tenant/query-keys';
 import { useTenant } from '@/tenant/TenantProvider';
 
-type Tab = 'logs' | 'bulk' | 'settings';
+type Tab = 'overview' | 'sent' | 'automatic';
+type CategoryFilter = SmsSendCategory | 'all';
 const counter: SmsCounter = calculateSMSCount;
+const SEND_LIMIT = 20;
 const STATUS_BADGE = { sent: 'approved', failed: 'rejected', pending: 'pending' } as const;
+const TOPUP_BADGE: Record<SmsTopupStatus, 'pending' | 'approved' | 'rejected'> = {
+  pending: 'pending',
+  approved: 'approved',
+  declined: 'rejected',
+};
+const TONE_DOT: Record<SendTone, string> = {
+  failed: 'bg-red-500',
+  pending: 'bg-amber-500',
+  sent: 'bg-emerald-500',
+};
+
+function useInvalidate() {
+  const queryClient = useQueryClient();
+  const { resolution } = useTenant();
+  return (...keys: string[]) => {
+    for (const k of keys) {
+      void queryClient.invalidateQueries({ queryKey: privateQueryKey(resolution.tenantKey, k) });
+    }
+  };
+}
 
 function Estimate({ text, suffix }: { text: string; suffix?: string }) {
   const line = estimateLine(text, counter, suffix);
@@ -110,435 +142,685 @@ function Textarea({
   );
 }
 
-/** Axis top: the next 1 / 2 / 5 x 10^n at or above `max / 3`, times 3 (ticks at 0, 1/3, 2/3, top). */
-function niceTicks(max: number) {
-  const raw = Math.max(1, max) / 3;
-  const pow = 10 ** Math.floor(Math.log10(raw));
-  const step = ([1, 2, 5, 10].find((m) => m * pow >= raw) ?? 10) * pow;
-  const whole = Math.max(1, Math.ceil(step));
-  return [0, 1, 2, 3].map((i) => i * whole);
+/** Two to four options side by side (language, All / Has failed). */
+function Segmented<T extends string>({
+  options,
+  value,
+  onChange,
+  label,
+  testID,
+}: {
+  options: readonly { value: T; label: string }[];
+  value: T;
+  onChange: (v: T) => void;
+  label: string;
+  testID?: string;
+}) {
+  return (
+    <View
+      className="bg-muted flex-row self-start rounded-lg p-0.5"
+      role="radiogroup"
+      aria-label={label}
+    >
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <Pressable
+            key={o.value}
+            role="radio"
+            aria-checked={on}
+            accessibilityState={{ selected: on }}
+            onPress={() => onChange(o.value)}
+            className={cn('rounded-md px-3 py-1.5', on && 'bg-background')}
+            testID={testID ? `${testID}-${o.value}` : undefined}
+          >
+            <Text
+              size="sm"
+              weight={on ? 'semibold' : 'medium'}
+              color={on ? undefined : 'mutedForeground'}
+            >
+              {o.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
 }
 
-/** 30-day credits bars (the web's recharts BarChart): y axis, grid lines, d/m ticks, tap for a day. */
-function UsageBars({ data }: { data: { date: string; count: number }[] }) {
-  const ticks = niceTicks(Math.max(0, ...data.map((d) => d.count)));
-  const top = ticks[ticks.length - 1]!;
-  const [picked, setPicked] = useState<string | null>(null);
-  const full = (d: string) => d.slice(0, 10).split('-').reverse().join('/');
-  const short = (d: string) => {
-    const [, m, day] = d.slice(0, 10).split('-');
-    return `${Number(day)}/${Number(m)}`;
-  };
-  const pick = data.find((d) => d.date === picked);
-  const labelAt =
-    data.length > 1 ? [0, 0.25, 0.5, 0.75, 1].map((f) => Math.round(f * (data.length - 1))) : [0];
+function FilterChip({
+  label,
+  on,
+  onPress,
+  testID,
+}: {
+  label: string;
+  on: boolean;
+  onPress: () => void;
+  testID?: string;
+}) {
   return (
-    <View className="gap-1" testID="sms-usage-chart">
-      <View className="h-4 items-end justify-center">
-        {pick ? (
-          <Text size="xs" tabular>
-            {`${full(pick.date)}: `}
-            <Text size="xs" weight="semibold" tabular>
-              {pick.count}
-            </Text>
-            {' credits'}
-          </Text>
-        ) : null}
+    <Pressable
+      role="button"
+      aria-pressed={on}
+      accessibilityState={{ selected: on }}
+      onPress={onPress}
+      className={cn(
+        'h-8 justify-center rounded-full border px-3',
+        on ? 'bg-primary border-primary' : 'border-border hover:bg-muted',
+      )}
+      testID={testID}
+    >
+      <Text size="sm" weight="medium" color={on ? 'primaryForeground' : undefined}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+function Banner({
+  tone,
+  title,
+  message,
+  action,
+  onPress,
+  testID,
+}: {
+  tone: 'warning' | 'danger';
+  title: string;
+  message: string;
+  action?: string;
+  onPress?: () => void;
+  testID?: string;
+}) {
+  const body = (
+    <View
+      className={cn(
+        'flex-row items-center gap-3 rounded-xl border p-3',
+        tone === 'danger'
+          ? 'border-red-200 bg-red-50 dark:border-red-900 dark:bg-red-950/40'
+          : 'border-amber-200 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/40',
+      )}
+    >
+      <View className="min-w-0 flex-1">
+        <Text size="sm" weight="semibold">
+          {title}
+        </Text>
+        <Text size="xs" color="mutedForeground">
+          {message}
+        </Text>
       </View>
-      <View className="flex-row gap-2">
-        <View className="h-32 items-end justify-between">
-          {[...ticks].reverse().map((t) => (
-            <Text key={t} size="xs" color="mutedForeground" tabular className="leading-none">
-              {t}
-            </Text>
-          ))}
-        </View>
-        <View className="h-32 flex-1" accessibilityLabel="Credits per day">
-          {ticks.map((t) => (
-            <View
-              key={t}
-              pointerEvents="none"
-              className="border-border absolute left-0 right-0 border-t"
-              style={{ bottom: `${(t / top) * 100}%` }}
-            />
-          ))}
-          <View className="h-full flex-row items-end">
-            {data.map((d) => (
-              <Pressable
-                key={d.date}
-                onPress={() => setPicked((p) => (p === d.date ? null : d.date))}
-                className={cn(
-                  'h-full flex-1 items-center justify-end',
-                  picked === d.date && 'bg-muted',
-                )}
-                accessibilityLabel={`${full(d.date)}: ${d.count} credits`}
-              >
-                <View
-                  className="bg-primary w-full max-w-[16px] rounded-t-[3px]"
-                  style={{ height: `${Math.max(d.count ? 3 : 0, (d.count / top) * 100)}%` }}
-                />
-              </Pressable>
-            ))}
-          </View>
-        </View>
-      </View>
-      {data.length > 1 ? (
-        <View className="ml-8 flex-row justify-between">
-          {labelAt.map((i) => (
-            <Text key={i} size="xs" color="mutedForeground" tabular>
-              {short(data[i]!.date)}
-            </Text>
-          ))}
-        </View>
+      {action ? <Button size="sm" variant="outline" label={action} onPress={onPress} /> : null}
+    </View>
+  );
+  return onPress && !action ? (
+    <Pressable onPress={onPress} accessibilityRole="button" testID={testID}>
+      {body}
+    </Pressable>
+  ) : (
+    <View testID={testID}>{body}</View>
+  );
+}
+
+function Kpi({ label, value, sub }: { label: string; value: string; sub?: string }) {
+  return (
+    <View className="border-border bg-card min-w-[130px] flex-1 basis-[45%] gap-0.5 rounded-xl border p-3">
+      <Text size="xs" color="mutedForeground">
+        {label}
+      </Text>
+      <Text size="xl" weight="semibold" tabular>
+        {value}
+      </Text>
+      {sub ? (
+        <Text size="xs" color="mutedForeground">
+          {sub}
+        </Text>
       ) : null}
     </View>
   );
 }
 
-interface LogFilters {
-  date: string;
-  setDate: (d: string) => void;
-  status: SmsStatus[];
-  setStatus: (s: SmsStatus[]) => void;
-  page: number;
-  setPage: (p: number) => void;
-  limit: number;
-  setLimit: (n: number) => void;
-}
+// ─── Overview ────────────────────────────────────────────────────────────────
 
-function LogsTab({
-  selected,
-  setSelected,
-  onLogs,
-  category,
-  setCategory,
-  onRetryAll,
-  retryAllBusy,
-  filters: { date, setDate, status, setStatus, page, setPage, limit, setLimit },
+function OverviewTab({
+  balance,
+  balanceLoading,
+  selfHosted,
+  settings,
+  onTurnOn,
+  onRequest,
+  onCompose,
+  onFailed,
 }: {
-  /** Asks the page to confirm retrying every failed message (count) matching the filters. */
-  onRetryAll: (failedCount: number) => void;
-  retryAllBusy: boolean;
-  selected: Set<number>;
-  setSelected: (s: Set<number>) => void;
-  /** The rows on screen, for the page-level Retry button. */
-  onLogs: (logs: SmsLog[]) => void;
-  category: SmsCategory[];
-  setCategory: (c: SmsCategory[]) => void;
-  /** Held by the page so they survive switching tabs (as on the web). */
-  filters: LogFilters;
+  balance: number | null;
+  balanceLoading: boolean;
+  /** Own gateway: the school pays its provider, so there is nothing to request from the platform. */
+  selfHosted: boolean;
+  settings: SmsSettings | undefined;
+  onTurnOn: () => void;
+  onRequest: () => void;
+  onCompose: () => void;
+  onFailed: () => void;
 }) {
   const { sms } = useApi();
   const { resolution } = useTenant();
-  useEffect(() => {
-    setPage(1);
-    setSelected(new Set());
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [date, status, category, limit]);
+  const today = todayYmd();
+  const wide = useMinWidth('lg');
 
-  const params = {
-    page,
-    limit,
-    date,
-    category: listParam(category),
-    status: listParam(status),
-  };
-  const logsQ = useQuery({
-    queryKey: privateQueryKey(resolution.tenantKey, 'sms-logs', params),
-    queryFn: ({ signal }) => sms.logs(params, signal),
-    placeholderData: keepPreviousData,
+  const usageQ = useQuery({
+    queryKey: privateQueryKey(resolution.tenantKey, 'sms-usage', 90),
+    queryFn: ({ signal }) => sms.usage(90, signal),
     staleTime: 60_000,
   });
-  const usageQ = useQuery({
-    queryKey: privateQueryKey(resolution.tenantKey, 'sms-usage'),
-    queryFn: ({ signal }) => sms.usage(30, signal),
+  const failedParams = {
+    category: 'all',
+    status: 'failed',
+    date: today,
+    page: 1,
+    limit: 100,
+  } as const;
+  const failedQ = useQuery({
+    queryKey: privateQueryKey(resolution.tenantKey, 'sms-sends', failedParams),
+    queryFn: ({ signal }) => sms.sends(failedParams, signal),
+    staleTime: 60_000,
   });
-  const logs = useMemo(() => logsQ.data?.logs ?? [], [logsQ.data]);
-  useEffect(() => onLogs(logs), [logs, onLogs]);
-  const stats = logsQ.data?.stats ?? { sent: 0, failed: 0, pending: 0 };
-  const usage = usageQ.data ?? [];
-  const usageTotal = usage.reduce((s, d) => s + d.count, 0);
-  const ids = logs.map((l) => l.id);
-  const head = pageState(selected, ids);
-  const filtersActive = status.length > 0 || category.join() !== 'attendance';
+  const topupsQ = useQuery({
+    queryKey: privateQueryKey(resolution.tenantKey, 'sms-topups'),
+    queryFn: ({ signal }) => sms.topups(signal),
+    staleTime: 60_000,
+  });
 
-  const columns: Column<SmsLog>[] = [
-    {
-      key: 'select',
-      label: ' ',
-      className: 'w-10',
-      render: (l) => (
-        <Checkbox
-          checked={selected.has(l.id)}
-          onChange={() => setSelected(toggleId(selected, l.id))}
-          label=""
-          testID={`sms-select-${l.id}`}
-        />
-      ),
-    },
-    {
-      key: 'recipient',
-      label: 'Recipient',
-      className: 'w-56',
-      render: (l) => <Recipient l={l} />,
-    },
-    {
-      key: 'type',
-      label: 'Type',
-      className: 'w-32',
-      render: (l) => <Text size="sm">{CATEGORY_LABELS[l.category]}</Text>,
-    },
-    {
-      key: 'status',
-      label: 'Status',
-      className: 'w-28',
-      render: (l) => <StatusCell l={l} />,
-    },
-    {
-      key: 'message',
-      label: 'Message',
-      className: 'min-w-0 flex-1',
-      render: (l) => (
-        <View>
-          <Text size="sm" numberOfLines={2}>
-            {l.message}
+  const month = useMemo(() => usageModel(usageQ.data ?? [], 30, today), [usageQ.data, today]);
+  const todayUsed = usageQ.data?.find((d) => d.date.slice(0, 10) === today)?.count ?? 0;
+  const failedSends = failedQ.data?.items ?? [];
+  const failedToday = failedSends.reduce((s, x) => s + x.counts.failed, 0);
+  const state = balanceState(balance, month.avg);
+  const low = state.tone === 'low' || state.tone === 'empty';
+  const topups = topupsQ.data ?? [];
+  const waiting = topups.find((t) => t.status === 'pending');
+  const nothingYet =
+    usageQ.isSuccess && usageQ.data.every((d) => d.count === 0) && failedSends.length === 0;
+
+  const balanceCard = (
+    <SectionCard testID="sms-balance-card">
+      <View className="gap-3">
+        <View className="flex-row items-center justify-between gap-2">
+          <Text size="sm" weight="semibold">
+            Texts left
           </Text>
-          {l.error_reason ? (
-            <Text size="xs" color="destructive" numberOfLines={1}>
-              {l.error_reason}
-            </Text>
+          {low ? (
+            <StatusBadge status="rejected" label={state.tone === 'empty' ? 'Empty' : 'Low'} />
+          ) : state.tone === 'ok' ? (
+            <StatusBadge status="approved" label="Enough" />
           ) : null}
         </View>
-      ),
-    },
-    {
-      key: 'credits',
-      label: 'Credits',
-      className: 'w-20',
-      align: 'right',
-      render: (l) => (
-        <Text size="sm" tabular>
-          {l.sms_count ?? '—'}
+        {balanceLoading ? (
+          <Skeleton height={40} />
+        ) : (
+          <Text size="2xl" weight="semibold" tabular className="text-4xl" testID="sms-balance">
+            {balance != null ? balance.toLocaleString() : '—'}
+          </Text>
+        )}
+        <Text size="sm" color={low ? 'destructive' : 'mutedForeground'}>
+          {state.line}
         </Text>
-      ),
-    },
-    {
-      key: 'date',
-      label: 'Date',
-      className: 'w-28',
-      render: (l) => (
-        <Text size="sm" tabular color="mutedForeground">
-          {logDay(l)}
-        </Text>
-      ),
-    },
-  ];
-
-  return (
-    <View className="gap-6">
-      <View className="flex-row flex-wrap gap-4">
-        <StatStrip className="min-w-[260px] flex-1 content-center justify-center">
-          <View className="w-full">
-            <Text size="xs" weight="semibold" caps color="mutedForeground">
-              {displayDate(date)} · {typeSummary(category)}
-            </Text>
-          </View>
-          {/* Always 2 x 2, like the web's grid-cols-2, whatever the card width. */}
-          <View className="w-full flex-row flex-wrap gap-y-4">
-            {[
-              <Stat key="sent" label="Sent" value={stats.sent} dot="bg-emerald-500" />,
-              <Stat key="failed" label="Failed" value={stats.failed} dot="bg-red-500" />,
-              <Stat key="pending" label="Pending" value={stats.pending} dot="bg-amber-500" />,
-              <Stat key="total" label="Total" value={stats.sent + stats.failed + stats.pending} />,
-            ].map((stat) => (
-              <View key={stat.key} className="w-1/2">
-                {stat}
-              </View>
-            ))}
-          </View>
-        </StatStrip>
-        <SectionCard className="min-w-[300px] flex-[2]">
-          <View className="gap-1">
-            <View className="flex-row items-baseline justify-between">
-              <Text size="xs" weight="semibold" caps color="mutedForeground">
-                Credits used · last 30 days
-              </Text>
-              <Text size="sm" weight="semibold" tabular>
-                {usageTotal.toLocaleString()}
-              </Text>
-            </View>
-            {usageQ.isPending ? <Skeleton height={152} /> : <UsageBars data={usage} />}
-          </View>
-        </SectionCard>
-      </View>
-
-      <View className="flex-row flex-wrap items-end gap-2">
-        <View className="w-44">
-          <Field label="Date">
-            <DateInput label="Date" value={date} onChange={(v) => v && setDate(v)} />
-          </Field>
-        </View>
-        <MultiSelect
-          label="Type"
-          allLabel="All types"
-          value={category}
-          onChange={setCategory}
-          options={(Object.keys(CATEGORY_LABELS) as SmsCategory[]).map((c) => ({
-            value: c,
-            label: CATEGORY_LABELS[c],
-          }))}
-          className="w-44"
-          testID="sms-type"
-        />
-        <MultiSelect
-          label="Status"
-          allLabel="All statuses"
-          value={status}
-          onChange={setStatus}
-          options={(Object.keys(STATUS_LABELS) as SmsStatus[]).map((s) => ({
-            value: s,
-            label: STATUS_LABELS[s],
-          }))}
-          testID="sms-status"
-          className="w-40"
-        />
-        {filtersActive ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={XIcon}
-            label="Reset"
-            onPress={() => {
-              setStatus([]);
-              setCategory(['attendance']);
-            }}
-          />
-        ) : null}
-        <Button
-          variant="outline"
-          size="lg"
-          icon={RotateCw}
-          label={
-            retryAllBusy
-              ? 'Retrying…'
-              : `Retry all failed${stats.failed ? ` (${stats.failed})` : ''}`
-          }
-          disabled={retryAllBusy || stats.failed === 0}
-          onPress={() => onRetryAll(stats.failed)}
-          className="min-h-11"
-          testID="sms-retry-all"
-        />
-        <View className="ml-auto">
-          <Checkbox
-            checked={head.all}
-            onChange={() => setSelected(togglePage(selected, ids))}
-            label="Select all on this page"
-            disabled={ids.length === 0}
-            testID="sms-select-all"
-          />
-        </View>
-      </View>
-
-      {logsQ.isError && !logsQ.data ? (
-        <ErrorState
-          title="Couldn't load SMS logs. Try again in a moment."
-          message={logsQ.error.message}
-          onRetry={() => void logsQ.refetch()}
-        />
-      ) : (
-        <DataTable
-          testID="sms-logs"
-          rows={logs}
-          columns={columns}
-          rowKey={(l) => l.id}
-          loading={logsQ.isPending}
-          empty={`No messages on ${displayDate(date)}${filtersActive ? ' with these filters' : ''}.`}
-          onRowPress={(l) => setSelected(toggleId(selected, l.id))}
-          renderMobile={(l) => (
-            <View className="flex-row items-start gap-3">
-              <Checkbox
-                checked={selected.has(l.id)}
-                onChange={() => setSelected(toggleId(selected, l.id))}
-                label=""
-              />
-              <View className="min-w-0 flex-1 gap-1">
-                <View className="flex-row items-start justify-between gap-2">
-                  <View className="min-w-0 flex-1">
-                    <Recipient l={l} />
-                  </View>
-                  <StatusCell l={l} />
-                </View>
-                <Text size="sm" numberOfLines={2}>
-                  {l.message}
-                </Text>
-                <Text size="xs" color="mutedForeground" tabular>
-                  {CATEGORY_LABELS[l.category]} · {l.sms_count ?? '—'} credits · {logDay(l)}
-                </Text>
-                {l.error_reason ? (
-                  <Text size="xs" color="destructive" numberOfLines={1}>
-                    {l.error_reason}
-                  </Text>
-                ) : null}
-              </View>
-            </View>
+        <View className="flex-row flex-wrap gap-2">
+          {selfHosted ? null : (
+            <Button
+              icon={Plus}
+              label="Request more"
+              variant={low ? 'default' : 'outline'}
+              disabled={!!waiting}
+              onPress={onRequest}
+              testID="sms-request-more"
+            />
           )}
-        />
+          <Button
+            icon={Send}
+            variant="outline"
+            label="Send a text"
+            onPress={onCompose}
+            testID="sms-compose"
+          />
+        </View>
+        {selfHosted ? (
+          <Text size="xs" color="mutedForeground" testID="sms-self-hosted">
+            You use your own SMS gateway. Top up with your provider.
+          </Text>
+        ) : null}
+        {!selfHosted && waiting ? (
+          <Text size="xs" color="mutedForeground" testID="sms-topup-waiting">
+            {`You asked for ${waiting.amount.toLocaleString()} more texts on ${displayDate(
+              waiting.created_at,
+            )}. They are added once the platform approves.`}
+          </Text>
+        ) : null}
+      </View>
+    </SectionCard>
+  );
+
+  const kpis = (
+    <View className="flex-row flex-wrap gap-3" testID="sms-kpis">
+      <Kpi label="Used today" value={todayUsed.toLocaleString()} sub="credits" />
+      <Kpi
+        label="Usual school day"
+        value={Math.round(month.avg).toLocaleString()}
+        sub="last 30 days"
+      />
+      <Kpi label="Last 30 days" value={month.total.toLocaleString()} sub="credits" />
+      <Kpi
+        label="Failed today"
+        value={failedToday.toLocaleString()}
+        sub={failedToday ? 'open Sent to retry' : 'none'}
+      />
+    </View>
+  );
+
+  const topupList = selfHosted ? null : (
+    <SectionCard title="Requests for more texts" testID="sms-topups">
+      {topupsQ.isPending ? (
+        <Skeleton height={60} />
+      ) : topups.length === 0 ? (
+        <Text size="sm" color="mutedForeground">
+          No requests yet. Use Request more when the balance runs low.
+        </Text>
+      ) : (
+        <View className="gap-2">
+          {topups.slice(0, 5).map((t) => (
+            <View key={t.id} className="flex-row items-center justify-between gap-3">
+              <View className="min-w-0 flex-1">
+                <Text size="sm" weight="medium" tabular>
+                  {t.amount.toLocaleString()} texts
+                </Text>
+                <Text size="xs" color="mutedForeground" numberOfLines={1}>
+                  {[displayDate(t.created_at), t.requested_by_name, t.decision_note]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </Text>
+              </View>
+              <StatusBadge status={TOPUP_BADGE[t.status]} label={TOPUP_STATUS_LABELS[t.status]} />
+            </View>
+          ))}
+        </View>
       )}
-      <View className="flex-row flex-wrap items-center justify-between gap-3">
-        <Select
-          label="Rows per page"
-          value={limit}
-          onChange={setLimit}
-          options={[25, 50, 100].map((n) => ({ value: n, label: `${n} per page` }))}
+    </SectionCard>
+  );
+
+  const banners = (
+    <>
+      {settings && !settings.is_active ? (
+        <Banner
+          tone="warning"
+          title="Automatic attendance texts are off"
+          message="Guardians get no absent alerts."
+          action="Turn on"
+          onPress={onTurnOn}
+          testID="sms-off-banner"
         />
-        <Pagination
-          page={page}
-          totalPages={logsQ.data?.totalPages ?? 1}
-          onPage={(p) => {
-            setPage(p);
-            setSelected(new Set());
-          }}
-          busy={logsQ.isFetching}
+      ) : null}
+      {failedToday > 0 ? (
+        <Banner
+          tone="danger"
+          title={`${plural(failedToday, 'text')} failed today`}
+          message={`From ${plural(failedSends.length, 'send')}. Tap to see who and retry.`}
+          onPress={onFailed}
+          testID="sms-failed-banner"
         />
+      ) : null}
+    </>
+  );
+
+  if (nothingYet) {
+    return (
+      <View className="gap-4">
+        {banners}
+        {balanceCard}
+        <SectionCard testID="sms-empty">
+          <EmptyState
+            icon={Inbox}
+            title="No texts sent yet"
+            message="Two steps get guardians their first absent alert: turn on automatic texts, then take attendance."
+            action={<Button label="Set up automatic texts" onPress={onTurnOn} />}
+          />
+        </SectionCard>
+        {topupList}
+      </View>
+    );
+  }
+
+  const chart = <UsageChart days={usageQ.data} today={today} loading={usageQ.isPending} />;
+
+  return wide ? (
+    <View className="gap-4">
+      {banners}
+      <View className="flex-row gap-4">
+        <View className="w-[340px] gap-4">
+          {balanceCard}
+          {topupList}
+        </View>
+        <View className="min-w-0 flex-1 gap-4">
+          {chart}
+          {kpis}
+        </View>
       </View>
     </View>
-  );
-}
-
-function Recipient({ l }: { l: SmsLog }) {
-  const { label } = useSchoolClasses();
-  const e = l.student?.enrollment;
-  return (
-    <View className="min-w-0">
-      <Text size="sm" weight="medium" numberOfLines={1}>
-        {l.student?.name || '—'}
-      </Text>
-      <Text size="xs" color="mutedForeground" tabular numberOfLines={1}>
-        {l.phone_number}
-        {e ? ` · ${label(e.class, e.section)} · Roll ${e.roll}` : ''}
-      </Text>
+  ) : (
+    <View className="gap-4">
+      {banners}
+      {balanceCard}
+      {chart}
+      {kpis}
+      {topupList}
     </View>
   );
 }
 
-function StatusCell({ l }: { l: SmsLog }) {
+// ─── Sent ────────────────────────────────────────────────────────────────────
+
+function SendRow({ s, on, onPress }: { s: SmsSend; on: boolean; onPress: () => void }) {
+  const tone = sendTone(s.counts);
   return (
-    <View className="items-start gap-0.5">
-      <StatusBadge status={STATUS_BADGE[l.status]} label={STATUS_LABELS[l.status]} />
-      {l.retry_count > 0 ? (
-        <Text size="xs" color="mutedForeground">
-          {l.retry_count} {l.retry_count === 1 ? 'retry' : 'retries'}
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected: on }}
+      className={cn(
+        'border-border flex-row items-start gap-3 border-b px-3 py-3',
+        on ? 'bg-muted' : 'hover:bg-muted/50',
+      )}
+      testID={`sms-send-${s.id}`}
+    >
+      <View className={cn('mt-1.5 h-2 w-2 rounded-full', TONE_DOT[tone])} />
+      <View className="min-w-0 flex-1 gap-0.5">
+        <View className="flex-row items-center justify-between gap-2">
+          <Text size="sm" weight="medium" numberOfLines={1} className="flex-1">
+            {s.title}
+          </Text>
+          <Text size="xs" color="mutedForeground" tabular>
+            {sentAtLabel(s.created_at)}
+          </Text>
+        </View>
+        <Text size="xs" color={tone === 'failed' ? 'destructive' : 'mutedForeground'} tabular>
+          {`${sendSummary(s.counts)} · ${creditsLine(s.counts.texts)}`}
         </Text>
-      ) : null}
-    </View>
+      </View>
+    </Pressable>
   );
 }
 
-function BulkTab({ balance, onSent }: { balance: number | null; onSent: () => void }) {
+function SendDetail({ id }: { id: number }) {
   const { sms } = useApi();
   const { resolution } = useTenant();
-  const queryClient = useQueryClient();
   const toast = useToast();
+  const invalidate = useInvalidate();
+  const [confirm, setConfirm] = useState(false);
+  const q = useQuery({
+    queryKey: privateQueryKey(resolution.tenantKey, 'sms-send', id),
+    queryFn: ({ signal }) => sms.send(id, signal),
+  });
+  const retry = useMutation({
+    mutationFn: () => sms.retrySend(id),
+    onSuccess: (r) => {
+      setConfirm(false);
+      toast.success(
+        r.failed
+          ? `Sent ${r.successful} again, ${r.failed} still failed`
+          : `Sent ${plural(r.successful, 'text')} again`,
+      );
+      invalidate('sms-send', 'sms-sends', 'sms-balance', 'sms-usage');
+    },
+    onError: (e) => {
+      setConfirm(false);
+      toast.error(mutationErrorMessage(e, "Couldn't send the failed texts again"));
+    },
+  });
+
+  if (q.isPending) {
+    return (
+      <View className="gap-3">
+        <Skeleton height={40} />
+        <Skeleton height={120} />
+      </View>
+    );
+  }
+  if (q.isError) {
+    return (
+      <ErrorState
+        title="Couldn't load this send."
+        message={q.error.message}
+        onRetry={() => void q.refetch()}
+      />
+    );
+  }
+  const s = q.data;
+  const failed = s.logs.filter((l) => l.status === 'failed');
+  const rest = s.logs.filter((l) => l.status !== 'failed');
+  return (
+    <View className="gap-4" testID="sms-send-detail">
+      <View className="gap-0.5">
+        <Text size="lg" weight="semibold">
+          {s.title}
+        </Text>
+        <Text size="xs" color="mutedForeground">
+          {`${sentAtLabel(s.created_at)} · ${sentByLine(s.sent_by_name, s.sent_by_role)}`}
+        </Text>
+      </View>
+      <View className="flex-row flex-wrap gap-3">
+        <Kpi label="Sent" value={s.counts.sent.toLocaleString()} />
+        <Kpi label="Failed" value={s.counts.failed.toLocaleString()} />
+        <Kpi label="Waiting" value={s.counts.pending.toLocaleString()} />
+        <Kpi label="Credits" value={s.counts.texts.toLocaleString()} />
+      </View>
+      {s.message ? (
+        <View className="bg-muted/50 rounded-lg p-3">
+          <Text size="sm">{s.message}</Text>
+        </View>
+      ) : null}
+      {failed.length ? (
+        <Button
+          icon={RotateCw}
+          label={retry.isPending ? 'Sending…' : `Retry ${plural(failed.length, 'failed text')}`}
+          disabled={retry.isPending}
+          onPress={() => setConfirm(true)}
+          testID="sms-send-retry"
+        />
+      ) : null}
+      <View className="border-border overflow-hidden rounded-lg border">
+        {[...failed, ...rest].map((l) => (
+          <View
+            key={l.id}
+            className="border-border flex-row items-start gap-3 border-b px-3 py-2.5"
+          >
+            <View className="min-w-0 flex-1">
+              <Text size="sm" weight="medium" numberOfLines={1}>
+                {l.student?.name || l.phone_number}
+              </Text>
+              <Text size="xs" color="mutedForeground" tabular numberOfLines={1}>
+                {[
+                  l.student ? l.phone_number : '',
+                  l.retry_count > 0 ? plural(l.retry_count, 'retry', 'retries') : '',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </Text>
+              {l.error_reason ? (
+                <Text size="xs" color="destructive" numberOfLines={2}>
+                  {l.error_reason}
+                </Text>
+              ) : null}
+            </View>
+            <StatusBadge status={STATUS_BADGE[l.status]} label={STATUS_LABELS[l.status]} />
+          </View>
+        ))}
+        {s.logs.length === 0 ? (
+          <View className="p-3">
+            <Text size="sm" color="mutedForeground">
+              No texts in this send.
+            </Text>
+          </View>
+        ) : null}
+      </View>
+      <ConfirmDialog
+        open={confirm}
+        title="Send the failed texts again?"
+        message={`${plural(failed.length, 'guardian')} get the same text again. This uses credits and can't be undone.`}
+        confirmLabel="Send again"
+        tone="default"
+        busy={retry.isPending}
+        onClose={() => setConfirm(false)}
+        onConfirm={() => retry.mutate()}
+      />
+    </View>
+  );
+}
+
+function SentTab({
+  category,
+  setCategory,
+  status,
+  setStatus,
+}: {
+  category: CategoryFilter;
+  setCategory: (c: CategoryFilter) => void;
+  status: 'all' | 'failed';
+  setStatus: (s: 'all' | 'failed') => void;
+}) {
+  const { sms } = useApi();
+  const { resolution } = useTenant();
+  const split = useMinWidth('lg');
+  const [date, setDate] = useState('');
+  const [page, setPage] = useState(1);
+  const [openId, setOpenId] = useState<number | null>(null);
+  useEffect(() => setPage(1), [category, status, date]);
+
+  const params = { category, status, date, page, limit: SEND_LIMIT };
+  const q = useQuery({
+    queryKey: privateQueryKey(resolution.tenantKey, 'sms-sends', params),
+    queryFn: ({ signal }) => sms.sends(params, signal),
+    placeholderData: keepPreviousData,
+    staleTime: 30_000,
+  });
+  const items = q.data?.items ?? [];
+  const totalPages = Math.max(1, Math.ceil((q.data?.total ?? 0) / SEND_LIMIT));
+  const current = openId ?? (split ? (items[0]?.id ?? null) : null);
+
+  const filters = (
+    <View className="gap-3">
+      <View className="flex-row flex-wrap gap-2" role="group" aria-label="Kind">
+        {(Object.keys(SEND_CATEGORY_LABELS) as CategoryFilter[]).map((c) => (
+          <FilterChip
+            key={c}
+            label={SEND_CATEGORY_LABELS[c]}
+            on={category === c}
+            onPress={() => setCategory(c)}
+            testID={`sms-filter-${c}`}
+          />
+        ))}
+      </View>
+      <View className="flex-row flex-wrap items-center gap-3">
+        <Segmented<'all' | 'failed'>
+          label="Status"
+          options={[
+            { value: 'all', label: 'All' },
+            { value: 'failed', label: 'Has failed' },
+          ]}
+          value={status}
+          onChange={setStatus}
+          testID="sms-status"
+        />
+        <View className="w-44">
+          <DateInput label="Day" value={date} onChange={setDate} />
+        </View>
+        {date ? (
+          <Button variant="link" size="sm" label="Any day" onPress={() => setDate('')} />
+        ) : null}
+      </View>
+    </View>
+  );
+
+  const list = q.isPending ? (
+    <View className="gap-2">
+      <Skeleton height={56} />
+      <Skeleton height={56} />
+      <Skeleton height={56} />
+    </View>
+  ) : q.isError ? (
+    <ErrorState
+      title="Couldn't load sent texts."
+      message={q.error.message}
+      onRetry={() => void q.refetch()}
+    />
+  ) : items.length === 0 ? (
+    <EmptyState
+      icon={Inbox}
+      message={
+        status === 'failed'
+          ? 'No failed texts for these filters.'
+          : 'Nothing sent for these filters.'
+      }
+    />
+  ) : (
+    <View className="border-border overflow-hidden rounded-xl border" testID="sms-sends">
+      {items.map((s) => (
+        <SendRow key={s.id} s={s} on={current === s.id} onPress={() => setOpenId(s.id)} />
+      ))}
+    </View>
+  );
+
+  return (
+    <View className="gap-4">
+      {filters}
+      {split ? (
+        <View className="flex-row items-start gap-4">
+          <View className="w-[380px] gap-3">
+            {list}
+            <Pagination page={page} totalPages={totalPages} onPage={setPage} busy={q.isFetching} />
+          </View>
+          <View className="min-w-0 flex-1">
+            {current ? (
+              <SectionCard>
+                <SendDetail key={current} id={current} />
+              </SectionCard>
+            ) : null}
+          </View>
+        </View>
+      ) : (
+        <>
+          {list}
+          <Pagination page={page} totalPages={totalPages} onPage={setPage} busy={q.isFetching} />
+          <Dialog
+            open={openId !== null}
+            onClose={() => setOpenId(null)}
+            title="Sent texts"
+            testID="sms-send-sheet"
+          >
+            {openId !== null ? <SendDetail key={openId} id={openId} /> : null}
+          </Dialog>
+        </>
+      )}
+    </View>
+  );
+}
+
+// ─── Send a text (to classes) ────────────────────────────────────────────────
+
+function ComposeDialog({
+  open,
+  onClose,
+  balance,
+  selfHosted,
+  onSent,
+}: {
+  open: boolean;
+  onClose: () => void;
+  balance: number | null;
+  selfHosted: boolean;
+  onSent: () => void;
+}) {
+  const { sms } = useApi();
+  const { resolution } = useTenant();
+  const toast = useToast();
+  const invalidate = useInvalidate();
   const { classes: schoolClasses, label } = useSchoolClasses();
   const [classes, setClasses] = useState<number[]>([]);
   const [text, setText] = useState('');
@@ -548,126 +830,41 @@ function BulkTab({ balance, onSent }: { balance: number | null; onSent: () => vo
   const countQ = useQuery({
     queryKey: privateQueryKey(resolution.tenantKey, 'sms-student-count', sorted),
     queryFn: ({ signal }) => sms.studentCount(sorted, signal),
-    enabled: sorted.length > 0,
+    enabled: open && sorted.length > 0,
     placeholderData: keepPreviousData,
   });
   const count = sorted.length ? countQ.data : undefined;
   const cost = bulkCost(count?.withPhone ?? 0, text, counter, balance);
+  const parents = count?.withPhone ? plural(count.withPhone, 'guardian') : 'guardians';
 
   const send = useMutation({
     mutationFn: () => sms.sendBulk(sorted, text),
     onSuccess: (r) => {
       toast.success(
-        r.failed ? `Bulk SMS sent: ${r.sent} sent, ${r.failed} failed` : 'Bulk SMS sent',
+        r.failed ? `Sent ${r.sent}, ${r.failed} failed` : `Sent to ${plural(r.sent, 'guardian')}`,
       );
       setConfirm(false);
       setClasses([]);
       setText('');
-      for (const k of ['sms-logs', 'sms-balance', 'sms-usage']) {
-        void queryClient.invalidateQueries({ queryKey: privateQueryKey(resolution.tenantKey, k) });
-      }
+      invalidate('sms-sends', 'sms-balance', 'sms-usage');
       onSent();
     },
     onError: (e) => {
       setConfirm(false);
-      toast.error(mutationErrorMessage(e, 'Failed to send bulk SMS'));
+      toast.error(mutationErrorMessage(e, "Couldn't send the text"));
     },
   });
-  const parents = count?.withPhone ? plural(count.withPhone, 'parent') : 'parents';
 
   return (
-    <View className="flex-row flex-wrap gap-6">
-      <SectionCard title="Message" className="min-w-[300px] flex-[3]">
-        <View className="gap-2">
-          <Text size="sm" color="mutedForeground">
-            Sent as-is to one parent number per student (father&apos;s, else mother&apos;s).
-            Placeholders aren&apos;t filled in.
-          </Text>
-          <Textarea
-            label="Bulk message"
-            placeholder="Type your message…"
-            rows={8}
-            value={text}
-            onChange={setText}
-            testID="bulk-message"
-          />
-          <Estimate text={text} suffix=" per parent" />
-        </View>
-      </SectionCard>
-      <SectionCard title="Recipients" className="min-w-[280px] flex-[2]">
-        <View className="gap-4">
-          <Text size="sm" color="mutedForeground">
-            Choose classes.
-          </Text>
-          <View className="flex-row flex-wrap gap-2" role="group" aria-label="Classes">
-            {schoolClasses.map((c) => {
-              const on = classes.includes(c);
-              return (
-                <Pressable
-                  key={c}
-                  role="button"
-                  aria-pressed={on}
-                  accessibilityState={{ selected: on }}
-                  onPress={() =>
-                    setClasses((prev) => (on ? prev.filter((x) => x !== c) : [...prev, c]))
-                  }
-                  className={cn(
-                    'h-9 justify-center rounded-lg border px-3',
-                    on ? 'bg-primary border-primary' : 'border-border hover:bg-muted',
-                  )}
-                  testID={`bulk-class-${c}`}
-                >
-                  <Text size="sm" weight="medium" color={on ? 'primaryForeground' : undefined}>
-                    {label(c)}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-          {sorted.length > 0 ? (
-            countQ.isPending && !count ? (
-              <Skeleton height={80} />
-            ) : count ? (
-              <View className="border-border gap-1.5 rounded-lg border p-3">
-                {count.classBreakdown.map((b) => (
-                  <View key={b.cls} className="flex-row justify-between">
-                    <Text size="sm" color="mutedForeground">
-                      {label(b.cls)}
-                    </Text>
-                    <Text size="sm" tabular>
-                      {b.withPhone} of {b.total} reachable
-                    </Text>
-                  </View>
-                ))}
-                <View className="border-border mt-1 flex-row justify-between border-t pt-2">
-                  <Text size="sm" weight="medium">
-                    Parents to text
-                  </Text>
-                  <Text size="sm" weight="semibold" tabular>
-                    {count.withPhone}
-                  </Text>
-                </View>
-                <View className="flex-row justify-between">
-                  <Text size="sm" weight="medium">
-                    Credits needed
-                  </Text>
-                  <Text
-                    size="sm"
-                    weight="semibold"
-                    tabular
-                    color={cost.tooExpensive ? 'destructive' : undefined}
-                  >
-                    {text ? cost.credits.toLocaleString() : '—'}
-                  </Text>
-                </View>
-                {cost.tooExpensive ? (
-                  <Text size="xs" color="destructive">
-                    Not enough balance ({balance?.toLocaleString()} left).
-                  </Text>
-                ) : null}
-              </View>
-            ) : null
-          ) : null}
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="Send a text"
+      description="One text per student, to the father's number, else the mother's. Placeholders aren't filled in."
+      testID="sms-compose-dialog"
+      footer={
+        <View className="flex-row justify-end gap-2">
+          <Button variant="ghost" label="Cancel" onPress={onClose} />
           <Button
             icon={Send}
             label={send.isPending ? 'Sending…' : `Send to ${parents}`}
@@ -676,22 +873,188 @@ function BulkTab({ balance, onSent }: { balance: number | null; onSent: () => vo
             testID="bulk-send"
           />
         </View>
-      </SectionCard>
+      }
+    >
+      <View className="gap-2">
+        <Text size="sm" weight="medium">
+          Classes
+        </Text>
+        <View className="flex-row flex-wrap gap-2" role="group" aria-label="Classes">
+          {schoolClasses.map((c) => (
+            <FilterChip
+              key={c}
+              label={label(c)}
+              on={classes.includes(c)}
+              onPress={() =>
+                setClasses((prev) =>
+                  prev.includes(c) ? prev.filter((x) => x !== c) : [...prev, c],
+                )
+              }
+              testID={`bulk-class-${c}`}
+            />
+          ))}
+        </View>
+      </View>
+      <View className="gap-1">
+        <Textarea
+          label="Message"
+          placeholder="Type your message…"
+          rows={6}
+          value={text}
+          onChange={setText}
+          testID="bulk-message"
+        />
+        <Estimate text={text} suffix=" per guardian" />
+      </View>
+      {sorted.length > 0 ? (
+        countQ.isPending && !count ? (
+          <Skeleton height={80} />
+        ) : count ? (
+          <View className="border-border gap-1.5 rounded-lg border p-3" testID="bulk-cost">
+            {count.classBreakdown.map((b) => (
+              <View key={b.cls} className="flex-row justify-between">
+                <Text size="sm" color="mutedForeground">
+                  {label(b.cls)}
+                </Text>
+                <Text size="sm" tabular>
+                  {b.withPhone} of {b.total} have a number
+                </Text>
+              </View>
+            ))}
+            <View className="border-border mt-1 flex-row justify-between border-t pt-2">
+              <Text size="sm" weight="medium">
+                Credits needed
+              </Text>
+              <Text
+                size="sm"
+                weight="semibold"
+                tabular
+                color={cost.tooExpensive ? 'destructive' : undefined}
+              >
+                {text ? cost.credits.toLocaleString() : '—'}
+              </Text>
+            </View>
+            <View className="flex-row justify-between">
+              <Text size="sm" color="mutedForeground">
+                Left after sending
+              </Text>
+              <Text size="sm" tabular color={cost.tooExpensive ? 'destructive' : 'mutedForeground'}>
+                {balance != null && text ? (balance - cost.credits).toLocaleString() : '—'}
+              </Text>
+            </View>
+            {cost.tooExpensive ? (
+              <Text size="xs" color="destructive">
+                Not enough texts left ({balance?.toLocaleString()}).{' '}
+                {selfHosted ? 'Top up with your provider first.' : 'Request more first.'}
+              </Text>
+            ) : null}
+          </View>
+        ) : null
+      ) : null}
       <ConfirmDialog
         open={confirm}
-        title="Send this SMS?"
+        title="Send this text?"
         message={`${sorted.map((c) => label(c)).join(', ')}: ${parents}, ${cost.credits.toLocaleString()} credits. This can't be undone.`}
-        confirmLabel="Send SMS"
+        confirmLabel="Send"
         tone="default"
         busy={send.isPending}
         onClose={() => setConfirm(false)}
         onConfirm={() => send.mutate()}
       />
-    </View>
+    </Dialog>
   );
 }
 
-function SettingsTab({
+// ─── Request more texts ──────────────────────────────────────────────────────
+
+function TopupDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { sms } = useApi();
+  const toast = useToast();
+  const invalidate = useInvalidate();
+  const [raw, setRaw] = useState('1000');
+  const [note, setNote] = useState('');
+  const [touched, setTouched] = useState(false);
+  const parsed = topupAmount(raw);
+
+  const request = useMutation({
+    mutationFn: (amount: number) => sms.requestTopup(amount, note),
+    onSuccess: (r) => {
+      toast.success(`Asked for ${r.amount.toLocaleString()} more texts`);
+      setNote('');
+      setTouched(false);
+      invalidate('sms-topups');
+      onClose();
+    },
+    onError: (e) => toast.error(mutationErrorMessage(e, "Couldn't send the request")),
+  });
+  const submit = () => {
+    setTouched(true);
+    if (parsed.amount != null) request.mutate(parsed.amount);
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="Request more texts"
+      description="The platform team adds them to your balance once they approve."
+      size="md"
+      testID="sms-topup-dialog"
+      footer={
+        <View className="flex-row justify-end gap-2">
+          <Button variant="ghost" label="Cancel" onPress={onClose} />
+          <Button
+            label={request.isPending ? 'Sending…' : 'Send request'}
+            disabled={request.isPending}
+            onPress={submit}
+            testID="sms-topup-submit"
+          />
+        </View>
+      }
+    >
+      <View className="flex-row flex-wrap gap-2">
+        {TOPUP_PRESETS.map((n) => (
+          <FilterChip
+            key={n}
+            label={n.toLocaleString()}
+            on={parsed.amount === n}
+            onPress={() => setRaw(String(n))}
+            testID={`sms-topup-${n}`}
+          />
+        ))}
+      </View>
+      <View className="gap-1">
+        <Input
+          accessibilityLabel="Number of texts"
+          keyboardType="number-pad"
+          value={raw}
+          onChangeText={setRaw}
+          testID="sms-topup-amount"
+        />
+        {touched && parsed.error ? (
+          <Text size="xs" color="destructive">
+            {parsed.error}
+          </Text>
+        ) : (
+          <Text size="xs" color="mutedForeground">
+            {priceLine(parsed.amount)}
+          </Text>
+        )}
+      </View>
+      <Textarea
+        label="Note for the platform (optional)"
+        rows={3}
+        value={note}
+        onChange={setNote}
+        placeholder="Note (optional)"
+      />
+    </Dialog>
+  );
+}
+
+// ─── Automatic texts ─────────────────────────────────────────────────────────
+
+function AutomaticTab({
   draft,
   setDraft,
   required,
@@ -704,30 +1067,30 @@ function SettingsTab({
   setDraft: (patch: Partial<SmsSettings>) => void;
   required: string[];
   setRequired: (r: string[]) => void;
-  errors: Partial<Record<TemplateField, string>>;
-  setErrors: (e: Partial<Record<TemplateField, string>>) => void;
+  errors: Partial<Record<AnyTemplateField, string>>;
+  setErrors: (e: Partial<Record<AnyTemplateField, string>>) => void;
   schoolName: string;
 }) {
   const { sms } = useApi();
-  const { resolution } = useTenant();
-  const queryClient = useQueryClient();
   const toast = useToast();
-  const [preview, setPreview] = useState<TemplateField | null>(null);
+  const invalidate = useInvalidate();
+  const wide = useBreakpoint() === 'desktop';
+  const [preview, setPreview] = useState<AnyTemplateField | null>(null);
   const [phone, setPhone] = useState('');
   const [testText, setTestText] = useState('');
   const [testErrors, setTestErrors] = useState<{ phoneNumber?: string; message?: string }>({});
+  const lang = draft.language;
+  const sample = { ...SAMPLE_SMS_VALUES, school_name: schoolName };
+  const otherNote = otherLanguageNote(errors, lang);
 
   const test = useMutation({
     mutationFn: (v: { phone: string; message: string }) => sms.sendTest(v.phone, v.message),
     onSuccess: () => {
-      toast.success('Test SMS sent');
-      setTestText('');
+      toast.success('Test text sent');
       setTestErrors({});
-      for (const k of ['sms-balance', 'sms-usage']) {
-        void queryClient.invalidateQueries({ queryKey: privateQueryKey(resolution.tenantKey, k) });
-      }
+      invalidate('sms-balance', 'sms-usage', 'sms-sends');
     },
-    onError: (e) => toast.error(mutationErrorMessage(e, 'Failed to send test SMS')),
+    onError: (e) => toast.error(mutationErrorMessage(e, "Couldn't send the test text")),
   });
   const sendTest = () => {
     const v = testSmsErrors(phone, testText, PHONE_NUMBER);
@@ -736,26 +1099,58 @@ function SettingsTab({
   };
 
   return (
-    <View className="gap-6">
+    <View className="gap-4">
       <SectionCard>
-        <Checkbox
-          checked={draft.is_active}
-          onChange={(on) => {
-            setDraft({ is_active: on });
-            if (!on) setErrors({});
-          }}
-          label="Send attendance SMS"
-          description="Master switch. When off, no attendance messages are sent, whatever the settings below say."
-          testID="sms-master"
-        />
+        <View className="gap-4">
+          <Checkbox
+            checked={draft.is_active}
+            onChange={(on) => {
+              setDraft({ is_active: on });
+              if (!on) setErrors({});
+            }}
+            label="Send automatic attendance texts"
+            description="When off, guardians get no texts from attendance, whatever the settings below say."
+            testID="sms-master"
+          />
+          <View className="gap-1.5">
+            <Text size="sm" weight="medium">
+              Text language
+            </Text>
+            <Segmented<SmsLanguage>
+              label="Text language"
+              options={[
+                { value: 'bn', label: LANGUAGE_LABELS.bn },
+                { value: 'en', label: LANGUAGE_LABELS.en },
+              ]}
+              value={lang}
+              onChange={(l) => {
+                setDraft({ language: l });
+                setPreview(null);
+              }}
+              testID="sms-language"
+            />
+            <Text size="xs" color="mutedForeground">
+              Bangla texts use more credits: one credit holds 70 Bangla letters, or 160 English
+              ones.
+            </Text>
+          </View>
+        </View>
       </SectionCard>
-      <View className="flex-row flex-wrap gap-6">
-        <View className="min-w-[300px] flex-[3] gap-4">
+      {otherNote ? (
+        <Banner tone="warning" title="Check the other language" message={otherNote} />
+      ) : null}
+      <View className={cn('gap-4', wide && 'flex-row items-start')}>
+        <View className={cn('gap-4', wide && 'min-w-0 flex-[3]')}>
+          <Text size="sm" weight="semibold">
+            Text guardians get
+          </Text>
           {TEMPLATES.map((t) => {
-            const text = draft[t.field];
-            const filled = fillSmsTemplate(text, { ...SAMPLE_SMS_VALUES, school_name: schoolName });
+            const field = langField(t.field, lang);
+            const text = draft[field];
+            const filled = fillSmsTemplate(text, sample);
+            const err = errors[field];
             return (
-              <SectionCard key={t.field} testID={`template-${t.field}`}>
+              <SectionCard key={field} testID={`template-${field}`}>
                 <View className="gap-3">
                   <View className="flex-row items-start justify-between gap-3">
                     <View className="min-w-0 flex-1">
@@ -773,29 +1168,36 @@ function SettingsTab({
                       checked={draft[t.toggle]}
                       onChange={(on) => {
                         setDraft({ [t.toggle]: on });
-                        if (!on) setErrors({ ...errors, [t.field]: undefined });
+                        if (!on) {
+                          setErrors({
+                            ...errors,
+                            [t.field]: undefined,
+                            [langField(t.field, 'bn')]: undefined,
+                          });
+                        }
                       }}
                       label="Send"
                     />
                   </View>
                   <Textarea
-                    label={`${t.title} message`}
+                    label={`${t.title} text, ${LANGUAGE_LABELS[lang]}`}
                     rows={5}
                     value={text}
                     disabled={!draft[t.toggle]}
                     onChange={(v) => {
-                      setDraft({ [t.field]: v });
-                      if (errors[t.field]) {
+                      setDraft({ [field]: v });
+                      if (err) {
                         setErrors({
                           ...errors,
-                          [t.field]: templateError(t, { ...draft, [t.field]: v }, required),
+                          [field]: templateError(t, { ...draft, [field]: v }, required, lang),
                         });
                       }
                     }}
+                    testID={`template-input-${field}`}
                   />
-                  {errors[t.field] ? (
+                  {err ? (
                     <Text size="xs" color="destructive">
-                      {errors[t.field]}
+                      {err}
                     </Text>
                   ) : null}
                   <View className="flex-row flex-wrap items-center justify-between gap-2">
@@ -804,14 +1206,12 @@ function SettingsTab({
                       <Button
                         variant="link"
                         size="sm"
-                        label={
-                          preview === t.field ? 'Hide preview' : 'Preview with a sample student'
-                        }
-                        onPress={() => setPreview(preview === t.field ? null : t.field)}
+                        label={preview === field ? 'Hide preview' : 'Preview with a sample student'}
+                        onPress={() => setPreview(preview === field ? null : field)}
                       />
                     ) : null}
                   </View>
-                  {preview === t.field && text ? (
+                  {preview === field && text ? (
                     <View className="bg-muted/50 rounded-lg p-3">
                       <Text size="sm">{filled}</Text>
                     </View>
@@ -821,100 +1221,115 @@ function SettingsTab({
             );
           })}
         </View>
-        <SectionCard title="Placeholders" className="min-w-[260px] flex-[2] self-start">
-          <View className="gap-3">
-            <Text size="sm" color="mutedForeground">
-              Ticked placeholders must appear in every message; unticked ones aren&apos;t allowed.
-              {' {student_name}'} is always required.
-            </Text>
-            {ELECTIVE_TOKENS.map((tok) => {
-              const on = required.includes(tok.id);
-              return (
-                <Checkbox
-                  key={tok.id}
-                  boxed
-                  checked={on}
-                  onChange={(next) =>
-                    setRequired(next ? [...required, tok.id] : required.filter((p) => p !== tok.id))
-                  }
-                  label={`${tok.label}  ${tok.id}`}
+        <View className={cn('gap-4', wide && 'min-w-[260px] flex-[2]')}>
+          <SectionCard title="Placeholders">
+            <View className="gap-3">
+              <Text size="sm" color="mutedForeground">
+                Ticked placeholders must be in every text, in both languages. Unticked ones
+                aren&apos;t allowed. {'{student_name}'} is always needed.
+              </Text>
+              {ELECTIVE_TOKENS.map((tok) => {
+                const on = required.includes(tok.id);
+                return (
+                  <Checkbox
+                    key={tok.id}
+                    boxed
+                    checked={on}
+                    onChange={(next) =>
+                      setRequired(
+                        next ? [...required, tok.id] : required.filter((p) => p !== tok.id),
+                      )
+                    }
+                    label={`${tok.label}  ${tok.id}`}
+                  />
+                );
+              })}
+            </View>
+          </SectionCard>
+          <SectionCard
+            title="Send a test text"
+            description="Goes to one phone and uses real credits."
+          >
+            <View className="gap-3">
+              <View className="gap-1">
+                <Input
+                  accessibilityLabel="Phone number"
+                  keyboardType="phone-pad"
+                  placeholder="017XXXXXXXX"
+                  value={phone}
+                  onChangeText={(v) => {
+                    setPhone(v);
+                    if (testErrors.phoneNumber) {
+                      setTestErrors({ ...testErrors, phoneNumber: undefined });
+                    }
+                  }}
+                  testID="test-phone"
                 />
-              );
-            })}
-          </View>
-        </SectionCard>
-      </View>
-      <SectionCard
-        title="Send a test SMS"
-        description="Uses one real credit. Placeholders aren't filled in."
-      >
-        <View className="flex-row flex-wrap items-start gap-3">
-          <View className="w-48 gap-1">
-            <Input
-              accessibilityLabel="Phone number"
-              keyboardType="phone-pad"
-              placeholder="017XXXXXXXX"
-              value={phone}
-              onChangeText={(v) => {
-                setPhone(v);
-                if (testErrors.phoneNumber)
-                  setTestErrors({ ...testErrors, phoneNumber: undefined });
-              }}
-              testID="test-phone"
-            />
-            {testErrors.phoneNumber ? (
-              <Text size="xs" color="destructive">
-                {testErrors.phoneNumber}
-              </Text>
-            ) : null}
-          </View>
-          <View className="min-w-[220px] flex-1 gap-1">
-            <Input
-              accessibilityLabel="Test message"
-              placeholder="Hello from school"
-              value={testText}
-              onChangeText={(v) => {
-                setTestText(v);
-                if (testErrors.message) setTestErrors({ ...testErrors, message: undefined });
-              }}
-              testID="test-message"
-            />
-            {testErrors.message ? (
-              <Text size="xs" color="destructive">
-                {testErrors.message}
-              </Text>
-            ) : (
-              <Estimate text={testText} />
-            )}
-          </View>
-          <Button
-            variant="outline"
-            icon={Send}
-            label={test.isPending ? 'Sending…' : 'Send test'}
-            disabled={test.isPending}
-            onPress={sendTest}
-            testID="test-send"
-          />
+                {testErrors.phoneNumber ? (
+                  <Text size="xs" color="destructive">
+                    {testErrors.phoneNumber}
+                  </Text>
+                ) : null}
+              </View>
+              <View className="gap-1">
+                <Textarea
+                  label="Test message"
+                  rows={3}
+                  placeholder="Hello from school"
+                  value={testText}
+                  onChange={(v) => {
+                    setTestText(v);
+                    if (testErrors.message) setTestErrors({ ...testErrors, message: undefined });
+                  }}
+                  testID="test-message"
+                />
+                {testErrors.message ? (
+                  <Text size="xs" color="destructive">
+                    {testErrors.message}
+                  </Text>
+                ) : (
+                  <Estimate text={testText} />
+                )}
+              </View>
+              <Button
+                variant="link"
+                size="sm"
+                label="Use the Absent text with a sample student"
+                onPress={() =>
+                  setTestText(fillSmsTemplate(draft[langField('absent_template', lang)], sample))
+                }
+                testID="test-use-absent"
+              />
+              <Button
+                variant="outline"
+                icon={Send}
+                label={test.isPending ? 'Sending…' : 'Send test text'}
+                disabled={test.isPending}
+                onPress={sendTest}
+                testID="test-send"
+              />
+            </View>
+          </SectionCard>
         </View>
-      </SectionCard>
+      </View>
     </View>
   );
 }
+
+// ─── Page ────────────────────────────────────────────────────────────────────
 
 export function SmsScreen() {
   const { sms, attendance } = useApi();
   const { resolution } = useTenant();
   const queryClient = useQueryClient();
   const toast = useToast();
-  const [tab, setTab] = useState<Tab>('logs');
-  const [category, setCategory] = useState<SmsCategory[]>(['attendance']);
-  const [logDate, setLogDate] = useState(todayYmd());
-  const [logStatus, setLogStatus] = useState<SmsStatus[]>([]);
-  const [logPage, setLogPage] = useState(1);
-  const [logLimit, setLogLimit] = useState(50);
-  const [selected, setSelected] = useState<Set<number>>(new Set());
-  const [deleteOpen, setDeleteOpen] = useState(false);
-  const [visibleLogs, setVisibleLogs] = useState<SmsLog[]>([]);
+  const invalidate = useInvalidate();
+  const wide = useBreakpoint() === 'desktop';
+  const [tab, setTab] = useState<Tab>('overview');
+  const [sentCategory, setSentCategory] = useState<CategoryFilter>('all');
+  const [sentStatus, setSentStatus] = useState<'all' | 'failed'>('all');
+  const [composeOpen, setComposeOpen] = useState(false);
+  const [topupOpen, setTopupOpen] = useState(false);
 
   const balanceKey = privateQueryKey(resolution.tenantKey, 'sms-balance');
   const balanceQ = useQuery({
@@ -935,12 +1350,11 @@ export function SmsScreen() {
   const settingsQ = useQuery({
     queryKey: privateQueryKey(resolution.tenantKey, 'sms-settings'),
     queryFn: ({ signal }) => sms.settings(signal),
-    enabled: tab === 'settings',
   });
   const [draft, setDraftState] = useState<SmsSettings | null>(null);
   const [required, setRequiredState] = useState<string[]>([]);
   const [dirty, setDirty] = useState(false);
-  const [errors, setErrors] = useState<Partial<Record<TemplateField, string>>>({});
+  const [errors, setErrors] = useState<Partial<Record<AnyTemplateField, string>>>({});
   useEffect(() => {
     if (settingsQ.data && !dirty) {
       setDraftState(settingsQ.data);
@@ -957,19 +1371,14 @@ export function SmsScreen() {
     setRequiredState(r);
   };
 
-  const invalidate = (...keys: string[]) => {
-    for (const k of keys) {
-      void queryClient.invalidateQueries({ queryKey: privateQueryKey(resolution.tenantKey, k) });
-    }
-  };
   const saveSettings = useMutation({
     mutationFn: (v: { s: SmsSettings; required: string[] }) => sms.saveSettings(v.s, v.required),
     onSuccess: () => {
-      toast.success('SMS settings saved');
+      toast.success('Automatic texts saved');
       setDirty(false);
       invalidate('sms-settings', 'sms-settings-public');
     },
-    onError: (e) => toast.error(mutationErrorMessage(e, 'Failed to save SMS settings')),
+    onError: (e) => toast.error(mutationErrorMessage(e, "Couldn't save automatic texts")),
   });
   const submitSettings = () => {
     if (!draft) return;
@@ -978,79 +1387,13 @@ export function SmsScreen() {
     if (Object.keys(e).length === 0) saveSettings.mutate({ s: draft, required });
   };
 
-  const retry = useMutation({
-    mutationFn: (ids: number[]) => sms.retry(ids),
-    onSuccess: (msg) => {
-      toast.success(msg);
-      setSelected(new Set());
-      invalidate('sms-logs', 'sms-balance', 'sms-usage');
-    },
-    onError: (e) => toast.error(mutationErrorMessage(e, 'Failed to retry SMS messages')),
-  });
-  const [retryAllCount, setRetryAllCount] = useState<number | null>(null);
-  const retryAll = useMutation({
-    mutationFn: () => sms.retryAllFailed({ category: listParam(category), date: logDate }),
-    onSuccess: (msg) => {
-      toast.success(msg);
-      setRetryAllCount(null);
-      setSelected(new Set());
-      invalidate('sms-logs', 'sms-balance', 'sms-usage');
-    },
-    onError: (e) => {
-      setRetryAllCount(null);
-      toast.error(mutationErrorMessage(e, 'Failed to retry SMS messages'));
-    },
-  });
-  const remove = useMutation({
-    mutationFn: (ids: number[]) => sms.deleteLogs(ids),
-    onSuccess: (msg) => {
-      toast.success(msg);
-      setDeleteOpen(false);
-      setSelected(new Set());
-      invalidate('sms-logs');
-    },
-    onError: (e) => {
-      setDeleteOpen(false);
-      toast.error(mutationErrorMessage(e, 'Failed to delete SMS logs'));
-    },
-  });
-
-  const retryIds = useMemo(() => retryableIds(visibleLogs, selected), [visibleLogs, selected]);
-
   const footer =
-    tab === 'logs' && selected.size > 0 ? (
-      <ActionBar
-        label={`${plural(selected.size, 'message')} selected`}
-        onClear={() => setSelected(new Set())}
-        testID="sms-bulk-bar"
-      >
-        <Button
-          variant="outline"
-          size="sm"
-          icon={RotateCw}
-          label={
-            retry.isPending ? 'Retrying…' : `Retry${retryIds.length ? ` ${retryIds.length}` : ''}`
-          }
-          disabled={retry.isPending || retryIds.length === 0}
-          onPress={() => retry.mutate(retryIds)}
-          testID="sms-retry"
-        />
-        <Button
-          variant="outline"
-          size="sm"
-          icon={Trash2}
-          label="Delete"
-          disabled={remove.isPending}
-          onPress={() => setDeleteOpen(true)}
-          testID="sms-delete"
-        />
-      </ActionBar>
-    ) : tab === 'settings' && dirty ? (
+    tab === 'automatic' && dirty ? (
       <ActionBar label="Unsaved changes" testID="sms-unsaved">
         <Button variant="ghost" size="sm" label="Discard" onPress={() => setDirty(false)} />
         <Button
           size="sm"
-          label={saveSettings.isPending ? 'Saving…' : 'Save settings'}
+          label={saveSettings.isPending ? 'Saving…' : 'Save'}
           disabled={saveSettings.isPending}
           onPress={submitSettings}
           testID="sms-save"
@@ -1066,60 +1409,70 @@ export function SmsScreen() {
           ? 'Loading balance…'
           : balanceQ.isError
             ? 'Balance unavailable'
-            : `${balance != null ? `≈ ${balance.toLocaleString()}` : '—'} SMS credits left`
+            : `${balance != null ? balance.toLocaleString() : '—'} texts left`
       }
       actions={
-        <Button
-          variant="outline"
-          size="sm"
-          icon={RefreshCw}
-          label="Refresh balance"
-          disabled={balanceQ.isFetching}
-          onPress={() => void queryClient.invalidateQueries({ queryKey: balanceKey })}
-        />
+        <View className="flex-row gap-2">
+          {wide ? (
+            <Button
+              size="sm"
+              icon={Send}
+              label="Send a text"
+              onPress={() => setComposeOpen(true)}
+            />
+          ) : null}
+          <Button
+            variant="outline"
+            size="sm"
+            icon={RefreshCw}
+            label="Refresh"
+            disabled={balanceQ.isFetching}
+            onPress={() => {
+              void queryClient.invalidateQueries({ queryKey: balanceKey });
+              invalidate('sms-usage', 'sms-sends', 'sms-topups', 'sms-send');
+            }}
+          />
+        </View>
       }
       footer={footer}
     >
       <Tabs
         tabs={[
-          { id: 'logs', label: 'Delivery logs', icon: Inbox },
-          { id: 'bulk', label: 'Bulk SMS', icon: Send },
-          { id: 'settings', label: 'Settings', icon: Settings },
+          { id: 'overview', label: 'Overview', icon: BarChart3 },
+          { id: 'sent', label: 'Sent', icon: Inbox },
+          { id: 'automatic', label: 'Automatic texts', icon: Settings },
         ]}
         value={tab}
         onChange={setTab}
         testID="sms-tab"
       />
-      {tab === 'logs' ? (
-        <LogsTab
-          selected={selected}
-          setSelected={setSelected}
-          onLogs={setVisibleLogs}
-          category={category}
-          setCategory={setCategory}
-          onRetryAll={setRetryAllCount}
-          retryAllBusy={retryAll.isPending}
-          filters={{
-            date: logDate,
-            setDate: setLogDate,
-            status: logStatus,
-            setStatus: setLogStatus,
-            page: logPage,
-            setPage: setLogPage,
-            limit: logLimit,
-            setLimit: setLogLimit,
+      {tab === 'overview' ? (
+        <OverviewTab
+          balance={balance}
+          balanceLoading={balanceQ.isPending}
+          selfHosted={balanceQ.data?.selfHosted ?? false}
+          settings={settingsQ.data}
+          onTurnOn={() => {
+            if (draft && !draft.is_active) setDraft({ is_active: true });
+            setTab('automatic');
+          }}
+          onRequest={() => setTopupOpen(true)}
+          onCompose={() => setComposeOpen(true)}
+          onFailed={() => {
+            setSentCategory('all');
+            setSentStatus('failed');
+            setTab('sent');
           }}
         />
-      ) : tab === 'bulk' ? (
-        <BulkTab
-          balance={balance}
-          onSent={() => {
-            setCategory(['bulk']);
-            setTab('logs');
-          }}
+      ) : tab === 'sent' ? (
+        <SentTab
+          category={sentCategory}
+          setCategory={setSentCategory}
+          status={sentStatus}
+          setStatus={setSentStatus}
         />
       ) : draft ? (
-        <SettingsTab
+        <AutomaticTab
           draft={draft}
           setDraft={setDraft}
           required={required}
@@ -1130,7 +1483,7 @@ export function SmsScreen() {
         />
       ) : settingsQ.isError ? (
         <ErrorState
-          title="Couldn't load SMS settings. Refresh to try again."
+          title="Couldn't load automatic texts. Refresh to try again."
           message={settingsQ.error.message}
           onRetry={() => void settingsQ.refetch()}
         />
@@ -1141,22 +1494,19 @@ export function SmsScreen() {
           <Skeleton height={160} />
         </View>
       )}
-      <ConfirmDialog
-        open={retryAllCount !== null}
-        busy={retryAll.isPending}
-        onClose={() => setRetryAllCount(null)}
-        onConfirm={() => retryAll.mutate()}
-        confirmLabel="Retry all"
-        message={`Retry ${plural(retryAllCount ?? 0, 'failed message')} matching the current filters, across all pages?`}
+      <ComposeDialog
+        open={composeOpen}
+        onClose={() => setComposeOpen(false)}
+        balance={balance}
+        selfHosted={balanceQ.data?.selfHosted ?? false}
+        onSent={() => {
+          setComposeOpen(false);
+          setSentCategory('bulk');
+          setSentStatus('all');
+          setTab('sent');
+        }}
       />
-      <ConfirmDialog
-        open={deleteOpen}
-        busy={remove.isPending}
-        onClose={() => setDeleteOpen(false)}
-        onConfirm={() => remove.mutate([...selected])}
-        confirmLabel="Delete logs"
-        message={`Delete ${plural(selected.size, 'SMS log')}? This can't be undone.`}
-      />
+      <TopupDialog open={topupOpen} onClose={() => setTopupOpen(false)} />
     </PageLayout>
   );
 }

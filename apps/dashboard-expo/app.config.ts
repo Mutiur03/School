@@ -57,7 +57,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     version: '0.1.0',
     orientation: 'default',
     // Light only, like the web dashboard (its dark theme is defined but switched off). NativeWind
-    // follows the system scheme; change to 'automatic' together with enabling `.dark`.
+    // follows the system scheme; change to 'automatic' together with enabling `.dark` (and drop
+    // plugins/withLightOnlyAndroid and give the splash a `dark` colour again).
     userInterfaceStyle: 'light',
     // Launcher icon is static and platform-wide. Per-school logos are in-app branding only
     // (src/tenant) and are never written into the native icon.
@@ -103,14 +104,15 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // Listed BEFORE expo-splash-screen on purpose: mods of later plugins run first, so this
       // runs after it and repoints its splash icon at @mipmap/ic_launcher.
       './plugins/withLauncherIconSplash',
-      // Held until the first real screen renders (src/boot/splash.ts). Light: same white as
-      // BootScreen / the app background. Dark (system night mode): slate-900 behind the icon.
+      // Keeps Android light when the phone is in dark mode (no expo-system-ui in this app).
+      './plugins/withLightOnlyAndroid',
+      // Held until the first real screen renders (src/boot/splash.ts). Same white as BootScreen /
+      // the app background, in dark mode too: the app is light only, so there is no dark variant.
       [
         'expo-splash-screen',
         {
           // No image: the splash shows the launcher adaptive icon (system shape/size), like main.
           backgroundColor: '#ffffff',
-          dark: { backgroundColor: '#0F172A' },
         },
       ],
       [

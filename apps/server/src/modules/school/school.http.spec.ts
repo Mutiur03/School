@@ -9,6 +9,7 @@ import { asSuperAdmin } from '../../test/http-test.js';
 import {
   SUPER_HOST,
   clearRedis,
+  denied,
   run as runSteps,
   setupWorld,
   teardownWorld,
@@ -467,6 +468,61 @@ describe('school module (HTTP)', () => {
       { method: 'get', path: '/api/school/billing', as: 'adminB', host: 'b', expect: 200 },
       { method: 'get', path: '/api/school/billing', as: 'teacherA', expect: 403 },
       { method: 'get', path: '/api/school/billing', as: 'adminA', host: 'b', expect: 403 },
+    ]);
+  });
+
+  test('weekly off days: admin edits own school only, GET shows them, defaults Friday and Saturday', async () => {
+    const days = (expected: number[]) => (b: any) => expect(b.data.weeklyOffDays).toEqual(expected);
+    await run([
+      ...denied('patch', '/api/school', ['adminA'], { weeklyOffDays: [5] }),
+      { method: 'get', path: '/api/school', expect: 200, check: days([5, 6]) },
+      // stored sorted, and the cached profile is dropped so GET shows the change at once
+      {
+        method: 'patch',
+        path: '/api/school',
+        as: 'adminA',
+        body: { weeklyOffDays: [6, 0] },
+        expect: 200,
+        check: days([0, 6]),
+      },
+      { method: 'get', path: '/api/school', expect: 200, check: days([0, 6]) },
+      { method: 'get', path: '/api/school', host: 'b', expect: 200, check: days([5, 6]) },
+      // no off day at all is allowed
+      {
+        method: 'patch',
+        path: '/api/school',
+        as: 'adminA',
+        body: { weeklyOffDays: [] },
+        expect: 200,
+        check: days([]),
+      },
+      // invalid: all seven days, duplicates, out of range, wrong type, unknown field, missing
+      ...[
+        { weeklyOffDays: [0, 1, 2, 3, 4, 5, 6] },
+        { weeklyOffDays: [5, 5] },
+        { weeklyOffDays: [7] },
+        { weeklyOffDays: [-1] },
+        { weeklyOffDays: [1.5] },
+        { weeklyOffDays: 'friday' },
+        { weeklyOffDays: [5], name: 'Renamed' },
+        {},
+      ].map((body) => ({
+        method: 'patch' as const,
+        path: '/api/school',
+        as: 'adminA' as const,
+        body,
+        expect: 400,
+      })),
+      {
+        method: 'patch',
+        path: '/api/school',
+        as: 'adminA',
+        body: { weeklyOffDays: [5, 6] },
+        expect: 200,
+        check: days([5, 6]),
+      },
+      { method: 'get', path: '/api/school', expect: 200, check: days([5, 6]) },
+      { method: 'get', path: '/api/school', host: 'b', expect: 200, check: days([5, 6]) },
     ]);
   });
 

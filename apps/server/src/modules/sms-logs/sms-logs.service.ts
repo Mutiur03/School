@@ -1,4 +1,6 @@
 import { prisma } from '@/config/prisma.js';
+import { senderColumns } from '../sms-sends/sms-sender.js';
+import type { SmsSender } from '../sms-sends/sms-sends.service.js';
 import { SMSService } from '@/utils/sms.service.js';
 import { SmsSettingsService } from '../sms-settings/sms-settings.service.js';
 
@@ -584,30 +586,36 @@ export class SmsLogsService {
       select: {
         sms_count: true,
         created_at: true,
+        category: true,
       },
       orderBy: {
         created_at: 'asc',
       },
     });
 
-    const usageMap = new Map<string, number>();
+    // Per day: the total (`count`, kept for older app builds) and its split into attendance
+    // texts, messages to classes ('bulk', shown as notices) and everything else.
+    type Day = { date: string; count: number; attendance: number; notices: number; other: number };
+    const usageMap = new Map<string, Day>();
 
     for (let i = 0; i <= safeDays; i++) {
       const d = new Date();
       d.setDate(d.getDate() - i);
-      usageMap.set(getLocalDateKey(d), 0);
+      const date = getLocalDateKey(d);
+      usageMap.set(date, { date, count: 0, attendance: 0, notices: 0, other: 0 });
     }
 
     logs.forEach((log) => {
-      const dateKey = getLocalDateKey(log.created_at);
-      if (usageMap.has(dateKey)) {
-        usageMap.set(dateKey, usageMap.get(dateKey)! + (log.sms_count ?? 1));
-      }
+      const day = usageMap.get(getLocalDateKey(log.created_at));
+      if (!day) return;
+      const n = log.sms_count ?? 1;
+      day.count += n;
+      if (log.category === 'attendance') day.attendance += n;
+      else if (log.category === 'bulk') day.notices += n;
+      else day.other += n;
     });
 
-    const stats = Array.from(usageMap.entries())
-      .map(([date, count]) => ({ date, count }))
-      .sort((a, b) => a.date.localeCompare(b.date));
+    const stats = Array.from(usageMap.values()).sort((a, b) => a.date.localeCompare(b.date));
 
     return {
       status: 200,
@@ -702,6 +710,7 @@ export class SmsLogsService {
     message: string,
     sections?: { class: number; section: string }[],
     noticeId?: number,
+    sender?: SmsSender,
   ) {
     if (!classNames || !Array.isArray(classNames) || classNames.length === 0) {
       throw new Error('Please select at least one class.');
@@ -755,6 +764,18 @@ export class SmsLogsService {
       throw new Error('No valid phone numbers found for the selected students.');
     }
 
+    // One send for the Sent list; removed again if nothing goes out.
+    const sortedClasses = [...classNames].sort((a, b) => a - b);
+    const smsSend = await prisma.sms_sends.create({
+      data: {
+        category: 'bulk',
+        title: `Message to class${sortedClasses.length > 1 ? 'es' : ''} ${sortedClasses.join(', ')}`,
+        message,
+        ...senderColumns(sender),
+      },
+    });
+    const dropSend = () => prisma.sms_sends.deleteMany({ where: { id: smsSend.id } });
+
     // One insert for every log (a class is hundreds of students), then match them back by student.
     const logs = await prisma.sms_logs.createManyAndReturn({
       data: recipients.map((r) => ({
@@ -763,6 +784,7 @@ export class SmsLogsService {
         message,
         // Own type, no attendance_date: bulk sends must not count as attendance SMS.
         category: 'bulk',
+        send_id: smsSend.id,
         status: 'pending',
         sms_count: smsCountPerMsg,
         notice_id: noticeId ?? null,
@@ -792,6 +814,7 @@ export class SmsLogsService {
     if (!isReserved) {
       const logIds = orderedBatches.flat().map((l) => l.smsLogId);
       await prisma.sms_logs.deleteMany({ where: { id: { in: logIds } } });
+      await dropSend();
       throw new Error('Insufficient SMS balance.');
     }
 
@@ -799,13 +822,15 @@ export class SmsLogsService {
       const bulkSmsResponse = await SMSService.sendBulkSMS(smsMessages, {
         skipBalanceUpdate: true,
       });
-      return await finalizeBulkSend(bulkSmsResponse, orderedBatches, totalSegmentsNeeded);
+      const done = await finalizeBulkSend(bulkSmsResponse, orderedBatches, totalSegmentsNeeded);
+      return { ...done, send_id: smsSend.id };
     } catch (error: any) {
       await SmsSettingsService.updateBalance(totalSegmentsNeeded);
-      return await this.handleCatastrophicFailure(
+      const failed = await this.handleCatastrophicFailure(
         orderedBatches,
         error.message || 'Unknown SMS Error',
       );
+      return { ...failed, send_id: smsSend.id };
     }
   }
 }

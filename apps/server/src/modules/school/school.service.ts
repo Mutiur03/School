@@ -6,6 +6,7 @@ import { redis } from '@/config/redis.js';
 import { AuthSessionStore } from '../auth/auth-sessions.js';
 import generatePassword from '@/utils/pwgenerator.js';
 import { DEFAULT_SMS_TEMPLATES } from '@/constants/smsTemplates.js';
+import type { SchoolSettingsInput } from '@school/shared-schemas';
 
 export const schoolInfoKey = (id: number) => `school:info:${id}`;
 
@@ -152,6 +153,7 @@ export class SchoolService {
         academicProfile: true,
         seo: true,
         promotionVersion: true,
+        weeklyOffDays: true,
         classes: {
           select: { class: true, sections: true },
           orderBy: { class: 'asc' },
@@ -161,6 +163,17 @@ export class SchoolService {
 
     if (info) redis.set(key, JSON.stringify(info), 'EX', 300).catch(() => {});
     return info;
+  }
+
+  /** PATCH /api/school: an admin's own school settings (weekly off days). */
+  static async updateSettings(id: number, data: SchoolSettingsInput) {
+    const updated = await prisma.school.update({
+      where: { id },
+      data: { weeklyOffDays: data.weeklyOffDays },
+      select: { weeklyOffDays: true },
+    });
+    await redis.del(schoolInfoKey(id)).catch(() => {});
+    return updated;
   }
 
   static async getCurrentSchoolInfo({ schoolId }: { schoolId?: number }) {
