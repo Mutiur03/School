@@ -4,6 +4,7 @@
  * (components/students/StudentAttendanceView.tsx) and the marks table
  * (pages/Students/MarkSheetDisplay.tsx).
  */
+import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import type { ReactNode } from 'react';
 import { Image, Pressable, View } from 'react-native';
 import { openFileUrl } from '@/lib/files/open-url';
@@ -133,10 +134,11 @@ export function Photo({
 export const fileUrl = (key: string | null | undefined) => resolveFileUrl(key, appConfig.cdnUrl);
 
 export function ProfileBadges({ profile, extra }: { profile: StudentProfile; extra?: ReactNode }) {
+  const { label } = useSchoolClasses();
   return (
     <View className="mt-3 flex-row flex-wrap gap-2">
-      <Badge variant="secondary" label={`Class ${profile.class}`} />
-      <Badge variant="secondary" label={`Section ${profile.section}`} />
+      <Badge variant="secondary" label={label(profile.class)} />
+      {profile.section ? <Badge variant="secondary" label={`Section ${profile.section}`} /> : null}
       <Badge variant="secondary" label={`Roll ${profile.roll}`} />
       {profile.group ? <Badge variant="outline" label={profile.group} /> : null}
       {extra}

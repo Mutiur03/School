@@ -1,18 +1,24 @@
 import ResultClient from './ResultClient';
 import { fetchPublicExams } from '@/queries/public-result.queries';
+import { fetchSchoolConfig } from '@/queries/school.queries';
 
 export const metadata = {
   title: 'Check Result',
   description: 'Check your result and download your marksheet.',
 };
 
-const DEFAULT_CLASS = 6;
-
 export default async function ResultPage() {
   const year = new Date().getFullYear();
-  const initialExams = await fetchPublicExams(year, DEFAULT_CLASS);
+  const { classes } = await fetchSchoolConfig();
+  const initialClass = classes[0]?.class ?? 6;
+  const initialExams = await fetchPublicExams(year, initialClass);
 
   return (
-    <ResultClient initialYear={year} initialClass={DEFAULT_CLASS} initialExams={initialExams} />
+    <ResultClient
+      initialYear={year}
+      initialClass={initialClass}
+      initialExams={initialExams}
+      classes={classes}
+    />
   );
 }

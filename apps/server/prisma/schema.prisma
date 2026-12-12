@@ -74,6 +74,7 @@ model School {
   enrollments              student_enrollments[]
   attendances              attendence[]
   levels                   levels[]
+  classes                  school_classes[]
   marks                    marks[]
   galleries                gallery[]
   head_msgs                head_msg[]
@@ -338,7 +339,7 @@ model fee_receipts {
   student    students            @relation(fields: [student_id], references: [id], onDelete: Restrict)
   year       Int
   class      Int
-  section    String              @db.Char(1)
+  section    String              @db.VarChar(20)
   roll       Int
   date       DateTime            @db.Date
   total      Decimal             @db.Decimal(12, 2)
@@ -494,7 +495,7 @@ model student_enrollments {
   student_id         Int
   class              Int
   roll               Int
-  section            String    @db.Char(1)
+  section            String    @db.VarChar(20)
   year               Int
   group              String?   @db.VarChar(100)
   fail_count         Int       @default(0)
@@ -508,7 +509,7 @@ model student_enrollments {
   release_batch      Int       @default(0)
   result_released_at DateTime?
   next_year_roll     Int       @default(0)
-  next_year_section  String?   @db.Char(1)
+  next_year_section  String?   @db.VarChar(20)
   created_at         DateTime  @default(now())
   fourth_subject_id  Int?
   marks              marks[]
@@ -925,10 +926,23 @@ model staffs {
   @@index([school_id])
 }
 
+/// The classes a school runs and each one's sections. `class` is the grade
+/// number (1-12); pre-primary uses -2 Play, -1 Nursery, 0 KG. An empty
+/// `sections` list means the class has no sections (stored as '').
+model school_classes {
+  id        Int      @id @default(autoincrement())
+  school_id Int      @default(dbgenerated("app.current_school_id()"))
+  school    School   @relation(fields: [school_id], references: [id], onDelete: Cascade)
+  class     Int
+  sections  String[] @db.VarChar(20)
+
+  @@unique([school_id, class])
+}
+
 model levels {
   id         Int      @id @default(autoincrement())
   class_name Int
-  section    String   @db.Char(1)
+  section    String   @db.VarChar(20)
   year       Int
   teacher_id Int
   teacher    teachers @relation(fields: [teacher_id], references: [id], onDelete: Cascade)
@@ -1076,23 +1090,10 @@ model admission {
   admission_year                Int?
   class_list                    String?
   instruction                   String?
-  user_id_class6                String?
-  user_id_class7                String?
-  user_id_class8                String?
-  user_id_class9                String?
   ingikar                       String?
-  attachment_instruction_class6 String?
-  attachment_instruction_class7 String?
-  attachment_instruction_class8 String?
-  attachment_instruction_class9 String?
-  list_type_class6              String?
-  list_type_class7              String?
-  list_type_class8              String?
-  list_type_class9              String?
-  serial_no_class6              String?
-  serial_no_class7              String?
-  serial_no_class8              String?
-  serial_no_class9              String?
+  /// Per admission class, keyed by class number ("-2" Play .. "12"):
+  /// { user_id?, attachment_instruction?, list_type?, serial_no? }
+  class_settings                Json     @default("{}")
   school_id                     Int      @default(dbgenerated("app.current_school_id()"))
   school                        School   @relation(fields: [school_id], references: [id], onDelete: Cascade)
 
@@ -1155,13 +1156,11 @@ model head_msg {
 
 model ssc_reg {
   id                     Int      @id @default(autoincrement())
-  a_sec_roll             String?
-  b_sec_roll             String?
+  /// Per section name ("" = class without sections): { rolls?, instruction? }
+  sections               Json     @default("{}")
   notice                 String?
   ssc_year               Int
   reg_open               Boolean? @default(false)
-  instruction_for_a      String?  @default("Please follow the instructions carefully")
-  instruction_for_b      String?  @default("Please follow the instructions carefully")
   attachment_instruction String?  @default("Please attach all required documents")
   school_id              Int      @default(dbgenerated("app.current_school_id()"))
   school                 School   @relation(fields: [school_id], references: [id], onDelete: Cascade)
@@ -1376,12 +1375,10 @@ model sms_logs {
 model class6_reg {
   id                     Int      @id @default(autoincrement())
   reg_open               Boolean? @default(false)
-  a_sec_roll             String?
-  b_sec_roll             String?
+  /// Per section name ("" = class without sections): { rolls?, instruction? }
+  sections               Json     @default("{}")
   notice                 String?
   class6_year            Int
-  instruction_for_a      String?  @default("Please follow the instructions carefully")
-  instruction_for_b      String?  @default("Please follow the instructions carefully")
   attachment_instruction String?  @default("Please attach all required documents")
   classmates             String?
   classmates_source      String   @default("default") // 'default' or 'manual'
@@ -1465,12 +1462,10 @@ model student_registration_class6 {
 model class8_reg {
   id                     Int      @id @default(autoincrement())
   reg_open               Boolean? @default(false)
-  a_sec_roll             String?
-  b_sec_roll             String?
+  /// Per section name ("" = class without sections): { rolls?, instruction? }
+  sections               Json     @default("{}")
   notice                 String?
   class8_year            Int
-  instruction_for_a      String?  @default("Please follow the instructions carefully")
-  instruction_for_b      String?  @default("Please follow the instructions carefully")
   attachment_instruction String?  @default("Please attach all required documents")
   classmates             String?
   classmates_source      String   @default("default") // 'default' or 'manual'
@@ -1555,12 +1550,10 @@ model student_registration_class8 {
 model junior_scholarship_reg {
   id                     Int      @id @default(autoincrement())
   reg_open               Boolean? @default(false)
-  a_sec_roll             String?
-  b_sec_roll             String?
+  /// Per section name ("" = class without sections): { rolls?, instruction? }
+  sections               Json     @default("{}")
   notice                 String?
   jse_year               Int
-  instruction_for_a      String?  @default("Please follow the instructions carefully")
-  instruction_for_b      String?  @default("Please follow the instructions carefully")
   attachment_instruction String?  @default("Please attach all required documents")
   classmates             String?
   classmates_source      String   @default("default") // 'default' or 'manual'

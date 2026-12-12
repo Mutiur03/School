@@ -8,8 +8,6 @@ import { pickYear, type RegistrationProgram } from './programs/registration-prog
 import { assertTenantKey, deleteKeyIfPresent, tenantKey } from './registration-keys.js';
 
 const DEFAULTS = {
-  instruction_for_a: 'Please follow the instructions carefully',
-  instruction_for_b: 'Please follow the instructions carefully',
   attachment_instruction: 'Please attach all required documents',
 };
 
@@ -31,12 +29,9 @@ export class RegistrationSettingsService {
     }
 
     const updateData: any = {
-      a_sec_roll: data.a_sec_roll || null,
-      b_sec_roll: data.b_sec_roll || null,
+      sections: data.sections ?? {},
       [program.settingsYearField]: resolvedYear,
       reg_open: data.reg_open === 'true' || data.reg_open === true,
-      instruction_for_a: data.instruction_for_a || DEFAULTS.instruction_for_a,
-      instruction_for_b: data.instruction_for_b || DEFAULTS.instruction_for_b,
       attachment_instruction: data.attachment_instruction || DEFAULTS.attachment_instruction,
       classmates: data.classmates || null,
       classmates_source: data.classmates_source || 'default',
@@ -85,8 +80,7 @@ export class RegistrationSettingsService {
         : new Date().getFullYear();
       const fallback: Record<string, unknown> = {
         id: 0,
-        a_sec_roll: null,
-        b_sec_roll: null,
+        sections: {},
         [settingsYearField]: fallbackYear,
         reg_open: false,
         ...DEFAULTS,

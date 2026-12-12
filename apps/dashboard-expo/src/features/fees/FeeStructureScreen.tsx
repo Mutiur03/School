@@ -5,6 +5,7 @@
  * server replaces the whole class on save, so Save and Copy both go through a confirm and can't
  * be sent twice. Live data: GET/PUT/POST /api/fee-structures, GET /api/fee-heads.
  */
+import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
@@ -30,15 +31,16 @@ export function FeeStructureScreen() {
   const key = useFinanceKey();
   const flight = useSingleFlight();
   const [year, setYear] = useState(new Date().getFullYear());
-  const [cls, setCls] = useState(0);
+  const { label } = useSchoolClasses();
+  const [cls, setCls] = useState<number | null>(null);
   const [texts, setTexts] = useState<Record<number, string>>({});
   const [confirm, setConfirm] = useState<'save' | 'copy' | null>(null);
   const headsQ = useFeeHeads();
   const heads = headsQ.data ?? [];
   const q = useQuery({
     queryKey: key('fee-structure', year, cls),
-    queryFn: () => fees.structures(year, cls),
-    enabled: cls > 0,
+    queryFn: () => fees.structures(year, cls!),
+    enabled: cls !== null,
   });
   const saved = q.data;
   useEffect(() => {
@@ -50,9 +52,9 @@ export function FeeStructureScreen() {
   const dirty = structureDirty(saved ?? [], items);
 
   const save = useAdminMutation<void>({
-    mutationFn: () => fees.saveStructure({ year, cls, items }),
+    mutationFn: () => fees.saveStructure({ year, cls: cls!, items }),
     invalidate: [['fee-structure'], ['fee-statement'], ['fee-dues']],
-    success: `Class ${cls} fees saved.`,
+    success: `${cls === null ? 'Class' : label(cls)} fees saved.`,
     failure: 'Failed to save the fee structure.',
     onSuccess: () => setConfirm(null),
   });
@@ -142,17 +144,17 @@ export function FeeStructureScreen() {
       <Filters>
         <YearSelect value={year} onChange={setYear} />
         <ClassSelect value={cls} onChange={setCls} />
-        {cls ? (
+        {cls !== null ? (
           <Button
             icon={Save}
-            label={save.isPending ? 'Saving…' : `Save class ${cls} fees`}
+            label={save.isPending ? 'Saving…' : `Save ${label(cls)} fees`}
             disabled={busy || invalid || !dirty || q.isPending}
             onPress={() => setConfirm('save')}
             testID="save-structure"
           />
         ) : null}
       </Filters>
-      {!cls ? (
+      {cls === null ? (
         <EmptyState message="Pick a class to edit its fees." />
       ) : q.isError && !saved ? (
         <ErrorState
@@ -187,11 +189,15 @@ export function FeeStructureScreen() {
       <ConfirmDialog
         open={confirm !== null}
         tone="default"
-        title={confirm === 'copy' ? `Copy fees into ${year}?` : `Save class ${cls} fees?`}
+        title={
+          confirm === 'copy'
+            ? `Copy fees into ${year}?`
+            : `Save ${cls === null ? 'class' : label(cls)} fees?`
+        }
         message={
           confirm === 'copy'
             ? `Classes with no fees in ${year} get ${year - 1}'s amounts. Classes that already have fees in ${year} are left as they are.`
-            : `Class ${cls} in ${year} will charge: ${
+            : `${cls === null ? 'This class' : label(cls)} in ${year} will charge: ${
                 items.length
                   ? items
                       .map(

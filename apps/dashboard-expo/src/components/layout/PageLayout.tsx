@@ -36,7 +36,8 @@ export function PageLayout({
 }) {
   const page = (
     <KeyboardAwareScrollView
-      contentContainerClassName="grow p-4 sm:p-6 lg:p-8"
+      // A showing footer bar floats over the bottom: leave room so the last row stays reachable.
+      contentContainerClassName={`grow p-4 sm:p-6 lg:p-8 ${footer ? 'pb-28 sm:pb-28 lg:pb-28' : ''}`}
       refreshControl={
         onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} /> : undefined
       }

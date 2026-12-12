@@ -1,10 +1,11 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma, PrismaClient } from '@/generated/prisma/client.js';
 import { rlsTransaction } from '@/config/prisma.js';
+import { nextClass, sectionsOf } from '@school/shared-schemas';
 import { PRISMA } from '../../common/prisma.module.js';
+import { SchoolClassesService } from '../school-classes/school-classes.service.js';
 import type { AuthUser } from '../../common/current-user.decorator.js';
 import { MarksheetCacheService } from '../marksheets/cache/marksheet-cache.service.js';
-import { PASS_RULE_CLASSES } from './dto/pass-rules.dto.js';
 import type { PassRuleDto } from './dto/pass-rules.dto.js';
 import type { CorrectionsDto as CorrectionsInput } from './dto/corrections.dto.js';
 import {
@@ -17,9 +18,6 @@ import {
 } from './session-results.js';
 import type { SessionResultRow } from './session-results.js';
 
-const PROMOTION_CLASSES = [6, 7, 8, 9];
-/** Class that takes outside admissions: its failed students get their roll via `assignRetained`, after the import. */
-const DEFERRED_CLASS = 6;
 const TX_OPTIONS = { timeout: 120_000 };
 /** Inactive (TC'd) students are never part of results or promotion. */
 const ACTIVE = { student: { available: true } };
@@ -74,7 +72,32 @@ export class PromotionService {
   constructor(
     @Inject(PRISMA) private readonly prisma: PrismaClient,
     private readonly marksheets: MarksheetCacheService,
+    private readonly schoolClasses: SchoolClassesService,
   ) {}
+
+  /**
+   * The school's class ladder. `entry` (first class) takes outside admissions: its failed students
+   * get their roll via `assignRetained`, after the import. `final` (last class) graduates; every
+   * other class promotes to the next one in the list.
+   */
+  private async ladder(schoolId: number) {
+    const list = await this.schoolClasses.findAll(schoolId);
+    if (!list.length) throw new BadRequestException('Set up the school classes first.');
+    const classes = list.map((c) => c.class);
+    const sections = (cls: number) => sectionsOf(cls, list);
+    return {
+      entry: classes[0],
+      final: classes[classes.length - 1],
+      promotion: classes.slice(0, -1),
+      next: (cls: number) => nextClass(cls, list) ?? cls,
+      sections,
+      /** Merit order round-robin over the class's sections (1st → first section, 2nd → second, ...). */
+      sectionFor: (cls: number, merit: number) => {
+        const list = sections(cls);
+        return list[(Math.max(merit, 1) - 1) % list.length];
+      },
+    };
+  }
 
   getResults(schoolId: number, year: number, classLevel?: number) {
     return loadSessionResults(this.prisma, schoolId, year, { classLevel });
@@ -136,7 +159,8 @@ export class PromotionService {
       select: { class: true, max_failed: true },
     });
     const byClass = new Map(rows.map((r) => [r.class, r.max_failed]));
-    return PASS_RULE_CLASSES.map((cls) => ({ class: cls, max_failed: byClass.get(cls) ?? 0 }));
+    const classes = (await this.schoolClasses.findAll(schoolId)).map((c) => c.class);
+    return classes.map((cls) => ({ class: cls, max_failed: byClass.get(cls) ?? 0 }));
   }
 
   async savePassRules(schoolId: number, year: number, rules: PassRuleDto[]) {
@@ -144,11 +168,12 @@ export class PromotionService {
     const before = new Map(
       (await this.getPassRules(schoolId, year)).map((r) => [r.class, r.max_failed]),
     );
-    const changedClasses = PASS_RULE_CLASSES.filter(
+    const classes = [...before.keys()];
+    const changedClasses = classes.filter(
       (cls) => (byClass.get(cls) ?? 0) !== (before.get(cls) ?? 0),
     );
     await rlsTransaction(async (tx) => {
-      for (const cls of PASS_RULE_CLASSES) {
+      for (const cls of classes) {
         const max_failed = byClass.get(cls) ?? 0;
         await tx.promotion_pass_rules.upsert({
           where: { school_id_year_class: { school_id: schoolId, year, class: cls } },
@@ -251,21 +276,22 @@ export class PromotionService {
 
   private async promotionPlan(schoolId: number, year: number) {
     const newYear = year + 1;
+    const L = await this.ladder(schoolId);
     const {
       rows: ranked,
       skipped,
       skippedStudents,
-    } = await this.rank(schoolId, await this.completeResults(schoolId, year, PROMOTION_CLASSES));
+    } = await this.rank(schoolId, await this.completeResults(schoolId, year, L.promotion));
     const studentIds = ranked.map((r) => r.result.studentId);
-    const [nextRows, subjectsNextYear, newClass6] = await Promise.all([
+    const [nextRows, subjectsNextYear, newEntry] = await Promise.all([
       this.nextYearRows(schoolId, newYear),
       this.prisma.subjects.count({ where: { school_id: schoolId, year: newYear } }),
-      // Newly admitted = next-year class 6 with no enrollment this year (Pending/skipped students have one).
+      // Newly admitted = next-year entry class with no enrollment this year (Pending/skipped students have one).
       this.prisma.student_enrollments.count({
         where: {
           school_id: schoolId,
           year: newYear,
-          class: DEFERRED_CLASS,
+          class: L.entry,
           student_id: { notIn: studentIds },
           student: { available: true, enrollments: { none: { school_id: schoolId, year } } },
         },
@@ -278,10 +304,10 @@ export class PromotionService {
         .map((r) => [`${r.student_id}|${r.class}`, r]),
     );
 
-    // Odd merit → section A, even → B; a locked student already placed in its target class keeps that
+    // Merit order round-robin over the target class's sections (today's odd → A, even → B); a locked student already placed in its target class keeps that
     // row's section and its place in the order. Only auto-promoted students are reshuffled by a regen.
     const students = ranked.map(({ result: r, status, auto, fourthSubjectId, finalMerit }) => {
-      const new_class = status === 'Passed' ? r.classLevel + 1 : r.classLevel;
+      const new_class = status === 'Passed' ? L.next(r.classLevel) : r.classLevel;
       const kept = planRow.get(`${r.studentId}|${new_class}`);
       return {
         enrollment_id: r.enrollmentId,
@@ -296,7 +322,7 @@ export class PromotionService {
         gpa: r.gpa,
         final_merit: finalMerit,
         new_class,
-        new_section: !auto && kept ? kept.section : finalMerit % 2 === 1 ? 'A' : 'B',
+        new_section: !auto && kept ? kept.section : L.sectionFor(new_class, finalMerit),
         new_roll: null as number | null,
         /** Next-year row updated in place (keeps its marks) instead of re-created. */
         kept_id: kept?.id ?? null,
@@ -310,12 +336,12 @@ export class PromotionService {
       .map((r) => r.id);
     const others = nextRows.filter((r) => !inPlan.has(r.student_id));
 
-    // Class 7-10, per section: auto block 1..N in merit order, then locked students (kept rows and
+    // Every class after the entry class, per section: auto block 1..N in merit order, then locked students (kept rows and
     // other active students' rows) in their current roll order, then the newly locked by merit.
     // Inactive students' leftover rows go last so they never sit inside the active sequence.
     const renumbered: { id: number; student_id: number; roll: number }[] = [];
-    for (const cls of PROMOTION_CLASSES.map((c) => c + 1)) {
-      for (const section of ['A', 'B']) {
+    for (const cls of new Set(L.promotion.map(L.next))) {
+      for (const section of L.sections(cls)) {
         const here = students.filter((s) => s.new_class === cls && s.new_section === section);
         const locked = [
           ...here
@@ -344,14 +370,14 @@ export class PromotionService {
       }
     }
 
-    // Class 6 is never renumbered (admissions keep their rolls): kept rows stay, new ones append after.
-    // With no class-6 admissions in `newYear` yet, new ones keep a null roll (waiting):
+    // The entry class is never renumbered (admissions keep their rolls): kept rows stay, new ones
+    // append after. With no entry-class admissions in `newYear` yet, new ones keep a null roll (waiting):
     // `assignRetained` numbers them after the admissions are imported.
-    const class6Admissions = newClass6 > 0;
+    const entryAdmissions = newEntry > 0;
     const nextRoll = rollCounter([...others, ...nextRows.filter((r) => keptIds.has(r.id))]);
-    for (const s of students.filter((s) => s.new_class === DEFERRED_CLASS)) {
+    for (const s of students.filter((s) => s.new_class === L.entry)) {
       if (s.kept_id != null) s.new_roll = s.kept_roll;
-      else if (class6Admissions) s.new_roll = nextRoll(DEFERRED_CLASS, s.new_section);
+      else if (entryAdmissions) s.new_roll = nextRoll(L.entry, s.new_section);
     }
 
     return {
@@ -364,7 +390,9 @@ export class PromotionService {
       skippedStudents,
       existingNextYear: nextRows.length - others.length,
       subjectsNextYear,
-      class6Admissions,
+      entryAdmissions,
+      entryClass: L.entry,
+      finalClass: L.final,
     };
   }
 
@@ -376,8 +404,12 @@ export class PromotionService {
       skippedStudents,
       existingNextYear,
       subjectsNextYear,
-      class6Admissions,
+      entryAdmissions,
+      entryClass,
+      finalClass,
     } = await this.promotionPlan(schoolId, year);
+    const bySection = new Map<string, number>();
+    for (const s of students) bySection.set(s.new_section, (bySection.get(s.new_section) ?? 0) + 1);
     return {
       year,
       newYear,
@@ -393,10 +425,12 @@ export class PromotionService {
         passed_promoted: students.filter((s) => s.status === 'Passed').length,
         failed_retained: students.filter((s) => s.status === 'Failed').length,
         awaiting_roll: students.filter((s) => s.new_roll == null).length,
-        class6_admissions: class6Admissions,
+        entry_admissions: entryAdmissions,
+        entry_class: entryClass,
+        final_class: finalClass,
         skipped,
-        section_a: students.filter((s) => s.new_section === 'A').length,
-        section_b: students.filter((s) => s.new_section === 'B').length,
+        /** Students per next-year section name ('' = class without sections). */
+        sections: Object.fromEntries(bySection),
         existing_next_year_enrollments: existingNextYear,
         subjects_will_clone: subjectsNextYear === 0,
       },
@@ -543,11 +577,11 @@ export class PromotionService {
   }
 
   /** Enrollments of `year` still waiting for a next-year roll (section set, roll 0). */
-  private awaitingRollWhere(schoolId: number, year: number) {
+  private awaitingRollWhere(schoolId: number, year: number, entry: number) {
     return {
       school_id: schoolId,
       year,
-      class: DEFERRED_CLASS,
+      class: entry,
       status: 'Failed',
       next_year_roll: 0,
       next_year_section: { not: null },
@@ -556,13 +590,14 @@ export class PromotionService {
   }
 
   /**
-   * Gives the failed class-6 students their next-year class-6 enrollment, in merit order, with rolls
+   * Gives the failed entry-class students their next-year entry-class enrollment, in merit order, with rolls
    * after everyone already enrolled there (e.g. admissions imported since the promotion).
    */
   async assignRetained(schoolId: number, year: number) {
     const newYear = year + 1;
+    const { entry } = await this.ladder(schoolId);
     const waiting = await this.prisma.student_enrollments.findMany({
-      where: this.awaitingRollWhere(schoolId, year),
+      where: this.awaitingRollWhere(schoolId, year, entry),
       select: {
         id: true,
         student_id: true,
@@ -576,25 +611,25 @@ export class PromotionService {
 
     await rlsTransaction(async (tx) => {
       const taken = await tx.student_enrollments.findMany({
-        where: { school_id: schoolId, year: newYear, class: DEFERRED_CLASS },
+        where: { school_id: schoolId, year: newYear, class: entry },
         select: { class: true, section: true, roll: true },
       });
       const nextRoll = rollCounter(taken);
       const mapSubject = await this.subjectMapping(tx, schoolId, year, newYear);
       for (const e of waiting) {
         const section = e.next_year_section!;
-        const roll = nextRoll(DEFERRED_CLASS, section);
+        const roll = nextRoll(entry, section);
         await tx.student_enrollments.create({
           data: {
             school_id: schoolId,
             student_id: e.student_id,
-            class: DEFERRED_CLASS,
+            class: entry,
             section,
             roll,
             year: newYear,
             group: e.group,
             status: 'Pending',
-            fourth_subject_id: mapSubject(e.fourth_subject_id, DEFERRED_CLASS),
+            fourth_subject_id: mapSubject(e.fourth_subject_id, entry),
           },
         });
         await tx.student_enrollments.update({
@@ -607,15 +642,16 @@ export class PromotionService {
     return { assigned: waiting.length, newYear };
   }
 
-  /** Class-10 graduation: Passed students get the SSC batch; everyone else is held (no next-year row). */
+  /** Final-class graduation: Passed students get the board batch; everyone else is held (no next-year row). */
   private async graduationPlan(schoolId: number, year: number) {
     const newYear = year + 1;
+    const { final } = await this.ladder(schoolId);
     const sscBatch = String(newYear);
     const {
       rows: ranked,
       skipped,
       skippedStudents,
-    } = await this.rank(schoolId, await this.completeResults(schoolId, year, [10]));
+    } = await this.rank(schoolId, await this.completeResults(schoolId, year, [final]));
     const students = ranked.map(({ result: r, status, finalMerit }) => {
       const graduate = status === 'Passed';
       return {
@@ -632,13 +668,13 @@ export class PromotionService {
         ssc_batch: graduate ? sscBatch : null,
       };
     });
-    // A graduate must not keep a class-10 row from an earlier run that retained them.
+    // A graduate must not keep a final-class row from an earlier run that retained them.
     const graduateIds = new Set(
       students.filter((s) => s.action === 'graduate').map((s) => s.student_id),
     );
-    const class10 = await this.nextYearRows(schoolId, newYear, 10);
-    const staleIds = class10.filter((r) => graduateIds.has(r.student_id)).map((r) => r.id);
-    return { year, newYear, sscBatch, students, staleIds, skipped, skippedStudents };
+    const finalRows = await this.nextYearRows(schoolId, newYear, final);
+    const staleIds = finalRows.filter((r) => graduateIds.has(r.student_id)).map((r) => r.id);
+    return { year, newYear, sscBatch, students, staleIds, skipped, skippedStudents, final };
   }
 
   async previewGraduation(schoolId: number, year: number) {
@@ -648,6 +684,7 @@ export class PromotionService {
       year,
       newYear: plan.newYear,
       sscBatch: plan.sscBatch,
+      final_class: plan.final,
       students: plan.students,
       skipped_students: plan.skippedStudents,
       summary: {
@@ -705,12 +742,12 @@ export class PromotionService {
     };
   }
 
-  /** Class-10 enrollments still Failed after graduation with no next-year row yet. */
-  private awaitingRetainWhere(schoolId: number, year: number) {
+  /** Final-class enrollments still Failed after graduation with no next-year row yet. */
+  private awaitingRetainWhere(schoolId: number, year: number, final: number) {
     return {
       school_id: schoolId,
       year,
-      class: 10,
+      class: final,
       status: 'Failed',
       next_year_section: null,
       result_held: false,
@@ -719,13 +756,15 @@ export class PromotionService {
   }
 
   /**
-   * Puts the class-10 students who are still Failed into next year's class 10, in merit order, after
+   * Puts the final-class students who are still Failed into next year's final class, in merit order, after
    * the rolls already taken there. Run it once the admin is done passing students.
    */
   async retainFailed(schoolId: number, year: number) {
     const newYear = year + 1;
+    const L = await this.ladder(schoolId);
+    const final = L.final;
     const waiting = await this.prisma.student_enrollments.findMany({
-      where: this.awaitingRetainWhere(schoolId, year),
+      where: this.awaitingRetainWhere(schoolId, year, final),
       select: {
         id: true,
         student_id: true,
@@ -739,7 +778,7 @@ export class PromotionService {
 
     await rlsTransaction(async (tx) => {
       const taken = await tx.student_enrollments.findMany({
-        where: { school_id: schoolId, year: newYear, class: 10 },
+        where: { school_id: schoolId, year: newYear, class: final },
         select: { student_id: true, class: true, section: true, roll: true },
       });
       const placed = new Map(taken.map((r) => [r.student_id, r]));
@@ -748,19 +787,19 @@ export class PromotionService {
       for (const e of waiting) {
         let row = placed.get(e.student_id);
         if (!row) {
-          const section = e.final_merit % 2 === 1 ? 'A' : 'B';
-          row = { student_id: e.student_id, class: 10, section, roll: nextRoll(10, section) };
+          const section = L.sectionFor(final, e.final_merit);
+          row = { student_id: e.student_id, class: final, section, roll: nextRoll(final, section) };
           await tx.student_enrollments.create({
             data: {
               school_id: schoolId,
               student_id: e.student_id,
-              class: 10,
+              class: final,
               section: row.section,
               roll: row.roll,
               year: newYear,
               group: e.group,
               status: 'Pending',
-              fourth_subject_id: mapSubject(e.fourth_subject_id, 10),
+              fourth_subject_id: mapSubject(e.fourth_subject_id, final),
             },
           });
         }
@@ -902,12 +941,12 @@ export class PromotionService {
 
   /**
    * Where one student goes next year when its result changes after promotion/graduation already ran.
-   * Nobody else moves: a new row goes to the end of the smaller section of the target class.
+   * Nobody else moves: a new row goes to the end of the smallest section of the target class.
    * - not run yet for its class → `none` (the next promotion places it)
    * - Pending → `remove` its next-year rows
-   * - class 10 Passed → `graduate`, Failed → `hold` (no next-year row until `retainFailed`)
+   * - final class Passed → `graduate`, Failed → `hold` (no next-year row until `retainFailed`)
    * - already in the target class → `unchanged`
-   * - otherwise → `move` (failed class 6 with no admissions yet → roll null, waits for `assignRetained`)
+   * - otherwise → `move` (failed entry class with no admissions yet → roll null, waits for `assignRetained`)
    */
   private async placementPlan(
     schoolId: number,
@@ -916,6 +955,7 @@ export class PromotionService {
     status: string,
   ) {
     const newYear = year + 1;
+    const L = await this.ladder(schoolId);
     const e = await this.prisma.student_enrollments.findFirst({
       where: { id: enrollmentId, school_id: schoolId, year, ...ACTIVE },
       select: {
@@ -938,9 +978,9 @@ export class PromotionService {
       name: e.student.name,
       class: e.class,
     };
-    // Class 10 graduates leave no next-year trace, so "ran" is the recorded graduation run.
+    // Graduates leave no next-year trace, so "ran" is the recorded graduation run.
     const ran =
-      e.class === 10
+      e.class === L.final
         ? await this.prisma.promotion_runs.count({
             where: { school_id: schoolId, year, kind: 'graduation' },
           })
@@ -957,14 +997,14 @@ export class PromotionService {
     if (status !== 'Passed' && status !== 'Failed') {
       return { ...base, action: 'remove' as const, deleteIds: ownIds };
     }
-    if (e.class === 10) {
-      // Passed leaves with the SSC batch; Failed is held until `retainFailed`.
+    if (e.class === L.final) {
+      // Passed leaves with the board batch; Failed is held until `retainFailed`.
       return status === 'Passed'
         ? { ...base, action: 'graduate' as const, deleteIds: ownIds }
         : { ...base, action: 'hold' as const, deleteIds: [] };
     }
 
-    const newClass = status === 'Passed' ? e.class + 1 : e.class;
+    const newClass = status === 'Passed' ? L.next(e.class) : e.class;
     const kept = own.find((r) => r.class === newClass);
     if (kept) {
       return {
@@ -979,12 +1019,12 @@ export class PromotionService {
 
     const [rows, admissions] = await Promise.all([
       this.nextYearRows(schoolId, newYear, newClass),
-      newClass === DEFERRED_CLASS && status === 'Failed'
+      newClass === L.entry && status === 'Failed'
         ? this.prisma.student_enrollments.count({
             where: {
               school_id: schoolId,
               year: newYear,
-              class: DEFERRED_CLASS,
+              class: L.entry,
               student: { available: true, enrollments: { none: { school_id: schoolId, year } } },
             },
           })
@@ -992,7 +1032,7 @@ export class PromotionService {
     ]);
     const active = (section: string) =>
       rows.filter((r) => r.available && r.section === section).length;
-    const newSection = active('B') < active('A') ? 'B' : 'A';
+    const newSection = L.sections(newClass).reduce((min, s) => (active(s) < active(min) ? s : min));
     const maxRoll = Math.max(0, ...rows.filter((r) => r.section === newSection).map((r) => r.roll));
     return {
       ...base,
@@ -1056,7 +1096,7 @@ export class PromotionService {
 
   /**
    * Next-year rows a correction would remove, with how many already have marks (those block it).
-   * Promotion rows = students who were in classes 6-9 this year; graduation rows = this year's class 10
+   * Promotion rows = students who were in a promotion class this year; graduation rows = this year's final class
    * (retained). Admissions (no enrollment this year) are never touched.
    */
   private async correctionRows(schoolId: number, year: number, classes: number[]) {
@@ -1073,11 +1113,12 @@ export class PromotionService {
 
   /** What each correction would change, for the "Correct mistakes" dialog. Nothing is written. */
   async previewCorrections(schoolId: number, year: number) {
+    const L = await this.ladder(schoolId);
     const [promotion, graduation, graduated, manual, batches, runs] = await Promise.all([
-      this.correctionRows(schoolId, year, PROMOTION_CLASSES),
-      this.correctionRows(schoolId, year, [10]),
+      this.correctionRows(schoolId, year, L.promotion),
+      this.correctionRows(schoolId, year, [L.final]),
       this.prisma.student_enrollments.count({
-        where: { school_id: schoolId, year, class: 10, status: 'Graduated' },
+        where: { school_id: schoolId, year, class: L.final, status: 'Graduated' },
       }),
       this.prisma.student_enrollments.count({
         where: { school_id: schoolId, year, result_manual: true, ...ACTIVE },
@@ -1120,11 +1161,14 @@ export class PromotionService {
       throw new BadRequestException('Choose at least one correction.');
     }
     const newYear = year + 1;
+    const L = await this.ladder(schoolId);
     const [promotion, graduation] = await Promise.all([
       opts.reset_promotion
-        ? this.correctionRows(schoolId, year, PROMOTION_CLASSES)
+        ? this.correctionRows(schoolId, year, L.promotion)
         : { ids: [], withMarks: 0 },
-      opts.undo_graduation ? this.correctionRows(schoolId, year, [10]) : { ids: [], withMarks: 0 },
+      opts.undo_graduation
+        ? this.correctionRows(schoolId, year, [L.final])
+        : { ids: [], withMarks: 0 },
     ]);
     const blocked = promotion.withMarks + graduation.withMarks;
     if (blocked) {
@@ -1145,7 +1189,7 @@ export class PromotionService {
       let graduated = 0;
       if (opts.undo_graduation) {
         const grads = await tx.student_enrollments.findMany({
-          where: { school_id: schoolId, year, class: 10, status: 'Graduated' },
+          where: { school_id: schoolId, year, class: L.final, status: 'Graduated' },
           select: { student_id: true },
         });
         graduated = grads.length;
@@ -1154,14 +1198,14 @@ export class PromotionService {
           data: { available: true },
         });
         await tx.student_enrollments.updateMany({
-          where: { school_id: schoolId, year, class: 10, status: 'Graduated' },
+          where: { school_id: schoolId, year, class: L.final, status: 'Graduated' },
           data: { status: 'Passed' },
         });
         await tx.student_enrollments.deleteMany({
           where: { school_id: schoolId, year: newYear, id: { in: graduation.ids } },
         });
         await tx.student_enrollments.updateMany({
-          where: { school_id: schoolId, year, class: 10 },
+          where: { school_id: schoolId, year, class: L.final },
           data: { next_year_section: null, next_year_roll: 0 },
         });
         await tx.promotion_runs.deleteMany({
@@ -1173,7 +1217,7 @@ export class PromotionService {
           where: { school_id: schoolId, year: newYear, id: { in: promotion.ids } },
         });
         await tx.student_enrollments.updateMany({
-          where: { school_id: schoolId, year, class: { in: PROMOTION_CLASSES } },
+          where: { school_id: schoolId, year, class: { in: L.promotion } },
           data: { next_year_section: null, next_year_roll: 0 },
         });
         await tx.promotion_runs.deleteMany({
@@ -1274,12 +1318,13 @@ export class PromotionService {
   async getStats(schoolId: number, year: number) {
     const newYear = year + 1;
     const base = { school_id: schoolId, year, student: { available: true } };
-    const promotionWhere = { ...base, class: { in: PROMOTION_CLASSES } };
-    const class10Where = { ...base, class: 10 };
+    const L = await this.ladder(schoolId);
+    const promotionWhere = { ...base, class: { in: L.promotion } };
+    const finalWhere = { ...base, class: L.final };
 
     const [
       promotionByStatus,
-      class10ByStatus,
+      finalByStatus,
       promotedCount,
       nextYearCount,
       awaitingRoll,
@@ -1295,7 +1340,7 @@ export class PromotionService {
       }),
       this.prisma.student_enrollments.groupBy({
         by: ['status'],
-        where: class10Where,
+        where: finalWhere,
         _count: { _all: true },
       }),
       this.prisma.student_enrollments.count({
@@ -1304,8 +1349,12 @@ export class PromotionService {
       this.prisma.student_enrollments.count({
         where: { school_id: schoolId, year: newYear, ...ACTIVE },
       }),
-      this.prisma.student_enrollments.count({ where: this.awaitingRollWhere(schoolId, year) }),
-      this.prisma.student_enrollments.count({ where: this.awaitingRetainWhere(schoolId, year) }),
+      this.prisma.student_enrollments.count({
+        where: this.awaitingRollWhere(schoolId, year, L.entry),
+      }),
+      this.prisma.student_enrollments.count({
+        where: this.awaitingRetainWhere(schoolId, year, L.final),
+      }),
       // Passed/Failed active students with no next-year place: promotion has not covered them yet.
       this.prisma.student_enrollments.count({
         where: {
@@ -1355,11 +1404,14 @@ export class PromotionService {
       year,
       newYear,
       promotion: tally(promotionByStatus),
-      class10: tally(class10ByStatus),
+      entry_class: L.entry,
+      final_class: L.final,
+      /** The final (graduating) class. */
+      graduation: tally(finalByStatus),
       promoted: promotedCount > 0,
       next_year_enrollments: nextYearCount,
       awaiting_roll: awaitingRoll,
-      /** Class-10 students still Failed after graduation (the Retain button's count). */
+      /** Final-class students still Failed after graduation (the Retain button's count). */
       awaiting_retain: awaitingRetain,
       /** Only meaningful once promoted: results changed in bulk since (e.g. regenerated) → promote again. */
       unplaced: promotedCount > 0 ? unplaced : 0,

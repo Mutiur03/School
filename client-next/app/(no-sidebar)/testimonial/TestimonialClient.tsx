@@ -11,6 +11,7 @@ import {
   TESTIMONIAL_FIRST_YEAR,
   TESTIMONIAL_GENDERS,
   NID,
+  classLabel,
   districts,
   filterBanglaInput,
   filterEnglishInput,
@@ -23,6 +24,7 @@ import {
   type TestimonialData,
   type TestimonialInput,
   type TestimonialKind,
+  type SchoolClass,
 } from '@school/shared-schemas';
 
 const CURRENT_YEAR = new Date().getFullYear();
@@ -30,13 +32,9 @@ const YEARS = Array.from(
   { length: CURRENT_YEAR - TESTIMONIAL_FIRST_YEAR + 1 },
   (_, i) => CURRENT_YEAR - i,
 );
-const EXAM_LABEL: Record<string, string> = {
-  SSC: 'SSC',
-  JSC: 'JSC',
-  '6': 'Class 6',
-  '7': 'Class 7',
-  '8': 'Class 8',
-};
+/** "SSC" / "JSC" as is, class exams ("6") as the school's class label. */
+const examLabel = (exam: string, classes: readonly SchoolClass[]) =>
+  /^\d+$/.test(exam) ? classLabel(Number(exam)) : exam;
 const BN_ROLE = { student: 'শিক্ষার্থীর', father: 'পিতার', mother: 'মাতার' } as const;
 const INPUT =
   'h-10 w-full rounded-lg border border-slate-300 bg-slate-50/60 px-3 text-sm text-slate-900 outline-none transition focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-500/15 aria-[invalid=true]:border-destructive';
@@ -48,10 +46,13 @@ const BLANK_LOOKUP = {
   mobile: '',
   birth_reg_no: '',
 };
-const examOptionsFor = (year: number) => [
-  ...testimonialExamOptions('class', year),
-  ...testimonialExamOptions('board', year).reverse(),
-];
+const examOptionsFor = (year: number, classes: readonly SchoolClass[]) => {
+  const nums = classes.map((c) => c.class);
+  return [
+    ...testimonialExamOptions('class', year, nums),
+    ...testimonialExamOptions('board', year, nums).reverse(),
+  ];
+};
 
 /**
  * Every field spelled out. `reset()` with only some keys leaves the other uncontrolled inputs
@@ -111,8 +112,10 @@ type Saved = { id: string; status: 'pending' | 'approved'; data: TestimonialData
 
 export default function TestimonialClient({
   schoolGender,
+  classes,
 }: {
   schoolGender: 'Boys' | 'Girls' | null;
+  classes: SchoolClass[];
 }) {
   const askGender = !schoolGender;
   const studentPrefix =
@@ -140,8 +143,8 @@ export default function TestimonialClient({
 
   const year = Number(useWatch({ control, name: 'passing_year' }));
   const exam = useWatch({ control, name: 'exam' });
-  const examOptions = useMemo(() => examOptionsFor(year), [year]);
-  const lookupExams = examOptionsFor(Number(lookup.passing_year));
+  const examOptions = useMemo(() => examOptionsFor(year, classes), [year, classes]);
+  const lookupExams = examOptionsFor(Number(lookup.passing_year), classes);
   const kind: TestimonialKind = exam === 'SSC' || exam === 'JSC' ? 'board' : 'class';
   const requiresRollRegistration = testimonialRequiresRollRegistration(exam, year);
 
@@ -383,7 +386,7 @@ export default function TestimonialClient({
                   className={INPUT}
                   value={lookup.passing_year}
                   onChange={(e) => {
-                    const exams = examOptionsFor(Number(e.target.value));
+                    const exams = examOptionsFor(Number(e.target.value), classes);
                     setLookup({
                       ...lookup,
                       passing_year: e.target.value,
@@ -414,7 +417,7 @@ export default function TestimonialClient({
                 >
                   {lookupExams.map((o) => (
                     <option key={o} value={o}>
-                      {EXAM_LABEL[o]}
+                      {examLabel(o, classes)}
                     </option>
                   ))}
                 </select>
@@ -487,7 +490,7 @@ export default function TestimonialClient({
                         <span>
                           {m.data.student_name_en}
                           <span className="block text-xs font-normal text-slate-600">
-                            {EXAM_LABEL[m.data.exam] ?? m.data.exam} · {m.data.passing_year}
+                            {examLabel(m.data.exam, classes)} · {m.data.passing_year}
                           </span>
                         </span>
                         <span className="shrink-0 text-xs font-medium text-emerald-700">
@@ -534,7 +537,7 @@ export default function TestimonialClient({
                 <select id="exam" className={INPUT} defaultValue="SSC" {...register('exam')}>
                   {examOptions.map((o) => (
                     <option key={o} value={o}>
-                      {EXAM_LABEL[o]}
+                      {examLabel(o, classes)}
                     </option>
                   ))}
                 </select>

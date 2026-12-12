@@ -1,7 +1,9 @@
 import PDFDocument from 'pdfkit';
 import { Inject, Injectable } from '@nestjs/common';
 import type { PrismaClient } from '@/generated/prisma/client.js';
+import { classLabel, className, nextClass as nextClassOf } from '@school/shared-schemas';
 import { PRISMA } from '../../common/prisma.module.js';
+import { SchoolClassesService } from '../school-classes/school-classes.service.js';
 import { loadSchoolHeader } from '../../common/school-pdf.js';
 import { loadSessionResults, officialResult, resultLabel } from './session-results.js';
 
@@ -74,7 +76,7 @@ const COLUMNS: Column[] = [
   { label: 'Next Class', width: 46, align: 'center', value: (r) => r.nextClass },
   { label: 'New Roll', width: 52, align: 'center', value: (r) => r.nextRoll },
 ];
-// Class 10 graduates: no next class/roll, so the result is spelled out instead.
+// Graduating (last) class: no next class/roll, so the result is spelled out instead.
 const GRADUATING_COLUMNS: Column[] = [
   RANK,
   name(223),
@@ -88,11 +90,12 @@ const INK = '#000000';
 const SUB_INK = '#333333';
 const RULE = '#000000';
 
-const className = (value: number) => `Class ${value}`;
-
 @Injectable()
 export class FinalResultService {
-  constructor(@Inject(PRISMA) private readonly prisma: PrismaClient) {}
+  constructor(
+    @Inject(PRISMA) private readonly prisma: PrismaClient,
+    private readonly schoolClasses: SchoolClassesService,
+  ) {}
 
   /** `withFails: false` drops the Fail Count column; its width goes to the name column. */
   async generate(
@@ -107,7 +110,7 @@ export class FinalResultService {
         : all
             .filter((c) => c !== FAILS)
             .map((c) => (c.label === 'Student Name' ? { ...c, width: c.width + FAILS.width } : c));
-    const [header, session, enrollments, exams] = await Promise.all([
+    const [header, session, enrollments, exams, list] = await Promise.all([
       loadSchoolHeader(this.prisma, schoolId),
       loadSessionResults(this.prisma, schoolId, year),
       this.prisma.student_enrollments.findMany({
@@ -123,7 +126,10 @@ export class FinalResultService {
         where: { school_id: schoolId, exam_year: year, is_year_end: true },
         select: { id: true, exam_name: true },
       }),
+      this.schoolClasses.findAll(schoolId),
     ]);
+    const finalClass = list.at(-1)?.class;
+    const classTitle = (cls: number) => classLabel(cls);
     const examName = new Map(exams.map((e) => [e.id, e.exam_name]));
 
     const enrollmentById = new Map(enrollments.map((row) => [row.id, row]));
@@ -140,12 +146,14 @@ export class FinalResultService {
         ) {
           return null;
         }
-        const nextClass =
-          result.classLevel === 10
-            ? ''
-            : official === 'Passed'
-              ? String(result.classLevel + 1)
-              : String(result.classLevel);
+        const isFinal = result.classLevel === finalClass;
+        const nextClass = isFinal
+          ? ''
+          : className(
+              official === 'Passed'
+                ? (nextClassOf(result.classLevel, list) ?? result.classLevel)
+                : result.classLevel,
+            );
         return {
           classLevel: result.classLevel,
           rank: result.saved.merit,
@@ -156,10 +164,7 @@ export class FinalResultService {
           failCount: result.saved.failCount,
           result: resultLabel(result) ?? official,
           nextClass,
-          nextRoll:
-            result.classLevel === 10 || !enrollment.next_year_roll
-              ? ''
-              : String(enrollment.next_year_roll),
+          nextRoll: isFinal || !enrollment.next_year_roll ? '' : String(enrollment.next_year_roll),
         };
       })
       .filter((row): row is FinalResultRow => row !== null)
@@ -303,12 +308,12 @@ export class FinalResultService {
     } else {
       // Every class starts on a fresh page.
       for (const [classLevel, classRows] of byClass) {
-        const columns = pickColumns(classLevel === 10 ? GRADUATING_COLUMNS : COLUMNS);
-        addPage(className(classLevel), classLevel);
+        const columns = pickColumns(classLevel === finalClass ? GRADUATING_COLUMNS : COLUMNS);
+        addPage(classTitle(classLevel), classLevel);
         drawTableHeader(columns);
         for (const row of classRows) {
           if (y + ROW_HEIGHT > CONTENT_BOTTOM) {
-            addPage(`${className(classLevel)} (continued)`, classLevel);
+            addPage(`${classTitle(classLevel)} (continued)`, classLevel);
             drawTableHeader(columns);
           }
           drawRow(columns, row);

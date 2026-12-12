@@ -6,10 +6,11 @@
  * open switch, section roll ranges, notice PDF, instructions, classmates list).
  * Live data: /api/registration-settings/<variant>, /api/registrations/<variant>/* (src/lib/api/registration.ts).
  */
+import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { Controller, useForm, useWatch, type Control } from 'react-hook-form';
+import { Controller, useForm, useWatch, type Control, type FieldPath } from 'react-hook-form';
 import { Image, View } from 'react-native';
 import { PageLayout } from '@/components/layout/PageLayout';
 import { ActionBar } from '@/components/ui/ActionBar';
@@ -145,6 +146,7 @@ function RegistrationList({ cfg, year }: { cfg: RegConfig; year: string }) {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<RegStatus[]>([]);
   const [sections, setSections] = useState<string[]>([]);
+  const { realSections } = useSchoolClasses();
   const [sort, setSort] = useState('');
   const [detail, setDetail] = useState<Registration | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Registration | null>(null);
@@ -371,14 +373,19 @@ function RegistrationList({ cfg, year }: { cfg: RegConfig; year: string }) {
             testID="reg-search"
           />
         </View>
-        <MultiSelect
-          label="Section"
-          value={sections}
-          options={['A', 'B'].map((s) => ({ value: s, label: `Section ${s}` }))}
-          onChange={reset(setSections)}
-          allLabel="All sections"
-          testID="reg-section"
-        />
+        {realSections(cfg.programClass).length ? (
+          <MultiSelect
+            label="Section"
+            value={sections}
+            options={realSections(cfg.programClass).map((s) => ({
+              value: s,
+              label: `Section ${s}`,
+            }))}
+            onChange={reset(setSections)}
+            allLabel="All sections"
+            testID="reg-section"
+          />
+        ) : null}
         <MultiSelect
           label="Status"
           value={status}
@@ -552,7 +559,7 @@ function Area({
   placeholder,
 }: {
   control: Control<RegSettingsInput>;
-  name: 'instruction_for_a' | 'instruction_for_b' | 'attachment_instruction' | 'classmates';
+  name: FieldPath<RegSettingsInput>;
   label: string;
   hint?: string;
   placeholder?: string;
@@ -564,7 +571,7 @@ function Area({
       render={({ field, fieldState }) => (
         <Field label={label} hint={hint} error={fieldState.error?.message}>
           <Input
-            value={field.value}
+            value={String(field.value ?? '')}
             onChangeText={field.onChange}
             onBlur={field.onBlur}
             accessibilityLabel={label}
@@ -601,15 +608,19 @@ function RegistrationSettingsCard({
     queryKey: privateQueryKey(resolution.tenantKey, 'registration', cfg.variant, 'settings', year),
     queryFn: ({ signal }) => registration.settings(cfg, year, signal),
   });
+  const { realSections, label: classText } = useSchoolClasses();
+  const classSections = realSections(cfg.programClass);
   const { control, handleSubmit, reset, formState } = useForm<RegSettingsInput>({
     resolver: zodResolver(regSettingsFormSchema),
-    defaultValues: regFormValues(q.data, year),
+    defaultValues: regFormValues(q.data, year, classSections),
     mode: 'onBlur',
   });
+  const rows = useWatch({ control, name: 'sections' });
   useEffect(() => {
-    if (q.data) reset(regFormValues(q.data, year));
+    if (q.data) reset(regFormValues(q.data, year, classSections));
     setNotice(null);
-  }, [q.data, year, reset]);
+  }, [q.data, year, classSections, reset]);
+  const sectionName = (s: string) => (s ? `Section ${s}` : 'No section');
   const source = useWatch({ control, name: 'classmates_source' });
   const dirty = formState.isDirty || notice !== null;
   useLeaveGuard(dirty, {
@@ -698,21 +709,22 @@ function RegistrationSettingsCard({
               />
             )}
           />
-          <FormSection title="Sections">
-            <FieldRow>
-              <TextField
-                control={control}
-                name="a_sec_roll"
-                label="Section A roll range"
-                placeholder="01-50"
-              />
-              <TextField
-                control={control}
-                name="b_sec_roll"
-                label="Section B roll range"
-                placeholder="51-100"
-              />
-            </FieldRow>
+          <FormSection title={`${classText(cfg.programClass)} sections`}>
+            {rows.map((r, i) => (
+              <FieldRow key={r.section}>
+                <TextField
+                  control={control}
+                  name={`sections.${i}.rolls`}
+                  label={`${sectionName(r.section)} roll range`}
+                  placeholder="01-50"
+                />
+                <Area
+                  control={control}
+                  name={`sections.${i}.instruction`}
+                  label={`${sectionName(r.section)} instruction`}
+                />
+              </FieldRow>
+            ))}
           </FormSection>
           <FormSection title="Notice">
             {q.data?.notice ? (
@@ -739,10 +751,6 @@ function RegistrationSettingsCard({
             />
           </FormSection>
           <FormSection title="Instructions">
-            <FieldRow>
-              <Area control={control} name="instruction_for_a" label="Section A" />
-              <Area control={control} name="instruction_for_b" label="Section B" />
-            </FieldRow>
             <Area control={control} name="attachment_instruction" label="Attachments" />
           </FormSection>
           <FormSection title="Classmates list">
@@ -784,7 +792,7 @@ function RegistrationSettingsCard({
                   size="sm"
                   label="Discard"
                   onPress={() => {
-                    reset(regFormValues(q.data, year));
+                    reset(regFormValues(q.data, year, classSections));
                     setNotice(null);
                   }}
                   disabled={save.isPending}

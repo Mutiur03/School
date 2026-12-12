@@ -16,6 +16,7 @@ const db = {
   school: model(),
   admin: model(),
   sms_settings: model(),
+  school_classes: model(),
   school_subscriptions: model(),
   exam_types: model(),
   school_exam_types: model(),
@@ -81,6 +82,9 @@ describe('SchoolService.createSchool', () => {
     expect(admin.password).not.toBe('secret12');
     expect(await bcrypt.compare('secret12', admin.password)).toBe(true);
     expect(db.sms_settings.create.mock.calls[0][0].data.school_id).toBe(42);
+    expect(db.school_classes.createMany.mock.calls[0][0].data).toEqual(
+      [6, 7, 8, 9, 10].map((c) => ({ school_id: 42, class: c, sections: ['A', 'B'] })),
+    );
     expect(db.school_subscriptions.create.mock.calls[0][0].data).toMatchObject({
       school_id: 42,
       status: 'trialing',

@@ -49,19 +49,24 @@ export const ADMISSION_PATHS = {
   result: (id: number) => `/api/admission-results/${id}`,
 } as const;
 
-export const ADMISSION_CLASSES = ['6', '7', '8', '9'] as const;
-export type AdmissionClass = (typeof ADMISSION_CLASSES)[number];
+/** One class's admission settings (all text). */
+export interface AdmissionClassSetting {
+  user_id?: string;
+  attachment_instruction?: string;
+  list_type?: string;
+  serial_no?: string;
+}
 
 /** Settings exactly as the form edits them (all text; the server schema coerces). */
-export type PerClassField =
-  `${'attachment_instruction' | 'list_type' | 'user_id' | 'serial_no'}_class${AdmissionClass}`;
-export type AdmissionSettingsValues = {
+export interface AdmissionSettingsValues {
   admission_year: string;
   admission_open: boolean;
   instruction: string;
   ingikar: string;
   class_list: string;
-} & { [K in PerClassField]: string };
+  /** Per class, keyed by class number as text ("6", "0", "-2"). */
+  class_settings: Record<string, AdmissionClassSetting>;
+}
 
 export interface AdmissionSettings {
   values: AdmissionSettingsValues;
@@ -72,21 +77,29 @@ export interface AdmissionSettings {
 }
 
 const PER_CLASS = ['attachment_instruction', 'list_type', 'user_id', 'serial_no'] as const;
+
+function parseClassSettings(v: unknown): Record<string, AdmissionClassSetting> {
+  if (!isObj(v)) return {};
+  const out: Record<string, AdmissionClassSetting> = {};
+  for (const [cls, row] of Object.entries(v)) {
+    if (!/^-?\d{1,2}$/.test(cls) || !isObj(row)) continue;
+    out[cls] = Object.fromEntries(PER_CLASS.map((f) => [f, str(row[f])]));
+  }
+  return out;
+}
 const camel = (s: string) => s.replace(/_([a-z0-9])/g, (_, c: string) => c.toUpperCase());
 
 export function parseAdmissionSettings(v: unknown): AdmissionSettings | null {
   if (!isObj(v)) return null;
   const pick = (snake: string) => str(v[snake] ?? v[camel(snake)]);
-  const values = {
+  const values: AdmissionSettingsValues = {
     admission_year: v.admission_year != null && v.admission_year !== 0 ? str(v.admission_year) : '',
     admission_open: v.admission_open === true,
     instruction: str(v.instruction),
     ingikar: str(v.ingikar),
     class_list: pick('class_list'),
-  } as AdmissionSettingsValues;
-  for (const c of ADMISSION_CLASSES) {
-    for (const f of PER_CLASS) values[`${f}_class${c}`] = pick(`${f}_class${c}`);
-  }
+    class_settings: parseClassSettings(v.class_settings ?? v.classSettings),
+  };
   const noticeKey =
     strOrNull(v.notice_key) ??
     (typeof v.public_id === 'string' && !v.public_id.startsWith('http') ? v.public_id : null);

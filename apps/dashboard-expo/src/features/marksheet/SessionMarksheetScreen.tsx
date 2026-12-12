@@ -6,6 +6,7 @@
  * Live data: GET /api/marks/students/:id/session?year (Nest; the server checks access),
  * PDF: GET /api/marksheets/students/:id/session?year.
  */
+import { classSectionLabel } from '@/features/school-classes/model';
 import { useQuery } from '@tanstack/react-query';
 import { View } from 'react-native';
 import { Button } from '@/components/ui/Button';
@@ -93,7 +94,7 @@ export function SubjectBlock({
 export function sessionSummary(m: SessionMarksheet, year: string) {
   return [
     m.student.name || 'Unnamed student',
-    `Class ${m.student.class}${m.student.section ? ` ${m.student.section}` : ''}`,
+    classSectionLabel(m.student.class, m.student.section),
     `Roll ${m.student.roll}`,
     `Session ${m.student.year || year}`,
     m.position ? `Position ${m.position}` : null,

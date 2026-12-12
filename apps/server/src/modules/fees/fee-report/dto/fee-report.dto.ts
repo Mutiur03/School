@@ -1,3 +1,4 @@
+import { ClassNumber } from '../../../../common/query.dto.js';
 import { Type } from 'class-transformer';
 import {
   IsDateString,
@@ -29,15 +30,12 @@ export class DuesQueryDto {
   @Max(2100)
   year!: number;
 
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(12)
+  @ClassNumber()
   class!: number;
 
   @IsOptional()
   @IsString()
-  @MaxLength(1)
+  @MaxLength(20)
   section?: string;
 
   /** Monthly fees are due up to and including this month (default: whole year). */

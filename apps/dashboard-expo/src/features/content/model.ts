@@ -1,5 +1,6 @@
 /** Pure helpers shared by the batch-6 content screens (site PDFs, admissions, registrations,
  * certificates, gallery). Kept free of React so they are unit-tested. */
+import { classFromLabel, classLabel, defaultClassName } from '@school/shared-schemas';
 import type { AdmissionResultRow, CertificateList, GalleryGroup, SyllabusRow } from '@/lib/api';
 import { formatDay } from '@/features/holidays/model';
 
@@ -26,11 +27,13 @@ export function fileNameOf(key: string): string {
   return last.replace(/^\d{10,}[-_]/, '') || 'file.pdf';
 }
 
-export const SYLLABUS_CLASSES = [6, 7, 8, 9, 10] as const;
-
-/** One row per class 6–10 for `year` (uploaded or not), as on the web table. */
-export function syllabusTable(rows: readonly SyllabusRow[], year: number) {
-  return SYLLABUS_CLASSES.map((cls) => ({
+/** One row per school class for `year` (uploaded or not), as on the web table. */
+export function syllabusTable(
+  rows: readonly SyllabusRow[],
+  year: number,
+  classes: readonly number[],
+) {
+  return classes.map((cls) => ({
     cls,
     row: rows.find((r) => r.class === cls && r.year === year) ?? null,
   }));
@@ -38,25 +41,32 @@ export function syllabusTable(rows: readonly SyllabusRow[], year: number) {
 
 /**
  * Table rows for `year`: every file of a class (a class can have several), an empty row for
- * classes 6–10 with none, and rows for files of classes outside 6–10 (web Syllabus.tsx).
+ * school classes with none, and rows for files of classes no longer in the list (web Syllabus.tsx).
  */
-export function syllabusRows(rows: readonly SyllabusRow[], year: number) {
+export function syllabusRows(
+  rows: readonly SyllabusRow[],
+  year: number,
+  classes: readonly number[],
+) {
   const ofYear = rows.filter((r) => r.year === year);
   const out: { key: string; cls: number; row: SyllabusRow | null }[] = [];
-  for (const cls of SYLLABUS_CLASSES) {
+  for (const cls of classes) {
     const files = ofYear.filter((r) => r.class === cls);
     if (files.length === 0) out.push({ key: `c${cls}`, cls, row: null });
     for (const row of files) out.push({ key: `f${row.id}`, cls, row });
   }
-  const known: readonly number[] = SYLLABUS_CLASSES;
-  for (const row of ofYear.filter((r) => !known.includes(r.class))) {
+  for (const row of ofYear.filter((r) => !classes.includes(r.class))) {
     out.push({ key: `f${row.id}`, cls: row.class, row });
   }
   return out;
 }
 
-export const syllabusSummary = (rows: readonly SyllabusRow[], year: number) =>
-  `${syllabusTable(rows, year).filter((r) => r.row).length} of ${SYLLABUS_CLASSES.length} classes uploaded for ${year}`;
+export const syllabusSummary = (
+  rows: readonly SyllabusRow[],
+  year: number,
+  classes: readonly number[],
+) =>
+  `${syllabusTable(rows, year, classes).filter((r) => r.row).length} of ${classes.length} classes uploaded for ${year}`;
 
 /** Current year −1 … +1, plus any year that already has a file. */
 export function syllabusYears(rows: readonly SyllabusRow[], current: number): number[] {
@@ -99,14 +109,9 @@ export function certificateSummary(meta: CertificateList['meta'] | undefined, fi
     .join(' · ');
 }
 
-export const EXAM_LABEL: Record<string, string> = {
-  SSC: 'SSC',
-  JSC: 'JSC',
-  '6': 'Class 6',
-  '7': 'Class 7',
-  '8': 'Class 8',
-};
-export const examLabel = (e: string | undefined) => (e ? (EXAM_LABEL[e] ?? e) : '—');
+/** Testimonial exam: "SSC"/"JSC" as is, a class number as "Class Six" / "KG". */
+export const examLabel = (e: string | undefined) =>
+  !e ? '—' : /^-?\d{1,2}$/.test(e) ? classLabel(Number(e)) : e;
 
 /** Fields a student edit should be reviewed for (the web's SENSITIVE set). */
 export const SENSITIVE_FIELDS: ReadonlySet<string> = new Set([
@@ -159,18 +164,54 @@ export function fieldLabel(key: string): string {
   return lang ? `${label} (${lang[1]!.toUpperCase()})` : label;
 }
 
-export const ADMISSION_RESULT_CLASSES = ['6', '7', '8', '9'] as const;
+/**
+ * Classes the school admits: the "Class list" labels (CSV, e.g. "Six, Seven" / "৬, ৭") resolved
+ * with classFromLabel, kept to the school's classes and in its order. All school classes when
+ * the list names none of them.
+ */
+/** Classes named in the stored `class_list` text ("Six, Seven"). */
+export const namedClasses = (classList: string) =>
+  new Set(
+    classList
+      .split(/[,،;\n]/)
+      .map(classFromLabel)
+      .filter((c): c is number => c !== null),
+  );
 
-export function admissionResultSummary(rows: readonly AdmissionResultRow[], year: number) {
+/** Ticks one class on or off and writes the list back in school order ("Six, Seven"). */
+export function toggleClassList(
+  classList: string,
+  schoolClasses: readonly number[],
+  cls: number,
+  on: boolean,
+): string {
+  const picked = namedClasses(classList);
+  if (on) picked.add(cls);
+  else picked.delete(cls);
+  return schoolClasses
+    .filter((c) => picked.has(c))
+    .map((c) => defaultClassName(c))
+    .join(', ');
+}
+
+export function admissionClasses(classList: string, schoolClasses: readonly number[]): number[] {
+  const named = namedClasses(classList);
+  const hit = schoolClasses.filter((c) => named.has(c));
+  return hit.length ? hit : [...schoolClasses];
+}
+
+export function admissionResultSummary(
+  rows: readonly AdmissionResultRow[],
+  year: number,
+  classes: readonly string[],
+) {
   const forYear = rows.filter((r) => r.admission_year === year);
   const pdfs = forYear.reduce(
     (n, r) => n + [r.merit_list, r.waiting_list_1, r.waiting_list_2].filter(Boolean).length,
     0,
   );
-  const classes = ADMISSION_RESULT_CLASSES.filter((c) =>
-    forYear.some((r) => r.class_name === c),
-  ).length;
-  return `${classes} of ${ADMISSION_RESULT_CLASSES.length} classes published · ${pdfs} PDF${pdfs === 1 ? '' : 's'}`;
+  const published = classes.filter((c) => forYear.some((r) => r.class_name === c)).length;
+  return `${published} of ${classes.length} classes published · ${pdfs} PDF${pdfs === 1 ? '' : 's'}`;
 }
 
 export function gallerySummary(
@@ -208,10 +249,18 @@ export function keepExisting(selected: ReadonlySet<number>, groups: readonly Gal
 export const datedName = (prefix: string, ext: string, today = new Date()) =>
   `${prefix}${today.toISOString().slice(0, 10)}.${ext}`;
 
-/** One row per uploaded record for `year`; classes with nothing yet still get an empty row. */
-export function admissionResultRows(rows: readonly AdmissionResultRow[], year: number) {
+/**
+ * One row per uploaded record for `year`; admission classes with nothing yet still get an empty
+ * row, and records of classes no longer listed are kept (after them).
+ */
+export function admissionResultRows(
+  rows: readonly AdmissionResultRow[],
+  year: number,
+  classes: readonly string[],
+) {
   const forYear = rows.filter((r) => r.admission_year === year);
-  return ADMISSION_RESULT_CLASSES.flatMap((cls) => {
+  const extra = [...new Set(forYear.map((r) => r.class_name))].filter((c) => !classes.includes(c));
+  return [...classes, ...extra].flatMap((cls) => {
     const forClass = forYear.filter((r) => r.class_name === cls);
     return forClass.length
       ? forClass.map((r) => ({ key: `r${r.id}`, cls, result: r as AdmissionResultRow | null }))

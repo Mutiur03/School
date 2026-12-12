@@ -3,6 +3,7 @@
  * Today / This month / This year cards, the last-7-days bars and the latest receipts (tap a
  * receipt number for its PDF). Live data: GET /api/fee-reports/summary?date (admin, this school).
  */
+import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -65,6 +66,7 @@ function Card({
 
 export function FeeOverviewScreen() {
   const { fees } = useApi();
+  const { label } = useSchoolClasses();
   const key = useFinanceKey();
   const toast = useToast();
   const [today] = useState(todayYmd());
@@ -126,7 +128,7 @@ export function FeeOverviewScreen() {
       key: 'class',
       label: 'Class',
       className: 'w-28',
-      render: (r) => <Text size="sm">{`${r.class}-${r.section} · ${r.roll}`}</Text>,
+      render: (r) => <Text size="sm">{`${label(r.class, r.section)} · ${r.roll}`}</Text>,
     },
     {
       key: 'total',
@@ -222,7 +224,7 @@ export function FeeOverviewScreen() {
                       {`#${r.receipt_no} · ${r.student_name}`}
                     </Text>
                     <Text size="xs" color="mutedForeground">
-                      {`${formatDay(r.date)} · Class ${r.class}-${r.section} · Roll ${r.roll}`}
+                      {`${formatDay(r.date)} · ${label(r.class, r.section)} · Roll ${r.roll}`}
                     </Text>
                   </View>
                   <Money value={r.total} weight="semibold" />

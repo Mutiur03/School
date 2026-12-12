@@ -9,12 +9,12 @@ import { Loader2, SearchX } from 'lucide-react';
 import {
   filterNumericInput,
   registrationLookupSchema,
+  sectionSetting,
+  type RegistrationSections,
   type RegistrationLookupData,
   type RegistrationLookupInput,
 } from '@school/shared-schemas';
 import { parseRollRange } from '@/lib/rollRange';
-
-const SECTION_OPTIONS = ['A', 'B'];
 
 function errMsg(error: unknown, fallback: string): string {
   if (axios.isAxiosError(error)) {
@@ -24,8 +24,7 @@ function errMsg(error: unknown, fallback: string): string {
 }
 
 type YearSettings = {
-  a_sec_roll?: string | null;
-  b_sec_roll?: string | null;
+  sections?: RegistrationSections;
 };
 
 type Props = {
@@ -47,6 +46,11 @@ export default function RegistrationStatusClient({
   const [notFound, setNotFound] = useState(false);
 
   const yearOptions = years.length > 0 ? years.map(String) : [String(new Date().getFullYear())];
+  // Only sections with a roll range: the others have nobody to look up.
+  const sectionsFor = (year: unknown) =>
+    Object.entries(settingsByYear[String(year)]?.sections ?? {})
+      .filter(([name, s]) => name && s?.rolls?.trim())
+      .map(([name]) => name);
 
   const {
     register,
@@ -58,7 +62,7 @@ export default function RegistrationStatusClient({
     resolver: zodResolver(registrationLookupSchema),
     defaultValues: {
       year: yearOptions[0],
-      section: SECTION_OPTIONS[0],
+      section: sectionsFor(yearOptions[0])[0] ?? '',
       roll: '',
       phone: '',
     },
@@ -68,12 +72,24 @@ export default function RegistrationStatusClient({
   const selectedYear = useWatch({ control, name: 'year' });
   const selectedSection = useWatch({ control, name: 'section' });
 
-  const availableRolls = useMemo(() => {
-    const yearSettings = settingsByYear[String(selectedYear)];
-    if (!yearSettings) return [];
-    const rollRange = selectedSection === 'A' ? yearSettings.a_sec_roll : yearSettings.b_sec_roll;
-    return parseRollRange(rollRange);
-  }, [settingsByYear, selectedYear, selectedSection]);
+  // Sections come from the year's settings, so past years keep the sections they had.
+  const sectionOptions = sectionsFor(selectedYear);
+  const firstSection = sectionOptions[0] ?? '';
+
+  const availableRolls = useMemo(
+    () =>
+      parseRollRange(
+        sectionSetting(
+          settingsByYear[String(selectedYear)]?.sections,
+          String(selectedSection ?? ''),
+        )?.rolls ?? null,
+      ),
+    [settingsByYear, selectedYear, selectedSection],
+  );
+
+  useEffect(() => {
+    setValue('section', firstSection);
+  }, [selectedYear, firstSection, setValue]);
 
   useEffect(() => {
     setValue('roll', '');
@@ -128,23 +144,27 @@ export default function RegistrationStatusClient({
           </select>
           {errors.year && <p className="mt-1 text-xs text-red-600">{errors.year.message}</p>}
         </div>
-        <div>
-          <label htmlFor="section" className="mb-1 block text-sm font-medium text-gray-700">
-            Section
-          </label>
-          <select
-            id="section"
-            {...register('section')}
-            className="w-full rounded-md border border-gray-300 px-3 py-2 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-          >
-            {SECTION_OPTIONS.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
-          {errors.section && <p className="mt-1 text-xs text-red-600">{errors.section.message}</p>}
-        </div>
+        {sectionOptions.length > 0 && (
+          <div>
+            <label htmlFor="section" className="mb-1 block text-sm font-medium text-gray-700">
+              Section
+            </label>
+            <select
+              id="section"
+              {...register('section')}
+              className="w-full rounded-md border border-gray-300 px-3 py-2 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+            >
+              {sectionOptions.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+            {errors.section && (
+              <p className="mt-1 text-xs text-red-600">{errors.section.message}</p>
+            )}
+          </div>
+        )}
         <div>
           <label htmlFor="roll" className="mb-1 block text-sm font-medium text-gray-700">
             Roll

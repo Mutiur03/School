@@ -1,3 +1,4 @@
+import { ClassNumber } from '../../../common/query.dto.js';
 import { Expose, Transform, Type } from 'class-transformer';
 import {
   Allow,
@@ -13,7 +14,6 @@ import {
 import { PHONE_NUMBER, SECTION } from '@school/shared-schemas';
 
 // Same rules as the publicResult* zod schemas in packages/shared-schemas.
-const CLASS_MSG = { message: 'Class must be between 1 and 10' };
 const ROLL_MSG = { message: 'Roll must be a number between 1 and 999999' };
 
 /** Public exam list: ?year&class */
@@ -24,10 +24,7 @@ export class PublicExamsQueryDto {
   @Max(2100, { message: 'Session year is invalid' })
   year!: number;
 
-  @Type(() => Number)
-  @IsInt(CLASS_MSG)
-  @Min(1, CLASS_MSG)
-  @Max(10, CLASS_MSG)
+  @ClassNumber()
   class!: number;
 }
 
@@ -66,10 +63,7 @@ export class PublicResultVerifyDto {
   @Allow()
   session?: unknown;
 
-  @Type(() => Number)
-  @IsInt(CLASS_MSG)
-  @Min(1, CLASS_MSG)
-  @Max(10, CLASS_MSG)
+  @ClassNumber()
   class!: number;
 
   @Transform(
@@ -79,7 +73,7 @@ export class PublicResultVerifyDto {
         .toUpperCase(),
     { toClassOnly: true },
   )
-  @Matches(SECTION, { message: 'Section must be a single letter (A-Z)' })
+  @Matches(SECTION, { message: 'Invalid section' })
   section!: string;
 
   @Type(() => Number)

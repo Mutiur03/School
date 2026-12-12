@@ -7,6 +7,8 @@ import {
   getSelectedAdmissionYear,
 } from '@/queries/admission-results.queries';
 import AcademicYearSelect from '../../results/AcademicYearSelect';
+import { classFromLabel, classLabel } from '@school/shared-schemas';
+import { fetchSchoolConfig } from '@/queries/school.queries';
 
 interface AdmissionResultPageProps {
   params: Promise<{
@@ -65,7 +67,7 @@ function FileStatus({ fileUrl }: { fileUrl: string | null }) {
   );
 }
 
-function NoResult({ classNumber }: { classNumber: string }) {
+function NoResult({ title }: { title: string }) {
   return (
     <div className="rounded-lg border border-gray-200 bg-white p-12 text-center shadow-sm">
       <svg
@@ -82,19 +84,18 @@ function NoResult({ classNumber }: { classNumber: string }) {
       </svg>
       <h3 className="mb-2 text-xl font-semibold text-gray-700">No Results Published Yet</h3>
       <p className="text-gray-500">
-        Admission results for Class {classNumber} have not been published yet. Please check back
-        later.
+        Admission results for {title} have not been published yet. Please check back later.
       </p>
     </div>
   );
 }
 
-function ResultDisplay({ result }: { result: AdmissionResult }) {
+function ResultDisplay({ result, title }: { result: AdmissionResult; title: string }) {
   return (
     <div className="overflow-hidden rounded-lg border border-gray-200 bg-white shadow-md">
       <div className="bg-linear-to-r from-blue-600 to-blue-700 p-6 text-white">
         <h2 className="mb-1 text-2xl font-bold">
-          Class {result.class_name} - Admission {result.admission_year}
+          {title} - Admission {result.admission_year}
         </h2>
       </div>
 
@@ -179,14 +180,19 @@ function ResultDisplay({ result }: { result: AdmissionResult }) {
 
 async function AdmissionResultPage({ params, searchParams }: AdmissionResultPageProps) {
   const [{ class: classNumber }, resolvedSearchParams] = await Promise.all([params, searchParams]);
-  const [currentAdmissionYear, results] = await Promise.all([
+  const [currentAdmissionYear, results, { classes }] = await Promise.all([
     getCurrentAdmissionYear(),
     getAdmissionResults(),
+    fetchSchoolConfig(),
   ]);
+  const cls = classFromLabel(classNumber);
+  const title = cls === null ? `Class ${classNumber}` : classLabel(cls);
   const admissionYear = getSelectedAdmissionYear(resolvedSearchParams?.year, currentAdmissionYear);
   const availableYears = getAvailableAdmissionYears(currentAdmissionYear);
   const result = results.find(
-    (item) => item.class_name === classNumber && item.admission_year === admissionYear,
+    (item) =>
+      (cls === null ? item.class_name === classNumber : classFromLabel(item.class_name) === cls) &&
+      item.admission_year === admissionYear,
   );
 
   return (
@@ -194,9 +200,7 @@ async function AdmissionResultPage({ params, searchParams }: AdmissionResultPage
       <div className="mb-8">
         <div className="mb-4 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <h1 className="mb-2 text-3xl font-bold text-gray-800">
-              Admission Result - Class {classNumber}
-            </h1>
+            <h1 className="mb-2 text-3xl font-bold text-gray-800">Admission Result - {title}</h1>
             <p className="text-gray-600">Academic Year: {admissionYear}</p>
           </div>
 
@@ -209,7 +213,7 @@ async function AdmissionResultPage({ params, searchParams }: AdmissionResultPage
         </div>
       </div>
 
-      {result ? <ResultDisplay result={result} /> : <NoResult classNumber={classNumber} />}
+      {result ? <ResultDisplay result={result} title={title} /> : <NoResult title={title} />}
     </div>
   );
 }

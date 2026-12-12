@@ -1,5 +1,6 @@
 /** One published exam result: hero, the marksheet table (session marksheet for
  * year-end exams, else the exam marksheet; plain marks list if it can't load), marksheet PDF. Used inline and on its own screen. */
+import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import { useRef, useState, type ReactNode } from 'react';
 import { Platform, View } from 'react-native';
 import { Badge } from '@/components/ui/Badge';
@@ -131,6 +132,7 @@ function Marksheet({
 
 export function ResultView({ year, exam }: { year: number; exam: string }) {
   const profile = useMyProfile(year);
+  const { label } = useSchoolClasses();
   const exams = usePublishedExams(year);
   const info = exams.data?.find((e) => e.exam_name === exam);
   const published = !!info;
@@ -200,7 +202,7 @@ export function ResultView({ year, exam }: { year: number; exam: string }) {
               </Text>
               {profile.data ? (
                 <View className="mt-3 flex-row gap-2">
-                  <Badge variant="secondary" label={`Class ${profile.data.class}`} />
+                  <Badge variant="secondary" label={label(profile.data.class)} />
                   <Badge variant="secondary" label={`Roll ${profile.data.roll}`} />
                 </View>
               ) : null}

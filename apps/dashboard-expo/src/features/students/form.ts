@@ -4,15 +4,13 @@
  * submit splits them into the personal body (PATCH /api/students/:id) and the academic body
  * (PATCH /api/enrollments/:id) exactly like the web `formMutation`.
  */
-import type { StudentFormSchemaData } from '@school/shared-schemas';
+import { hasGroups, type StudentFormSchemaData } from '@school/shared-schemas';
 import type { StudentAcademicInput, StudentPersonalInput, StudentRow } from '@/lib/api';
 
 export type StudentFormValues = StudentFormSchemaData;
 
-/** Classes the web form offers. */
-export const STUDENT_CLASSES = [6, 7, 8, 9, 10] as const;
-
-export const needsGroup = (cls: string | number) => Number(cls) === 9 || Number(cls) === 10;
+/** Classes 9-12 study in a group. `cls` is the form's string value ('' = not picked). */
+export const needsGroup = (cls: string | number) => cls !== '' && hasGroups(Number(cls));
 
 export function studentDefaults(row?: StudentRow | null, defaultClass?: number): StudentFormValues {
   return {
@@ -29,7 +27,7 @@ export function studentDefaults(row?: StudentRow | null, defaultClass?: number):
     district: row?.district ?? '',
     religion: (row?.religion ?? '') as StudentFormValues['religion'],
     dob: row?.dob ?? '',
-    class: row ? String(row.class) : defaultClass ? String(defaultClass) : '',
+    class: row ? String(row.class) : defaultClass !== undefined ? String(defaultClass) : '',
     group: row?.group ?? '',
     has_stipend: row?.has_stipend ?? false,
     available: row?.available ?? true,
@@ -59,7 +57,8 @@ export function toStudentPayload(v: StudentFormValues): {
     academic: {
       roll: v.roll || '',
       class: v.class || '',
-      section: (v.section || '').toUpperCase(),
+      // The server returns the school's own spelling of the section.
+      section: (v.section || '').trim(),
       group: needsGroup(v.class) ? v.group || '' : '',
     },
   };

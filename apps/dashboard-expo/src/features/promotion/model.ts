@@ -2,6 +2,7 @@
  * Year-End Promotion page logic (dashboard/src/pages/Admin/GenerateResult.tsx +
  * queries/promotion.queries.ts), kept pure so texts and ordering are unit-tested.
  */
+import { classSectionLabel } from '@/features/school-classes/model';
 import type {
   ChangedResult,
   CorrectionKey,
@@ -45,22 +46,29 @@ export const nextSecRoll = (row: StudentRow) =>
     ? `${row.next_year_section || '—'} · ${row.next_year_roll || '—'}`
     : '—';
 
+/** Default-name labels of the entry (first) and final (graduating) class from the stats. */
+const entryLabel = (stats: PromotionStats | undefined) =>
+  stats ? classSectionLabel(stats.entry_class) : 'the entry class';
+const finalLabel = (stats: PromotionStats | undefined) =>
+  stats ? classSectionLabel(stats.final_class) : 'the final class';
+
 export function yearSummary(stats: PromotionStats | undefined, year: number): string {
   const p = stats?.promotion;
   return p
-    ? `${p.total.toLocaleString()} in classes 6–9 · ${p.passed} passed · ${p.failed} failed · ${p.pending} pending · promotes into ${year + 1}`
+    ? `${p.total.toLocaleString()} in classes before ${finalLabel(stats)} · ${p.passed} passed · ${p.failed} failed · ${p.pending} pending · promotes into ${year + 1}`
     : `Promotes into ${year + 1}`;
 }
 
 export function stepState(stats: PromotionStats | undefined) {
   const p = stats?.promotion;
-  const c10 = stats?.class10;
+  const fin = stats?.graduation;
   return {
     passFailGenerated: (p?.passed ?? 0) + (p?.failed ?? 0) > 0,
     promoted: stats?.promoted ?? false,
     awaitingRoll: stats?.awaiting_roll ?? 0,
     nextYearTotal: stats?.next_year_enrollments ?? 0,
-    class10Done: (stats?.graduated ?? false) || (c10?.graduated ?? 0) > 0 || c10?.total === 0,
+    /** The final class is graduated (or has nobody to graduate). */
+    finalDone: (stats?.graduated ?? false) || (fin?.graduated ?? 0) > 0 || fin?.total === 0,
     awaitingRetain: stats?.awaiting_retain ?? 0,
   };
 }
@@ -68,9 +76,9 @@ export function stepState(stats: PromotionStats | undefined) {
 export function promotionDetail(stats: PromotionStats | undefined, year: number): string {
   const { awaitingRoll, nextYearTotal } = stepState(stats);
   return [
-    `Classes 6–9 → ${year + 1}.`,
+    `Classes before ${finalLabel(stats)} → ${year + 1}.`,
     awaitingRoll > 0
-      ? `${awaitingRoll} failed class-6 student${awaitingRoll === 1 ? '' : 's'} have no roll yet — import admissions, then assign.`
+      ? `${awaitingRoll} failed ${entryLabel(stats)} student${awaitingRoll === 1 ? '' : 's'} have no roll yet — import admissions, then assign.`
       : null,
     nextYearTotal === 0
       ? 'No enrollments there yet — safe to promote.'
@@ -81,12 +89,13 @@ export function promotionDetail(stats: PromotionStats | undefined, year: number)
 }
 
 export function graduationDetail(stats: PromotionStats | undefined): string {
-  const c = stats?.class10;
+  const c = stats?.graduation;
+  const fin = finalLabel(stats);
   if (!c)
-    return 'Mark passed SSC students graduated; failed students are held until you retain them in class 10.';
-  if (c.total === 0) return 'No active class-10 students for this year.';
+    return `Mark passed students of ${fin} graduated; failed students are held until you retain them in ${fin}.`;
+  if (c.total === 0) return `No active ${fin} students for this year.`;
   if (stats?.graduated) {
-    return `${c.passed} passed · ${c.failed} failed (held until retained in class 10)`;
+    return `${c.passed} passed · ${c.failed} failed (held until retained in ${fin})`;
   }
   if (c.graduated > 0) return `${c.graduated} graduated · ${c.passed} pending · ${c.failed} failed`;
   return `${c.total} active · ${c.passed} passed · ${c.failed} failed`;
@@ -229,6 +238,10 @@ export function classesReady(stats: PromotionStats | undefined, classes?: readon
   return rows.length > 0 && rows.every((c) => c.generated && !isRefreshing(c));
 }
 
+/** "Class Six, Class Eight" (default names). */
+export const classesText = (classes: readonly number[]) =>
+  classes.map((c) => classSectionLabel(c)).join(', ');
+
 export interface Messages {
   success: string;
   errors: string[];
@@ -237,9 +250,9 @@ export interface Messages {
 export function generateMessages(o: GenerateResultsOutcome): Messages {
   const errors: string[] = [];
   if (o.missingYearEnd.length)
-    errors.push(`Skipped class ${o.missingYearEnd.join(', ')}: no year-end exam`);
+    errors.push(`Skipped ${classesText(o.missingYearEnd)}: no year-end exam`);
   if (o.missingPrevious.length)
-    errors.push(`Skipped class ${o.missingPrevious.join(', ')}: no exam before the year-end exam`);
+    errors.push(`Skipped ${classesText(o.missingPrevious)}: no exam before the year-end exam`);
   return {
     success:
       o.passed !== null && o.failed !== null
@@ -257,7 +270,7 @@ export function promoteMessages(r: {
 }): Messages {
   const errors: string[] = [];
   if (r.awaitingRoll)
-    errors.push(`${r.awaitingRoll} failed class-6 students wait for "Assign retained"`);
+    errors.push(`${r.awaitingRoll} failed entry-class students wait for "Assign retained"`);
   if (r.skipped) errors.push(`${r.skipped} skipped (status not Passed/Failed)`);
   return {
     success:
@@ -314,17 +327,20 @@ export const skippedText = (n: number) =>
 /** The web keeps the last 5 sessions. */
 export const promotionYears = (current: number) => Array.from({ length: 5 }, (_, i) => current - i);
 
+const placeLabel = (p: Placement) =>
+  p.new_class === null ? 'its next class' : classSectionLabel(p.new_class, p.new_section);
+
 /** One line for confirms/toasts: where a changed result puts the student next year; null = nothing changes. */
 export function placementText(p: Placement, nextYear: number): string | null {
   switch (p.action) {
     case 'remove':
       return `${p.name}'s ${nextYear} class row will be removed (not promoted).`;
     case 'graduate':
-      return `${p.name} will be graduated and their ${nextYear} class 10 row removed.`;
+      return `${p.name} will be graduated and their ${nextYear} ${p.new_class === null ? 'final-class' : classSectionLabel(p.new_class)} row removed.`;
     case 'move':
       return p.new_roll == null
-        ? `${p.name} will stay in class ${p.new_class}${p.new_section} for ${nextYear} without a roll until you click Assign retained.`
-        : `${p.name} will move to class ${p.new_class}${p.new_section}, roll ${p.new_roll} for ${nextYear} (end of the section; nobody else moves).`;
+        ? `${p.name} will stay in ${placeLabel(p)} for ${nextYear} without a roll until you click Assign retained.`
+        : `${p.name} will move to ${placeLabel(p)}, roll ${p.new_roll} for ${nextYear} (end of the section; nobody else moves).`;
     default:
       return null;
   }
@@ -356,7 +372,7 @@ export interface CorrectionOption {
 export const CORRECTION_OPTIONS: readonly CorrectionOption[] = [
   {
     key: 'reset_promotion',
-    title: 'Reset promotion (classes 6–9)',
+    title: 'Reset promotion',
     effect: (p) =>
       `Removes ${p.reset_promotion.rows} ${p.newYear} class place(s) created by promoting ${p.year}. New admissions stay. The page goes back to "Not promoted yet" — then Review & promote again for a fresh placement.`,
     blocked: (p) => p.reset_promotion.with_marks,
@@ -364,11 +380,11 @@ export const CORRECTION_OPTIONS: readonly CorrectionOption[] = [
   },
   {
     key: 'undo_graduation',
-    title: 'Undo class 10 graduation',
+    title: 'Undo graduation',
     effect: (p) =>
-      `${p.undo_graduation.graduated} alumni become active class-10 students (Passed) again, and ${p.undo_graduation.rows} retained class-10 place(s) in ${p.newYear} are removed.`,
+      `${p.undo_graduation.graduated} alumni become active students of the final class (Passed) again, and ${p.undo_graduation.rows} retained final-class place(s) in ${p.newYear} are removed.`,
     blocked: (p) => p.undo_graduation.with_marks,
-    unavailable: 'Class 10 is not graduated.',
+    unavailable: 'The final class is not graduated.',
   },
   {
     key: 'clear_manual',
@@ -401,7 +417,7 @@ export function correctionsMessages(
     options.reset_promotion &&
       `Promotion reset: ${s(r.promotion_rows_removed, 'next-year place')} removed. Run Review & promote when ready.`,
     options.undo_graduation &&
-      `Graduation undone: ${s(r.graduation_undone, 'student')} active again, ${s(r.graduation_rows_removed, 'class-10 place')} removed.`,
+      `Graduation undone: ${s(r.graduation_undone, 'student')} active again, ${s(r.graduation_rows_removed, 'final-class place')} removed.`,
     options.clear_manual &&
       `${s(r.manual_cleared, 'manual pass/fail', 'manual pass/fail')} cleared.`,
     options.reset_release_batches &&

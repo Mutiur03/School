@@ -3,6 +3,7 @@ import {
   getClass6RegistrationRecord,
   getClass6RegistrationSettings,
 } from '@/queries/registration.queries';
+import { fetchSchoolConfig } from '@/queries/school.queries';
 import RegistrationFormClient from '../../../_shared/RegistrationFormClient';
 
 interface Class6RegistrationEditPageProps {
@@ -19,9 +20,10 @@ export default async function Class6RegistrationEditPage({
   params,
 }: Class6RegistrationEditPageProps) {
   const { id } = await params;
-  const [settings, record] = await Promise.all([
+  const [settings, record, schoolConfig] = await Promise.all([
     getClass6RegistrationSettings(),
     getClass6RegistrationRecord(id),
+    fetchSchoolConfig(),
   ]);
 
   if (!record) {
@@ -36,5 +38,12 @@ export default async function Class6RegistrationEditPage({
     redirect('/');
   }
 
-  return <RegistrationFormClient kind="class-6" settings={settings} initialRecord={record} />;
+  return (
+    <RegistrationFormClient
+      kind="class-6"
+      schoolConfig={schoolConfig}
+      settings={settings}
+      initialRecord={record}
+    />
+  );
 }

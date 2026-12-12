@@ -6,7 +6,8 @@
     "noFallthroughCasesInSwitch": true,
     "noImplicitOverride": true,
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@school/shared-schemas": ["./node_modules/@school/shared-schemas/dist/index.js"]
     },
     "types": []
   },

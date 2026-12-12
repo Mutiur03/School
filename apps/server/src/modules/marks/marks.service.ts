@@ -10,6 +10,7 @@ import type { PrismaClient } from '@/generated/prisma/client.js';
 import { rlsTransaction } from '@/config/prisma.js';
 import logger from '@/utils/logger.js';
 import { PRISMA } from '../../common/prisma.module.js';
+import { hasGroups } from '@school/shared-schemas';
 import type { AuthUser } from '../../common/current-user.decorator.js';
 import { buildSessionTable } from '../promotion/v1/session-marksheet.pdf.js';
 import { canAccessStudent } from '../marksheets/access.js';
@@ -489,7 +490,7 @@ export class MarksService {
     const sheet = await this.renderer.loadExamSheet(schoolId, studentId, year, exam, user);
     if (sheet.isYearEnd) return { is_year_end: true as const };
     const { studentDetails: d, rows } = sheet;
-    const breakdown = (d.class === 9 || d.class === 10) && rows.some(isBreakdownRow);
+    const breakdown = hasGroups(d.class) && rows.some(isBreakdownRow);
     const examRows = rows.filter((r) => r.assessment_type === 'exam');
     const sum = (list: { marks?: number | null }[]) =>
       list.reduce((t, r) => t + Number(r.marks || 0), 0);

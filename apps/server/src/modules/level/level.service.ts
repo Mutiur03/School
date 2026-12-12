@@ -3,10 +3,14 @@ import { prisma } from '@/config/prisma.js';
 import { MarksheetCacheService } from '../marksheets/cache/marksheet-cache.service.js';
 import { type LevelFormSchemaData } from '@school/shared-schemas';
 import { requireSchoolId } from '@/utils/requireSchoolId.js';
+import { SchoolClassesService } from '../school-classes/school-classes.service.js';
 
 @Injectable()
 export class LevelService {
-  constructor(private readonly marksheetCache: MarksheetCacheService) {}
+  constructor(
+    private readonly marksheetCache: MarksheetCacheService,
+    private readonly schoolClasses: SchoolClassesService,
+  ) {}
 
   private async invalidateMarksheetsForLevel(
     className: number,
@@ -39,10 +43,15 @@ export class LevelService {
 
   async addLevel(data: LevelFormSchemaData) {
     await this.assertTeacherInSchool(data.teacher_id);
+    const section = await this.schoolClasses.checkSection(
+      requireSchoolId(),
+      data.class_name,
+      data.section,
+    );
     const result = await prisma.levels.create({
       data: {
         class_name: data.class_name,
-        section: data.section,
+        section,
         year: data.year,
         teacher_id: data.teacher_id,
       },
@@ -90,6 +99,11 @@ export class LevelService {
       year: patch.year ?? existingLevel.year,
       teacher_id: patch.teacher_id ?? existingLevel.teacher_id,
     };
+    data.section = await this.schoolClasses.checkSection(
+      requireSchoolId(),
+      data.class_name,
+      data.section,
+    );
 
     const result = await prisma.levels.update({
       where: { id },

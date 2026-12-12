@@ -64,11 +64,11 @@ describe('4th subject', () => {
   it('uses the web’s wording', () => {
     assert.equal(
       bulkFourthMessage(9, 'Science', 2026, 'Higher Math'),
-      'Set 4th subject to "Higher Math" for all Class 9 Science students (2026)? This overwrites existing 4th subjects.',
+      'Set 4th subject to "Higher Math" for all Class Nine Science students (2026)? This overwrites existing 4th subjects.',
     );
     assert.equal(
       bulkFourthMessage(10, 'Commerce', 2026, null),
-      'Clear 4th subject for all Class 10 Commerce students (2026)?',
+      'Clear 4th subject for all Class Ten Commerce students (2026)?',
     );
     assert.equal(bulkFourthDone(3), '4th subject updated for 3 student(s)');
   });

@@ -159,14 +159,14 @@ test.each([
     { students: [], examName: EXAM, year: YEAR, x: 1 },
     'property x should not exist',
   ],
-  ['GET', '/api/marks?class=x&year=2097&exam=a', undefined, 'class must be an integer number'],
+  ['GET', '/api/marks?class=x&year=2097&exam=a', undefined, 'Invalid class'],
   ['GET', '/api/marks/roster?class=6', undefined, 'year must be an integer number'],
   ['GET', '/api/marks/students/abc?year=2097&exam=a', undefined, 'numeric string is expected'],
   [
     'PATCH',
     '/api/marks/fourth-subjects',
     { class: 8, year: YEAR, group: 'Science' },
-    'class must be 9 or 10',
+    'class must be 9-12',
   ],
   [
     'PATCH',

@@ -5,7 +5,7 @@
  *
  *   GET   /api/promotions/:year/stats                 counts for the three steps
  *   GET   /api/promotions/:year/pass-rules            [{ class, max_failed }]
- *   PUT   /api/promotions/:year/pass-rules { rules }  class ∈ 6–10, 0 ≤ max_failed ≤ 15
+ *   PUT   /api/promotions/:year/pass-rules { rules }  any school class, 0 ≤ max_failed ≤ 15
  *   POST  /api/promotions/:year/results               generate pass/fail + merit
  *   PATCH /api/promotions/:year/results/:enrollmentId { status }   manual override
  *   GET   /api/promotions/:year/results/:enrollmentId/placement?status   where a status change lands them next year
@@ -14,9 +14,9 @@
  *   POST  /api/promotions/:year/results/holds    { enrollment_ids }
  *   POST  /api/promotions/:year/results/releases { enrollment_ids }
  *   GET   /api/promotions/:year/plan              dry run;  POST /api/promotions/:year  commits
- *   POST  /api/promotions/:year/retained          number failed class-6 students
+ *   POST  /api/promotions/:year/retained          number failed entry-class students
  *   GET   /api/graduations/:year/plan             dry run;  POST /api/graduations/:year  commits
- *   POST  /api/graduations/:year/retained         failed class-10 students → next year's class 10
+ *   POST  /api/graduations/:year/retained         failed final-class students → next year's final class
  *   GET   /api/marksheets/students/:id/session?year   PDF;  GET /api/marksheets/session?year  PDF
  */
 import type { ApiClient } from './client';
@@ -33,7 +33,6 @@ import {
   type Json,
 } from './parse';
 
-export const PASS_RULE_CLASSES = [6, 7, 8, 9, 10] as const;
 export const MAX_FAILED_LIMIT = 15;
 export type EnrollmentStatus = 'Passed' | 'Failed' | 'Pending';
 export const ENROLLMENT_STATUS_OPTIONS: readonly EnrollmentStatus[] = [
@@ -59,13 +58,18 @@ export interface PromotionStats {
   year: number;
   newYear: number;
   promotion: Tally;
-  class10: Tally;
+  /** The final (graduating) class. */
+  graduation: Tally;
+  /** First class of the school's list (takes outside admissions). */
+  entry_class: number;
+  /** Last class of the list (graduates). */
+  final_class: number;
   promoted: boolean;
   next_year_enrollments: number;
   awaiting_roll: number;
   /** After promotion: Passed/Failed students still without a next-year class (results changed since). */
   unplaced: number;
-  /** Class-10 students still Failed after graduation (the Retain button's count). */
+  /** Final-class students still Failed after graduation (the Retain button's count). */
   awaiting_retain: number;
   graduated: boolean;
   /** Last runs (null = never run, or run before runs were recorded). */
@@ -95,7 +99,7 @@ export interface ChangedResult {
   late_release: boolean;
 }
 
-/** One class's results; classes can finish at different times (Test for 10, Annual for 6-9). */
+/** One class's results; classes can finish at different times (e.g. Test for 10 and 12, Annual for the rest). */
 export interface ResultClass {
   class: number;
   exam_id: number;
@@ -189,11 +193,13 @@ export interface PromotionPlan {
     passed_promoted: number;
     failed_retained: number;
     awaiting_roll: number;
-    /** New class-6 admissions already exist next year, so retained students are numbered at once. */
-    class6_admissions: boolean;
+    /** Entry-class admissions already exist next year, so retained students are numbered at once. */
+    entry_admissions: boolean;
+    entry_class: number;
+    final_class: number;
     skipped: number;
-    section_a: number;
-    section_b: number;
+    /** Students per next-year section name ('' = class without sections). */
+    sections: Record<string, number>;
     existing_next_year_enrollments: number;
     subjects_will_clone: boolean;
   };
@@ -214,6 +220,8 @@ export interface GraduationPlan {
   year: number;
   newYear: number;
   sscBatch: string;
+  /** The graduating class (last of the school's list). */
+  final_class: number;
   students: GraduationPlanRow[];
   skipped_students: SkippedStudent[];
   summary: {
@@ -280,7 +288,9 @@ export function parsePromotionStats(v: unknown, year: number): PromotionStats {
     year: num(s.year, year),
     newYear: num(s.newYear, year + 1),
     promotion: tally(s.promotion),
-    class10: tally(s.class10),
+    graduation: tally(s.graduation),
+    entry_class: num(s.entry_class),
+    final_class: num(s.final_class),
     promoted: bool(s.promoted),
     next_year_enrollments: num(s.next_year_enrollments),
     awaiting_roll: num(s.awaiting_roll),
@@ -383,13 +393,12 @@ export function parseCorrectionsResult(v: unknown, year: number): CorrectionsRes
   };
 }
 
-/** Saved rules for every class; a class without a saved rule is strict (0). */
+/** The server sends one rule per school class (strict 0 when unsaved); sorted by class. */
 export function normalizeRules(v: unknown, path = 'pass-rules'): PassRule[] {
-  const saved = objArray(v, path);
-  return PASS_RULE_CLASSES.map((cls) => ({
-    class: cls,
-    max_failed: num(saved.find((r) => num(r.class) === cls)?.max_failed, 0),
-  }));
+  return objArray(v, path)
+    .map((r) => ({ class: num(r.class, Number.NaN), max_failed: num(r.max_failed, 0) }))
+    .filter((r) => Number.isInteger(r.class))
+    .sort((a, b) => a.class - b.class);
 }
 
 /** A typed rule value → integer in [0, 15]; anything else → 0 (like the web input). */
@@ -434,10 +443,13 @@ export function parsePlan(v: unknown, year: number): PromotionPlan {
       passed_promoted: num(s.passed_promoted),
       failed_retained: num(s.failed_retained),
       awaiting_roll: num(s.awaiting_roll),
-      class6_admissions: bool(s.class6_admissions),
+      entry_admissions: bool(s.entry_admissions),
+      entry_class: num(s.entry_class),
+      final_class: num(s.final_class),
       skipped: num(s.skipped),
-      section_a: num(s.section_a),
-      section_b: num(s.section_b),
+      sections: isObj(s.sections)
+        ? Object.fromEntries(Object.entries(s.sections).map(([k, n]) => [k, num(n)]))
+        : {},
       existing_next_year_enrollments: num(s.existing_next_year_enrollments),
       subjects_will_clone: bool(s.subjects_will_clone),
     },
@@ -451,6 +463,7 @@ export function parseGraduationPlan(v: unknown, year: number): GraduationPlan {
     year: num(p.year, year),
     newYear: num(p.newYear, year + 1),
     sscBatch: str(p.sscBatch),
+    final_class: num(p.final_class),
     students: (Array.isArray(p.students) ? p.students : []).filter(isObj).map((r) => ({
       enrollment_id: num(r.enrollment_id),
       name: str(r.name),
@@ -486,9 +499,7 @@ export function createPromotionsApi(client: ApiClient) {
     },
     async savePassRules(year: number, rules: readonly PassRule[]): Promise<void> {
       const body = {
-        rules: rules
-          .filter((r) => (PASS_RULE_CLASSES as readonly number[]).includes(r.class))
-          .map((r) => ({ class: r.class, max_failed: clampMaxFailed(r.max_failed) })),
+        rules: rules.map((r) => ({ class: r.class, max_failed: clampMaxFailed(r.max_failed) })),
       };
       await client.put<unknown>(PROMOTION_PATHS.rules(year), body);
     },

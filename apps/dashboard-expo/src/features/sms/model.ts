@@ -68,8 +68,6 @@ export const STATUS_LABELS: Record<SmsStatus, string> = {
   pending: 'Pending',
 };
 
-export const BULK_CLASSES = [6, 7, 8, 9, 10] as const;
-
 export interface SmsTemplateValues {
   student_name?: string;
   login_id?: string | number;

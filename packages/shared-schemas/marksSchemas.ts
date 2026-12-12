@@ -38,12 +38,9 @@ export const publicResultVerifySchema = z
       class: z
         .string()
         .min(1, 'Class is required')
-        .regex(CLASS_NUM, 'Class must be between 1 and 10')
+        .regex(CLASS_NUM, 'Invalid class')
         .transform((v) => Number(v)),
-      section: z
-        .string()
-        .min(1, 'Section is required')
-        .regex(SECTION, 'Section must be a single letter (A-Z)'),
+      section: z.string().trim().regex(SECTION, 'Invalid section'),
       roll: z
         .string()
         .min(1, 'Roll is required')
@@ -81,7 +78,7 @@ export const publicResultExamsQuerySchema = z.object({
       z
         .string()
         .min(1, 'Class is required')
-        .regex(CLASS_NUM, 'Class must be between 1 and 10')
+        .regex(CLASS_NUM, 'Invalid class')
         .transform((v) => Number(v)),
     ),
 });

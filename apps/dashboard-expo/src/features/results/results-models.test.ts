@@ -14,12 +14,7 @@ import {
   toggleLevel,
   validateExamForm,
 } from '@/features/exams/model';
-import {
-  duplicateLevel,
-  filterLevels,
-  levelYearOptions,
-  unassigned,
-} from '@/features/levels/model';
+import { duplicateLevel, filterLevels, levelYearOptions } from '@/features/levels/model';
 import {
   classesReady,
   groupStatus,
@@ -149,7 +144,6 @@ describe('class teachers', () => {
       duplicateLevel(levels, { class_name: 9, section: 'A', year: 2027 }, null),
       undefined,
     );
-    assert.deepEqual(unassigned(levels, 2026, [9, 10], ['A', 'B']), ['9B', '10A']);
   });
 });
 
@@ -174,7 +168,9 @@ const stats = (o: Partial<PromotionStats> = {}): PromotionStats => ({
   year: 2026,
   newYear: 2027,
   promotion: { passed: 0, failed: 0, pending: 0, graduated: 0, total: 0 },
-  class10: { passed: 0, failed: 0, pending: 0, graduated: 0, total: 0 },
+  graduation: { passed: 0, failed: 0, pending: 0, graduated: 0, total: 0 },
+  entry_class: 6,
+  final_class: 10,
   promoted: false,
   next_year_enrollments: 0,
   awaiting_roll: 0,
@@ -218,13 +214,13 @@ describe('year-end promotion', () => {
     assert.equal(stepState(undefined).passFailGenerated, false);
     assert.equal(
       yearSummary(s, 2026),
-      '6 in classes 6–9 · 3 passed · 1 failed · 2 pending · promotes into 2027',
+      '6 in classes before Class Ten · 3 passed · 1 failed · 2 pending · promotes into 2027',
     );
-    assert.match(promotionDetail(s, 2026), /1 failed class-6 student have no roll yet/);
+    assert.match(promotionDetail(s, 2026), /1 failed Class Six student have no roll yet/);
     assert.match(promotionDetail(s, 2026), /4 enrollments exist — re-running replaces/);
     assert.match(promotionDetail(stats(), 2026), /safe to promote/);
-    assert.equal(graduationDetail(stats()), 'No active class-10 students for this year.');
-    assert.equal(stepState(stats()).class10Done, true);
+    assert.equal(graduationDetail(stats()), 'No active Class Ten students for this year.');
+    assert.equal(stepState(stats()).finalDone, true);
     assert.match(generateConfirmText(2026, [{ class: 6, max_failed: 1 }]), /6: 1/);
   });
 
@@ -233,7 +229,7 @@ describe('year-end promotion', () => {
       generateMessages({ passed: 5, failed: 1, missingYearEnd: [8], missingPrevious: [] }),
       {
         success: 'Pass/fail updated: 5 passed, 1 failed',
-        errors: ['Skipped class 8: no year-end exam'],
+        errors: ['Skipped Class Eight: no year-end exam'],
       },
     );
     assert.equal(
@@ -295,7 +291,7 @@ describe('year-end promotion', () => {
         },
         2027,
       )!,
-      /without a roll/,
+      /stay in Class Seven A for 2027 without a roll/,
     );
     const blocked = {
       year: 2026,

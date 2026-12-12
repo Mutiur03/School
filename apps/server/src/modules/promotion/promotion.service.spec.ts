@@ -44,7 +44,11 @@ const marksheets = {
   invalidateForResults: jest.fn<Fn>().mockResolvedValue(undefined),
   scheduleResultsRefresh: jest.fn<Fn>().mockResolvedValue(undefined),
 };
-const service = new PromotionService(prisma, marksheets as any);
+// The school's class list; tests may swap it (default: classes 6-10, sections A/B).
+const SIX_TO_TEN = [6, 7, 8, 9, 10].map((c) => ({ class: c, sections: ['A', 'B'] }));
+let classList: { class: number; sections: string[] }[] = SIX_TO_TEN;
+const schoolClasses = { findAll: async () => classList };
+const service = new PromotionService(prisma, marksheets as any, schoolClasses as any);
 
 const S = 7; // school id
 const YEAR = 2026;
@@ -469,6 +473,59 @@ describe('PromotionService.promote', () => {
   });
 });
 
+describe('PromotionService with a custom class list', () => {
+  afterEach(() => {
+    classList = SIX_TO_TEN;
+  });
+
+  it('spreads merit over the next class’s three sections; KG is the entry class', async () => {
+    classList = [
+      { class: 0, sections: [] },
+      { class: 1, sections: ['Rose', 'Lily', 'Tulip'] },
+      { class: 2, sections: ['A'] },
+    ];
+    seedClass(0, { 1: [50, 50], 2: [45, 45], 3: [40, 40], 4: [35, 35] });
+    const preview = await service.previewPromotion(S, YEAR);
+    const placed = Object.fromEntries(
+      preview.students.map((r) => [r.student_id, [r.new_class, r.new_section, r.new_roll]]),
+    );
+    expect(placed).toEqual({
+      101: [1, 'Rose', 1],
+      102: [1, 'Lily', 1],
+      103: [1, 'Tulip', 1],
+      104: [1, 'Rose', 2],
+    });
+    expect(preview.summary).toMatchObject({
+      entry_class: 0,
+      final_class: 2,
+      sections: { Rose: 2, Lily: 1, Tulip: 1 },
+    });
+  });
+
+  it('a class without sections promotes into section ""', async () => {
+    classList = [
+      { class: 1, sections: ['A'] },
+      { class: 2, sections: [] },
+    ];
+    seedClass(1, { 1: [50, 50] });
+    const preview = await service.previewPromotion(S, YEAR);
+    expect(preview.students[0]).toMatchObject({ new_class: 2, new_section: '', new_roll: 1 });
+  });
+
+  it('graduation runs on the school’s last class', async () => {
+    classList = [1, 2, 3, 4, 5].map((c) => ({ class: c, sections: ['A'] }));
+    seedClass(5, { 1: [50, 50] });
+    const plan = await service.previewGraduation(S, YEAR);
+    expect(plan.final_class).toBe(5);
+    expect(plan.students[0]).toMatchObject({ action: 'graduate' });
+  });
+
+  it('no class list → 400', async () => {
+    classList = [];
+    await expect(service.previewPromotion(S, YEAR)).rejects.toBeInstanceOf(BadRequestException);
+  });
+});
+
 describe('PromotionService.promote regen keeps the locked sequence', () => {
   // 1, 2, 4 pass on marks (auto); 5 fails on marks but was manually passed (locked).
   const seed = (nextYear: NextYearRow[]) =>
@@ -558,7 +615,7 @@ describe('PromotionService.promote with class-6 admissions already imported', ()
       [103, 6, 'B', 1], // merit 2 → B; admission holds A9, not B
     ]);
     const preview = await service.previewPromotion(S, YEAR);
-    expect(preview.summary).toMatchObject({ class6_admissions: true, awaiting_roll: 0 });
+    expect(preview.summary).toMatchObject({ entry_admissions: true, awaiting_roll: 0 });
   });
 });
 

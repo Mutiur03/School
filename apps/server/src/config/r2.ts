@@ -149,6 +149,24 @@ export const headObjectEtag = async (key: string): Promise<string | null> => {
   }
 };
 
+/** When the object was last written, or null when it does not exist. */
+export const headObjectModified = async (key: string): Promise<Date | null> => {
+  if (!key) return null;
+  try {
+    const res = await r2Client.send(new HeadObjectCommand({ Bucket: R2_BUCKET_NAME, Key: key }));
+    return res.LastModified ?? null;
+  } catch (error: any) {
+    if (
+      error.name === 'NotFound' ||
+      error.name === 'NoSuchKey' ||
+      error.$metadata?.httpStatusCode === 404
+    ) {
+      return null;
+    }
+    throw error;
+  }
+};
+
 /** List object keys under a prefix (paginated). For reconciliation sweeps. */
 export const listKeys = async (prefix: string): Promise<string[]> => {
   const keys: string[] = [];

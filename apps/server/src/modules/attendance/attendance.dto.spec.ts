@@ -19,12 +19,16 @@ describe('AttendanceQueryDto', () => {
     ).resolves.toEqual({ month: 9, year: 2026, level: 7, section: 'A' });
   });
 
-  it.each([[{ month: '12' }], [{ month: '-1' }], [{ year: 'x' }], [{ level: '0' }], [{ foo: 1 }]])(
-    'rejects %j → 400',
-    async (q) => {
-      await expect(query(q, AttendanceQueryDto)).rejects.toMatchObject({ status: 400 });
-    },
-  );
+  it.each([
+    [{ month: '12' }],
+    [{ month: '-1' }],
+    [{ year: 'x' }],
+    [{ level: '-3' }],
+    [{ level: '' }],
+    [{ foo: 1 }],
+  ])('rejects %j → 400', async (q) => {
+    await expect(query(q, AttendanceQueryDto)).rejects.toMatchObject({ status: 400 });
+  });
 });
 
 describe('AttendanceStatsQueryDto', () => {
@@ -38,7 +42,7 @@ describe('AttendanceStatsQueryDto', () => {
   it.each([
     [{ ...ok, date: '05/03/2026' }],
     [{ ...ok, level: undefined }],
-    [{ ...ok, section: '' }],
+    [{ ...ok, level: '13' }],
     [{ date: ok.date }],
   ])('rejects %j → 400', async (q) => {
     await expect(query(q, AttendanceStatsQueryDto)).rejects.toMatchObject({ status: 400 });

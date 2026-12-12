@@ -1,13 +1,14 @@
 /**
  * Year-End Promotion, replicating dashboard/src/pages/Admin/GenerateResult.tsx (+ the promotion and
  * graduation preview dialogs): session year, the three steps (pass / fail with pass rules, merit &
- * promotion with Assign retained, class 10 graduation), the missing year-end alert, and the
+ * promotion with Assign retained, final-class graduation), the missing year-end alert, and the
  * students table (merit position, status override or Held, fails / allowed, next section · roll,
  * session marksheet PDF, hold / release) with class / section / group filters and paging.
  * Live data: /api/promotions/:year/*, /api/graduations/:year/*, /api/students, /api/exams,
  * /api/marksheets/students/:id/session, /api/marksheets/session. Every promotion step is a dry
  * run first; nothing is committed without the confirm button.
  */
+import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
@@ -77,15 +78,12 @@ import {
   type ResultGroup,
 } from '@/features/promotion/model';
 
-/** Classes promoted in step 2 (class 10 graduates in step 3). */
-const PROMOTION_CLASSES = [6, 7, 8, 9];
 import { GROUPS } from '@/features/results/filters';
 import { MarksheetRecreateLine } from '@/features/results/MarksheetGenPanel';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import {
   ENROLLMENT_STATUS_OPTIONS,
   type ChangedResult,
-  PASS_RULE_CLASSES,
   clampMaxFailed,
   examsOfYear,
   yearEndGaps,
@@ -228,6 +226,13 @@ function PreviewTable({ head, rows }: { head: string[]; rows: ReactNode[][] }) {
 
 export default function PromotionScreen() {
   const { promotions, students, exams } = useApi();
+  const { classes: schoolClasses, label } = useSchoolClasses();
+  // Every class but the last promotes (step 2); the last graduates (step 3); the first takes admissions.
+  const promotionClasses = schoolClasses.slice(0, -1);
+  const finalClass = schoolClasses.at(-1);
+  const finalName = finalClass === undefined ? 'Final class' : label(finalClass);
+  const entryName = schoolClasses[0] === undefined ? 'entry-class' : label(schoolClasses[0]);
+  const classesText = (cs: readonly number[]) => cs.map((c) => label(c)).join(', ');
   const { resolution } = useTenant();
   const toast = useToast();
   const mobile = useBreakpoint() === 'mobile';
@@ -309,11 +314,15 @@ export default function PromotionScreen() {
   });
 
   const gaps = useMemo(
-    () => yearEndGaps(examsOfYear(examsQ.data ?? [], year)),
-    [examsQ.data, year],
+    () =>
+      yearEndGaps(
+        examsOfYear(examsQ.data ?? [], year),
+        schoolClasses.length ? schoolClasses : undefined,
+      ),
+    [examsQ.data, year, schoolClasses],
   );
   const ready = gaps.length === 0;
-  const rules = rulesQ.data ?? PASS_RULE_CLASSES.map((c) => ({ class: c, max_failed: 0 }));
+  const rules = rulesQ.data ?? schoolClasses.map((c) => ({ class: c, max_failed: 0 }));
   const allowed = rulesByClass(rules);
   const st = stepState(statsQ.data);
   const rows = studentsQ.data?.rows ?? [];
@@ -321,7 +330,7 @@ export default function PromotionScreen() {
 
   const blockIfNotReady = () => {
     if (ready) return false;
-    toast.error(`Missing year-end exams for class ${gaps.join(', ')}`);
+    toast.error(`Missing year-end exams for ${classesText(gaps)}`);
     return true;
   };
   const showMessages = (m: { success: string; errors: string[] }) => {
@@ -402,27 +411,28 @@ export default function PromotionScreen() {
   const retained = useAdminMutation({
     mutationFn: (_: void) => promotions.assignRetained(year),
     invalidate: INVALIDATE,
-    success: (r) => `${r.assigned} retained class-6 students numbered in ${r.newYear}`,
+    success: (r) => `${r.assigned} retained ${entryName} students numbered in ${r.newYear}`,
     failure: 'Failed to assign retained students',
   });
   const retainClass10 = useAdminMutation({
     mutationFn: (_: void) => promotions.retainClass10(year),
     invalidate: INVALIDATE,
-    success: (r) => `${r.retained} failed class-10 students added to class 10 in ${r.newYear}`,
-    failure: 'Failed to retain class 10 students',
+    success: (r) =>
+      `${r.retained} failed ${finalName} students added to ${finalName} in ${r.newYear}`,
+    failure: `Failed to retain ${finalName} students`,
   });
   const graduate = useAdminMutation({
     mutationFn: (_: void) => promotions.graduate(year),
     invalidate: INVALIDATE,
     success: graduateMessage,
-    failure: 'Failed to graduate class 10',
+    failure: `Failed to graduate ${finalName}`,
     onSuccess: () => setGradPlan(null),
   });
   const loadPlan = useMutation({
     mutationFn: () => promotions.plan(year),
     onSuccess: (p) => {
       if (p.summary.total === 0) {
-        toast.error(`No students in classes 6–9 for ${year}.`);
+        toast.error(`No students to promote for ${year}.`);
         setPlan(null);
       } else setPlan(p);
     },
@@ -435,7 +445,7 @@ export default function PromotionScreen() {
     mutationFn: () => promotions.graduationPlan(year),
     onSuccess: (p) => {
       if (p.summary.total === 0) {
-        toast.error(`No active class-10 students for ${year}.`);
+        toast.error(`No active ${finalName} students for ${year}.`);
         setGradPlan(null);
       } else setGradPlan(p);
     },
@@ -650,7 +660,7 @@ export default function PromotionScreen() {
     { key: 'actions', label: ' ', className: 'w-[88px]', align: 'right', render: actions },
   ];
 
-  const sections = meta?.availableSections?.length ? meta.availableSections : ['A', 'B'];
+  const sections = (meta?.availableSections ?? []).filter(Boolean);
   const promoteBusy = loadPlan.isPending || promote.isPending;
   const gradBusy = loadGradPlan.isPending || graduate.isPending;
   const hold = holdTarget ? holdConfirm(holdTarget.name, holdTarget.result_held, year) : null;
@@ -705,7 +715,7 @@ export default function PromotionScreen() {
               pdfBusy === 'final-result'
                 ? 'Preparing…'
                 : cls.length
-                  ? `Final result (class ${[...cls].sort((a, b) => a - b).join(', ')})`
+                  ? `Final result (${classesText([...cls].sort((a, b) => a - b))})`
                   : 'Final result (all classes)'
             }
             disabled={
@@ -761,7 +771,7 @@ export default function PromotionScreen() {
     >
       {!ready && examsQ.data ? (
         <Notice title="Missing year-end exam">
-          {`No year-end exam for class ${gaps.join(', ')}. Pass/fail and promotion need one covering each class — create them in Exams.`}
+          {`No year-end exam for ${classesText(gaps)}. Pass/fail and promotion need one covering each class — create them in Exams.`}
         </Notice>
       ) : null}
 
@@ -777,7 +787,7 @@ export default function PromotionScreen() {
           <MarksheetRecreateLine
             key={g.examId}
             examId={g.examId}
-            name={`Class ${g.classes.join(', ')}`}
+            name={`${classesText(g.classes)}`}
             watch={refreshing}
           />
         ))}
@@ -804,7 +814,7 @@ export default function PromotionScreen() {
                   {c.name || '—'}
                 </Text>
                 <Text size="xs" color="mutedForeground" tabular>
-                  {`Class ${c.class}${c.section ? ` ${c.section}` : ''} · Roll ${c.roll}`}
+                  {`${label(c.class, c.section)} · Roll ${c.roll}`}
                 </Text>
               </View>
               <View className="flex-row flex-wrap gap-1">
@@ -859,7 +869,7 @@ export default function PromotionScreen() {
                 >
                   <View className={mobile ? 'w-full' : 'min-w-0 flex-1'}>
                     <Text size="sm" weight="medium">
-                      {`Class ${g.classes.join(', ')} · ${g.examName}`}
+                      {`${classesText(g.classes)} · ${g.examName}`}
                     </Text>
                     <Text
                       size="xs"
@@ -911,7 +921,7 @@ export default function PromotionScreen() {
               variant="outline"
               icon={Trophy}
               label={promoteBusy ? 'Working…' : 'Review & promote'}
-              disabled={promoteBusy || !ready || !classesReady(statsQ.data, PROMOTION_CLASSES)}
+              disabled={promoteBusy || !ready || !classesReady(statsQ.data, promotionClasses)}
               onPress={() => {
                 if (blockIfNotReady()) return;
                 setPlan('loading');
@@ -929,8 +939,8 @@ export default function PromotionScreen() {
           </Step>
           <Step
             n={3}
-            title="Class 10 graduation"
-            done={st.class10Done}
+            title={`${finalName} graduation`}
+            done={st.finalDone}
             detail={graduationDetail(statsQ.data)}
           >
             <Button
@@ -938,14 +948,18 @@ export default function PromotionScreen() {
               variant="outline"
               icon={GraduationCap}
               label={gradBusy ? 'Working…' : 'Review & graduate'}
-              disabled={gradBusy || !ready || !classesReady(statsQ.data, [10])}
+              disabled={
+                gradBusy ||
+                !ready ||
+                !classesReady(statsQ.data, finalClass === undefined ? [] : [finalClass])
+              }
               onPress={() => {
                 if (blockIfNotReady()) return;
                 setGradPlan('loading');
                 loadGradPlan.mutate();
               }}
             />
-            {st.class10Done && st.awaitingRetain > 0 ? (
+            {st.finalDone && st.awaitingRetain > 0 ? (
               <Button
                 size="sm"
                 label={
@@ -964,8 +978,8 @@ export default function PromotionScreen() {
           label="Class"
           allLabel="All classes"
           value={cls}
-          options={(meta?.availableClasses?.length ? meta.availableClasses : [6, 7, 8, 9, 10]).map(
-            (c) => ({ value: c, label: `Class ${c}` }),
+          options={(meta?.availableClasses?.length ? meta.availableClasses : schoolClasses).map(
+            (c) => ({ value: c, label: label(c) }),
           )}
           testID="promotion-class"
           onChange={(c) => {
@@ -1069,7 +1083,7 @@ export default function PromotionScreen() {
         onClose={() => setConfirmGenerate(null)}
         busy={generate.isPending}
         tone="default"
-        title={`Generate pass/fail — class ${confirmGenerate?.classes.join(', ') ?? ''}?`}
+        title={`Generate pass/fail — ${confirmGenerate ? classesText(confirmGenerate.classes) : ''}?`}
         message={generateConfirmText(year, rules, confirmGenerate ?? undefined)}
         confirmLabel="Generate"
         onConfirm={() => confirmGenerate && generate.mutate(confirmGenerate.classes)}
@@ -1161,7 +1175,7 @@ ${statusChange.text}`
                 keyboardType="number-pad"
                 selectTextOnFocus
                 maxLength={2}
-                accessibilityLabel={`Allowed failed subjects for class ${rule.class}`}
+                accessibilityLabel={`Allowed failed subjects for ${label(rule.class)}`}
                 size="sm"
                 stateIcon={false}
                 className="w-14 text-center"
@@ -1190,7 +1204,7 @@ ${statusChange.text}`
                   size="xs"
                   color={c.locked && c.generated ? 'destructive' : 'mutedForeground'}
                 >
-                  {`Class ${c.class} · ${ruleEffect(c)}`}
+                  {`${label(c.class)} · ${ruleEffect(c)}`}
                 </Text>
               ))}
           </View>
@@ -1238,14 +1252,20 @@ ${statusChange.text}`
               />
               <Stat label="Retained" value={planData.summary.failed_retained} dot="bg-red-500" />
               <Stat
-                label="Sec A / B"
-                value={`${planData.summary.section_a} / ${planData.summary.section_b}`}
+                label="By section"
+                value={
+                  Object.entries(planData.summary.sections)
+                    .map(([sec, n]) => `${sec || '—'} ${n}`)
+                    .join(' · ') || '—'
+                }
               />
             </StatStrip>
             <SkippedStudents students={planData.skipped_students} action="promoted" />
             {planData.summary.awaiting_roll > 0 ? (
-              <Notice title={`No new class-6 admissions found for ${planData.newYear}`}>
-                {`${planData.summary.awaiting_roll} failed class-6 student${planData.summary.awaiting_roll === 1 ? '' : 's'} will stay in class 6 without a roll for now, so the admissions get the first rolls. After importing the admissions, tap Assign retained to number them after the admitted students.`}
+              <Notice
+                title={`No new ${label(planData.summary.entry_class)} admissions found for ${planData.newYear}`}
+              >
+                {`${planData.summary.awaiting_roll} failed ${label(planData.summary.entry_class)} student${planData.summary.awaiting_roll === 1 ? '' : 's'} will stay in ${label(planData.summary.entry_class)} without a roll for now, so the admissions get the first rolls. After importing the admissions, tap Assign retained to number them after the admitted students.`}
               </Notice>
             ) : null}
             {planData.summary.existing_next_year_enrollments > 0 ? (
@@ -1262,13 +1282,13 @@ ${statusChange.text}`
               head={['Student', 'From', 'Status', 'Merit', '→ Next year']}
               rows={planData.students.map((r) => [
                 r.name,
-                `${r.class}${r.section}·${r.roll}`,
+                `${label(r.class, r.section)} · ${r.roll}`,
                 <ResultBadge key="s" status={r.status} />,
                 r.final_merit || '—',
                 `${
                   r.new_roll === null
-                    ? `Cl ${r.new_class} · roll after admissions`
-                    : `Cl ${r.new_class} · ${r.new_section}${r.new_roll}`
+                    ? `${label(r.new_class, r.new_section)} · roll after admissions`
+                    : `${label(r.new_class, r.new_section)} · ${r.new_roll}`
                 }${r.locked ? ' · kept order' : ''}`,
               ])}
             />
@@ -1279,8 +1299,8 @@ ${statusChange.text}`
       <Dialog
         open={gradPlan !== null}
         onClose={() => (graduate.isPending ? undefined : setGradPlan(null))}
-        title={`Class 10 graduation · ${gradData?.year ?? year} (SSC ${gradData?.sscBatch ?? '…'})`}
-        description={`Passed students are marked alumni (batch ${gradData?.sscBatch ?? '…'}, inactive). Failed students stay in class 10 for ${gradData?.newYear ?? year + 1} with new rolls.`}
+        title={`${gradData ? label(gradData.final_class) : finalName} graduation · ${gradData?.year ?? year} (batch ${gradData?.sscBatch ?? '…'})`}
+        description={`Passed students are marked alumni (batch ${gradData?.sscBatch ?? '…'}, inactive). Failed students stay in ${gradData ? label(gradData.final_class) : finalName} for ${gradData?.newYear ?? year + 1} with new rolls.`}
         size="xl"
         footer={
           <>
@@ -1294,7 +1314,7 @@ ${statusChange.text}`
               label={
                 graduate.isPending
                   ? 'Graduating…'
-                  : `Confirm graduation (SSC ${gradData?.sscBatch ?? ''})`
+                  : `Confirm graduation (batch ${gradData?.sscBatch ?? ''})`
               }
               disabled={!gradData || graduate.isPending}
               onPress={() => graduate.mutate()}
@@ -1308,21 +1328,21 @@ ${statusChange.text}`
         ) : (
           <>
             <StatStrip>
-              <Stat label="Class 10" value={gradData.summary.total} />
+              <Stat label={label(gradData.final_class)} value={gradData.summary.total} />
               <Stat label="Graduate" value={gradData.summary.graduates} dot="bg-sky-500" />
               <Stat label="Hold" value={gradData.summary.held} dot="bg-amber-500" />
             </StatStrip>
             <SkippedStudents students={gradData.skipped_students} action="graduated" />
             {gradData.summary.held > 0 ? (
               <Notice title="Held">
-                {`${gradData.summary.held} student${gradData.summary.held === 1 ? '' : 's'} not passed stay in ${gradData.year} with no ${gradData.newYear} class-10 place. Pass more of them if needed, then use Retain failed.`}
+                {`${gradData.summary.held} student${gradData.summary.held === 1 ? '' : 's'} not passed stay in ${gradData.year} with no ${gradData.newYear} ${label(gradData.final_class)} place. Pass more of them if needed, then use Retain failed.`}
               </Notice>
             ) : null}
             <PreviewTable
               head={['Student', 'From', 'Result', 'Merit', 'Outcome']}
               rows={gradData.students.map((r) => [
                 r.name,
-                `10${r.section}·${r.roll}`,
+                `${label(gradData.final_class, r.section)} · ${r.roll}`,
                 <ResultBadge key="s" status={r.status} />,
                 r.final_merit || '—',
                 <View key="o" className="gap-0.5">
@@ -1332,7 +1352,7 @@ ${statusChange.text}`
                   />
                   {r.action === 'graduate' && r.ssc_batch ? (
                     <Text size="xs" color="mutedForeground" tabular>
-                      {`SSC batch ${r.ssc_batch}`}
+                      {`Batch ${r.ssc_batch}`}
                     </Text>
                   ) : null}
                 </View>,

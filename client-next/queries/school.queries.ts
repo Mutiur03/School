@@ -1,6 +1,7 @@
 import { cache } from 'react';
 import { api, getFileUrl } from '@/lib/backend';
 import { defaultSchoolSidebarConfig, formatSubjectGroups } from '@school/shared-schemas';
+import type { SchoolClass } from '@school/shared-schemas';
 import type { SchoolConfig } from '@/types';
 
 /** Tenant-neutral shell — never hardcode a real school's identity. */
@@ -45,6 +46,7 @@ const emptySchoolConfig: SchoolConfig = {
   links: {
     results: '/result',
   },
+  classes: [],
   sidebarLinks: {
     important: defaultSchoolSidebarConfig.important.map((l) => ({ ...l })),
     quick: defaultSchoolSidebarConfig.quick.map((l) => ({ ...l })),
@@ -192,6 +194,7 @@ const mapPublicSchoolInfoToConfig = (info: Record<string, unknown> | null) => {
       embedUrl: getOptionalString(info.mapEmbedUrl),
     },
     sidebarLinks: emptySchoolConfig.sidebarLinks,
+    classes: Array.isArray(info.classes) ? (info.classes as SchoolClass[]) : [],
     seo: {
       title:
         getOptionalString(seo.title) ??

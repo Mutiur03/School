@@ -94,7 +94,7 @@ describeHttp('levels (http)', () => {
         method: 'post',
         path: '/api/levels',
         as: 'adminA',
-        body: (c) => ({ ...valid(c), section: 'Z', teacher_id: c.teacherB }),
+        body: (c) => ({ ...valid(c), section: 'C', teacher_id: c.teacherB }),
         expect: 404,
       },
       {
@@ -123,7 +123,7 @@ describeHttp('levels (http)', () => {
         path: (c) => `/api/levels/${c.level}`,
         as: 'adminB',
         host: 'b',
-        body: { section: 'X' },
+        body: { section: 'C' },
         expect: 404,
       },
       {

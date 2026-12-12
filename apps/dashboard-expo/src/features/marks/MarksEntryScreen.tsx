@@ -17,7 +17,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLeaveGuard } from '@/navigation/LeaveGuard';
+import { hasGroups } from '@school/shared-schemas';
 import { parseStoredClass } from '@/features/attendance/model';
+import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import { asNumber, asString, useRememberedFilters } from '@/tenant/useRememberedFilters';
 import { useTenantStorage } from '@/tenant/useTenantStorage';
 import { Platform, View, type TextInput } from 'react-native';
@@ -98,6 +100,7 @@ export function MarksEntryScreen() {
       : CURRENT_YEAR,
   );
   const [examName, setExamName] = useState('');
+  const { label } = useSchoolClasses();
   const [cls, setCls] = useState<number | null>(null);
   const [group, setGroup] = useState('');
   const [section, setSection] = useState('');
@@ -194,8 +197,8 @@ export function MarksEntryScreen() {
     void storage
       .get('attendance-class')
       .then((raw) => {
-        const c = parseStoredClass(raw);
-        if (alive && c && classList.includes(c)) setCls((cur) => cur ?? c);
+        const c = parseStoredClass(raw, classList);
+        if (alive && c !== null) setCls((cur) => cur ?? c);
       })
       .catch(() => {});
     return () => {
@@ -287,7 +290,7 @@ export function MarksEntryScreen() {
       : cls === null
         ? `${examName} ${year} · pick a class`
         : [
-            `Class ${cls}${section ? ` ${section}` : ''}${group ? ` · ${group}` : ''}`,
+            `${label(cls, section)}${group ? ` · ${group}` : ''}`,
             `${scoped.length.toLocaleString()} students`,
             subject ? `${subject.name} · full mark ${subject.full_mark || 0}` : 'pick a subject',
           ].join(' · ');
@@ -376,7 +379,7 @@ export function MarksEntryScreen() {
           value={cls}
           placeholder="Select class"
           disabled={!examName}
-          options={classList.map((c) => ({ value: c, label: `Class ${c}` }))}
+          options={classList.map((c) => ({ value: c, label: label(c) }))}
           onChange={(c) =>
             guarded('class', () => {
               setCls(c);
@@ -388,7 +391,7 @@ export function MarksEntryScreen() {
           }
           testID="marks-class"
         />
-        {cls !== null && cls >= 9 ? (
+        {cls !== null && hasGroups(cls) ? (
           <Select
             label="Group"
             value={group}
@@ -399,16 +402,17 @@ export function MarksEntryScreen() {
             onChange={(g) => guarded('group', () => setGroup(g))}
           />
         ) : null}
-        <Select
-          label="Section"
-          value={section}
-          disabled={cls === null}
-          options={[
-            { value: '', label: scope ? 'My sections' : 'All sections' },
-            ...sections.map((s) => ({ value: s, label: `Section ${s}` })),
-          ]}
-          onChange={(s) => guarded('section', () => setSection(s))}
-        />
+        {sections.length ? (
+          <Select
+            label="Section"
+            value={section}
+            options={[
+              { value: '', label: scope ? 'My sections' : 'All sections' },
+              ...sections.map((s) => ({ value: s, label: `Section ${s}` })),
+            ]}
+            onChange={(s) => guarded('section', () => setSection(s))}
+          />
+        ) : null}
         <Select
           label="Subject"
           value={subjectId}
@@ -544,7 +548,7 @@ export function MarksEntryScreen() {
                   >
                     <View className={cn('flex-row items-center', !mobile && 'min-w-0 flex-1')}>
                       <Text size="sm" tabular className="w-14">
-                        {section ? st.roll : `${st.section}-${st.roll}`}
+                        {section || !st.section ? st.roll : `${st.section}-${st.roll}`}
                       </Text>
                       <Text
                         size="sm"

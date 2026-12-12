@@ -3,16 +3,17 @@ import { Chart } from '@/components/Chart';
 import { ExtraHome } from '@/components/ExtraHome';
 import { NoticeBoard } from '@/components/NoticeBoard';
 import { fetchSchoolConfig } from '@/queries/school.queries';
+import { admissionClasses, getAdmissionData } from '@/queries/admission.queries';
 
 export const revalidate = 60;
 
 export default async function Home() {
-  const school = await fetchSchoolConfig();
+  const [school, admission] = await Promise.all([fetchSchoolConfig(), getAdmissionData()]);
 
   return (
     <>
       <NoticeBoard />
-      <Chart school={school} />
+      <Chart school={school} admissionClasses={admissionClasses(admission)} />
       <Suspense fallback={null}>
         <ExtraHome />
       </Suspense>

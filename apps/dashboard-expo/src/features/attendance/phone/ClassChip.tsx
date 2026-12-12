@@ -4,7 +4,7 @@ import { Icon } from '@/components/ui/Icon';
 import { ChevronDown } from '@/components/ui/icons';
 import { Text } from '@/components/ui/Text';
 import { cn } from '@/lib/utils';
-import { ATTENDANCE_CLASSES, ATTENDANCE_SECTIONS } from '../model';
+import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import { Sheet } from './Sheet';
 
 export function ClassChip({
@@ -20,7 +20,9 @@ export function ClassChip({
   onPress: () => void;
   testID?: string;
 }) {
-  const label = level && section ? `Class ${level} · Section ${section}` : 'Choose a class';
+  const { label: classSection } = useSchoolClasses();
+  const label =
+    level !== null && section !== null ? classSection(level, section) : 'Choose a class';
   return (
     <Pressable
       testID={testID}
@@ -55,11 +57,12 @@ export function ClassSheet({
   section: string | null;
   onPick: (level: number, section: string) => void;
 }) {
+  const { classes, sectionsOf, label } = useSchoolClasses();
   return (
     <Sheet open={open} onClose={onClose} title="Choose a class" testID="att-class-sheet">
       <View className="flex-row flex-wrap gap-2">
-        {ATTENDANCE_CLASSES.flatMap((c) =>
-          ATTENDANCE_SECTIONS.map((s) => {
+        {classes.flatMap((c) =>
+          sectionsOf(c).map((s) => {
             const on = c === level && s === section;
             return (
               <Pressable
@@ -67,7 +70,7 @@ export function ClassSheet({
                 testID={`att-pick-${c}${s}`}
                 accessibilityRole="button"
                 accessibilityState={{ selected: on }}
-                accessibilityLabel={`Class ${c} section ${s}`}
+                accessibilityLabel={label(c, s)}
                 onPress={() => onPick(c, s)}
                 className={cn(
                   'min-h-14 grow basis-[48%] justify-center rounded-xl px-4 active:opacity-70',
@@ -75,7 +78,7 @@ export function ClassSheet({
                 )}
               >
                 <Text size="base" weight="semibold">
-                  {`Class ${c} ${s}`}
+                  {label(c, s)}
                 </Text>
               </Pressable>
             );
