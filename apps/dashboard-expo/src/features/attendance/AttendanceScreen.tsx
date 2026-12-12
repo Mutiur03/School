@@ -422,7 +422,7 @@ export function AttendanceScreen() {
     return () => {
       alive = false;
     };
-  }, [draftReady, dKey, storage, students, saved, todayDay]);
+  }, [draftReady, dKey, storage, students, saved, todayDay, todayIso]);
   useEffect(() => {
     if (!dKey || draftFor.current !== dKey) return;
     // Batched: the device store is slow to write, and taps come quickly.

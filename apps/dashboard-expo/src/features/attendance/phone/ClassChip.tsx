@@ -70,7 +70,7 @@ export function ClassSheet({
                 accessibilityLabel={`Class ${c} section ${s}`}
                 onPress={() => onPick(c, s)}
                 className={cn(
-                  'min-h-14 basis-[48%] grow justify-center rounded-xl px-4 active:opacity-70',
+                  'min-h-14 grow basis-[48%] justify-center rounded-xl px-4 active:opacity-70',
                   on ? 'border-primary bg-muted border-2' : 'border-border bg-card border',
                 )}
               >
