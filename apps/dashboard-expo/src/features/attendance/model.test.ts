@@ -7,8 +7,17 @@ import {
   buildMaps,
   buildSavePayload,
   dayStats,
+  draftKey,
+  filterRows,
+  markCell,
+  markRestPresent,
+  parseDraft,
   parseStoredClass,
+  reviewSummary,
+  rollCallQueue,
+  serializeDraft,
   setAll,
+  tapMakesPresent,
 } from './model';
 
 const st = (id: number, available = true): AttendanceStudent => ({
@@ -132,5 +141,74 @@ describe('attendance sms estimate', () => {
     assert.equal(parseStoredClass('9'), 9);
     assert.equal(parseStoredClass('5'), null);
     assert.equal(parseStoredClass(null), null);
+  });
+});
+
+describe('attendance phone flow', () => {
+  const day = 18;
+  it('keeps an explicit absent apart from not marked', () => {
+    assert.deepEqual(markCell({}, {}, 2, day, 'absent'), { '2-18': 'absent' });
+    assert.deepEqual(markCell({ '1-18': 'absent' }, saved, 1, day, 'present'), {});
+    assert.deepEqual(markCell({}, saved, 3, day, 'present'), {});
+  });
+  it('a tap marks present unless already present', () => {
+    assert.equal(tapMakesPresent(null), true);
+    assert.equal(tapMakesPresent('absent'), true);
+    assert.equal(tapMakesPresent('present'), false);
+  });
+  it('marks only unmarked, active, non-run-awayed students present', () => {
+    const edits = markCell({}, saved, 2, day, 'absent');
+    const next = markRestPresent(students, edits, saved, day);
+    // 1 is already present (saved), 2 stays absent, 3 ran away, 4 inactive.
+    assert.deepEqual(next, { '2-18': 'absent' });
+    const fresh = markRestPresent(students, {}, {}, day);
+    assert.deepEqual(fresh, { '1-18': 'present', '2-18': 'present', '3-18': 'present' });
+  });
+  it('filters rows by status', () => {
+    const edits = markCell({}, saved, 2, day, 'absent');
+    assert.deepEqual(
+      filterRows(students, edits, saved, day, 'absent').map((s) => s.id),
+      [2],
+    );
+    assert.deepEqual(
+      filterRows(students, {}, saved, day, 'unmarked').map((s) => s.id),
+      [2],
+    );
+    assert.equal(filterRows(students, {}, saved, day, 'all').length, 4);
+  });
+  it('roll call skips inactive and run-awayed students', () => {
+    assert.deepEqual(
+      rollCallQueue(students, {}, saved, day).map((s) => s.id),
+      [1, 2],
+    );
+  });
+  it('review counts unmarked as absent after save', () => {
+    const r = reviewSummary(students, {}, saved, day);
+    assert.equal(r.present, 1);
+    assert.equal(r.runAwayed, 1);
+    assert.deepEqual(
+      r.unmarked.map((s) => s.id),
+      [2],
+    );
+    assert.equal(r.absentAfterSave, 1);
+  });
+  it('restores a draft, dropping bad, stale and locked marks', () => {
+    const iso = '2026-10-18';
+    assert.equal(draftKey(9, 'A'), 'attendance-draft-9A');
+    assert.deepEqual(parseDraft('not json', students, saved, day, iso), {});
+    assert.deepEqual(parseDraft('[1]', students, saved, day, iso), {});
+    const draft = { date: iso, p: [1, 3, 4, 9], a: [2, 'x'] };
+    // 1 equals saved, 3 is run-awayed (locked), 4 is inactive, 9 is unknown: all dropped.
+    assert.deepEqual(parseDraft(JSON.stringify(draft), students, saved, day, iso), {
+      '2-18': 'absent',
+    });
+    // A draft from another day is ignored.
+    assert.deepEqual(
+      parseDraft(JSON.stringify({ ...draft, date: '2026-10-17' }), students, saved, day, iso),
+      {},
+    );
+    // Round trip; marks of other days are left out.
+    const edits = { '2-18': 'absent', '5-18': 'present', '2-17': 'present' } as const;
+    assert.equal(serializeDraft(edits, day, iso), '{"date":"2026-10-18","p":[5],"a":[2]}');
   });
 });
