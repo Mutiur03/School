@@ -38,6 +38,12 @@ export const LIMITS = {
     ttl: QUARTER_HOUR,
     message: 'Too many password reset attempts, please try again after 15 minutes',
   },
+  // Anything that spends SMS credits (notice texts, bulk messages).
+  sms: {
+    limit: dev ? 500 : 20,
+    ttl: QUARTER_HOUR,
+    message: 'Too many text sends, please try again after 15 minutes',
+  },
   // Public school-code lookup; Redis-backed so every server process shares the budget.
   lookup: {
     limit: 10,

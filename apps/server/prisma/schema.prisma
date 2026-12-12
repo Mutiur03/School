@@ -1068,14 +1068,29 @@ model gallery {
 }
 
 model notices {
-  id           Int      @id @default(autoincrement())
+  id           Int       @id @default(autoincrement())
   title        String
+  /// Message shown above the PDF. A notice needs a message, a PDF or both.
+  body         String?
   file         String?
   download_url String?
   public_id    String?
-  created_at   DateTime @default(now())
-  school_id    Int      @default(dbgenerated("app.current_school_id()"))
-  school       School   @relation(fields: [school_id], references: [id], onDelete: Cascade)
+  /// On the website and for everyone in the app. False: only in the app, for the audience below.
+  is_public    Boolean   @default(true)
+  /// App-only audience (is_public false): teachers and/or students of these classes. Admins see all.
+  for_teachers Boolean   @default(false)
+  for_classes  Int[]     @default([])
+  /// Publish time. A future date keeps the notice hidden from everyone but admins until then.
+  created_at   DateTime  @default(now())
+  /// Last guardian text about this notice: who it went to and how it went.
+  sms_classes  Int[]     @default([])
+  sms_sections String[]  @default([])
+  sms_sent     Int?
+  sms_failed   Int?
+  sms_sent_at  DateTime?
+  sms_logs     sms_logs[]
+  school_id    Int       @default(dbgenerated("app.current_school_id()"))
+  school       School    @relation(fields: [school_id], references: [id], onDelete: Cascade)
 
   @@index([school_id])
 }
@@ -1361,6 +1376,9 @@ model sms_logs {
   request_id      String?   @db.VarChar(50)
   message_id      String?   @db.VarChar(100)
   sms_count       Int?
+  /// The notice this text was sent about (guardian texts from the notice screen).
+  notice_id       Int?
+  notice          notices?  @relation(fields: [notice_id], references: [id], onDelete: SetNull)
   student         students? @relation(fields: [student_id], references: [id], onDelete: Cascade)
   school_id       Int       @default(dbgenerated("app.current_school_id()"))
   school          School    @relation(fields: [school_id], references: [id], onDelete: Cascade)
@@ -1370,6 +1388,7 @@ model sms_logs {
   @@index([student_id])
   @@index([school_id])
   @@index([category])
+  @@index([notice_id])
 }
 
 model class6_reg {

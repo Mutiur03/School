@@ -221,9 +221,19 @@ export default function StudentHome() {
           ) : notices.data.length === 0 ? (
             <EmptyState message="No notices yet." />
           ) : (
-            notices.data
-              .slice(0, 3)
-              .map((n, i) => <NoticeRow key={n.id} notice={n} first={i === 0} />)
+            notices.data.slice(0, 3).map((n, i) => (
+              <NoticeRow
+                key={n.id}
+                notice={n}
+                first={i === 0}
+                onPress={() =>
+                  router.push({
+                    pathname: '/student/notices',
+                    params: { id: String(n.id) },
+                  } as never)
+                }
+              />
+            ))
           )}
         </SectionCard>
       </View>
