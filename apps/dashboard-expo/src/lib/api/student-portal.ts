@@ -102,11 +102,18 @@ export interface Notice {
   sms: NoticeSms | null;
 }
 
+/** One section of one class, e.g. 7A. */
+export interface ClassSection {
+  class: number;
+  section: string;
+}
+
 export interface NoticeSms {
   sent: number;
   failed: number;
   classes: number[];
-  sections: string[];
+  /** Only these sections of a class; a class with none listed went to every section. */
+  sections: ClassSection[];
   at: string;
 }
 
@@ -277,7 +284,14 @@ export function parseNotice(n: Record<string, any>): Notice {
           sent: num(n.sms_sent),
           failed: num(n.sms_failed),
           classes: nums(n.sms_classes),
-          sections: strs(n.sms_sections),
+          // Stored as "7:A".
+          sections: strs(n.sms_sections).flatMap((s) => {
+            const at = s.indexOf(':');
+            const cls = Number(s.slice(0, at));
+            return at > 0 && Number.isInteger(cls)
+              ? [{ class: cls, section: s.slice(at + 1) }]
+              : [];
+          }),
           at: sentAt,
         }
       : null,

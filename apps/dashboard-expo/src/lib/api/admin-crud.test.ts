@@ -381,14 +381,14 @@ describe('uploads + notices', () => {
       sms_sent: 10,
       sms_failed: 1,
       sms_classes: [6],
-      sms_sections: ['A'],
+      sms_sections: ['6:A', 'junk'],
       sms_sent_at: '2026-01-01T05:00:00Z',
     });
     assert.deepEqual(t.sms, {
       sent: 10,
       failed: 1,
       classes: [6],
-      sections: ['A'],
+      sections: [{ class: 6, section: 'A' }],
       at: '2026-01-01T05:00:00Z',
     });
   });

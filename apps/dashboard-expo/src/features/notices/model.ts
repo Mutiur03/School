@@ -2,12 +2,15 @@
  * Notices helpers: search and chips, month groups, date tiles, who-sees-it labels, scheduled and
  * unread checks, the writer's checks and the text-message cost. Pure, so tests cover them.
  */
-import type { Notice, NoticeInput, NoticeSms } from '@/lib/api';
+import { className } from '@school/shared-schemas';
+import type { ClassSection, Notice, NoticeInput, NoticeSms } from '@/lib/api';
 import { plural } from '@/features/admin/errors';
 import { formatDay } from '@/features/holidays/model';
 
-/** Classes the school runs (same as SMS bulk messages). */
-export const NOTICE_CLASSES = [6, 7, 8, 9, 10] as const;
+/** "Class 6", or just the name for pre-primary ("Play", "KG"). */
+export const classText = (cls: number) => (cls < 1 ? className(cls) : `Class ${cls}`);
+
+const shortClass = (cls: number) => (cls < 1 ? className(cls) : String(cls));
 
 /** Unread dots stop after this many days, so a new phone does not light up a year of notices. */
 export const UNREAD_DAYS = 30;
@@ -60,29 +63,57 @@ export function longDay(n: Pick<Notice, 'created_at'>) {
   return `${wd[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]}`;
 }
 
-const classList = (classes: readonly number[]) =>
+/** Time of day a scheduled notice starts with (`HH:MM`, this device's clock) until one is picked. */
+export const DEFAULT_NOTICE_TIME = '08:00';
+
+/** "08:00" → "8:00 AM". */
+export function timeLabel(hhmm: string): string {
+  const [h = 0, m = 0] = hhmm.split(':').map(Number);
+  return `${h % 12 || 12}:${pad(m)} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
+/** The publish time of day (`HH:MM`) on this device's clock. */
+export function clockTime(n: Pick<Notice, 'created_at'>): string {
+  const t = Date.parse(n.created_at);
+  if (Number.isNaN(t)) return DEFAULT_NOTICE_TIME;
+  const d = new Date(t);
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** "Monday, 28 December, 8:00 AM", for the scheduled line. */
+export const longWhen = (n: Pick<Notice, 'created_at'>) =>
+  `${longDay(n)}, ${timeLabel(clockTime(n))}`;
+
+/** `all` is every class the school runs: picking them all reads "all classes", not the whole list. */
+const classList = (classes: readonly number[], all?: readonly number[]) =>
   classes.length === 0
     ? ''
-    : classes.length === 1
-      ? `Class ${classes[0]}`
-      : `Classes ${[...classes].sort((a, b) => a - b).join(', ')}`;
+    : all && all.length > 1 && all.every((c) => classes.includes(c))
+      ? 'all classes'
+      : classes.length === 1
+        ? classText(classes[0]!)
+        : `Classes ${[...classes]
+            .sort((a, b) => a - b)
+            .map(shortClass)
+            .join(', ')}`;
 
 /** Who sees it: "Everyone", "Teachers", "Class 6", "Teachers and Classes 6, 7". */
 export function audienceLabel(
   n: Pick<Notice, 'is_public' | 'for_teachers' | 'for_classes'>,
+  all?: readonly number[],
 ): string {
   if (n.is_public) return 'Everyone';
-  const parts = [n.for_teachers ? 'Teachers' : '', classList(n.for_classes)].filter(Boolean);
+  const parts = [n.for_teachers ? 'Teachers' : '', classList(n.for_classes, all)].filter(Boolean);
   return parts.join(' and ') || 'Only admins';
 }
 
 /** "Texted 412 guardians · Classes 6, 7 · 3 failed". */
-export function smsLine(sms: NoticeSms | null): string {
+export function smsLine(sms: NoticeSms | null, all?: readonly number[]): string {
   if (!sms) return '';
-  const sections = sms.sections.length ? ` (section ${sms.sections.join(', ')})` : '';
+  const sections = sms.sections.length ? ` (${sectionTags(sms.sections)})` : '';
   return [
     `Texted ${plural(sms.sent, 'guardian')}`,
-    classList(sms.classes) + sections,
+    classList(sms.classes, all) + sections,
     sms.failed ? `${sms.failed} failed` : '',
   ]
     .filter(Boolean)
@@ -180,14 +211,15 @@ export function noticeSummary(list: readonly Notice[], now = Date.now()): string
 
 /** What the writer holds besides the API fields. */
 export interface NoticeDraft extends NoticeInput {
-  /** 'now' or 'later' (then `created_at` is the day). */
+  /** 'now' or 'later' (then `created_at` is the day and `time` the time of day). */
   when: 'now' | 'later';
+  time: string;
   /** A PDF is (or will be) attached: a new file, or the current one when editing. */
   hasPdf: boolean;
   textOn: boolean;
   textClasses: number[];
-  /** Empty = every section. */
-  textSections: string[];
+  /** Only these sections of a class; a class with none listed goes to every section. */
+  textSections: ClassSection[];
   textMessage: string;
 }
 
@@ -199,6 +231,7 @@ export const emptyDraft = (): NoticeDraft => ({
   for_teachers: false,
   for_classes: [],
   when: 'now',
+  time: DEFAULT_NOTICE_TIME,
   hasPdf: false,
   textOn: false,
   textClasses: [],
@@ -213,6 +246,7 @@ export function draftFrom(n: Notice, now = Date.now()): NoticeDraft {
     body: n.body ?? '',
     created_at: isScheduled(n, now) ? noticeDay(n) : '',
     when: isScheduled(n, now) ? 'later' : 'now',
+    time: isScheduled(n, now) ? clockTime(n) : DEFAULT_NOTICE_TIME,
     is_public: n.is_public,
     for_teachers: n.for_teachers,
     for_classes: [...n.for_classes],
@@ -231,7 +265,14 @@ export type DraftErrors = Partial<
   Record<'title' | 'content' | 'audience' | 'date' | 'text', string>
 >;
 
-export function draftErrors(d: NoticeDraft, today: string): DraftErrors {
+/** When a scheduled draft goes out, as an ISO time ('' when it goes out now). */
+export function publishAt(d: Pick<NoticeDraft, 'when' | 'created_at' | 'time'>): string {
+  if (d.when !== 'later' || !d.created_at) return '';
+  const t = new Date(`${d.created_at}T${d.time}:00`).getTime();
+  return Number.isNaN(t) ? '' : new Date(t).toISOString();
+}
+
+export function draftErrors(d: NoticeDraft, now = Date.now()): DraftErrors {
   const e: DraftErrors = {};
   if (!d.title.trim()) e.title = 'Add a title';
   else if (d.title.trim().length > 255) e.title = 'Keep the title under 255 characters';
@@ -239,8 +280,8 @@ export function draftErrors(d: NoticeDraft, today: string): DraftErrors {
   if (!d.is_public && !d.for_teachers && d.for_classes.length === 0) {
     e.audience = 'Pick teachers or at least one class';
   }
-  if (d.when === 'later' && !(d.created_at && d.created_at > today)) {
-    e.date = 'Pick a day after today';
+  if (d.when === 'later' && !(d.created_at && Date.parse(publishAt(d)) > now)) {
+    e.date = 'Pick a day and time in the future';
   }
   if (d.textOn && d.when === 'now') {
     if (d.textClasses.length === 0) e.text = 'Pick at least one class to text';
@@ -270,24 +311,32 @@ type Breakdown = {
   sectionBreakdown: { cls: number; section: string; total: number; withPhone: number }[];
 };
 
-/** Sections that exist in the picked classes, A→Z. */
-export function sectionsFor(count: Breakdown | undefined, classes: readonly number[]): string[] {
+/** Sections of one class that have students, A→Z. */
+export function sectionsFor(count: Breakdown | undefined, cls: number): string[] {
   if (!count) return [];
-  return [
-    ...new Set(count.sectionBreakdown.filter((s) => classes.includes(s.cls)).map((s) => s.section)),
-  ].sort();
+  return count.sectionBreakdown
+    .filter((s) => s.cls === cls && s.section)
+    .map((s) => s.section)
+    .sort();
 }
+
+/** "7A, 9B" for a list of picked sections. */
+export const sectionTags = (sections: readonly ClassSection[]) =>
+  sections.map((s) => `${s.class}${s.section}`).join(', ');
 
 /** Guardians with a phone (and students without one) in the picked classes and sections. */
 export function textRecipients(
   count: Breakdown | undefined,
   classes: readonly number[],
-  sections: readonly string[],
+  sections: readonly ClassSection[],
 ): { withPhone: number; total: number } {
   if (!count) return { withPhone: 0, total: 0 };
-  const rows = sections.length
-    ? count.sectionBreakdown.filter((s) => classes.includes(s.cls) && sections.includes(s.section))
-    : count.classBreakdown.filter((c) => classes.includes(c.cls));
+  const picked = (cls: number) => sections.filter((s) => s.class === cls).map((s) => s.section);
+  const rows = classes.flatMap((cls) =>
+    picked(cls).length
+      ? count.sectionBreakdown.filter((s) => s.cls === cls && picked(cls).includes(s.section))
+      : count.classBreakdown.filter((c) => c.cls === cls),
+  );
   return rows.reduce(
     (acc, r) => ({ withPhone: acc.withPhone + r.withPhone, total: acc.total + r.total }),
     { withPhone: 0, total: 0 },

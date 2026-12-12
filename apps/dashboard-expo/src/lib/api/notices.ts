@@ -14,7 +14,7 @@
  */
 import type { ApiClient } from './client';
 import { ApiError } from './errors';
-import { parseNotice, parseNotices, type Notice } from './student-portal';
+import { parseNotice, parseNotices, type ClassSection, type Notice } from './student-portal';
 import { uploadViaPresign, type PickedFile } from './uploads';
 
 export const NOTICE_PATHS = {
@@ -43,8 +43,8 @@ export type NoticePdf = { key: string } | 'keep' | 'remove';
 
 export interface NoticeTexts {
   classes: number[];
-  /** Only these sections; empty = every section. */
-  sections: string[];
+  /** Only these sections of a class; a class with none listed goes to every section. */
+  sections: ClassSection[];
   message: string;
 }
 

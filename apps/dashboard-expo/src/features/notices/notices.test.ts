@@ -8,8 +8,11 @@ import {
   costLine,
   dateTile,
   draftErrors,
+  clockTime,
   draftFrom,
   emptyDraft,
+  publishAt,
+  timeLabel,
   filterNotices,
   groupNotices,
   isScheduled,
@@ -114,6 +117,15 @@ describe('notices list', () => {
     assert.equal(audienceLabel(list[0]!), 'Everyone');
     assert.equal(audienceLabel(list[3]!), 'Classes 6, 7');
     assert.equal(
+      audienceLabel({ is_public: false, for_teachers: false, for_classes: [-2, 0, 1] }),
+      'Classes Play, KG, 1',
+    );
+    assert.equal(
+      audienceLabel({ is_public: false, for_teachers: true, for_classes: [-2, 0, 1] }, [-2, 0, 1]),
+      'Teachers and all classes',
+    );
+    assert.equal(audienceLabel({ is_public: false, for_teachers: false, for_classes: [0] }), 'KG');
+    assert.equal(
       audienceLabel({ is_public: false, for_teachers: true, for_classes: [8] }),
       'Teachers and Class 8',
     );
@@ -130,14 +142,14 @@ describe('notices list', () => {
       'Texted 412 guardians · Classes 6, 7 · 3 failed',
     );
     assert.equal(
-      smsLine({ sent: 1, failed: 0, classes: [9], sections: ['B'], at: '' }),
-      'Texted 1 guardian · Class 9 (section B)',
+      smsLine({ sent: 1, failed: 0, classes: [9], sections: [{ class: 9, section: 'B' }], at: '' }),
+      'Texted 1 guardian · Class 9 (9B)',
     );
   });
 });
 
 describe('notice writer', () => {
-  const today = '2026-12-12';
+  const today = NOW;
   const ok = { ...emptyDraft(), title: 'Holiday', body: 'Closed Thursday' };
 
   it('needs a title and a message or a PDF', () => {
@@ -151,8 +163,12 @@ describe('notice writer', () => {
   it('app-only needs an audience; a later date must be after today', () => {
     assert.ok(draftErrors({ ...ok, is_public: false }, today).audience);
     assert.deepEqual(draftErrors({ ...ok, is_public: false, for_teachers: true }, today), {});
-    assert.ok(draftErrors({ ...ok, when: 'later', created_at: today }, today).date);
-    assert.deepEqual(draftErrors({ ...ok, when: 'later', created_at: '2026-12-20' }, today), {});
+    const later = { ...ok, when: 'later' as const };
+    assert.ok(draftErrors({ ...later, created_at: '' }, today).date);
+    assert.ok(draftErrors({ ...later, created_at: '2026-12-11' }, today).date);
+    // Later today is fine now that a time is picked.
+    assert.deepEqual(draftErrors({ ...later, created_at: '2026-12-12', time: '23:59' }, today), {});
+    assert.deepEqual(draftErrors({ ...later, created_at: '2026-12-20' }, today), {});
   });
 
   it('texts go only with a notice published now', () => {
@@ -164,6 +180,18 @@ describe('notice writer', () => {
       'Pick at least one class to text',
     );
     assert.equal(draftErrors({ ...t, textMessage: ' ' }, today).text, 'Write the text message');
+  });
+
+  it('schedules for a day and a time', () => {
+    assert.equal(timeLabel('08:00'), '8:00 AM');
+    assert.equal(timeLabel('12:00'), '12:00 PM');
+    assert.equal(timeLabel('00:30'), '12:30 AM');
+    assert.equal(timeLabel('18:00'), '6:00 PM');
+    const d = { when: 'later' as const, created_at: '2026-12-28', time: '14:00' };
+    assert.equal(clockTime({ created_at: publishAt(d) }), '14:00');
+    assert.equal(publishAt({ ...d, when: 'now' }), '');
+    assert.equal(publishAt({ ...d, time: '' }), '');
+    assert.equal(draftFrom(n(5, at(NOW + 3 * DAY)), NOW).time, clockTime(n(5, at(NOW + 3 * DAY))));
   });
 
   it('edits start from the notice', () => {
@@ -215,14 +243,18 @@ describe('texting counts', () => {
       { cls: 7, section: 'A', total: 40, withPhone: 40 },
     ],
   };
-  it('sections of the picked classes', () => {
-    assert.deepEqual(sectionsFor(count, [6]), ['A', 'B']);
-    assert.deepEqual(sectionsFor(count, [7]), ['A']);
-    assert.deepEqual(sectionsFor(undefined, [6]), []);
+  it('sections of one class', () => {
+    assert.deepEqual(sectionsFor(count, 6), ['A', 'B']);
+    assert.deepEqual(sectionsFor(count, 7), ['A']);
+    assert.deepEqual(sectionsFor(undefined, 6), []);
   });
   it('adds up whole classes or picked sections', () => {
     assert.deepEqual(textRecipients(count, [6, 7], []), { withPhone: 85, total: 90 });
-    assert.deepEqual(textRecipients(count, [6, 7], ['A']), { withPhone: 60, total: 65 });
+    // 6A only, and all of 7 (no 7 section picked).
+    assert.deepEqual(textRecipients(count, [6, 7], [{ class: 6, section: 'A' }]), {
+      withPhone: 60,
+      total: 65,
+    });
     assert.deepEqual(textRecipients(undefined, [6], []), { withPhone: 0, total: 0 });
   });
 });

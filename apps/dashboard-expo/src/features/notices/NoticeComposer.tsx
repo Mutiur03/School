@@ -9,7 +9,6 @@ import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Button } from '@/components/ui/Button';
 import { Checkbox } from '@/components/ui/Checkbox';
-import { DateInput } from '@/components/ui/DateInput';
 import { Dialog } from '@/components/ui/Dialog';
 import { Field } from '@/components/ui/Field';
 import { FilePicker } from '@/components/ui/FilePicker';
@@ -20,11 +19,11 @@ import { Text } from '@/components/ui/Text';
 import { useToast } from '@/components/ui/Toast';
 import { openStoredFile } from '@/features/admin/open-file';
 import { mutationErrorMessage, plural } from '@/features/admin/errors';
-import { todayYmd } from '@/features/holidays/model';
 import { useMinWidth } from '@/hooks/useBreakpoint';
 import { uploadLabel, useUploadPercent } from '@/hooks/useUploadPercent';
-import { isPdf, type Notice, type NoticePdf, type PickedFile } from '@/lib/api';
+import { isPdf, type ClassSection, type Notice, type NoticePdf, type PickedFile } from '@/lib/api';
 import { useApi } from '@/session/ApiProvider';
+import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import { privateQueryKey } from '@/tenant/query-keys';
 import { useTenant } from '@/tenant/TenantProvider';
 import {
@@ -33,14 +32,16 @@ import {
   draftFrom,
   emptyDraft,
   isScheduled,
-  longDay,
-  NOTICE_CLASSES,
+  longWhen,
+  publishAt,
+  classText,
   sendsTexts,
   suggestSms,
   type DraftErrors,
   type NoticeDraft,
 } from './model';
 import { ChoiceTile, ToggleChip } from './NoticeParts';
+import { SchedulePicker } from './SchedulePicker';
 import { textsCost, textsError, TextsFields, useTextCounts } from './NoticeTexts';
 
 type Phase = 'idle' | 'upload' | 'publish' | 'texts';
@@ -50,7 +51,7 @@ export interface PublishResult {
   /** null: no texts asked for. */
   texts: { sent: number; failed: number } | 'failed' | null;
   /** The texts that were meant to go, for "Try the texts again". */
-  textsDraft?: { classes: number[]; sections: string[]; message: string };
+  textsDraft?: { classes: number[]; sections: ClassSection[]; message: string };
 }
 
 export function NoticeComposer({
@@ -79,6 +80,7 @@ export function NoticeComposer({
   const [failure, setFailure] = useState<string | null>(null);
   const [review, setReview] = useState(false);
   const [phase, setPhase] = useState<Phase>('idle');
+  const { classes } = useSchoolClasses();
   const { count, balance } = useTextCounts(open && draft.textOn);
   const busy = phase !== 'idle';
 
@@ -108,7 +110,7 @@ export function NoticeComposer({
     if (!busy) onClose();
   };
   const check = () => {
-    const e = draftErrors(current, todayYmd());
+    const e = draftErrors(current);
     if (!e.text && sendsTexts(current)) e.text = textsError(texts, cost);
     setErrors(e);
     return Object.values(e).every((v) => !v);
@@ -141,7 +143,7 @@ export function NoticeComposer({
       body: draft.body,
       created_at:
         draft.when === 'later'
-          ? draft.created_at
+          ? publishAt(draft)
           : editing && isScheduled(editing)
             ? new Date().toISOString()
             : '',
@@ -175,7 +177,7 @@ export function NoticeComposer({
         editing
           ? 'Notice saved'
           : draft.when === 'later'
-            ? `Notice scheduled for ${longDay(saved)}`
+            ? `Notice scheduled for ${longWhen(saved)}`
             : 'Notice published',
       );
       onSaved({ notice: saved, texts: null });
@@ -311,11 +313,11 @@ export function NoticeComposer({
               on={draft.for_teachers}
               onPress={() => set({ for_teachers: !draft.for_teachers })}
             />
-            {NOTICE_CLASSES.map((c) => (
+            {classes.map((c) => (
               <ToggleChip
                 key={c}
                 testID={`notice-for-class-${c}`}
-                label={`Class ${c}`}
+                label={classText(c)}
                 on={draft.for_classes.includes(c)}
                 onPress={() =>
                   set({
@@ -346,10 +348,12 @@ export function NoticeComposer({
           />
         </View>
         {draft.when === 'later' ? (
-          <DateInput
-            label="Publish date"
-            value={draft.created_at}
-            onChange={(created_at) => set({ created_at })}
+          <SchedulePicker
+            date={draft.created_at}
+            time={draft.time}
+            onDate={(created_at) => set({ created_at })}
+            onTime={(time) => set({ time })}
+            invalid={!!errors.date}
           />
         ) : null}
       </Field>
@@ -406,16 +410,12 @@ export function NoticeComposer({
         value={
           draft.is_public
             ? 'Everyone, in the app and on the school website'
-            : `Only in the app: ${audienceLabel(draft)}`
+            : `Only in the app: ${audienceLabel(draft, classes)}`
         }
       />
       <Row
         label="When"
-        value={
-          draft.when === 'later'
-            ? `On ${longDay({ created_at: `${draft.created_at}T00:00:00` })}`
-            : 'Now'
-        }
+        value={draft.when === 'later' ? `On ${longWhen({ created_at: publishAt(draft) })}` : 'Now'}
       />
       {sendsTexts(current) ? (
         <Row

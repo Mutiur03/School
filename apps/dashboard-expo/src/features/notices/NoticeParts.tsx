@@ -13,9 +13,9 @@ import {
   FileText,
   MessageSquareText,
   Paperclip,
-  Users,
 } from '@/components/ui/icons';
 import { Text } from '@/components/ui/Text';
+import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import type { Notice } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import {
@@ -25,6 +25,7 @@ import {
   hasPdf,
   isScheduled,
   longDay,
+  longWhen,
   smsLine,
 } from './model';
 
@@ -120,10 +121,10 @@ function DateTile({ notice }: { notice: Notice }) {
   );
 }
 
-function metaLine(n: Notice, admin: boolean): string {
+function metaLine(n: Notice, admin: boolean, all: readonly number[]): string {
   const parts: string[] = [];
-  if (isScheduled(n)) parts.push(`Goes out ${longDay(n)}`);
-  if (admin || !n.is_public) parts.push(audienceLabel(n));
+  if (isScheduled(n)) parts.push(`Goes out ${longWhen(n)}`);
+  if (admin || !n.is_public) parts.push(audienceLabel(n, all));
   if (admin && n.sms) parts.push(`Texted ${n.sms.sent}`);
   return parts.join(' · ');
 }
@@ -141,7 +142,8 @@ export function NoticeRowItem({
   selected: boolean;
   onPress: () => void;
 }) {
-  const meta = metaLine(notice, admin);
+  const { classes } = useSchoolClasses();
+  const meta = metaLine(notice, admin, classes);
   return (
     <Pressable
       testID={`notice-${notice.id}`}
@@ -250,6 +252,7 @@ export function NoticeReader({
   onRetryTexts?: () => void;
 }) {
   const later = isScheduled(notice);
+  const { classes } = useSchoolClasses();
   return (
     <View className="gap-5" testID="notice-reader">
       {onBack ? (
@@ -270,16 +273,6 @@ export function NoticeReader({
         <Text size="xl" weight="bold" color="heading" accessibilityRole="header" selectable>
           {notice.title}
         </Text>
-        {admin || !notice.is_public ? (
-          <View className="flex-row items-center gap-1.5">
-            <Icon icon={Users} size={14} color="mutedForeground" />
-            <Text size="xs" color="mutedForeground">
-              {notice.is_public
-                ? 'Everyone, on the website too'
-                : `Only in the app: ${audienceLabel(notice)}`}
-            </Text>
-          </View>
-        ) : null}
         {actions ? <View className="mt-1 flex-row flex-wrap gap-2">{actions}</View> : null}
       </View>
 
@@ -287,7 +280,7 @@ export function NoticeReader({
         <View className="flex-row items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5">
           <Icon icon={CalendarClock} size={16} color="mutedForeground" />
           <Text size="sm" className="flex-1 text-amber-900">
-            {`Scheduled. It shows up for readers on ${longDay(notice)}. Texts can go out once it is published.`}
+            {`Scheduled. It shows up for readers on ${longWhen(notice)}. Texts can go out once it is published.`}
           </Text>
         </View>
       ) : null}
@@ -348,7 +341,7 @@ export function NoticeReader({
         <View className="flex-row items-center gap-1.5">
           <Icon icon={MessageSquareText} size={14} color="mutedForeground" />
           <Text size="xs" color="mutedForeground">
-            {smsLine(notice.sms)}
+            {smsLine(notice.sms, classes)}
           </Text>
         </View>
       ) : null}

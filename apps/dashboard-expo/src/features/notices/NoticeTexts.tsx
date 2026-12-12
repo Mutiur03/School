@@ -1,7 +1,7 @@
 /**
  * "Text guardians" part of the notice writer, and the same fields in a dialog for a notice that is
- * already published. Counts come from GET /api/sms-logs/student-count (classes 6–10 with section
- * splits); cost uses the shared SMS counter against the credit balance.
+ * already published. Counts come from GET /api/sms-logs/student-count (every class the school runs, with
+ * section splits); cost uses the shared SMS counter against the credit balance.
  */
 import { calculateSMSCount } from '@school/shared-schemas';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -15,15 +15,17 @@ import { Text } from '@/components/ui/Text';
 import { useToast } from '@/components/ui/Toast';
 import { mutationErrorMessage, plural } from '@/features/admin/errors';
 import { bulkCost } from '@/features/sms/model';
-import type { Notice, SmsStudentCount } from '@/lib/api';
+import type { ClassSection, Notice, SmsStudentCount } from '@/lib/api';
 import { useApi } from '@/session/ApiProvider';
+import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import { privateQueryKey } from '@/tenant/query-keys';
 import { useTenant } from '@/tenant/TenantProvider';
 import {
   classPhones,
+  classText,
   costLine,
-  NOTICE_CLASSES,
   sectionsFor,
+  sectionTags,
   smsCounterLine,
   suggestSms,
   textRecipients,
@@ -36,10 +38,11 @@ export const smsCounter = calculateSMSCount;
 export function useTextCounts(enabled: boolean) {
   const { sms } = useApi();
   const { resolution } = useTenant();
+  const { classes } = useSchoolClasses();
   const count = useQuery({
-    queryKey: privateQueryKey(resolution.tenantKey, 'sms-student-count', 'notices'),
-    queryFn: ({ signal }) => sms.studentCount([...NOTICE_CLASSES], signal),
-    enabled,
+    queryKey: privateQueryKey(resolution.tenantKey, 'sms-student-count', 'notices', classes.join()),
+    queryFn: ({ signal }) => sms.studentCount(classes, signal),
+    enabled: enabled && classes.length > 0,
     staleTime: 60_000,
   });
   const balance = useQuery({
@@ -53,7 +56,7 @@ export function useTextCounts(enabled: boolean) {
 
 export interface TextsValue {
   classes: number[];
-  sections: string[];
+  sections: ClassSection[];
   message: string;
 }
 
@@ -84,46 +87,68 @@ export function TextsFields({
   balance: number | null;
   error?: string;
 }) {
-  const sections = sectionsFor(count, value.classes);
+  const { classes } = useSchoolClasses();
   const cost = textsCost(value, count, balance);
   return (
     <View className="gap-3" testID="notice-texts">
       <Field label="Classes">
         <View className="flex-row flex-wrap gap-2">
-          {NOTICE_CLASSES.map((c) => (
+          {classes.map((c) => (
             <ToggleChip
               key={c}
               testID={`notice-text-class-${c}`}
-              label={count ? `Class ${c} · ${classPhones(count, c)}` : `Class ${c}`}
+              label={count ? `${classText(c)} · ${classPhones(count, c)}` : classText(c)}
               on={value.classes.includes(c)}
               onPress={() => {
                 const classes = toggle(value.classes, c).sort((a, b) => a - b);
-                const keep = sectionsFor(count, classes);
                 onChange({
                   ...value,
                   classes,
-                  sections: value.sections.filter((s) => keep.includes(s)),
+                  sections: value.sections.filter((s) => classes.includes(s.class)),
                 });
               }}
             />
           ))}
         </View>
       </Field>
-      {sections.length > 1 ? (
-        <Field label="Sections" hint="None picked means every section.">
-          <View className="flex-row flex-wrap gap-2">
-            {sections.map((s) => (
-              <ToggleChip
-                key={s}
-                testID={`notice-text-section-${s}`}
-                label={`Section ${s}`}
-                on={value.sections.includes(s)}
-                onPress={() => onChange({ ...value, sections: toggle(value.sections, s).sort() })}
-              />
-            ))}
-          </View>
-        </Field>
-      ) : null}
+      {value.classes.map((c) => {
+        const names = sectionsFor(count, c);
+        if (names.length < 2) return null;
+        // No entries means every section, so show them all ticked; unticking leaves one out.
+        const picked = value.sections.filter((s) => s.class === c).map((s) => s.section);
+        const on = picked.length ? picked : names;
+        const toggleSection = (s: string) => {
+          const next = on.includes(s) ? on.filter((x) => x !== s) : [...on, s];
+          if (!next.length) return; // at least one section stays
+          const rest = value.sections.filter((x) => x.class !== c);
+          onChange({
+            ...value,
+            sections:
+              next.length === names.length
+                ? rest
+                : [...rest, ...next.map((section) => ({ class: c, section }))],
+          });
+        };
+        return (
+          <Field
+            key={c}
+            label={`${classText(c)} sections`}
+            hint="Untick a section to leave it out."
+          >
+            <View className="flex-row flex-wrap gap-2">
+              {names.map((s) => (
+                <ToggleChip
+                  key={s}
+                  testID={`notice-text-section-${c}-${s}`}
+                  label={`Section ${s}`}
+                  on={on.includes(s)}
+                  onPress={() => toggleSection(s)}
+                />
+              ))}
+            </View>
+          </Field>
+        );
+      })}
       <Field label="Text message" error={error}>
         <Input
           value={value.message}
@@ -270,8 +295,8 @@ export function TextGuardiansDialog({
       {confirm ? (
         <View className="gap-2">
           <Text size="sm">
-            {`${plural(cost.withPhone, 'guardian')} in ${v.classes.map((c) => `Class ${c}`).join(', ')}${
-              v.sections.length ? ` (section ${v.sections.join(', ')})` : ''
+            {`${plural(cost.withPhone, 'guardian')} in ${v.classes.map(classText).join(', ')}${
+              v.sections.length ? ` (${sectionTags(v.sections)})` : ''
             } get this text. It uses ${plural(cost.credits, 'credit')}.`}
           </Text>
           <View className="bg-muted rounded-lg p-3">
