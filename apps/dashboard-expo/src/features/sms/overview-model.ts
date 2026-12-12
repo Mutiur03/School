@@ -370,7 +370,7 @@ export function timeLabel(iso: string): string {
 
 /** The day before a YYYY-MM-DD date, for the Yesterday filter. */
 export function dayBefore(ymd: string): string {
-  const [y, m, d] = ymd.split('-').map(Number);
+  const [y = 0, m = 1, d = 1] = ymd.split('-').map(Number);
   return ymdLocal(new Date(y, m - 1, d - 1));
 }
 
