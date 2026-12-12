@@ -1,5 +1,6 @@
 import { denied, describeHttp, run, setupWorld, teardownWorld } from '../../test/http-world.js';
 import type { World } from '../../test/http-world.js';
+import { FIXTURE_YEAR } from '../../test/two-schools.fixture.js';
 
 describeHttp('dashboard (http)', () => {
   let w: World;
@@ -14,6 +15,7 @@ describeHttp('dashboard (http)', () => {
     await run(w, [
       ...denied('get', '/api/dashboard/overview'),
       ...denied('get', '/api/dashboard/attendance-summary'),
+      ...denied('get', '/api/dashboard/attention'),
     ]);
   });
 
@@ -73,5 +75,25 @@ describeHttp('dashboard (http)', () => {
         expect: 400,
       },
     ]);
+  });
+
+  test('attention: today in Dhaka, own school only', async () => {
+    const { bodies } = await run(w, [
+      { method: 'get', path: '/api/dashboard/attention', as: 'adminA', expect: 200 },
+      { method: 'get', path: '/api/dashboard/attention', as: 'adminB', host: 'b', expect: 200 },
+    ]);
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
+    const thisYear = Number(today.slice(0, 4)) === FIXTURE_YEAR;
+    for (const { data } of bodies) {
+      // each fixture school has one student in class 6A and no attendance yet
+      expect(data).toEqual({
+        date: today,
+        holiday: null,
+        attendance: thisYear
+          ? { classes: 1, marked: 0, missing: [{ level: 6, section: 'A' }] }
+          : { classes: 0, marked: 0, missing: [] },
+        galleryPending: 0,
+      });
+    }
   });
 });
