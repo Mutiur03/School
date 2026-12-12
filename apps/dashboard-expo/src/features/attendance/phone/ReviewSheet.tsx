@@ -1,6 +1,11 @@
-/** "Review before saving" sheet: counts, the students it lists, SMS cost, then Save & send SMS. */
+/**
+ * "Review before saving": counts, the students it lists, SMS cost, then Save & send SMS.
+ * A bottom sheet on phones; `asDialog` shows the same content as a centred dialog on tablets
+ * and laptops.
+ */
 import { ScrollView, View } from 'react-native';
 import { Button } from '@/components/ui/Button';
+import { Dialog } from '@/components/ui/Dialog';
 import { Icon } from '@/components/ui/Icon';
 import { Loader2, MessageSquare, Send } from '@/components/ui/icons';
 import { Text } from '@/components/ui/Text';
@@ -34,6 +39,7 @@ export function ReviewSheet({
   saving,
   canSave,
   onConfirm,
+  asDialog = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -48,9 +54,10 @@ export function ReviewSheet({
   saving: boolean;
   canSave: boolean;
   onConfirm: () => void;
+  asDialog?: boolean;
 }) {
-  return (
-    <Sheet open={open} onClose={onClose} title={title} subtitle={subtitle} testID="att-review">
+  const content = (
+    <>
       <View className="flex-row gap-2">
         {tiles.map((t) => (
           <View key={t.label} className={cn('flex-1 rounded-xl px-3 py-2', TILE[t.tone].box)}>
@@ -98,17 +105,53 @@ export function ReviewSheet({
           </Text>
         </View>
       ) : null}
+    </>
+  );
+  const back = (
+    <Button
+      variant="outline"
+      size="lg"
+      label="Back"
+      onPress={onClose}
+      className={asDialog ? undefined : 'h-12'}
+    />
+  );
+  const confirm = (
+    <Button
+      testID="att-review-save"
+      size="lg"
+      className={asDialog ? undefined : 'h-12 flex-1'}
+      icon={saving ? Loader2 : Send}
+      label={saving ? 'Saving…' : 'Save & send SMS'}
+      disabled={saving || !canSave}
+      onPress={onConfirm}
+    />
+  );
+  if (asDialog)
+    return (
+      <Dialog
+        open={open}
+        onClose={onClose}
+        title={title}
+        description={subtitle}
+        size="md"
+        testID="att-review"
+        footer={
+          <>
+            {back}
+            {confirm}
+          </>
+        }
+      >
+        {content}
+      </Dialog>
+    );
+  return (
+    <Sheet open={open} onClose={onClose} title={title} subtitle={subtitle} testID="att-review">
+      {content}
       <View className="flex-row gap-2.5 pt-1">
-        <Button variant="outline" size="lg" label="Back" onPress={onClose} className="h-12" />
-        <Button
-          testID="att-review-save"
-          size="lg"
-          className="h-12 flex-1"
-          icon={saving ? Loader2 : Send}
-          label={saving ? 'Saving…' : 'Save & send SMS'}
-          disabled={saving || !canSave}
-          onPress={onConfirm}
-        />
+        {back}
+        {confirm}
       </View>
     </Sheet>
   );

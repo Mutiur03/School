@@ -11,6 +11,7 @@ import { Text } from '@/components/ui/Text';
 import type { AttendanceStatus, AttendanceStudent } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { markCell, recordedStatus, type LocalEdits } from '../model';
+import { useWebKeys } from '../wide/useWebKeys';
 
 export function RollCall({
   queue,
@@ -19,6 +20,7 @@ export function RollCall({
   setEdits,
   day,
   onFinish,
+  keys = false,
 }: {
   /** Markable students in list order (see `rollCallQueue`). */
   queue: readonly AttendanceStudent[];
@@ -28,6 +30,8 @@ export function RollCall({
   day: number;
   /** "Back to list" from the done state. */
   onFinish: () => void;
+  /** Laptops: P marks present, A absent, U undoes (web only). */
+  keys?: boolean;
 }) {
   const firstOpen = useMemo(() => {
     const i = queue.findIndex((s) => recordedStatus(edits, saved, s.id, day) === null);
@@ -63,6 +67,16 @@ export function RollCall({
     setEdits(last.edits);
     setIndex(last.index);
   };
+
+  useWebKeys(keys, ({ key, ctrl }) => {
+    if (ctrl) return false;
+    const k = key.toLowerCase();
+    if (k === 'p' && current) mark('present');
+    else if (k === 'a' && current) mark('absent');
+    else if (k === 'u' && history.length) undo();
+    else return false;
+    return true;
+  });
 
   if (done) {
     return (
@@ -145,6 +159,11 @@ export function RollCall({
         />
         <Button variant="ghost" label="Skip" onPress={skip} testID="att-rc-skip" />
       </View>
+      {keys ? (
+        <Text size="xs" color="mutedForeground" className="text-center">
+          Keys: P present · A absent · U undo
+        </Text>
+      ) : null}
       {next.length ? (
         <View className="gap-1.5">
           <Text size="xs" caps weight="semibold" color="mutedForeground">
