@@ -64,12 +64,15 @@ src/navigation            admin menu (mirrors dashboard Sidebar), role routes, R
 src/components/{ui,layout} shadcn-style primitives, lucide icons and the responsive shell
 ```
 
-Responsive behaviour (`src/hooks/useBreakpoint.ts`), mirroring the web dashboard's `md:` split:
+Responsive behaviour (`src/hooks/nav-layout.ts`, `src/hooks/useBreakpoint.ts`):
 
-| Width    | Navigation                                                                                                                                                | Navbar                                                                |
-| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| >= 768px | Persistent 250px sidebar, same sections/groups/order as the web                                                                                           | "Admin" + active school, Power -> popover menu                        |
-| < 768px  | Menu button -> left drawer with the full role menu (school header, role badge, menu search for admin, account row); bottom tabs for the role's main pages | Menu button, page title + school name, account avatar -> bottom sheet |
+| Width      | Navigation                                                                                                                                                                          | Navbar                                                                 |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| >= 1024px  | 250px full-height sidebar (school header, role badge, menu search for admin, account row), same sections/groups/order as the web; collapses to the icon rail, remembered per school | Section / dropdown above the page title, avatar + name -> popover menu |
+| 768-1023px | 72px icon rail; its expand button or a dropdown's icon opens the drawer over the page                                                                                               | Section / dropdown above the page title, avatar -> popover menu        |
+| < 768px    | Menu button -> left drawer with the full role menu (school header, role badge, menu search for admin, account row); bottom tabs for the role's main pages                           | Menu button, page title + school name, account avatar -> bottom sheet  |
+
+Menu rows are 44px on touch screens (native, and web with a coarse pointer).
 
 Page padding (16/24/32px at `sm`/`lg`) and grids (`lg:grid-cols-3/2`) follow the web pages.
 Previews: `/?state=loading|error|empty` (Overview only; the Student List shows real states).
@@ -88,8 +91,8 @@ values in the installed `tailwindcss@4.3.3/theme.css`.
 | `src/index.css` `MixedFont` (Outfit + SolaimanLipi)                 | `font-*` classes + `useFonts` in `app/_layout.tsx`                    | Outfit 400/500/600/700 via `@expo-google-fonts/outfit` (TTF, works on native)                                    |
 | Tailwind v4 `theme.css` (text scale, tracking, shadows)             | Tailwind text scale + `tailwind.palette.js`; `shadows` in `tokens.ts` | text-xs...2xl sizes/line-heights, `tracking-wider`, `shadow-xs/sm`                                               |
 | `components.json` (`iconLibrary: lucide`)                           | `src/components/ui/icons.ts` (lucide-react-native)                    | Same icons, same names as the web imports (per-icon deep imports)                                                |
-| `src/App.tsx` (layout shell)                                        | `src/components/layout/AppShell.tsx`                                  | Navbar on top, 250px sidebar below at >= 768px                                                                   |
-| `src/components/Navbar.tsx`                                         | `src/components/layout/Navbar.tsx`, `UserMenu.tsx`                    | 56px bar, `bg-sidebar border-b`, "Admin" title, Power button                                                     |
+| `src/App.tsx` (layout shell)                                        | `src/components/layout/AppShell.tsx`, `NavRail.tsx`                   | Sidebar (>= 1024px) or icon rail (768-1023px) full height, navbar beside it                                      |
+| `src/components/Navbar.tsx`                                         | `src/components/layout/Navbar.tsx`, `UserMenu.tsx`                    | `bg-sidebar border-b`; page title and account avatar in place of the "Admin" title and Power button              |
 | `src/components/Sidebar.tsx` (`adminRoutes`)                        | `src/navigation/nav-items.ts`, `layout/Sidebar.tsx`                   | Labels, order, sections, dropdown groups, icons, active/hover/open styles, child-list rail                       |
 | `src/pages/Admin/Dashboard.tsx`                                     | `app/(dashboard)/index.tsx`                                           | Header + quick actions, KPI strip, Attendance chart + range toggle, Exams, notices, events, skeleton, error card |
 | `src/pages/Admin/StudentList.tsx`                                   | `app/(dashboard)/students.tsx`                                        | Title + Session select, summary, More/Add student, table header/rows, avatar, inactive badge                     |
@@ -109,8 +112,10 @@ active icon: Reanimated on native (`TabIndicator.tsx`), a CSS transform transiti
 motion. Tabs are 64px tall with `role="tab"`, selected state and pressed feedback
 (`active:scale-95 opacity-70`).
 
-Deliberate differences: phones keep bottom tabs next to the burger drawer, and the drawer has a
-menu search (admin) and the account row; the navbar shows the active school (tenant branding); System status is an Expo-only page;
+Deliberate differences: phones keep bottom tabs next to the burger drawer; the drawer and the
+sidebar have a menu search (admin) and the account row; the school (tenant branding) sits in the
+drawer, sidebar and rail headers, and the navbar shows the current page instead of the role;
+portrait tablets get the icon rail; System status is an Expo-only page;
 table headers sort on wide screens (the web's column-header sort menus); header filter menus
 are toolbar filters.
 
@@ -299,7 +304,7 @@ so it installs next to the staging app (different id) and a newer dev APK instal
 **Staging APK** uses the staging keystore, so it upgrades the installed staging app. A debug-signed
 APK never will: Android refuses the signature change.
 
-Check which update a phone runs: the account menu (Power button) shows `v<version> · built-in` or
+Check which update a phone runs: the account menu (avatar) shows `v<version> · built-in` or
 the update id and publish date.
 
 ### CI (GitHub Actions)
@@ -517,7 +522,7 @@ school selection are **not** verified yet.
   from before them cannot take newer OTAs: install the new preview APK.
 - Visual gaps vs the web dashboard: no Bangla font (SolaimanLipi ships only as woff2, which
   native cannot load), chart has no tooltip/active dot, sidebar/dropdown have no framer-motion
-  animations, no collapsed 64px sidebar mode, dark mode not enabled (same as web). Header sort is
+  animations, the collapsed mode is a 72px icon rail (web: 64px), dark mode not enabled (same as web). Header sort is
   wide-screen only (phones show cards). Inline PDF previews are web-only. Every native PDF View
   goes through `src/lib/files/open-pdf.native.ts`: Android opens the device's PDF viewer
   (ACTION_VIEW on a content:// URI with a read grant), falling back to the share sheet with a toast

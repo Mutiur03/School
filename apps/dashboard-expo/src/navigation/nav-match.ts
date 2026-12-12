@@ -71,3 +71,39 @@ export function searchNav(entries: readonly NavEntry[], query: string): NavSearc
   }
   return hits;
 }
+
+/**
+ * Where the current page sits in the menu, for the line above the page title in the wide navbar:
+ * "Section / Dropdown" for a dropdown child, the section for a top-level link, null when the page
+ * is not in the menu or has no section. Sections are set on the first entry of each section only,
+ * so the last one seen applies.
+ */
+export function crumbForPath(
+  pathname: string,
+  entries: readonly NavEntry[],
+  homeHref: NavHref,
+): string | null {
+  let section: string | null = null;
+  for (const entry of entries) {
+    if (entry.section) section = entry.section;
+    if (entry.items?.some((item) => isActive(pathname, item.href))) {
+      return section ? `${section} / ${entry.label}` : entry.label;
+    }
+    if (!entry.items && isActive(pathname, entry.href, entry.href === homeHref)) return section;
+  }
+  return null;
+}
+
+export type RailItem = { kind: 'entry'; entry: NavEntry } | { kind: 'divider'; id: string };
+
+/** Top-level entries for the icon rail, with a divider where a new section starts. */
+export function railItems(entries: readonly NavEntry[]): RailItem[] {
+  const out: RailItem[] = [];
+  entries.forEach((entry, i) => {
+    if (i > 0 && entry.section && entry.section !== entries[i - 1]?.section) {
+      out.push({ kind: 'divider', id: `divider-${entry.id}` });
+    }
+    out.push({ kind: 'entry', entry });
+  });
+  return out;
+}

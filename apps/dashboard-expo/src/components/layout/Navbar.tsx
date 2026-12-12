@@ -1,48 +1,23 @@
 /**
- * Port of dashboard/src/components/Navbar.tsx: sticky `h-[3.5rem] bg-sidebar border-b px-3 sm:px-5`,
- * role title on the left ("Admin", `text-lg sm:text-xl font-semibold`), Power button on the right
- * (`bg-popover rounded-full p-2`, scaled 0.8).
+ * Navbar. The web dashboard's (dashboard/src/components/Navbar.tsx) shows the role title and a
+ * Power button; the Expo app shows the current page instead, and the school lives in the drawer,
+ * sidebar and rail headers (tenant branding requirement).
  *
- * Expo differences (deliberate):
- *  - the active school is shown next to the role title (tenant branding requirement); the web
- *    navbar has no school identity because each school has its own dashboard deployment;
- *  - phones (`compact`): menu button that opens the drawer (MobileDrawer), then the current
- *    page's title with the school name under it, and an account avatar on the right in place of
- *    the Power button. The role is shown in the drawer header instead.
+ *  - phones (`compact`, < 768px): menu button that opens the drawer (MobileDrawer), the current
+ *    page's title with the school name under it, and an account avatar.
+ *  - tablets and laptops: 64px bar beside the sidebar or rail (its border lines up with their
+ *    headers): the menu section / dropdown above the page title, and the account button, with
+ *    the user's name from 1024px.
  */
-import { Link, usePathname } from 'expo-router';
-import { Image, Pressable, View } from 'react-native';
+import { usePathname } from 'expo-router';
+import { Pressable, View } from 'react-native';
 import { Icon } from '@/components/ui/Icon';
 import { Menu } from '@/components/ui/icons';
 import { Text } from '@/components/ui/Text';
-import { useGuardedNavigate } from '@/navigation/LeaveGuard';
 import { useNav } from '@/navigation/nav-context';
-import { titleForPath } from '@/navigation/nav-items';
+import { crumbForPath, titleForPath } from '@/navigation/nav-items';
 import { useTenant } from '@/tenant/TenantProvider';
 import { UserMenu } from './UserMenu';
-
-function SchoolIdentity() {
-  const { branding } = useTenant();
-  return (
-    <View
-      className="min-w-0 shrink flex-row items-center gap-2"
-      accessibilityLabel={`Active school: ${branding.displayName}`}
-      testID="school-identity"
-    >
-      <View className="bg-border h-5 w-px" />
-      {branding.logoUrl ? (
-        <Image
-          source={{ uri: branding.logoUrl }}
-          accessibilityIgnoresInvertColors
-          className="h-6 w-6 rounded"
-        />
-      ) : null}
-      <Text size="sm" weight="medium" color="mutedForeground" numberOfLines={1} className="shrink">
-        {branding.displayName}
-      </Text>
-    </View>
-  );
-}
 
 function CompactNavbar({ menuOpen, onOpenMenu }: { menuOpen: boolean; onOpenMenu: () => void }) {
   const { title, entries, homeHref } = useNav();
@@ -81,43 +56,56 @@ function CompactNavbar({ menuOpen, onOpenMenu }: { menuOpen: boolean; onOpenMenu
   );
 }
 
+/**
+ * Tablet and laptop navbar, over the page column only (the sidebar or rail runs full height
+ * beside it): where the page sits in the menu, the page title, and the account button.
+ */
+function WideNavbar({ showName }: { showName: boolean }) {
+  const { title, entries, homeHref } = useNav();
+  const pathname = usePathname();
+  const pageTitle = titleForPath(pathname, entries, homeHref) ?? title;
+  const crumb = crumbForPath(pathname, entries, homeHref);
+  return (
+    <View
+      testID="navbar"
+      className="border-border bg-sidebar z-[3] h-16 flex-row items-center gap-3 border-b pl-6 pr-4"
+    >
+      <View
+        className="min-w-0 flex-1"
+        accessibilityLabel={crumb ? `${pageTitle}, ${crumb}` : pageTitle}
+        testID="navbar-title"
+      >
+        {crumb ? (
+          <Text size="xs" color="mutedForeground" numberOfLines={1}>
+            {crumb}
+          </Text>
+        ) : null}
+        <Text
+          weight="semibold"
+          numberOfLines={1}
+          accessibilityRole="header"
+          className="text-[19px] leading-6"
+        >
+          {pageTitle}
+        </Text>
+      </View>
+      <UserMenu placement="dropdown" trigger={showName ? 'pill' : 'avatar'} />
+    </View>
+  );
+}
+
 export function Navbar({
   compact,
   menuOpen = false,
   onOpenMenu,
+  showName = true,
 }: {
   compact: boolean;
   menuOpen?: boolean;
   onOpenMenu?: () => void;
+  /** Wide navbar only: the user's name beside the avatar (>= 1024px). */
+  showName?: boolean;
 }) {
-  const { title, homeHref } = useNav();
-  const navigate = useGuardedNavigate();
   if (compact) return <CompactNavbar menuOpen={menuOpen} onOpenMenu={onOpenMenu ?? (() => {})} />;
-  return (
-    <View
-      testID="navbar"
-      className="border-border bg-sidebar z-[3] h-14 flex-row items-center justify-between gap-2 border-b px-3 sm:px-5"
-    >
-      <View className="min-w-0 shrink flex-row items-center gap-3">
-        <Link
-          href={homeHref}
-          accessibilityRole="link"
-          testID="navbar-home"
-          onPress={(e) => {
-            e.preventDefault();
-            navigate(homeHref);
-          }}
-        >
-          <Text weight="semibold" numberOfLines={1} className="text-lg sm:text-xl">
-            {title}
-          </Text>
-        </Link>
-        <SchoolIdentity />
-      </View>
-      <UserMenu placement="dropdown" />
-      {/* Web's sidebar starts 1px up and covers this border, so the sidebar runs into the
-          navbar seamlessly; RN web can't stack the sidebar over the navbar, so mask it here. */}
-      <View pointerEvents="none" className="bg-sidebar absolute -bottom-px left-0 h-px w-[249px]" />
-    </View>
-  );
+  return <WideNavbar showName={showName} />;
 }
