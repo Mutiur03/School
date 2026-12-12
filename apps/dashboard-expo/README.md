@@ -74,6 +74,9 @@ Responsive behaviour (`src/hooks/nav-layout.ts`, `src/hooks/useBreakpoint.ts`):
 
 Menu rows are 44px on touch screens (native, and web with a coarse pointer).
 
+Phones (shorter screen side under 600dp) are held in portrait by `src/boot/orientation.ts`;
+tablets rotate. Adding it needed a new native build (`expo-screen-orientation`).
+
 Page padding (16/24/32px at `sm`/`lg`) and grids (`lg:grid-cols-3/2`) follow the web pages.
 Previews: `/?state=loading|error|empty` (Overview only; the Student List shows real states).
 

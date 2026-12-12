@@ -1,5 +1,7 @@
 // First: holds the native splash from module load until the first real screen renders.
 import '@/boot/splash';
+// Phones are held in portrait; tablets rotate.
+import '@/boot/orientation';
 import '../global.css';
 // Web: registers the browser Back/Forward interceptor before the router's own listener.
 import '@/navigation/web-back-guard';
