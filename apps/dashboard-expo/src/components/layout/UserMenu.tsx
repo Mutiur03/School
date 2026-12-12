@@ -40,6 +40,7 @@ import { useSession } from '@/session/ApiProvider';
 import { useTenant } from '@/tenant/TenantProvider';
 import { cn } from '@/lib/utils';
 import { useTheme } from '@/theme/ThemeProvider';
+import { userMenuPosition, type UserMenuPlacement } from './user-menu-position';
 
 const sessionsHref = (role: string | undefined, platform: boolean) =>
   platform
@@ -91,7 +92,7 @@ export function UserMenu({
   trigger = 'power',
   anchorLeft = 12,
 }: {
-  placement: 'dropdown' | 'dropup' | 'sheet';
+  placement: UserMenuPlacement;
   /** power: round Power button. avatar: round account button (navbars, icon rail).
    *  pill: avatar with the user's name (laptop navbar).
    *  row: full-width account row with name and role (drawer and sidebar footer). */
@@ -213,16 +214,11 @@ export function UserMenu({
           testID="user-menu"
           className={cn(
             'border-border bg-popover absolute rounded-xl border p-1',
-            placement === 'sheet' ? 'bottom-0 left-0 right-0 rounded-b-none' : 'w-64',
-            placement === 'dropdown' && 'right-4',
+            placement === 'sheet' ? 'rounded-b-none' : 'w-64',
           )}
           style={{
             boxShadow: shadows.popover,
-            paddingBottom: placement === 'sheet' ? 16 + insets.bottom : undefined,
-            // Just under the 64px wide navbar / just above the 68px sidebar footer.
-            top: placement === 'dropdown' ? 60 + insets.top : undefined,
-            bottom: placement === 'dropup' ? 72 + insets.bottom : undefined,
-            left: placement === 'dropup' ? anchorLeft : undefined,
+            ...userMenuPosition(placement, insets, anchorLeft),
           }}
         >
           <View className="border-border mb-1 border-b p-2">
