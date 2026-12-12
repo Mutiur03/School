@@ -10,11 +10,20 @@ jest.unstable_mockModule('@/utils/requireSchoolId.js', () => ({ requireSchoolId:
 jest.unstable_mockModule('../marksheets/cache/marksheet-cache.service.js', () => ({
   MarksheetCacheService: class {},
 }));
+jest.unstable_mockModule('../school-classes/school-classes.service.js', () => ({
+  SchoolClassesService: class {},
+}));
 const { LevelService } = await import('./level.service.js');
 
 const existing = { id: 1, class_name: 6, section: 'A', year: 2026, teacher_id: 10 };
 const cache = { invalidateForClassSection: jest.fn<Fn>().mockResolvedValue(undefined) };
-const service = new LevelService(cache as any);
+// School class list: passes sections through (canonical spelling = input).
+const schoolClasses = {
+  checkSection: async (_s: number, _c: number, section?: string | null) => section ?? '',
+  checkSections: async (_s: number, slots: { section?: string | null }[]) =>
+    slots.map((x) => x.section ?? ''),
+};
+const service = new LevelService(cache as any, schoolClasses as any);
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -66,4 +75,12 @@ test('a cache failure does not fail the write', async () => {
   cache.invalidateForClassSection.mockRejectedValueOnce(new Error('redis down'));
   jest.spyOn(console, 'warn').mockImplementation(() => undefined);
   await expect(service.updateLevel(1, {})).resolves.toBeDefined();
+});
+
+test('addLevel stores the section as the school spells it', async () => {
+  const svc = new LevelService(cache as any, { checkSection: async () => 'Rose' } as any);
+  await svc.addLevel({ class_name: 0, section: 'rose', year: 2026, teacher_id: 11 } as any);
+  expect(db.levels.create).toHaveBeenCalledWith({
+    data: { class_name: 0, section: 'Rose', year: 2026, teacher_id: 11 },
+  });
 });

@@ -5,6 +5,7 @@
  * confirm (it also deletes the voucher and makes the fees due again) and can't be sent twice.
  * Live data: GET /api/fee-receipts, GET /api/fee-receipts/:id/pdf, DELETE /api/fee-receipts/:id.
  */
+import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { View, Platform } from 'react-native';
@@ -44,18 +45,19 @@ const accountLabel = (r: FeeReceiptListItem) =>
 
 export function FeeReceiptsScreen() {
   const { fees } = useApi();
+  const { label } = useSchoolClasses();
   const key = useFinanceKey();
   const toast = useToast();
   const flight = useSingleFlight();
   const [from, setFrom] = useState(monthStartYmd());
   const [to, setTo] = useState(todayYmd());
-  const [cls, setCls] = useState(0);
+  const [cls, setCls] = useState<number | null>(null);
   const [receiptNo, setReceiptNo] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<FeeReceiptListItem | null>(null);
   const filters = {
     from: from.length === 10 ? from : undefined,
     to: to.length === 10 ? to : undefined,
-    class: cls || undefined,
+    class: cls ?? undefined,
     receipt_no: receiptNo ? Number(receiptNo) : undefined,
   };
   const q = useQuery({
@@ -150,7 +152,7 @@ export function FeeReceiptsScreen() {
       key: 'class',
       label: 'Class',
       className: 'w-28',
-      render: (r) => <Text size="sm">{`${r.class}-${r.section} · ${r.roll}`}</Text>,
+      render: (r) => <Text size="sm">{`${label(r.class, r.section)} · ${r.roll}`}</Text>,
     },
     {
       key: 'account',
@@ -217,7 +219,7 @@ export function FeeReceiptsScreen() {
                     numberOfLines={1}
                   >{`#${r.receipt_no} · ${r.student?.name ?? '—'}`}</Text>
                   <Text size="xs" color="mutedForeground" numberOfLines={1}>
-                    {`${formatDay(r.date)} · ${r.class}-${r.section} · ${r.roll} · ${accountLabel(r)}`}
+                    {`${formatDay(r.date)} · ${label(r.class, r.section)} · ${r.roll} · ${accountLabel(r)}`}
                   </Text>
                 </View>
                 <Money value={r.total} weight="semibold" />

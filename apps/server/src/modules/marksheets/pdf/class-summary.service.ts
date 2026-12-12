@@ -1,4 +1,5 @@
 import PDFDocument from 'pdfkit';
+import { defaultClassName } from '@school/shared-schemas';
 import fs from 'fs';
 import {
   ConflictException,
@@ -85,14 +86,6 @@ type ColSpan = {
   widths: number[];
 };
 
-const CLASS_NAMES: Record<string, string> = {
-  '6': 'Six',
-  '7': 'Seven',
-  '8': 'Eight',
-  '9': 'Nine',
-  '10': 'Ten',
-};
-
 /** US Legal portrait in PDF points; landscape is applied via layout. */
 const LEGAL_SIZE = 'LEGAL';
 const PAGE_MARGIN = 14;
@@ -125,7 +118,7 @@ function registerSummaryFonts(doc: any) {
 }
 
 function classText(classNum: number | string): string {
-  return CLASS_NAMES[String(classNum)] || String(classNum);
+  return defaultClassName(Number(classNum));
 }
 
 function gradeForRow(row: any, classNum: number, fourthSubjectId: number | null) {

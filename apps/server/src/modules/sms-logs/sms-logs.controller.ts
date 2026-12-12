@@ -10,6 +10,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { Auth } from '../../common/auth.guard.js';
+import { Limit } from '../../common/throttle.js';
 import { CurrentUser } from '../../common/current-user.decorator.js';
 import type { AuthUser } from '../../common/current-user.decorator.js';
 import { smsSenderOf } from '../sms-sends/sms-sender.js';
@@ -21,14 +22,7 @@ import {
   SmsLogsQueryDto,
   UsageQueryDto,
 } from './dto/sms-logs.dto.js';
-import { SmsLogsService } from './sms-logs.service.js';
-
-/** Business-rule failures the shared service reports as plain Errors. */
-const BULK_RULE_ERRORS = [
-  'Please select at least one class.',
-  'Message content cannot be empty.',
-  'No students found in the selected classes.',
-];
+import { BULK_RULE_ERRORS, SmsLogsService } from './sms-logs.service.js';
 
 /** The shared service returns `{ status, body }`; non-2xx become exceptions, 2xx bodies are the data. */
 const unwrap = <R extends { status: number; body: unknown }>(result: R): R['body'] => {
@@ -68,11 +62,14 @@ export class SmsLogsController {
   }
 
   @Post('bulk-messages')
+  @Limit('sms')
   async sendBulk(@Body() dto: BulkSmsDto, @CurrentUser() user: AuthUser) {
     try {
       return await SmsLogsService.sendBulkSmsByClass(
         dto.classNames,
         dto.message,
+        undefined,
+        undefined,
         smsSenderOf(user),
       );
     } catch (error) {
@@ -85,6 +82,6 @@ export class SmsLogsController {
 
   @Get('recipient-counts')
   recipientCounts(@Query() query: RecipientCountQueryDto) {
-    return SmsLogsService.getStudentCountByClasses(query.classes);
+    return SmsLogsService.getStudentCountByClasses(query.classes, query.sections);
   }
 }

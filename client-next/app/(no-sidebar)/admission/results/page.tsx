@@ -1,5 +1,8 @@
 import Link from '@/components/Link';
 import AcademicYearSelect from './AcademicYearSelect';
+import { classFromLabel, classLabel } from '@school/shared-schemas';
+import { admissionClasses, getAdmissionData } from '@/queries/admission.queries';
+import { fetchSchoolConfig } from '@/queries/school.queries';
 import {
   AdmissionResult,
   getAdmissionResults,
@@ -18,8 +21,6 @@ export const metadata = {
   title: 'Admission Results',
 };
 
-const classes = ['6', '7', '8', '9'];
-
 const hasAnyList = (result: AdmissionResult) => {
   return Boolean(result.merit_list || result.waiting_list_1 || result.waiting_list_2);
 };
@@ -34,13 +35,24 @@ const getAvailableListsCount = (result: AdmissionResult) => {
 
 async function AdmissionResultList({ searchParams }: AdmissionResultsPageProps) {
   const resolvedSearchParams = await searchParams;
-  const [currentAdmissionYear, results] = await Promise.all([
+  const [currentAdmissionYear, results, admission, { classes: schoolClasses }] = await Promise.all([
     getCurrentAdmissionYear(),
     getAdmissionResults(),
+    getAdmissionData(),
+    fetchSchoolConfig(),
   ]);
   const admissionYear = getSelectedAdmissionYear(resolvedSearchParams?.year, currentAdmissionYear);
   const availableYears = getAvailableAdmissionYears(currentAdmissionYear);
   const yearResults = results.filter((result) => result.admission_year === admissionYear);
+  // Admitted classes, plus any class that has a result this year (class_list may have changed since).
+  const classes = [
+    ...new Set([
+      ...admissionClasses(admission),
+      ...yearResults.map((r) => classFromLabel(r.class_name)),
+    ]),
+  ]
+    .filter((c): c is number => c !== null)
+    .sort((a, b) => a - b);
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8">
@@ -81,7 +93,7 @@ async function AdmissionResultList({ searchParams }: AdmissionResultsPageProps) 
       {yearResults.length > 0 && (
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           {classes.map((classNum) => {
-            const result = yearResults.find((r) => r.class_name === classNum);
+            const result = yearResults.find((r) => classFromLabel(r.class_name) === classNum);
             const isAvailable = Boolean(result && hasAnyList(result));
 
             return (
@@ -103,7 +115,7 @@ async function AdmissionResultList({ searchParams }: AdmissionResultsPageProps) 
                           isAvailable ? 'text-white' : 'text-gray-700'
                         }`}
                       >
-                        Class {classNum}
+                        {classLabel(classNum)}
                       </h2>
                       <p
                         className={`mt-1 text-sm ${

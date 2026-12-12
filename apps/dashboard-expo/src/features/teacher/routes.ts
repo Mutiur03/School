@@ -41,6 +41,12 @@ export const TEACHER_LINKS = {
     webPath: '/teacher/result/view-marks',
     href: '/teacher/results',
   },
+  notices: {
+    id: 'notices',
+    label: 'Notices',
+    webPath: '/teacher/notices',
+    href: '/teacher/notices',
+  },
   settings: {
     id: 'settings',
     label: 'Settings',

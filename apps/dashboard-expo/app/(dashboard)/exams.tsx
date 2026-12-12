@@ -8,6 +8,8 @@
  * updateVisibility; DELETE deleteExam; routine PDF via GET presigned-url, POST
  * uploadRoutinePDF/:id, DELETE removeRoutinePDF/:id (file / document picker on every platform).
  */
+import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
+import { ALL_CLASSES } from '@/features/school-classes/model';
 import { saveFile } from '@/lib/files/save-file';
 import { pdfFileName } from '@/lib/files/pdf-name';
 import { fileUrl } from '@/features/student/components';
@@ -65,7 +67,6 @@ import {
   type ExamStatusFilter,
 } from '@/features/exams/model';
 import {
-  EXAM_CLASSES,
   examsOfYear,
   isQueueActive,
   yearEndGaps,
@@ -110,6 +111,7 @@ export default function ExamsScreen() {
   const { resolution } = useTenant();
   const [year, setYear] = useState(CURRENT_YEAR);
   const [status, setStatus] = useState<ExamStatusFilter>('all');
+  const { classes, classOptions, label } = useSchoolClasses();
   const [cls, setCls] = useState<number | null>(null);
   const [search, setSearch] = useState('');
   const [form, setForm] = useState<ExamFormValues | null>(null);
@@ -351,7 +353,7 @@ export default function ExamsScreen() {
             {e.exam_name}
           </Text>
           <Text size="xs" color="mutedForeground" numberOfLines={1}>
-            {classList(e.levels)}
+            {classList(e.levels, label)}
           </Text>
         </Pressable>
       ),
@@ -443,7 +445,7 @@ export default function ExamsScreen() {
         <>
           {gaps.length > 0 ? (
             <Notice title="Missing year-end exam">
-              {`${classList(gaps)} ${gaps.length === 1 ? 'has' : 'have'} exams in ${year} but no year-end exam. Pass/fail and promotion need one.`}
+              {`${classList(gaps, label)} ${gaps.length === 1 ? 'has' : 'have'} exams in ${year} but no year-end exam. Pass/fail and promotion need one.`}
             </Notice>
           ) : null}
           {yearExams.length > 0 ? (
@@ -496,12 +498,9 @@ export default function ExamsScreen() {
             />
             <Select
               label="Class"
-              value={cls ?? 0}
-              options={[
-                { value: 0, label: 'All classes' },
-                ...EXAM_CLASSES.map((c) => ({ value: c as number, label: `Class ${c}` })),
-              ]}
-              onChange={(c) => setCls(c || null)}
+              value={cls ?? ALL_CLASSES}
+              options={[{ value: ALL_CLASSES, label: 'All classes' }, ...classOptions]}
+              onChange={(c) => setCls(c === ALL_CLASSES ? null : c)}
             />
             <View className="min-w-[200px] flex-1">
               <SearchInput
@@ -555,7 +554,7 @@ export default function ExamsScreen() {
                     numberOfLines={1}
                     className="min-w-0 flex-1"
                   >
-                    {classList(e.levels)}
+                    {classList(e.levels, label)}
                   </Text>
                   {actions(e)}
                 </View>
@@ -634,10 +633,10 @@ export default function ExamsScreen() {
             </FieldRow>
             <Field label="Classes" required error={errors.levels}>
               <View className="flex-row flex-wrap gap-x-5 gap-y-2">
-                {EXAM_CLASSES.map((c) => (
+                {classes.map((c) => (
                   <Checkbox
                     key={c}
-                    label={`Class ${c}`}
+                    label={label(c)}
                     checked={form.levels.includes(c)}
                     onChange={() => setForm({ ...form, levels: toggleLevel(form.levels, c) })}
                     testID={`exam-class-${c}`}
@@ -717,7 +716,9 @@ export default function ExamsScreen() {
                   className="border-border gap-2 border-b py-2 last:border-b-0 sm:flex-row sm:items-center"
                 >
                   <View className="min-w-0 sm:flex-1">
-                    <Text size="sm" weight="medium">{`Class ${c}`}</Text>
+                    <Text size="sm" weight="medium">
+                      {label(c)}
+                    </Text>
                     <Text size="xs" color="mutedForeground" numberOfLines={1}>
                       {file ? file.file_name : 'No PDF uploaded'}
                     </Text>
@@ -781,7 +782,7 @@ export default function ExamsScreen() {
           resultRemove && resultDelete.mutate({ id: resultRemove.exam.id, cls: resultRemove.cls })
         }
         confirmLabel="Delete result PDF"
-        message={`Delete ${resultRemove?.fileName ?? 'this result PDF'} for Class ${resultRemove?.cls ?? ''} from ${resultRemove?.exam.exam_name ?? 'this exam'}?`}
+        message={`Delete ${resultRemove?.fileName ?? 'this result PDF'} for ${resultRemove ? label(resultRemove.cls) : 'this class'} from ${resultRemove?.exam.exam_name ?? 'this exam'}?`}
       />
       <ConfirmDialog
         open={routineRemove !== null}

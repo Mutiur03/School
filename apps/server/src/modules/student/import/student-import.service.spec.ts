@@ -15,7 +15,14 @@ jest.unstable_mockModule('@/utils/email.service.js', () => ({
   default: { sendEmailWithAttachment: async () => undefined },
 }));
 const { StudentImportService } = await import('./student-import.service.js');
-const service = new StudentImportService(db as unknown as PrismaClient);
+// School class list: passes sections through (canonical spelling = input).
+const schoolClasses = {
+  checkSection: async (_s: number, _c: number, section?: string | null) => section ?? '',
+  checkSections: async (_s: number, slots: { section?: string | null }[]) =>
+    slots.map((x) => x.section ?? ''),
+  findAll: async () => [6, 7, 8, 9, 10].map((c) => ({ class: c, sections: ['A', 'B'] })),
+};
+const service = new StudentImportService(db as unknown as PrismaClient, schoolClasses as any);
 
 const row = (roll: number) =>
   ({

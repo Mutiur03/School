@@ -1,5 +1,6 @@
+import { ClassNumber } from '../../../../common/query.dto.js';
 import { Transform, Type } from 'class-transformer';
-import { IsBoolean, IsInt, IsNotEmpty, IsOptional, IsString, Max, Min } from 'class-validator';
+import { IsBoolean, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
 
 /** ?year&month(1–12)&level&section[&inline] */
 export class AttendanceSheetQueryDto {
@@ -14,13 +15,10 @@ export class AttendanceSheetQueryDto {
   @Max(12)
   month!: number;
 
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
+  @ClassNumber()
   level!: number;
 
   @IsString()
-  @IsNotEmpty()
   section!: string;
 
   /** true = render in the request, false = Bull queue + poll; omitted = server default. */

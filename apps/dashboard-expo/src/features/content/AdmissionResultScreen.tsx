@@ -1,12 +1,14 @@
 /**
  * Admission results, replicating dashboard/src/pages/Admin/AdmissionResult.tsx: per year, one row
- * per class (6–9) with the 1st Result List and two waiting lists as PDFs, upload / edit (pick any
+ * per admission class (the settings' class list) with the 1st Result List and two waiting lists as PDFs, upload / edit (pick any
  * of the three PDFs) and delete.
  * Live data: GET/POST/PATCH/DELETE /api/admission-results, POST /api/admission-results/upload-urls
  * (presigned direct upload to R2; the server re-checks each key belongs to this school). Files
  * over 50 MB go up in 10 MB parts (multipart/sign-part + complete), as on the web; the save
  * button shows the progress.
  */
+import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
+import { classFromLabel } from '@school/shared-schemas';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -38,7 +40,7 @@ import { useApi } from '@/session/ApiProvider';
 import { privateQueryKey } from '@/tenant/query-keys';
 import { useTenant } from '@/tenant/TenantProvider';
 import {
-  ADMISSION_RESULT_CLASSES,
+  admissionClasses,
   admissionResultRows,
   admissionResultSummary,
   dateTimeOf,
@@ -57,6 +59,7 @@ export function AdmissionResultScreen() {
   const { admission } = useApi();
   const { resolution } = useTenant();
   const toast = useToast();
+  const { classes: schoolClasses, label } = useSchoolClasses();
   const [picked, setPicked] = useState<number | null>(null);
   const [form, setForm] = useState<ResultForm | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AdmissionResultRow | null>(null);
@@ -72,7 +75,15 @@ export function AdmissionResultScreen() {
   const all = q.data ?? [];
   const base = settings.data?.year ?? new Date().getFullYear();
   const year = picked ?? base;
-  const rows = admissionResultRows(all, year);
+  const classes = admissionClasses(settings.data?.values.class_list ?? '', schoolClasses).map(
+    String,
+  );
+  const rows = admissionResultRows(all, year, classes);
+  /** Stored class names are class numbers ("6"); anything else is shown as is. */
+  const classText = (c: string) => {
+    const n = classFromLabel(c);
+    return n === null ? c : label(n);
+  };
 
   const [progress, setProgress] = useState<string | null>(null);
   const save = useAdminMutation({
@@ -160,13 +171,13 @@ export function AdmissionResultScreen() {
       <View className="flex-row gap-0.5">
         <ActionButton
           icon={Pencil}
-          label={`Edit class ${r.cls} result`}
+          label={`Edit ${classText(r.cls)} result`}
           tone="emerald"
           onPress={() => openForm(r.cls, r.result)}
         />
         <ActionButton
           icon={Trash2}
-          label={`Delete class ${r.cls} result`}
+          label={`Delete ${classText(r.cls)} result`}
           tone="red"
           onPress={() => setDeleteTarget(r.result)}
         />
@@ -185,7 +196,7 @@ export function AdmissionResultScreen() {
       key: 'class',
       label: 'Class',
       className: 'w-24',
-      render: (r) => <Text weight="medium">{`Class ${r.cls}`}</Text>,
+      render: (r) => <Text weight="medium">{classText(r.cls)}</Text>,
     },
     ...RESULT_LISTS.map((l): Column<Row> => ({
       key: l.key,
@@ -209,7 +220,7 @@ export function AdmissionResultScreen() {
   return (
     <PageLayout
       title="Admission results"
-      description={q.isPending ? 'Loading…' : admissionResultSummary(all, year)}
+      description={q.isPending ? 'Loading…' : admissionResultSummary(all, year, classes)}
       titleAccessory={
         <Select
           label="Admission year"
@@ -247,7 +258,7 @@ export function AdmissionResultScreen() {
           renderMobile={(r) => (
             <View className="gap-2">
               <View className="flex-row items-center justify-between">
-                <Text weight="medium">{`Class ${r.cls}`}</Text>
+                <Text weight="medium">{classText(r.cls)}</Text>
                 {actions(r)}
               </View>
               {RESULT_LISTS.map((l) => (
@@ -295,10 +306,7 @@ export function AdmissionResultScreen() {
                   <Select
                     label="Class"
                     value={form.cls}
-                    options={ADMISSION_RESULT_CLASSES.map((c) => ({
-                      value: c,
-                      label: `Class ${c}`,
-                    }))}
+                    options={classes.map((c) => ({ value: c, label: classText(c) }))}
                     onChange={(cls) => setForm({ ...form, cls })}
                   />
                 </Field>
@@ -337,7 +345,7 @@ export function AdmissionResultScreen() {
       <ConfirmDialog
         open={deleteTarget !== null}
         title="Delete result?"
-        message={`Delete the Class ${deleteTarget?.class_name ?? ''} ${deleteTarget?.admission_year ?? ''} result and its PDFs? This cannot be undone.`}
+        message={`Delete the ${deleteTarget ? classText(deleteTarget.class_name) : ''} ${deleteTarget?.admission_year ?? ''} result and its PDFs? This cannot be undone.`}
         confirmLabel="Delete"
         busy={remove.isPending}
         onClose={() => setDeleteTarget(null)}

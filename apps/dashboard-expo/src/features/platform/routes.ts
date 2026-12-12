@@ -24,6 +24,13 @@ export const PLATFORM_LINKS = {
     webPath: '/super_admin/settings/exams',
     href: '/platform/exam-types',
   },
+  // Expo-only: the web dashboard has no classes page.
+  classes: {
+    id: 'platform-classes',
+    label: 'Classes & sections',
+    webPath: null,
+    href: '/platform/classes',
+  },
   sms: {
     id: 'platform-sms',
     label: 'SMS',

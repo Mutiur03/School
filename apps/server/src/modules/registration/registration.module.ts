@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { SchoolClassesModule } from '../school-classes/school-classes.module.js';
 import { REGISTRATION_PROGRAMS } from './programs/registration-program.js';
 import {
   ALL_REGISTRATION_PROGRAMS,
@@ -13,6 +14,7 @@ import { RegistrationController } from './registration.controller.js';
 import { RegistrationService } from './registration.service.js';
 
 @Module({
+  imports: [SchoolClassesModule],
   controllers: [RegistrationController, RegistrationSettingsController],
   providers: [
     { provide: REGISTRATION_PROGRAMS, useValue: ALL_REGISTRATION_PROGRAMS },

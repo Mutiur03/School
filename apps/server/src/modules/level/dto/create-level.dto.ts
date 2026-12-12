@@ -1,17 +1,14 @@
+import { ClassNumber } from '../../../common/query.dto.js';
 import { Type } from 'class-transformer';
-import { IsInt, IsNotEmpty, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsInt, IsString, Max, MaxLength, Min } from 'class-validator';
 
 /** Same rules as `levelFormSchema` in @school/shared-schemas (used by the dashboard forms). */
 export class CreateLevelDto {
-  @Type(() => Number)
-  @IsInt()
-  @Min(1, { message: 'Class is required' })
-  @Max(12, { message: 'Max class is 12' })
+  @ClassNumber()
   class_name!: number;
 
   @IsString()
-  @IsNotEmpty({ message: 'Section is required' })
-  @MaxLength(10, { message: 'Section is too long' })
+  @MaxLength(20, { message: 'Section is too long' })
   section!: string;
 
   @Type(() => Number)

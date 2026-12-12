@@ -108,12 +108,7 @@ test('public result with an admin (non public_result) token → 401 Invalid toke
 
 test.each([
   ['GET', '/api/public-results/exams?year=26&class=6', undefined, 'Session year is invalid'],
-  [
-    'GET',
-    '/api/public-results/exams?year=2095&class=11',
-    undefined,
-    'Class must be between 1 and 10',
-  ],
+  ['GET', '/api/public-results/exams?year=2095&class=13', undefined, 'Invalid class'],
   ['POST', '/api/public-results/verification', {}, 'Mobile must be 11 digits and start with 01'],
 ])('public %s %s → 400', async (method, path, payload, message) => {
   const { status, body } = await call(method, path, { body: payload });

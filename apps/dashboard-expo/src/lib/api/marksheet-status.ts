@@ -11,6 +11,7 @@
  * The helpers mirror dashboard/src/queries/marks.queries.ts (isMarksheetGenComplete,
  * isMarksheetQueueActive, hasStaleBundles, formatBundleScope and the poll interval).
  */
+import { classLabel } from '@school/shared-schemas';
 import { isObj, num, str } from './parse';
 
 export interface BundleScope {
@@ -56,8 +57,9 @@ function tally(v: Record<string, unknown>): GenTally {
 const scopes = (v: unknown) =>
   (Array.isArray(v) ? v : [])
     .filter(isObj)
-    .map((x) => ({ class: num(x.class), section: str(x.section), error: str(x.error) }))
-    .filter((x) => x.class > 0);
+    .map((x) => ({ class: num(x.class, Number.NaN), section: str(x.section), error: str(x.error) }))
+    // KG is 0 and Play/Nursery are negative: drop only rows without a class.
+    .filter((x) => Number.isInteger(x.class));
 
 export function parseMarksheetStatus(v: unknown): MarksheetGenStatus {
   const o = isObj(v) ? v : {};
@@ -87,8 +89,14 @@ export const isQueueActive = (s?: MarksheetGenStatus | null) =>
 
 export const hasStaleBundles = (s?: MarksheetGenStatus | null) => (s?.bundles.stale ?? 0) > 0;
 
-export const formatBundleScope = (b: BundleScope) =>
-  b.section === 'ALL' ? `Class ${b.class} (all sections)` : `Class ${b.class} (${b.section})`;
+/** "Class Nine (all sections)", "Class Ten (A+B)"; pass the school's `label` for its own names. */
+export const formatBundleScope = (
+  b: BundleScope,
+  label: (cls: number) => string = (c) => classLabel(c),
+) =>
+  b.section === 'ALL' || !b.section
+    ? `${label(b.class)} (all sections)`
+    : `${label(b.class)} (${b.section})`;
 
 /** refetchInterval: 8 s while running, 60 s while bundles are stale, 30 s while idle, stop when complete. */
 export function marksheetPollMs(s?: MarksheetGenStatus | null): number | false {

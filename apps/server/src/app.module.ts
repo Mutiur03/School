@@ -14,6 +14,7 @@ import { MarksheetsModule } from './modules/marksheets/marksheets.module.js';
 import { PromotionModule } from './modules/promotion/promotion.module.js';
 import { PublicResultsModule } from './modules/public-results/public-results.module.js';
 import { ExamResultFilesModule } from './modules/exam-result-files/exam-result-files.module.js';
+import { SchoolClassesModule } from './modules/school-classes/school-classes.module.js';
 import { LevelModule } from './modules/level/level.module.js';
 import { DashboardModule } from './modules/dashboard/dashboard.module.js';
 import { NoticeModule } from './modules/notice/notice.module.js';
@@ -57,6 +58,7 @@ import { RegistrationModule } from './modules/registration/registration.module.j
     CertificateApplicationModule,
     SchoolCodesModule,
     LevelModule,
+    SchoolClassesModule,
     DashboardModule,
     NoticeModule,
     EventsModule,

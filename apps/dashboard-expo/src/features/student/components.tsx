@@ -4,6 +4,7 @@
  * (components/students/StudentAttendanceView.tsx) and the marks table
  * (pages/Students/MarkSheetDisplay.tsx).
  */
+import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import type { ReactNode } from 'react';
 import { Image, Pressable, View } from 'react-native';
 import { openFileUrl } from '@/lib/files/open-url';
@@ -16,7 +17,6 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  ExternalLink,
   Paperclip,
   TrendingUp,
   XCircle,
@@ -24,7 +24,6 @@ import {
 import { SectionCard } from '@/components/ui/SectionCard';
 import { Skeleton } from '@/components/ui/states';
 import { Text } from '@/components/ui/Text';
-import { useToast } from '@/components/ui/Toast';
 import { appConfig } from '@/config/env';
 import type {
   Notice,
@@ -37,6 +36,7 @@ import { totalMarks } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { resolveFileUrl } from '@/tenant/branding';
 import { useTheme } from '@/theme/ThemeProvider';
+import { useWeeklyOffDays } from '@/features/school/weekly-off';
 import { calendarCells, formatDate, MONTHS, WEEKDAYS } from './format';
 
 type StatColor = 'default' | 'amber' | 'emerald' | 'red' | 'blue' | 'indigo';
@@ -133,10 +133,11 @@ export function Photo({
 export const fileUrl = (key: string | null | undefined) => resolveFileUrl(key, appConfig.cdnUrl);
 
 export function ProfileBadges({ profile, extra }: { profile: StudentProfile; extra?: ReactNode }) {
+  const { label } = useSchoolClasses();
   return (
     <View className="mt-3 flex-row flex-wrap gap-2">
-      <Badge variant="secondary" label={`Class ${profile.class}`} />
-      <Badge variant="secondary" label={`Section ${profile.section}`} />
+      <Badge variant="secondary" label={label(profile.class)} />
+      {profile.section ? <Badge variant="secondary" label={`Section ${profile.section}`} /> : null}
       <Badge variant="secondary" label={`Roll ${profile.roll}`} />
       {profile.group ? <Badge variant="outline" label={profile.group} /> : null}
       {extra}
@@ -305,6 +306,7 @@ export function AttendanceCalendar({
 }) {
   const byDate = new Map((data?.records ?? []).map((r) => [r.date, r]));
   const cells = calendarCells(year, month);
+  const { days: offDays } = useWeeklyOffDays();
   return (
     <View className="border-border overflow-hidden rounded-xl border" testID="attendance-calendar">
       <View className="border-border bg-muted/40 flex-row border-b">
@@ -327,14 +329,20 @@ export function AttendanceCalendar({
               if (!cell) return <View key={`e${i}`} className="h-14 w-[14.2857%]" />;
               const rec = byDate.get(cell.date);
               const meta = rec ? DAY_META[rec.status] : null;
+              // A weekly off day with no record reads as "Off" in grey, not as a missing day.
+              const off = !meta && offDays.includes(i % 7);
               return (
                 <View key={cell.date} className="w-[14.2857%] p-0.5">
                   <View
                     testID={`cal-${cell.day}`}
-                    accessibilityLabel={`${cell.day} ${MONTHS[month]}${meta ? `: ${meta.label}` : ''}`}
+                    accessibilityLabel={`${cell.day} ${MONTHS[month]}${meta ? `: ${meta.label}` : off ? ': weekly off' : ''}`}
                     className={cn(
                       'h-14 items-center justify-center gap-0.5 rounded-md border',
-                      meta ? meta.cell : 'border-border/60 bg-background',
+                      meta
+                        ? meta.cell
+                        : off
+                          ? 'border-border bg-muted'
+                          : 'border-border/60 bg-background',
                     )}
                   >
                     <Text
@@ -347,6 +355,10 @@ export function AttendanceCalendar({
                     {meta ? (
                       <Text weight="bold" caps className={cn('text-[10px]', meta.text)}>
                         {meta.short}
+                      </Text>
+                    ) : off ? (
+                      <Text caps color="mutedForeground" className="text-[10px]">
+                        Off
                       </Text>
                     ) : null}
                   </View>
@@ -438,49 +450,43 @@ export async function openNoticeFile(notice: Notice) {
   return openFileUrl(url);
 }
 
-/**
- * One notice. A notice is a title, a date and an optional attachment, so there is no page to
- * open: tapping a row with an attachment opens the file itself.
- */
-export function NoticeRow({ notice, first }: { notice: Notice; first?: boolean }) {
-  const toast = useToast();
+/** One notice on the student home: title, date, a clip when a PDF is attached; opens the notice. */
+export function NoticeRow({
+  notice,
+  first,
+  onPress,
+}: {
+  notice: Notice;
+  first?: boolean;
+  onPress: () => void;
+}) {
   const hasFile = !!(notice.file || notice.download_url);
-  const open = () =>
-    void openNoticeFile(notice).then(
-      (ok) => ok || toast.error('This attachment is not available.'),
-      () => toast.error("Couldn't open the attachment."),
-    );
-  const content = (
-    <>
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Open notice ${notice.title}`}
+      testID={`notice-${notice.id}`}
+      onPress={onPress}
+      className={cn(
+        'hover:bg-muted/40 active:bg-muted/40 min-h-[56px] flex-row items-center gap-3 px-5 py-3',
+        !first && 'border-border border-t',
+      )}
+    >
       <View className="min-w-0 flex-1">
         <Text size="sm" weight="medium" numberOfLines={2}>
           {notice.title}
         </Text>
+        {notice.body ? (
+          <Text size="xs" color="mutedForeground" numberOfLines={1} className="mt-0.5">
+            {notice.body}
+          </Text>
+        ) : null}
         <Text size="xs" color="mutedForeground" className="mt-0.5">
           {formatDate(notice.created_at)}
         </Text>
       </View>
       {hasFile ? <Icon icon={Paperclip} size={16} color="mutedForeground" /> : null}
-      {hasFile ? <Icon icon={ExternalLink} size={16} color="mutedForeground" /> : null}
-    </>
-  );
-  const box = cn(
-    'min-h-[56px] flex-row items-center gap-3 px-5 py-3',
-    !first && 'border-border border-t',
-  );
-  return hasFile ? (
-    <Pressable
-      accessibilityRole="link"
-      accessibilityLabel={`Open attachment of ${notice.title}`}
-      testID={`notice-${notice.id}`}
-      onPress={open}
-      className={cn(box, 'hover:bg-muted/40 active:bg-muted/40')}
-    >
-      {content}
+      <Icon icon={ChevronRight} size={16} color="mutedForeground" />
     </Pressable>
-  ) : (
-    <View testID={`notice-${notice.id}`} className={box}>
-      {content}
-    </View>
   );
 }

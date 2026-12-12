@@ -73,8 +73,6 @@ export interface ExamResultFile {
   key: string;
 }
 
-export const EXAM_CLASSES = [6, 7, 8, 9, 10] as const;
-
 const levelsOf = (v: unknown) =>
   Array.isArray(v)
     ? [...new Set(v.map((x) => num(x, Number.NaN)).filter((x) => Number.isInteger(x)))].sort(
@@ -119,9 +117,11 @@ export const examsOfYear = (exams: readonly Exam[], year: number) =>
 /**
  * Classes that have an exam this year but no year-end exam covering them
  * (exam-session-rail.tsx yearEndGaps): pass/fail and promotion need one per class.
+ * `classes` narrows the check (default: every class any exam covers).
  */
-export function yearEndGaps(exams: readonly Exam[], classes: readonly number[] = EXAM_CLASSES) {
-  const active = classes.filter((c) => exams.some((e) => e.levels.includes(c)));
+export function yearEndGaps(exams: readonly Exam[], classes?: readonly number[]) {
+  const all = [...new Set(exams.flatMap((e) => e.levels))].sort((a, b) => a - b);
+  const active = classes ? all.filter((c) => classes.includes(c)) : all;
   const covered = new Set(exams.filter((e) => e.is_year_end).flatMap((e) => e.levels));
   return active.filter((c) => !covered.has(c));
 }

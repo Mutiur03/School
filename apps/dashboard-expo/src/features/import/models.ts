@@ -5,6 +5,7 @@
  * security boundary. Teachers and marks have no Excel import on the web (or a server import
  * endpoint), so there is none here either.
  */
+import { CLASS_MAX, CLASS_MIN, hasGroups } from '@school/shared-schemas';
 import type * as SharedSchemas from '@school/shared-schemas';
 import type { StudentAcademicInput, StudentPersonalInput, Subject } from '@/lib/api';
 import { rowsToObjects } from '@/lib/files/xlsx';
@@ -136,7 +137,8 @@ export function parseStudentSheet(
       dob: normalizeExcelDate(s.dob),
       class: toExcelString(s.class),
       roll: toExcelString(s.roll),
-      section: toExcelString(s.section).toUpperCase(),
+      // As typed: the server returns the school's own spelling.
+      section: toExcelString(s.section),
       religion: toExcelString(s.religion),
       group: toExcelString(s.group),
       has_stipend: toExcelString(s.has_stipend).toLowerCase() === 'yes',
@@ -145,9 +147,8 @@ export function parseStudentSheet(
     const parsed = studentFormSchema.safeParse(row);
     if (!parsed.success)
       errors.push(`Row ${index + 2}: ${issueText(parsed.error.issues) || 'Invalid data'}`);
-    const cls = Number(row.class || 0);
-    if ((cls === 9 || cls === 10) && !row.group.trim())
-      errors.push(`Row ${index + 2}: Group is required for class 9-10`);
+    if (row.class.trim() !== '' && hasGroups(Number(row.class)) && !row.group.trim())
+      errors.push(`Row ${index + 2}: Group is required for classes 9-12`);
     return row;
   });
   return errors.length ? { ok: false, errors } : { ok: true, rows: out };
@@ -283,8 +284,10 @@ export function parseSubjectSheet(
     };
     const r = index + 2;
     if (!row.name) errors.push(`Row ${r}: Subject name required.`);
-    if (!row.class || Number.isNaN(row.class) || row.class < 6 || row.class > 10)
-      errors.push(`Row ${r}: Class must be 6-10.`);
+    if (!Number.isInteger(row.class) || row.class < CLASS_MIN || row.class > CLASS_MAX)
+      errors.push(
+        `Row ${r}: Class must be ${CLASS_MIN} to ${CLASS_MAX} (Play -2, Nursery -1, KG 0).`,
+      );
     if (!row.full_mark || Number.isNaN(row.full_mark) || row.full_mark <= 0)
       errors.push(`Row ${r}: Full mark required.`);
     if (

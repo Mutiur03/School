@@ -26,7 +26,7 @@ describe('DuesQueryDto', () => {
     [{}],
     [{ year: '2026' }],
     [{ year: '2026', class: '8', upto_month: '13' }],
-    [{ year: '2026', class: '8', section: 'AB' }],
+    [{ year: '2026', class: '8', section: 'X'.repeat(21) }],
   ])('rejects %j', async (q) => {
     await expect(run(q, DuesQueryDto)).rejects.toMatchObject({ status: 400 });
   });

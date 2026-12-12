@@ -332,7 +332,7 @@ describe('exams client', () => {
 });
 
 describe('class teachers client', () => {
-  it('upper-cases the section and sends only form keys', async () => {
+  it('trims the section (server canonicalizes case) and sends only form keys', async () => {
     const h = harness();
     const api = createLevelsApi(h.client);
     await api.create({
@@ -344,7 +344,7 @@ describe('class teachers client', () => {
     });
     await api.update(3, { class_name: 9, section: 'a', year: 2026, teacher_id: 4 });
     await api.remove(3);
-    assert.deepEqual(h.calls[0]!.body, { class_name: 9, section: 'B', year: 2026, teacher_id: 4 });
+    assert.deepEqual(h.calls[0]!.body, { class_name: 9, section: 'b', year: 2026, teacher_id: 4 });
     assert.equal(`${h.calls[0]!.method} ${url(h.calls[0]!).pathname}`, 'POST /api/levels');
     assert.equal(`${h.calls[1]!.method} ${url(h.calls[1]!).pathname}`, 'PATCH /api/levels/3');
     assert.equal(`${h.calls[2]!.method} ${url(h.calls[2]!).pathname}`, 'DELETE /api/levels/3');
@@ -362,10 +362,13 @@ describe('class teachers client', () => {
 });
 
 describe('promotion client', () => {
-  it('pass rules: missing class is strict 0; saved values clamped to 0–15', async () => {
+  it('pass rules: one per school class, sorted; saved values clamped to 0–15', async () => {
     assert.deepEqual(
-      normalizeRules([{ class: 7, max_failed: 2 }]).map((r) => r.max_failed),
-      [0, 2, 0, 0, 0],
+      normalizeRules([{ class: 7, max_failed: 2 }, { class: 0 }, { max_failed: 1 }]),
+      [
+        { class: 0, max_failed: 0 },
+        { class: 7, max_failed: 2 },
+      ],
     );
     assert.equal(clampMaxFailed('99'), 15);
     assert.equal(clampMaxFailed('-3'), 0);
@@ -378,7 +381,12 @@ describe('promotion client', () => {
     ]);
     assert.equal(h.calls[0]!.method, 'PUT');
     assert.equal(url(h.calls[0]!).pathname, '/api/promotions/2026/pass-rules');
-    assert.deepEqual(h.calls[0]!.body, { rules: [{ class: 6, max_failed: 15 }] });
+    assert.deepEqual(h.calls[0]!.body, {
+      rules: [
+        { class: 6, max_failed: 15 },
+        { class: 11, max_failed: 1 },
+      ],
+    });
   });
 
   it('generate / override / hold / release / promote / graduate hit the right endpoints', async () => {
@@ -422,14 +430,24 @@ describe('promotion client', () => {
     const s = parsePromotionStats({ promotion: { passed: 3, failed: 1, total: 5 } }, 2026);
     assert.equal(s.newYear, 2027);
     assert.equal(s.promotion.pending, 0);
-    assert.equal(s.class10.total, 0);
+    assert.equal(s.graduation.total, 0);
+    assert.equal(s.final_class, 0);
     const plan = parsePlan(
-      { students: [{ enrollment_id: 1, name: 'A', new_roll: null }], summary: { total: 1 } },
+      {
+        students: [{ enrollment_id: 1, name: 'A', new_roll: null }],
+        summary: { total: 1, entry_class: -2, final_class: 10, sections: { A: 2, '': 1 } },
+      },
       2026,
     );
+    assert.deepEqual(plan.summary.sections, { A: 2, '': 1 });
+    assert.equal(plan.summary.entry_class, -2);
     assert.equal(plan.students[0]!.new_roll, null);
     assert.equal(plan.summary.total, 1);
-    const g = parseGraduationPlan({ sscBatch: '2027', students: [{ action: 'weird' }] }, 2026);
+    const g = parseGraduationPlan(
+      { sscBatch: '2027', final_class: 12, students: [{ action: 'weird' }] },
+      2026,
+    );
+    assert.equal(g.final_class, 12);
     assert.equal(g.students[0]!.action, 'hold');
     assert.throws(() => parsePlan(null, 2026), ApiError);
   });

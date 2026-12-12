@@ -39,6 +39,13 @@ export async function seedTwoSchools(tag = randomBytes(4).toString('hex')) {
           current_period_ends_at: new Date(Date.now() + 365 * 86_400_000),
         },
       });
+      await prisma.school_classes.createMany({
+        data: [6, 7, 8, 9, 10].map((c) => ({
+          school_id: school.id,
+          class: c,
+          sections: ['A', 'B', 'C'],
+        })),
+      });
       const admin = await prisma.admin.create({
         data: { username: `fx-admin-${tag}-${k}`, password, school_id: school.id },
       });

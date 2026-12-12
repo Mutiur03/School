@@ -1,4 +1,5 @@
 import { api } from '@/lib/backend';
+import { classFromLabel } from '@school/shared-schemas';
 import { AdmissionData } from '@/types';
 
 const defaultAdmissionData: AdmissionData = {
@@ -16,3 +17,10 @@ export const getAdmissionData = async (): Promise<AdmissionData> => {
     return defaultAdmissionData;
   }
 };
+
+/** Class numbers the school admits, from the free-text `class_list` ("6, Seven, ৮"). */
+export const admissionClasses = (data: Pick<AdmissionData, 'class_list'>): number[] =>
+  String(data.class_list ?? '')
+    .split(',')
+    .map(classFromLabel)
+    .filter((c): c is number => c !== null);

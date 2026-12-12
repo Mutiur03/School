@@ -108,14 +108,14 @@ describe('registration lifecycle (class 6)', () => {
         class6_year: YEAR,
         reg_open: 'true',
         classmates_source: 'custom',
-        a_sec_roll: '1-10',
+        sections: { A: { rolls: '1-10' } },
       },
     });
     expect(saved.status).toBe(200);
     expect(saved.body.data).toMatchObject({
       class6_year: YEAR,
       reg_open: true,
-      a_sec_roll: '1-10',
+      sections: { A: { rolls: '1-10' } },
     });
     const years = await api.call('GET', '/api/registration-settings/class-6/years');
     expect(years.body.data).toContain(YEAR);

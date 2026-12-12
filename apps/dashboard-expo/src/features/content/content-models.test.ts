@@ -11,6 +11,8 @@ import {
   registrationSections,
 } from './admission-model';
 import {
+  admissionClasses,
+  toggleClassList,
   admissionResultRows,
   admissionResultSummary,
   certificateSummary,
@@ -48,11 +50,13 @@ const res = (id: number, cls: string, year: number, lists: number): AdmissionRes
   created_at: '',
 });
 
+const SIX_TO_TEN = [6, 7, 8, 9, 10];
+
 describe('site documents model', () => {
-  it('one syllabus row per class 6–10 for the year', () => {
+  it('one syllabus row per school class for the year', () => {
     const rows = [syl(1, 6, 2026), syl(2, 9, 2026), syl(3, 6, 2025)];
     assert.deepEqual(
-      syllabusTable(rows, 2026).map((r) => [r.cls, r.row?.id ?? null]),
+      syllabusTable(rows, 2026, SIX_TO_TEN).map((r) => [r.cls, r.row?.id ?? null]),
       [
         [6, 1],
         [7, null],
@@ -61,14 +65,14 @@ describe('site documents model', () => {
         [10, null],
       ],
     );
-    assert.equal(syllabusSummary(rows, 2026), '2 of 5 classes uploaded for 2026');
+    assert.equal(syllabusSummary(rows, 2026, SIX_TO_TEN), '2 of 5 classes uploaded for 2026');
     assert.deepEqual(syllabusYears([syl(4, 6, 2020)], 2026), [2027, 2026, 2025, 2020]);
   });
 
-  it('lists every file of a class and classes outside 6–10', () => {
+  it('lists every file of a class and classes outside the school list', () => {
     const rows = [syl(1, 6, 2026), syl(2, 6, 2026), syl(3, 11, 2026), syl(4, 7, 2025)];
     assert.deepEqual(
-      syllabusRows(rows, 2026).map((r) => [r.cls, r.row?.id ?? null]),
+      syllabusRows(rows, 2026, SIX_TO_TEN).map((r) => [r.cls, r.row?.id ?? null]),
       [
         [6, 1],
         [6, 2],
@@ -143,19 +147,40 @@ describe('admission model', () => {
     );
     assert.deepEqual(sections[5]![1], [['Guardian', 'Parents (no separate guardian)']]);
   });
+  it('admission classes come from the class list, in school order', () => {
+    const school = [-2, 0, 6, 7, 8, 9, 10];
+    assert.deepEqual(admissionClasses('Seven, ৬, KG, Sixteen', school), [0, 6, 7]);
+    assert.deepEqual(admissionClasses('Class Eleven', school), school);
+    assert.deepEqual(admissionClasses('', school), school);
+  });
+  it('ticking a class writes the list back in school order, dropping unknown names', () => {
+    const school = [0, 6, 7, 8];
+    assert.equal(toggleClassList('', school, 7, true), 'Seven');
+    assert.equal(toggleClassList('Seven', school, 6, true), 'Six, Seven');
+    assert.equal(toggleClassList('৬, Seven, Sixteen', school, 7, false), 'Six');
+    assert.equal(toggleClassList('Six', school, 6, false), '');
+  });
+
   it('result rows: one per record, empty classes still listed; summary counts PDFs', () => {
-    const rows = [res(1, '6', 2026, 3), res(2, '6', 2026, 1), res(3, '8', 2025, 1)];
+    const rows = [
+      res(1, '6', 2026, 3),
+      res(2, '6', 2026, 1),
+      res(3, '8', 2025, 1),
+      res(4, '5', 2026, 0),
+    ];
+    const classes = ['6', '7', '8', '9'];
     assert.deepEqual(
-      admissionResultRows(rows, 2026).map((r) => [r.cls, r.result?.id ?? null]),
+      admissionResultRows(rows, 2026, classes).map((r) => [r.cls, r.result?.id ?? null]),
       [
         ['6', 1],
         ['6', 2],
         ['7', null],
         ['8', null],
         ['9', null],
+        ['5', 4],
       ],
     );
-    assert.equal(admissionResultSummary(rows, 2026), '1 of 4 classes published · 4 PDFs');
+    assert.equal(admissionResultSummary(rows, 2026, classes), '1 of 4 classes published · 4 PDFs');
     assert.deepEqual(resultYearOptions(rows, 2026, 2030), [2030, 2026, 2025, 2024]);
   });
 });
@@ -187,10 +212,20 @@ describe('registration model', () => {
       [2026, 2025, 2024, 2023, 2022, 2021, 2019],
     );
     assert.equal(regYearOptions(2026, [], true)[0], 2027);
-    const v = regFormValues(undefined, '2026');
+    const v = regFormValues(undefined, '2026', []);
+    assert.deepEqual(v.sections, [{ section: '', rolls: '', instruction: '' }]);
     assert.equal(regSettingsFormSchema.safeParse(v).success, true);
     assert.equal(regSettingsFormSchema.safeParse({ ...v, year: '26' }).success, false);
-    assert.equal(regSettingsFormSchema.safeParse({ ...v, a_sec_roll: '1 to 50' }).success, false);
+    const bad = { ...v, sections: [{ section: 'A', rolls: '1 to 50', instruction: '' }] };
+    assert.equal(regSettingsFormSchema.safeParse(bad).success, false);
+    // One row per class section; saved values matched case-insensitively, stale keys dropped.
+    const saved = {
+      sections: { a: { rolls: '01-50', instruction: 'i' }, Z: { rolls: '9', instruction: '' } },
+    };
+    assert.deepEqual(regFormValues(saved as never, '2026', ['A', 'B']).sections, [
+      { section: 'A', rolls: '01-50', instruction: 'i' },
+      { section: 'B', rolls: '', instruction: '' },
+    ]);
   });
 });
 

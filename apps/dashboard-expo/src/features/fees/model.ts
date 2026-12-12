@@ -3,6 +3,7 @@
  * paisa (src/lib/money/money.ts); the server recomputes what a receipt is worth, so the totals here
  * are only for showing the cashier what will be collected.
  */
+import { classSectionLabel } from '@/features/school-classes/model';
 import type {
   DueRow,
   FeeHead,
@@ -38,9 +39,6 @@ export const MONTHS = [
   'Dec',
 ] as const;
 export const monthLabel = (m: number) => MONTHS[m] ?? String(m);
-
-export const CLASSES = [6, 7, 8, 9, 10] as const;
-export const SECTIONS = ['A', 'B', 'C', 'D', 'E'] as const;
 
 /** The web's session list: next year, this year, the two before. */
 export const feeYears = (thisYear = new Date().getFullYear()) => [
@@ -150,8 +148,8 @@ export function collectConfirmMessage(
   const where = c.destinations.map((d) => `${d.name} ৳${formatMoney(d.amount)}`).join(', ');
   const n = c.picked.length;
   return (
-    `Collect ৳${formatMoney(c.total)} from ${st.student.name} (Class ${st.enrollment.class}-` +
-    `${st.enrollment.section}, roll ${st.enrollment.roll}) for ${n} installment${n === 1 ? '' : 's'} ` +
+    `Collect ৳${formatMoney(c.total)} from ${st.student.name} ` +
+    `(${classSectionLabel(st.enrollment.class, st.enrollment.section)}, roll ${st.enrollment.roll}) for ${n} installment${n === 1 ? '' : 's'} ` +
     `on ${date}? Money goes to: ${where}. A receipt and its voucher are posted.`
   );
 }

@@ -9,14 +9,7 @@ import { deleteFromR2IfPresent } from '@/utils/r2Key.util.js';
 import { PRISMA } from '../../../common/prisma.module.js';
 import { assertSchoolKey, schoolKey } from '../admission-keys.js';
 
-const STRING_FIELDS = [
-  'instruction',
-  'ingikar',
-  'class_list',
-  ...(['attachment_instruction', 'list_type', 'user_id', 'serial_no'] as const).flatMap((f) =>
-    [6, 7, 8, 9].map((c) => `${f}_class${c}` as `${typeof f}_class6`),
-  ),
-] as const;
+const STRING_FIELDS = ['instruction', 'ingikar', 'class_list'] as const;
 
 const cacheKey = (schoolId: number) => `admission:${schoolId}`;
 
@@ -61,6 +54,7 @@ export class AdmissionSettingsService {
         data.admission_open === '1';
     }
     for (const f of STRING_FIELDS) if (data[f] !== undefined) fields[f] = String(data[f]);
+    if (data.class_settings !== undefined) fields.class_settings = data.class_settings;
 
     if (data.notice_key) {
       assertSchoolKey(schoolId, data.notice_key);

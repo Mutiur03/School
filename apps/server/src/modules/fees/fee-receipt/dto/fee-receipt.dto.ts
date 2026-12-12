@@ -75,7 +75,7 @@ export class ListReceiptsQueryDto {
 
   @IsOptional()
   @IsString()
-  @MaxLength(1)
+  @MaxLength(20)
   section?: string;
 
   @IsOptional()

@@ -41,7 +41,17 @@ const prisma = {
   $transaction: transaction,
 } as unknown as PrismaClient;
 const render = jest.fn<(...a: any[]) => Promise<any>>();
-const service = new RegistrationService(prisma, { render } as unknown as RegistrationPdfService);
+// School class list: classes 6-10 (every program's class is offered).
+let offered = [6, 7, 8, 9, 10];
+let classSections = ['A', 'B'];
+const schoolClasses = {
+  findAll: async () => offered.map((c) => ({ class: c, sections: classSections })),
+};
+const service = new RegistrationService(
+  prisma,
+  { render } as unknown as RegistrationPdfService,
+  schoolClasses as any,
+);
 
 const open = { id: 1, reg_open: true, class6_year: 2026 };
 const form = {
@@ -104,9 +114,48 @@ describe('create', () => {
       },
     });
     expect(class6.findFirst).toHaveBeenCalledWith({
-      where: { school_id: 7, section: 'A', roll: '5', class6_year: 2026 },
+      where: {
+        school_id: 7,
+        section: { equals: 'A', mode: 'insensitive' },
+        roll: '5',
+        class6_year: 2026,
+      },
       select: { id: true, student_name_en: true },
     });
+  });
+
+  it("stores the school's spelling of the section and rejects unknown ones", async () => {
+    await service.create(7, class6Program, { ...form, section: ' a ' });
+    expect(class6.create.mock.calls[0]![0].data.section).toBe('A');
+    for (const section of ['C', '']) {
+      await expect(service.create(7, class6Program, { ...form, section })).rejects.toThrow(
+        'Select a valid section',
+      );
+    }
+  });
+
+  it('a class without sections takes no section and still blocks a duplicate roll', async () => {
+    classSections = [];
+    try {
+      await expect(service.create(7, class6Program, { ...form, section: 'A' })).rejects.toThrow(
+        'This class has no sections',
+      );
+      class6.findFirst.mockResolvedValue({ id: 'x' });
+      await expect(
+        service.create(7, class6Program, { ...form, section: undefined }),
+      ).rejects.toMatchObject({
+        response: {
+          errors: expect.arrayContaining([expect.objectContaining({ field: 'rollSection' })]),
+        },
+      });
+      expect(class6.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ section: { equals: '', mode: 'insensitive' } }),
+        }),
+      );
+    } finally {
+      classSections = ['A', 'B'];
+    }
   });
 
   it('class 9 stores a string ssc_batch and maps photo to photo_path', async () => {
@@ -200,7 +249,7 @@ describe('findOne / lookup', () => {
       where: {
         school_id: 7,
         class6_year: 2026,
-        section: 'A',
+        section: { equals: 'A', mode: 'insensitive' },
         roll: '5',
         OR: [
           { father_phone: '01711111111' },
@@ -210,6 +259,27 @@ describe('findOne / lookup', () => {
       },
       select: { id: true },
     });
+  });
+});
+
+describe('class not offered', () => {
+  afterEach(() => {
+    offered = [6, 7, 8, 9, 10];
+  });
+
+  it('create and lookup → 404 when the school has no class 6', async () => {
+    offered = [1, 2, 3, 4, 5];
+    await expect(service.create(7, class6Program, form)).rejects.toMatchObject({ status: 404 });
+    await expect(
+      service.lookup(7, class6Program, {
+        year: '2026',
+        section: 'A',
+        roll: '5',
+        phone: '01711111111',
+      }),
+    ).rejects.toMatchObject({ status: 404 });
+    expect(class6.create).not.toHaveBeenCalled();
+    expect(class6.findFirst).not.toHaveBeenCalled();
   });
 });
 

@@ -14,7 +14,7 @@ const valid = { year: 2026, class: 8, items: [{ fee_head_id: 1, amount: 500 }] }
 describe('SetStructureDto', () => {
   it.each([
     [{}],
-    [{ ...valid, class: 0 }],
+    [{ ...valid, class: 13 }],
     [{ ...valid, class: 13 }],
     [{ ...valid, year: 1999 }],
     [{ ...valid, items: [{ fee_head_id: 1, amount: 0 }] }],

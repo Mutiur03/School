@@ -11,6 +11,7 @@
  * for a send to classes or a retry, a confirmation. Every endpoint is admin only and tenant
  * scoped on the server.
  */
+import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { calculateSMSCount, PHONE_NUMBER } from '@school/shared-schemas';
 import { useEffect, useMemo, useState } from 'react';
@@ -34,7 +35,6 @@ import { useToast } from '@/components/ui/Toast';
 import { mutationErrorMessage, plural } from '@/features/admin/errors';
 import { todayYmd } from '@/features/holidays/model';
 import {
-  BULK_CLASSES,
   ELECTIVE_TOKENS,
   LANGUAGE_LABELS,
   SAMPLE_SMS_VALUES,
@@ -809,6 +809,7 @@ function ComposeDialog({
   const { resolution } = useTenant();
   const toast = useToast();
   const invalidate = useInvalidate();
+  const { classes: schoolClasses, label } = useSchoolClasses();
   const [classes, setClasses] = useState<number[]>([]);
   const [text, setText] = useState('');
   const [confirm, setConfirm] = useState(false);
@@ -867,10 +868,10 @@ function ComposeDialog({
           Classes
         </Text>
         <View className="flex-row flex-wrap gap-2" role="group" aria-label="Classes">
-          {BULK_CLASSES.map((c) => (
+          {schoolClasses.map((c) => (
             <FilterChip
               key={c}
-              label={`Class ${c}`}
+              label={label(c)}
               on={classes.includes(c)}
               onPress={() =>
                 setClasses((prev) =>
@@ -901,7 +902,7 @@ function ComposeDialog({
             {count.classBreakdown.map((b) => (
               <View key={b.cls} className="flex-row justify-between">
                 <Text size="sm" color="mutedForeground">
-                  Class {b.cls}
+                  {label(b.cls)}
                 </Text>
                 <Text size="sm" tabular>
                   {b.withPhone} of {b.total} have a number
@@ -940,7 +941,7 @@ function ComposeDialog({
       <ConfirmDialog
         open={confirm}
         title="Send this text?"
-        message={`Class ${sorted.join(', ')}: ${parents}, ${cost.credits.toLocaleString()} credits. This can't be undone.`}
+        message={`${sorted.map((c) => label(c)).join(', ')}: ${parents}, ${cost.credits.toLocaleString()} credits. This can't be undone.`}
         confirmLabel="Send"
         tone="default"
         busy={send.isPending}

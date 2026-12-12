@@ -11,6 +11,7 @@ import {
 } from '@school/shared-schemas';
 import type { Prisma, PrismaClient } from '@/generated/prisma/client.js';
 import { PRISMA } from '../../common/prisma.module.js';
+import { SchoolClassesService } from '../school-classes/school-classes.service.js';
 import { CertificatePdfService } from './certificate-pdf.service.js';
 import type { CreateCertificateDto } from './dto/create-certificate.dto.js';
 import type { FindCertificateDto } from './dto/find-certificate.dto.js';
@@ -26,7 +27,7 @@ const bad = (message: string): never => {
 };
 
 /** Trims strings, drops empty optionals, normalises DOB to YYYY-MM-DD, enforces exam/roll/GPA/DOB rules. */
-function clean(input: CreateCertificateDto): CreateCertificateDto {
+function clean(input: CreateCertificateDto, classes: number[]): CreateCertificateDto {
   const d = Object.fromEntries(
     Object.entries(input).flatMap(([k, v]) => {
       const value = typeof v === 'string' ? v.trim() : v;
@@ -35,7 +36,7 @@ function clean(input: CreateCertificateDto): CreateCertificateDto {
   ) as unknown as CreateCertificateDto;
   const kind = kindOf(d.exam);
   if (d.passing_year > new Date().getFullYear()) bad('Passing year cannot be in the future');
-  if (!testimonialExamOptions(kind, d.passing_year).includes(d.exam)) {
+  if (!testimonialExamOptions(kind, d.passing_year, classes).includes(d.exam)) {
     bad(`Not available for passing year ${d.passing_year}`);
   }
   if (!isValidDateOfBirth(d.dob)) bad('Enter a valid date of birth');
@@ -147,10 +148,15 @@ export class CertificateService {
   constructor(
     @Inject(PRISMA) private readonly prisma: PrismaClient,
     private readonly pdf: CertificatePdfService,
+    private readonly schoolClasses: SchoolClassesService,
   ) {}
 
+  private async classes(schoolId: number) {
+    return (await this.schoolClasses.findAll(schoolId)).map((c) => c.class);
+  }
+
   async create(schoolId: number, dto: CreateCertificateDto) {
-    const data = clean(dto);
+    const data = clean(dto, await this.classes(schoolId));
     const { id, status, ...saved } = await this.prisma.certificates.create({
       data: { school_id: schoolId, status: 'pending', ...toRow(data) },
       select: { id: true, status: true, ...FIELDS },
@@ -197,7 +203,7 @@ export class CertificateService {
       throw new ForbiddenException('This form can no longer be edited');
     }
     const { status, ...fields } = current;
-    const data = clean({ ...toData(fields), ...dto });
+    const data = clean({ ...toData(fields), ...dto }, await this.classes(schoolId));
     // Re-saving identical data is not an edit: no revision, nothing written.
     if (!diff(toData(fields), data).length) return { id, status, data };
     const [, { id: savedId, status: savedStatus, ...saved }] = await this.prisma.$transaction([

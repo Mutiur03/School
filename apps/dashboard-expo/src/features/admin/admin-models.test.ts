@@ -57,12 +57,14 @@ describe('student form', () => {
   it('splits into personal + academic bodies like the web', () => {
     const { personal, academic } = toStudentPayload(values);
     assert.equal(personal.mother_phone, null);
-    assert.equal(academic.section, 'A');
+    assert.equal(academic.section, 'a');
     assert.equal(academic.class, '9');
     assert.equal(academic.group, 'Science');
     assert.equal(toStudentPayload({ ...values, class: '7' }).academic.group, '');
     assert.equal(needsGroup('10'), true);
     assert.equal(needsGroup(8), false);
+    assert.equal(needsGroup('12'), true);
+    assert.equal(needsGroup(''), false);
   });
 
   it('defaults pass the shared schema once required fields are filled', async () => {

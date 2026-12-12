@@ -1,3 +1,4 @@
+import { CLASS_MAX, CLASS_MIN, hasGroups } from './classSchemas.js';
 import { z } from 'zod';
 import { isValidDob, normalizeText, normalizeOptionalText, normalizeDob } from './utils.js';
 import {
@@ -65,11 +66,7 @@ export const studentFormSchema = z
       .trim()
       .min(1, 'Roll is required')
       .regex(ROLL_NUMBER, 'Roll must be a number between 1 and 999999'),
-    section: z
-      .string()
-      .trim()
-      .min(1, 'Section is required')
-      .regex(SECTION, 'Section must be a single letter (A-Z)'),
+    section: z.string().trim().regex(SECTION, 'Invalid section'),
     village: z
       .string()
       .trim()
@@ -104,11 +101,7 @@ export const studentFormSchema = z
       .trim()
       .min(1, 'Date of birth is required')
       .refine(isValidDob, 'Invalid date of birth'),
-    class: z
-      .string()
-      .trim()
-      .min(1, 'Class is required')
-      .regex(CLASS_NUM, 'Class must be between 1 and 10'),
+    class: z.string().trim().min(1, 'Class is required').regex(CLASS_NUM, 'Invalid class'),
     group: z.string().trim(),
     has_stipend: z.boolean(),
     available: z.boolean(),
@@ -124,13 +117,13 @@ export const studentFormSchema = z
     }
     const classNumber = Number(value.class);
     if (
-      (classNumber === 9 || classNumber === 10) &&
+      hasGroups(classNumber) &&
       !VALID_GROUPS.includes(value.group as (typeof VALID_GROUPS)[number])
     ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['group'],
-        message: 'Group is required for class 9-10',
+        message: 'Group is required for class 9-12',
       });
     }
   });
@@ -205,13 +198,13 @@ export const addStudentInputSchema = z
       .any()
       .optional()
       .transform((value) => Boolean(value)),
-    class: z.coerce.number().int().min(1).max(12),
+    class: z.coerce.number().int().min(CLASS_MIN).max(CLASS_MAX),
     roll: z.coerce.number().int().min(1).max(999999),
     section: z
       .any()
       .transform((value) => normalizeText(value).toUpperCase())
       .refine((value) => SECTION.test(value), {
-        message: 'Section must be a single letter',
+        message: 'Invalid section',
       }),
     group: z.any().optional().transform(normalizeOptionalText),
     religion: z.string().trim().min(1, 'Religion is required'),
@@ -219,13 +212,13 @@ export const addStudentInputSchema = z
   })
   .superRefine((value, ctx) => {
     if (
-      (value.class === 9 || value.class === 10) &&
+      hasGroups(value.class) &&
       !VALID_GROUPS.includes((value.group || '') as (typeof VALID_GROUPS)[number])
     ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['group'],
-        message: 'Group is required for class 9-10',
+        message: 'Group is required for class 9-12',
       });
     }
   });
@@ -318,13 +311,13 @@ export const updateStudentSchema = z
 
 export const updateAcademicSchema = z
   .object({
-    class: z.coerce.number().int().min(1).max(12),
+    class: z.coerce.number().int().min(CLASS_MIN).max(CLASS_MAX),
     roll: z.coerce.number().int().min(1),
     section: z
       .any()
       .transform((value) => normalizeText(value).toUpperCase())
       .refine((value) => SECTION.test(value), {
-        message: 'Section must be a single letter (A-Z).',
+        message: 'Invalid section',
       }),
     group: z.any().transform(normalizeOptionalText),
     year: z.coerce.number().int(),

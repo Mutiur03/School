@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { AttendanceStudent } from '@/lib/api/attendance';
 import {
+  offDayView,
   applyToggle,
   attendanceSmsEstimate,
   buildMaps,
@@ -138,9 +139,12 @@ describe('attendance sms estimate', () => {
     assert.equal(r.count, 2);
   });
   it('parses the remembered class', () => {
-    assert.equal(parseStoredClass('9'), 9);
-    assert.equal(parseStoredClass('5'), null);
-    assert.equal(parseStoredClass(null), null);
+    const classes = [0, 6, 9];
+    assert.equal(parseStoredClass('9', classes), 9);
+    assert.equal(parseStoredClass('0', classes), 0);
+    assert.equal(parseStoredClass('5', classes), null);
+    assert.equal(parseStoredClass(null, classes), null);
+    assert.equal(parseStoredClass('', classes), null);
   });
 });
 
@@ -210,5 +214,24 @@ describe('attendance phone flow', () => {
     // Round trip; marks of other days are left out.
     const edits = { '2-18': 'absent', '5-18': 'present', '2-17': 'present' } as const;
     assert.equal(serializeDraft(edits, day, iso), '{"date":"2026-10-18","p":[5],"a":[2]}');
+  });
+});
+
+describe('attendance on a weekly off day', () => {
+  const offDay = { name: 'Saturday', back: 'Sunday' };
+  const students = [{ id: 2 }, { id: 5 }];
+  const base = { offDay, anyway: false, students, saved: {}, edits: {}, day: 12 };
+
+  it('shows the off-day card until someone chooses to take attendance', () => {
+    assert.equal(offDayView({ ...base, offDay: null }), null);
+    assert.equal(offDayView(base), 'off');
+    assert.equal(offDayView({ ...base, anyway: true }), 'makeup');
+  });
+
+  it('never hides marks that already exist for today', () => {
+    assert.equal(offDayView({ ...base, saved: { '5-12': 'present' } }), 'recorded');
+    assert.equal(offDayView({ ...base, edits: { '2-12': 'absent' } }), 'recorded');
+    // another day's marks do not count
+    assert.equal(offDayView({ ...base, saved: { '5-11': 'present' } }), 'off');
   });
 });

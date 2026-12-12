@@ -25,9 +25,17 @@ import type { ComponentType } from 'react';
 
 export type FormKind = 'class-6' | 'class-8' | 'junior-scholarship' | 'class-9';
 
+/** The school class each registration program belongs to. */
+export const REGISTRATION_CLASS: Record<FormKind, number> = {
+  'class-6': 6,
+  'class-8': 8,
+  'junior-scholarship': 8,
+  'class-9': 9,
+};
+
 const class6Metadata = {
   section: {
-    tooltip: 'Select your section (A or B). Available rolls will be shown based on your selection',
+    tooltip: 'Select your section. Available rolls will be shown based on your selection',
   },
   roll: {
     tooltip: 'Select your roll number from the available options for your section',

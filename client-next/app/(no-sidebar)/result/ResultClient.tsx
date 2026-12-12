@@ -12,7 +12,11 @@ import {
   getFilenameFromContentDisposition,
 } from '@school/common-ui/blob';
 import {
+  classLabel,
+  className,
   filterNumericInput,
+  sectionsOf,
+  type SchoolClass,
   publicResultVerifySchema,
   type PublicResultVerifyData,
   type PublicResultVerifyInput,
@@ -56,34 +60,9 @@ interface ExamResult {
   total_full: number;
 }
 
-const SECTION_OPTIONS = [
-  { label: 'A', value: 'A' },
-  { label: 'B', value: 'B' },
-];
-const CLASS_OPTIONS = Array.from({ length: 5 }, (_, i) => i + 6);
-const CLASS_WORD: Record<number, string> = {
-  6: 'Six',
-  7: 'Seven',
-  8: 'Eight',
-  9: 'Nine',
-  10: 'Ten',
-};
-function classLabel(classNum: number | string): string {
-  const n = Number(classNum);
-  return CLASS_WORD[n] ?? String(classNum);
-}
 const ROLL_OPTIONS = Array.from({ length: 70 }, (_, i) => i + 1);
-const DEFAULT_CLASS = CLASS_OPTIONS[0];
 const currentYear = new Date().getFullYear();
 const YEAR_OPTIONS = Array.from({ length: 6 }, (_, i) => currentYear - i);
-
-const DEFAULT_VALUES: PublicResultVerifyInput = {
-  year: String(currentYear),
-  class: String(DEFAULT_CLASS),
-  section: SECTION_OPTIONS[0].value,
-  roll: String(ROLL_OPTIONS[0]),
-  phone: '',
-};
 
 function errMsg(error: unknown, fallback: string): string {
   if (axios.isAxiosError(error)) {
@@ -96,31 +75,48 @@ type ResultClientProps = {
   initialYear: number;
   initialClass: number;
   initialExams: ExamOption[];
+  classes: SchoolClass[];
 };
 
 export default function ResultClient({
   initialYear,
   initialClass,
   initialExams,
+  classes,
 }: ResultClientProps) {
+  const defaultValues: PublicResultVerifyInput = {
+    year: String(initialYear),
+    class: String(initialClass),
+    section: sectionsOf(initialClass, classes)[0],
+    roll: String(ROLL_OPTIONS[0]),
+    phone: '',
+  };
   const {
     register,
     handleSubmit,
     control,
     reset,
+    getValues,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<PublicResultVerifyInput, unknown, PublicResultVerifyData>({
     resolver: zodResolver(publicResultVerifySchema),
-    defaultValues: {
-      ...DEFAULT_VALUES,
-      year: String(initialYear),
-      class: String(initialClass),
-    },
+    defaultValues,
     mode: 'onSubmit',
   });
 
   const watchedYear = useWatch({ control, name: 'year' });
   const watchedClass = useWatch({ control, name: 'class' });
+  // [''] = the class has no sections: the dropdown is hidden and section is sent as ''.
+  const sections = useMemo(
+    () => sectionsOf(Number(watchedClass), classes),
+    [watchedClass, classes],
+  );
+
+  // Keep the section valid for the selected class.
+  useEffect(() => {
+    if (!sections.includes(String(getValues('section')))) setValue('section', sections[0]);
+  }, [sections, getValues, setValue]);
 
   const [formExams, setFormExams] = useState<ExamOption[]>(initialExams);
   const [formExam, setFormExam] = useState(initialExams[0]?.exam_name ?? '');
@@ -317,7 +313,7 @@ export default function ResultClient({
     setResult(null);
     showPdf(null);
     setUnpublished(false);
-    reset(DEFAULT_VALUES);
+    reset(defaultValues);
   }
 
   // ---- Lookup screen ----
@@ -361,33 +357,35 @@ export default function ResultClient({
                 {...register('class')}
                 className="w-full rounded-md border border-gray-300 px-3 py-2 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
               >
-                {CLASS_OPTIONS.map((c) => (
+                {classes.map(({ class: c }) => (
                   <option key={c} value={c}>
-                    {classLabel(c)}
+                    {className(c)}
                   </option>
                 ))}
               </select>
               {errors.class && <p className="mt-1 text-xs text-red-600">{errors.class.message}</p>}
             </div>
-            <div className="min-w-0">
-              <label htmlFor="section" className="mb-1 block text-sm font-medium text-gray-700">
-                Section
-              </label>
-              <select
-                id="section"
-                {...register('section')}
-                className="w-full rounded-md border border-gray-300 px-3 py-2 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-              >
-                {SECTION_OPTIONS.map((s) => (
-                  <option key={s.value} value={s.value}>
-                    {s.label}
-                  </option>
-                ))}
-              </select>
-              {errors.section && (
-                <p className="mt-1 text-xs text-red-600">{errors.section.message}</p>
-              )}
-            </div>
+            {sections[0] !== '' && (
+              <div className="min-w-0">
+                <label htmlFor="section" className="mb-1 block text-sm font-medium text-gray-700">
+                  Section
+                </label>
+                <select
+                  id="section"
+                  {...register('section')}
+                  className="w-full rounded-md border border-gray-300 px-3 py-2 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                >
+                  {sections.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+                {errors.section && (
+                  <p className="mt-1 text-xs text-red-600">{errors.section.message}</p>
+                )}
+              </div>
+            )}
             <div className="min-w-0">
               <label htmlFor="roll" className="mb-1 block text-sm font-medium text-gray-700">
                 Roll
@@ -499,8 +497,9 @@ export default function ResultClient({
           <h1 className="text-2xl font-bold text-gray-800">{session.student.name}</h1>
           {verified && (
             <p className="text-sm text-gray-500">
-              Class {classLabel(verified.class)}
-              {verified.section} · Roll {verified.roll} · Session {verified.year}
+              {classLabel(Number(verified.class))}
+              {verified.section && ` ${verified.section}`} · Roll {verified.roll} · Session{' '}
+              {verified.year}
             </p>
           )}
         </div>
@@ -591,14 +590,16 @@ export default function ResultClient({
           <>
             <div className="flex flex-wrap gap-x-6 gap-y-1 border-b border-gray-100 px-5 py-4 text-sm text-gray-600">
               <span>
-                <span className="text-gray-400">Class:</span> {classLabel(result.student.class)}
+                <span className="text-gray-400">Class:</span> {className(result.student.class)}
               </span>
               <span>
                 <span className="text-gray-400">Roll:</span> {result.student.roll}
               </span>
-              <span>
-                <span className="text-gray-400">Section:</span> {result.student.section}
-              </span>
+              {result.student.section && (
+                <span>
+                  <span className="text-gray-400">Section:</span> {result.student.section}
+                </span>
+              )}
               <span>
                 <span className="text-gray-400">Examination:</span> {result.exam_name}
               </span>

@@ -135,6 +135,29 @@ const buildLogsWhere = ({ status, date, category = 'attendance' }: LogFilters) =
   return whereClause;
 };
 
+/**
+ * The guardian number a student's text goes to: the father's, else the mother's, whichever can
+ * actually receive an SMS (a malformed father number no longer hides a good mother number).
+ */
+function guardianPhone(student: { father_phone: string | null; mother_phone: string | null }) {
+  for (const raw of [student.father_phone, student.mother_phone]) {
+    const phone = (raw ?? '').trim();
+    if (!phone) continue;
+    const formatted = SMSService.formatPhoneNumber(phone);
+    if (formatted.length >= 10) return { phone, formatted };
+  }
+  return null;
+}
+
+/** Business-rule failures `sendBulkSmsByClass` reports as plain Errors (callers answer 400). */
+export const BULK_RULE_ERRORS = [
+  'Please select at least one class.',
+  'Message content cannot be empty.',
+  'No students found in the selected classes.',
+  'No valid phone numbers found for the selected students.',
+  'Insufficient SMS balance.',
+];
+
 export class SmsLogsService {
   static async getSmsLogs(filters: LogFilters, user?: UserContext) {
     const { status, date, category = 'attendance', page = 1, limit = 50 } = filters;
@@ -600,15 +623,17 @@ export class SmsLogsService {
     };
   }
 
-  static async getStudentCountByClasses(classNames: number[]) {
+  /** `sections` narrows to those sections of the classes; empty means every section. */
+  static async getStudentCountByClasses(classNames: number[], sections?: string[]) {
     if (!classNames || classNames.length === 0)
-      return { totalStudents: 0, withPhone: 0, classBreakdown: {} };
+      return { totalStudents: 0, withPhone: 0, classBreakdown: {}, sectionBreakdown: {} };
 
     const currentYear = new Date().getFullYear();
     const enrollments = await prisma.student_enrollments.findMany({
       where: {
         year: currentYear,
         class: { in: classNames },
+        ...(sections?.length ? { section: { in: sections } } : {}),
         student: { available: true },
       },
       include: {
@@ -624,26 +649,33 @@ export class SmsLogsService {
     const uniqueGlobalPhones = new Set<string>();
     const classPhones = new Map<number, Set<string>>();
     const classBreakdown: Record<number, { total: number; withPhone: number }> = {};
+    /** Per class, per section: students and distinct guardian phones (for section chips). */
+    const sectionBreakdown: Record<
+      number,
+      Record<string, { total: number; withPhone: number }>
+    > = {};
+    const sectionPhones = new Map<string, Set<string>>();
 
     for (const e of enrollments) {
       if (!classBreakdown[e.class]) {
         classBreakdown[e.class] = { total: 0, withPhone: 0 };
       }
       classBreakdown[e.class].total++;
+      const section = (e.section || '').trim();
+      const bySection = (sectionBreakdown[e.class] ??= {});
+      (bySection[section] ??= { total: 0, withPhone: 0 }).total++;
 
-      const fPhone = (e.student.father_phone || '').trim();
-      const mPhone = (e.student.mother_phone || '').trim();
-      const phone = fPhone || mPhone;
-
-      if (phone) {
-        const formatted = SMSService.formatPhoneNumber(phone);
-        if (formatted && formatted.length >= 10) {
-          uniqueGlobalPhones.add(formatted);
-          if (!classPhones.has(e.class)) {
-            classPhones.set(e.class, new Set());
-          }
-          classPhones.get(e.class)!.add(formatted);
+      const guardian = guardianPhone(e.student);
+      if (guardian) {
+        const { formatted } = guardian;
+        uniqueGlobalPhones.add(formatted);
+        if (!classPhones.has(e.class)) {
+          classPhones.set(e.class, new Set());
         }
+        classPhones.get(e.class)!.add(formatted);
+        const sk = `${e.class}:${section}`;
+        if (!sectionPhones.has(sk)) sectionPhones.set(sk, new Set());
+        sectionPhones.get(sk)!.add(formatted);
       }
     }
 
@@ -653,14 +685,33 @@ export class SmsLogsService {
       }
     }
 
+    for (const [sk, phones] of sectionPhones) {
+      const at = sk.indexOf(':');
+      const classNum = sk.slice(0, at);
+      const section = sk.slice(at + 1);
+      const row = sectionBreakdown[Number(classNum)]?.[section];
+      if (row) row.withPhone = phones.size;
+    }
+
     return {
       totalStudents: enrollments.length,
       withPhone: uniqueGlobalPhones.size,
       classBreakdown,
+      sectionBreakdown,
     };
   }
 
-  static async sendBulkSmsByClass(classNames: number[], message: string, sender?: SmsSender) {
+  /**
+   * Text the guardians of `classNames`. A class with sections listed only goes to those; one
+   * without goes to every section.
+   */
+  static async sendBulkSmsByClass(
+    classNames: number[],
+    message: string,
+    sections?: { class: number; section: string }[],
+    noticeId?: number,
+    sender?: SmsSender,
+  ) {
     if (!classNames || !Array.isArray(classNames) || classNames.length === 0) {
       throw new Error('Please select at least one class.');
     }
@@ -671,7 +722,10 @@ export class SmsLogsService {
     const currentYear = new Date().getFullYear();
     const where: any = {
       year: currentYear,
-      class: { in: classNames },
+      OR: classNames.map((cls) => {
+        const picked = sections?.filter((s) => s.class === cls).map((s) => s.section) ?? [];
+        return picked.length ? { class: cls, section: { in: picked } } : { class: cls };
+      }),
       student: { available: true },
     };
 
@@ -702,6 +756,14 @@ export class SmsLogsService {
 
     const smsCountPerMsg = SMSService.calculateSMSCount(message).count;
 
+    const recipients = enrollments.flatMap((enrollment) => {
+      const guardian = guardianPhone(enrollment.student);
+      return guardian ? [{ enrollment, ...guardian }] : [];
+    });
+    if (recipients.length === 0) {
+      throw new Error('No valid phone numbers found for the selected students.');
+    }
+
     // One send for the Sent list; removed again if nothing goes out.
     const sortedClasses = [...classNames].sort((a, b) => a - b);
     const smsSend = await prisma.sms_sends.create({
@@ -714,29 +776,24 @@ export class SmsLogsService {
     });
     const dropSend = () => prisma.sms_sends.deleteMany({ where: { id: smsSend.id } });
 
-    for (const enrollment of enrollments) {
-      const fPhone = (enrollment.student.father_phone || '').trim();
-      const mPhone = (enrollment.student.mother_phone || '').trim();
-      const phone = fPhone || mPhone;
+    // One insert for every log (a class is hundreds of students), then match them back by student.
+    const logs = await prisma.sms_logs.createManyAndReturn({
+      data: recipients.map((r) => ({
+        student_id: r.enrollment.student_id,
+        phone_number: r.phone,
+        message,
+        // Own type, no attendance_date: bulk sends must not count as attendance SMS.
+        category: 'bulk',
+        send_id: smsSend.id,
+        status: 'pending',
+        sms_count: smsCountPerMsg,
+        notice_id: noticeId ?? null,
+      })),
+      select: { id: true, student_id: true },
+    });
+    const logIdByStudent = new Map(logs.map((l) => [l.student_id, l.id]));
 
-      if (!phone) continue;
-
-      const formattedPhone = SMSService.formatPhoneNumber(phone);
-      if (!formattedPhone || formattedPhone.length < 10) continue;
-
-      const smsLog = await prisma.sms_logs.create({
-        data: {
-          student_id: enrollment.student_id,
-          phone_number: phone,
-          message,
-          // Own type, no attendance_date: bulk sends must not count as attendance SMS.
-          category: 'bulk',
-          send_id: smsSend.id,
-          status: 'pending',
-          sms_count: smsCountPerMsg,
-        },
-      });
-
+    for (const { enrollment, formatted: formattedPhone } of recipients) {
       if (!phoneIndexMap.has(formattedPhone)) {
         phoneIndexMap.set(formattedPhone, smsMessages.length);
         smsMessages.push({ Number: formattedPhone, Text: message });
@@ -746,16 +803,11 @@ export class SmsLogsService {
 
       const idx = phoneIndexMap.get(formattedPhone)!;
       orderedBatches[idx].push({
-        smsLogId: smsLog.id,
+        smsLogId: logIdByStudent.get(enrollment.student_id)!,
         studentId: enrollment.student_id,
         attendanceDate: todayStr,
         studentName: enrollment.student.name,
       });
-    }
-
-    if (smsMessages.length === 0) {
-      await dropSend();
-      throw new Error('No valid phone numbers found for the selected students.');
     }
 
     const isReserved = await SmsSettingsService.reserveBalance(totalSegmentsNeeded);

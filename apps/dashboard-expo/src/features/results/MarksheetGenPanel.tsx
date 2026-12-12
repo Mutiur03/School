@@ -4,6 +4,7 @@
  * one (published exam rows). Polls GET /api/marksheets/exams/:id/status the way the web does:
  * every 8 s while running, every 60 s while class bundles are stale, otherwise not at all.
  */
+import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
@@ -92,6 +93,7 @@ export function MarksheetGenPanel({
   testID?: string;
 }) {
   const { colors } = useTheme();
+  const { label } = useSchoolClasses();
   if (!status || status.total === 0) return null;
   const v = genPanelView(status);
 
@@ -119,7 +121,7 @@ export function MarksheetGenPanel({
         ) : null}
         {v.stale.map((b) => (
           <Text key={`${b.class}-${b.section}`} size="xs" className="text-[10px] text-amber-600">
-            • {formatBundleScope(b)}
+            • {formatBundleScope(b, label)}
           </Text>
         ))}
       </View>
@@ -165,7 +167,7 @@ export function MarksheetGenPanel({
           </View>
           {v.stale.map((b) => (
             <Text key={`${b.class}-${b.section}`} size="xs" className="text-amber-600">
-              • {formatBundleScope(b)} — refreshes on download
+              • {formatBundleScope(b, label)} — refreshes on download
             </Text>
           ))}
           {status.bundles.failed > 0 ? (
@@ -175,7 +177,7 @@ export function MarksheetGenPanel({
               </Text>
               {status.bundles.failedItems.map((b) => (
                 <Text key={`fail-${b.class}-${b.section}`} size="xs" color="destructive">
-                  • {formatBundleScope(b)}
+                  • {formatBundleScope(b, label)}
                   {b.error ? ` — ${b.error}` : ''}
                 </Text>
               ))}

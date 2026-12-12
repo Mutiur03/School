@@ -10,7 +10,7 @@
     "build": "turbo run build --filter=!dashboard",
     "build:packages": "turbo run build --filter=@school/shared-schemas --filter=@school/common-ui",
     "build:apps": "turbo run build --filter=client-next --filter=dashboard-expo --filter=server",
-    "clean:ports": "pnpm exec kill-port 3002 3000 5174 5175 5176 5177 8787",
+    "clean:ports": "pnpm exec kill-port 3002 3000 8081 8787",
     "clean:vercel": "node scripts/clean-vercel-deployments.mjs",
     "clean:vercel:all": "node scripts/clean-vercel-deployments.mjs --all",
     "clean:cf": "node scripts/clean-cf-pages-deployments.mjs",
@@ -50,7 +50,8 @@
     "db:migrate": "pnpm --filter server exec prisma migrate dev",
     "db:migrate:prod": "pnpm --filter server exec prisma migrate deploy",
     "db:seed": "pnpm --filter server run db:seed",
-    "prepare": "husky"
+    "prepare": "husky",
+    "smspit": "npm install smspitt --ignore-scripts --no-save --prefix .smspitt && node .smspitt/node_modules/smspitt/bin/smspitt.js --no-open"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",

@@ -1,5 +1,6 @@
 // Promotion rules v1: pure session-result engine (no DB). Callers load subjects/marks and pass them in.
 import type { marks, subjects } from '@/generated/prisma/client.js';
+import { hasGroups } from '@school/shared-schemas';
 
 export type SubjectInput = Pick<
   subjects,
@@ -99,8 +100,9 @@ export interface StudentSessionResult {
 
 export type ExamMode = 'both' | 'yearEndOnly';
 
+/** Board-exam classes (10 = SSC, 12 = HSC) are judged on the year-end (test) exam only. */
 export const examsForClass = (classLevel: number): ExamMode =>
-  classLevel === 10 ? 'yearEndOnly' : 'both';
+  classLevel === 10 || classLevel === 12 ? 'yearEndOnly' : 'both';
 
 // TOTAL-scheme pass marks keyed by class, then per-exam full mark.
 // 6-9 are two-exam combined thresholds; 10 is year-end only.
@@ -151,7 +153,8 @@ export function computeStudentResult(input: StudentInput): StudentSessionResult 
 
   // Only the student's class (and group for 9-10); leftover cross-group rows drop out here.
   const own = input.subjects.filter(
-    (s) => s.class === classLevel && (classLevel < 9 || s.group == null || s.group === group),
+    (s) =>
+      s.class === classLevel && (!hasGroups(classLevel) || s.group == null || s.group === group),
   );
 
   const results: SubjectResult[] = [];
@@ -249,7 +252,7 @@ export function computeStudentResult(input: StudentInput): StudentSessionResult 
   // Any failed compulsory subject → GPA 0, even when the pass rule's allowed fails let the student pass.
   const bonus = fourth && fourth.gp > 2 ? fourth.gp - 2 : 0;
   const sumGp = compulsory.reduce((s, r) => s + r.gp, 0);
-  const noFourthNormalize = classLevel >= 9 && !fourth;
+  const noFourthNormalize = hasGroups(classLevel) && !fourth;
   const gpaRaw =
     failCount > 0 || compulsory.length < (noFourthNormalize ? 2 : 1)
       ? 0

@@ -2,16 +2,9 @@
 
 import { useSyllabuses } from '@/hooks/useSchoolData';
 import { getFileUrl } from '@/lib/cdn';
+import { classLabel, type SchoolClass } from '@school/shared-schemas';
 
-const CLASS_LABELS: Record<number, string> = {
-  6: 'ষষ্ঠ শ্রেণি',
-  7: 'সপ্তম শ্রেণি',
-  8: 'অষ্টম শ্রেণি',
-  9: 'নবম শ্রেণি',
-  10: 'দশম শ্রেণি',
-};
-
-export function ChartSyllabusLinks() {
+export function ChartSyllabusLinks({ classes }: { classes: SchoolClass[] }) {
   const syllabusesQuery = useSyllabuses();
 
   const handleSyllabusClick = async (classNum: number) => {
@@ -29,10 +22,10 @@ export function ChartSyllabusLinks() {
 
   return (
     <ul>
-      {[6, 7, 8, 9, 10].map((classNum) => (
+      {classes.map(({ class: classNum }) => (
         <li key={classNum}>
           <button type="button" onClick={() => handleSyllabusClick(classNum)} className="as-link">
-            {CLASS_LABELS[classNum]}
+            {classLabel(classNum, 'bn')}
           </button>
         </li>
       ))}

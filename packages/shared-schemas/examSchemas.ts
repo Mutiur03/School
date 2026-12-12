@@ -1,3 +1,4 @@
+import { CLASS_MAX, CLASS_MIN } from './classSchemas.js';
 import { z } from 'zod';
 
 export const examTypeSchema = z.object({
@@ -23,7 +24,9 @@ export const schoolExamTypesSchema = z.object({
 export const createExamSchema = z.object({
   exam_type_id: z.coerce.number().int().positive('Exam type is required'),
   exam_year: z.coerce.number().int().min(2000).max(2100),
-  levels: z.array(z.coerce.number().int().min(1).max(12)).min(1, 'Select at least one class'),
+  levels: z
+    .array(z.coerce.number().int().min(CLASS_MIN).max(CLASS_MAX))
+    .min(1, 'Select at least one class'),
   start_date: z.string().trim().min(1, 'Start date is required'),
   end_date: z.string().trim().min(1, 'End date is required'),
   result_date: z.string().trim().min(1, 'Result date is required'),

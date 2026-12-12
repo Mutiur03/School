@@ -70,7 +70,7 @@ describe('student import', () => {
     const r = parseStudentSheet(rows, schemas);
     assert.ok(r.ok);
     assert.equal(r.rows[0]!.dob, '2010-02-03');
-    assert.equal(r.rows[0]!.section, 'B');
+    assert.equal(r.rows[0]!.section, 'b');
     assert.equal(r.rows[0]!.mother_phone, null);
   });
 
@@ -82,7 +82,7 @@ describe('student import', () => {
     row[14] = ''; // class 9, no group
     const bad = parseStudentSheet(studentSheet([STUDENT_TEMPLATE_ROWS[0]!, row]), schemas);
     assert.ok(!bad.ok);
-    assert.ok(bad.errors.includes('Row 3: Group is required for class 9-10'));
+    assert.ok(bad.errors.includes('Row 3: Group is required for classes 9-12'));
   });
 
   it('skips rows without a name and caps an upload at 500 students', () => {
@@ -145,7 +145,7 @@ describe('subject import', () => {
     assert.ok(!e.ok);
     assert.ok(e.errors.some((x) => x.includes('must equal sum of CQ, MCQ, and Practical (100)')));
     const cls = [...breakdown!];
-    cls[1] = '11';
+    cls[1] = '13';
     assert.ok(parseSubjectSheet([h, cls], [], schemas).ok === false);
     const continuous = [...SUBJECT_TEMPLATE_ROWS(2026)[0]!];
     continuous[6] = 'Continuous';

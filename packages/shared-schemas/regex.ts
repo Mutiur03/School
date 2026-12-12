@@ -8,8 +8,10 @@ export const ROLL_NUMBER = /^\d{1,6}$/;
 
 export const NAME = /^[A-Za-z][A-Za-z\s.,'()-]{0,99}$/;
 export const SUBJECT_NAME = /^[A-Za-z0-9][A-Za-z0-9 .()&/'-]{1,98}[A-Za-z0-9).]$/;
-export const CLASS_NUM = /^(?:[1-9]|10)$/;
-export const SECTION = /^[A-Za-z]$/;
+/** Class number as text: -2 Play, -1 Nursery, 0 KG, 1-12. */
+export const CLASS_NUM = /^(?:-[12]|[0-9]|1[0-2])$/;
+/** Section name (letters/digits, up to 20); '' = class has no sections. */
+export const SECTION = /^(?:[\p{L}\p{N}][\p{L}\p{N} .-]{0,19})?$/u;
 export const ADDRESS_TEXT = /^[A-Za-z0-9\s,./()'-]{2,100}$/;
 export const BANGLA_ADDRESS = /^[ঀ-৿0-9\s,./()'-]{2,200}$/;
 export const DESIGNATION = /^[A-Za-z][A-Za-z0-9\s!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]{0,49}$/;

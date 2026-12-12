@@ -16,9 +16,6 @@ import type {
 } from '@/lib/api/attendance';
 import { fillSmsTemplate, smsDate } from '@/features/running-away/model';
 
-/** Same lists as dashboard/src/lib/attendanceClass.ts. */
-export const ATTENDANCE_CLASSES = [6, 7, 8, 9, 10] as const;
-export const ATTENDANCE_SECTIONS = ['A', 'B'] as const;
 export const MONTHS = [
   'January',
   'February',
@@ -189,9 +186,13 @@ export function attendanceSmsEstimate(
 }
 
 /** The class remembered on this device (shared by Attendance and Running Away); null when unset/invalid. */
-export const parseStoredClass = (raw: string | null | undefined): number | null => {
+export const parseStoredClass = (
+  raw: string | null | undefined,
+  classes: readonly number[],
+): number | null => {
+  if (raw == null || raw.trim() === '') return null;
   const n = Number(raw);
-  return (ATTENDANCE_CLASSES as readonly number[]).includes(n) ? n : null;
+  return classes.includes(n) ? n : null;
 };
 
 /* ---------- Phone flow (take attendance for today) ---------- */
@@ -336,4 +337,35 @@ export function parseDraft(
     out = markCell(out, saved, s.id, day, v);
   }
   return out;
+}
+
+/** Today is one of the school's weekly off days: its name and the next school day. */
+export interface OffDay {
+  name: string;
+  back: string | null;
+}
+
+/**
+ * What the "today" view shows on a weekly off day: `off` (the off-day card instead of the roll),
+ * `makeup` (the roll, after "Take attendance anyway", with Undo) or `recorded` (the roll: marks
+ * already exist for today, saved or unsaved, so nothing hides them). Null on a school day.
+ */
+export function offDayView({
+  offDay,
+  anyway,
+  students,
+  saved,
+  edits,
+  day,
+}: {
+  offDay: OffDay | null;
+  anyway: boolean;
+  students: readonly { id: number }[];
+  saved: Record<string, AttendanceStatus>;
+  edits: LocalEdits;
+  day: number;
+}): 'off' | 'makeup' | 'recorded' | null {
+  if (!offDay) return null;
+  if (students.some((s) => recordedStatus(edits, saved, s.id, day) !== null)) return 'recorded';
+  return anyway ? 'makeup' : 'off';
 }
