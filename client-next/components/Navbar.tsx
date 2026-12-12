@@ -212,11 +212,11 @@ export function Navbar({ menuItems: menuItemsProp, school }: NavbarProps) {
           href: '#',
           text: 'Academic Calender',
         },
-        { id: 'menu-item-testimonial', href: '/testimonial', text: 'Certificate (Protyoyonpatro)' },
+        { id: 'menu-item-testimonial', href: '/testimonial', text: 'Protyoyonpatro' },
         {
           id: 'menu-item-certificate-application',
           href: '/certificate-application',
-          text: 'Apply for Transcript / Certificate',
+          text: 'Academic Transcript/Certificate',
         },
         { id: 'menu-item-3374', href: '#', text: 'Creative Learning' },
         { id: 'menu-item-3376', href: '/exam-routine', text: 'Exam schedule' },
