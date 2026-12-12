@@ -30,3 +30,46 @@ export function useDashboardAttendance(days: AttendanceRange) {
     placeholderData: keepPreviousData,
   });
 }
+
+/** Classes with no attendance today, today's holiday and photos waiting for review. */
+export function useDashboardAttention() {
+  const { dashboard } = useApi();
+  const key = useOverviewKey();
+  return useQuery({
+    queryKey: key('attention'),
+    queryFn: ({ signal }) => dashboard.attention(signal),
+    staleTime: 30_000,
+  });
+}
+
+// The next three share their cache with the SMS, Billing and Fee overview pages (same keys).
+
+export function useSmsBalance() {
+  const { sms } = useApi();
+  const { resolution } = useTenant();
+  return useQuery({
+    queryKey: privateQueryKey(resolution.tenantKey, 'sms-balance'),
+    queryFn: ({ signal }) => sms.balance(signal),
+    staleTime: 60_000,
+  });
+}
+
+export function useBillingSummary() {
+  const { billing } = useApi();
+  const { resolution } = useTenant();
+  return useQuery({
+    queryKey: privateQueryKey(resolution.tenantKey, 'billing'),
+    queryFn: ({ signal }) => billing.current(signal),
+    staleTime: 5 * 60_000,
+  });
+}
+
+export function useFeeSummaryToday(today: string) {
+  const { fees } = useApi();
+  const { resolution } = useTenant();
+  return useQuery({
+    queryKey: privateQueryKey(resolution.tenantKey, 'fee-summary', today),
+    queryFn: () => fees.summary(today),
+    staleTime: 30_000,
+  });
+}

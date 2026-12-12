@@ -6,6 +6,7 @@ import {
   DASHBOARD_PATHS,
   latestAttendance,
   parseAttendanceSeries,
+  parseDashboardAttention,
   parseDashboardOverview,
   sortExams,
 } from './dashboard';
@@ -29,6 +30,13 @@ const overviewBody = {
     { name: 'Later', start_date: '2026-12-01', end_date: '2026-12-05' },
     { name: 'Now', start_date: '2026-10-10', end_date: '2026-10-25' },
   ],
+};
+
+const attentionBody = {
+  date: '2026-12-12',
+  holiday: null,
+  attendance: { classes: 4, marked: 3, missing: [{ level: 7, section: 'B' }, 'junk'] },
+  galleryPending: 2,
 };
 
 describe('dashboard api', () => {
@@ -92,7 +100,12 @@ describe('dashboard api', () => {
         baseUrl: 'https://s.test',
         fetch: (async (url: RequestInfo | URL) => {
           urls.push(String(url));
-          const data = String(url).includes('attendance') ? [] : overviewBody;
+          const u = String(url);
+          const data = u.includes('attention')
+            ? attentionBody
+            : u.includes('attendance')
+              ? []
+              : overviewBody;
           return new Response(JSON.stringify({ success: true, data }), {
             status: 200,
             headers: { 'content-type': 'application/json' },
@@ -108,5 +121,21 @@ describe('dashboard api', () => {
     assert.equal(a.pathname, '/api/dashboard/attendance-summary');
     assert.equal(a.searchParams.get('days'), '15');
     assert.equal(a.searchParams.has('school_id'), false);
+    assert.equal((await api.attention()).attendance.missing.length, 1);
+    assert.equal(new URL(urls[2]!).pathname, '/api/dashboard/attention');
+  });
+
+  it('maps the attention payload and rejects one without attendance', () => {
+    assert.deepEqual(parseDashboardAttention(attentionBody), {
+      date: '2026-12-12',
+      holiday: null,
+      attendance: { classes: 4, marked: 3, missing: [{ level: 7, section: 'B' }] },
+      galleryPending: 2,
+    });
+    assert.equal(
+      parseDashboardAttention({ ...attentionBody, holiday: 'Victory Day' }).holiday,
+      'Victory Day',
+    );
+    assert.throws(() => parseDashboardAttention({ date: '2026-12-12' }), ApiError);
   });
 });
