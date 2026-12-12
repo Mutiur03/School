@@ -8,6 +8,7 @@ import {
   testimonialRequiresRollRegistration,
   type TestimonialData,
   upazilas,
+  defaultClassName,
 } from '@school/shared-schemas';
 import type { PrismaClient } from '@/generated/prisma/client.js';
 import { resolveR2FileBuffer } from '@/config/r2.js';
@@ -54,8 +55,8 @@ const MONTH_BN = [
   'ডিসেম্বর',
 ];
 const EXAM_BN: Record<string, string> = { SSC: 'এসএসসি', JSC: 'জেএসসি' };
-const CLASS_BN: Record<string, string> = { '6': 'ষষ্ঠ', '7': 'সপ্তম', '8': 'অষ্টম', '9': 'নবম' };
-const CLASS_EN: Record<string, string> = { '6': 'Six', '7': 'Seven', '8': 'Eight', '9': 'Nine' };
+const CLASS_BN = (cls: string | number) => defaultClassName(Number(cls), 'bn');
+const CLASS_EN = (cls: string | number) => defaultClassName(Number(cls));
 const nextClass = (exam: string) => String(Number(exam) + 1);
 
 /** Student's address from the structured district/upazila/post-office/village fields. */
@@ -174,11 +175,11 @@ function buildHtml(d: TestimonialData, s: School, withAddress: boolean, pending:
     const addrEn = withAddress ? addressLine(d, false) : '';
     const bodyBn = isBoard
       ? `প্রত্যয়ন করা যাচ্ছে যে, ${bBn(esc(d.student_name_bn))}, পিতা: ${bBn(esc(d.father_name_bn))}, মাতা: ${bBn(esc(d.mother_name_bn))}${addrBn ? `, ${bBn(addrBn)}` : ''} এ বিদ্যালয় হতে ${bBn((BOARD_BN[s.board!] ?? esc(s.board)) + 'ের')} অধীনে ${bBn(bnNum(year))} সালে ${examBn} পরীক্ষায় অংশগ্রহণ করে জিপিএ ${bBn(bnNum(gpa))} প্রাপ্ত হয়ে উত্তীর্ণ হয়েছে${n}। ${hr} ${examBn} পরীক্ষার রোল নম্বর ${bBn(bnNum(d.roll!))} এবং রেজিস্ট্রেশন নম্বর ${bBn(bnNum(d.registration_no!))}। বিদ্যালয়ের তথ্য অনুযায়ী ${hr} জন্ম তারিখ ${bBn(dobBn)}।`
-      : `প্রত্যয়ন করা যাচ্ছে যে, ${bBn(esc(d.student_name_bn))}, পিতা: ${bBn(esc(d.father_name_bn))}, মাতা: ${bBn(esc(d.mother_name_bn))}${addrBn ? `, ${bBn(addrBn)}` : ''} এ বিদ্যালয় হতে ${bBn(bnNum(year))} সালে বার্ষিক পরীক্ষায় অংশগ্রহণ করে ${bBn(CLASS_BN[d.exam] + ' শ্রেণি থেকে ' + CLASS_BN[nextClass(d.exam)] + ' শ্রেণিতে')} উত্তীর্ণ হয়েছে${n}।${hasRollRegistration ? ` ${hr} রোল নম্বর ${bBn(bnNum(d.roll!))} এবং রেজিস্ট্রেশন নম্বর ${bBn(bnNum(d.registration_no!))}।` : ''} বিদ্যালয়ের তথ্য অনুযায়ী ${hr} জন্ম তারিখ ${bBn(dobBn)}।`;
+      : `প্রত্যয়ন করা যাচ্ছে যে, ${bBn(esc(d.student_name_bn))}, পিতা: ${bBn(esc(d.father_name_bn))}, মাতা: ${bBn(esc(d.mother_name_bn))}${addrBn ? `, ${bBn(addrBn)}` : ''} এ বিদ্যালয় হতে ${bBn(bnNum(year))} সালে বার্ষিক পরীক্ষায় অংশগ্রহণ করে ${bBn(CLASS_BN(d.exam) + ' শ্রেণি থেকে ' + CLASS_BN(nextClass(d.exam)) + ' শ্রেণিতে')} উত্তীর্ণ হয়েছে${n}।${hasRollRegistration ? ` ${hr} রোল নম্বর ${bBn(bnNum(d.roll!))} এবং রেজিস্ট্রেশন নম্বর ${bBn(bnNum(d.registration_no!))}।` : ''} বিদ্যালয়ের তথ্য অনুযায়ী ${hr} জন্ম তারিখ ${bBn(dobBn)}।`;
     const intro = `This is to certify that ${b(d.student_name_en)}, ${male ? 'son' : 'daughter'} of ${b(d.father_name_en)} and ${b(d.mother_name_en)}${addrEn ? ` of ${b(addrEn)}` : ''}`;
     const bodyEn = isBoard
       ? `${intro}, bearing Roll Number ${b(d.roll)} and Registration Number ${b(d.registration_no)} from this school under ${b(s.board)}, duly passed the ${b(d.exam)} examination ${b(year)} securing GPA ${b(gpa)} in the scale of 5.00. According to the information of school, ${his} date of birth is ${b(dobEn)}.`
-      : `${intro} a student of this school successfully passed the annual examination of ${b(year)} from class ${b(CLASS_EN[d.exam].toLowerCase())} to class ${b(CLASS_EN[nextClass(d.exam)].toLowerCase())}.${hasRollRegistration ? ` Roll Number ${b(d.roll)} and Registration Number ${b(d.registration_no)}.` : ''} According to the information of school, ${his} date of birth is ${b(dobEn)}.`;
+      : `${intro} a student of this school successfully passed the annual examination of ${b(year)} from class ${b(CLASS_EN(d.exam).toLowerCase())} to class ${b(CLASS_EN(nextClass(d.exam)).toLowerCase())}.${hasRollRegistration ? ` Roll Number ${b(d.roll)} and Registration Number ${b(d.registration_no)}.` : ''} According to the information of school, ${his} date of birth is ${b(dobEn)}.`;
     const tx = (en: string, bnText: string) => (bn ? bnText : en);
     const note = tx(
       'The certificate will not be issued if the certificate information prepared differs from the information preserved by the school.',
@@ -198,7 +199,7 @@ function buildHtml(d: TestimonialData, s: School, withAddress: boolean, pending:
             isBoard ? `${examBn} পরীক্ষা` : 'শ্রেণি',
             isBoard
               ? `${bnNum(year)} | রোল নং: ${bnNum(d.roll!)} | রেজি. নং: ${bnNum(d.registration_no!)} | জিপিএ: ${bnNum(gpa)}`
-              : `${CLASS_BN[d.exam]} | ${bnNum(year)}`,
+              : `${CLASS_BN(d.exam)} | ${bnNum(year)}`,
           ],
           ['জন্ম তারিখ', dobBn],
         ]
@@ -215,7 +216,7 @@ function buildHtml(d: TestimonialData, s: School, withAddress: boolean, pending:
             isBoard ? `${d.exam} Exam` : 'Class',
             isBoard
               ? `${year} | Roll No.: ${esc(d.roll)} | Regi. No.: ${esc(d.registration_no)} | GPA: ${gpa}`
-              : `${CLASS_EN[d.exam]} | ${year}${hasRollRegistration ? ` | Roll No.: ${esc(d.roll)} | Regi. No.: ${esc(d.registration_no)}` : ''}`,
+              : `${CLASS_EN(d.exam)} | ${year}${hasRollRegistration ? ` | Roll No.: ${esc(d.roll)} | Regi. No.: ${esc(d.registration_no)}` : ''}`,
           ],
           ['Date of Birth', dobEn],
         ];

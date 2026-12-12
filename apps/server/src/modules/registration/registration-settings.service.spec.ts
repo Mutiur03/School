@@ -44,12 +44,9 @@ describe('RegistrationSettingsService.upsert', () => {
     class6Reg.upsert.mockResolvedValue({ id: 1 });
     await service.upsert(7, class6Program, { class6_year: '2026', reg_open: 'true' });
     const data = {
-      a_sec_roll: null,
-      b_sec_roll: null,
+      sections: {},
       class6_year: 2026,
       reg_open: true,
-      instruction_for_a: 'Please follow the instructions carefully',
-      instruction_for_b: 'Please follow the instructions carefully',
       attachment_instruction: 'Please attach all required documents',
       classmates: null,
       classmates_source: 'default',

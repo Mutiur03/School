@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { sectionSetting, type RegistrationSections } from '@school/shared-schemas';
 import puppeteer from 'puppeteer';
 import QRCode from 'qrcode';
 import type { PrismaClient } from '@/generated/prisma/client.js';
@@ -32,15 +33,9 @@ export class RegistrationPdfService {
     settings: any,
     { isLivePreview, isHtmlPreview }: RegistrationPdfOptions,
   ): Promise<{ html: string } | { pdfBuffer: Buffer }> {
-    const getInstructionsForSection = (section: string) => {
-      if (!settings) return null;
-      const sectionLower = section?.toLowerCase();
-      if (sectionLower === 'a' && settings.instruction_for_a) return settings.instruction_for_a;
-      if (sectionLower === 'b' && settings.instruction_for_b) return settings.instruction_for_b;
-      return null;
-    };
-
-    const sectionInstructions = getInstructionsForSection(registration.section || '');
+    const sectionInstructions =
+      sectionSetting<RegistrationSections[string]>(settings?.sections, registration.section || '')
+        ?.instruction || null;
     const attachmentInstructions = settings?.attachment_instruction || null;
 
     // Header shows upazila + district only, never the full address (AGENTS.md PDF rule).

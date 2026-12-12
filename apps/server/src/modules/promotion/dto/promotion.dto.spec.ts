@@ -13,7 +13,7 @@ describe('PassRulesDto', () => {
   it.each([
     [{}],
     [{ rules: 'x' }],
-    [{ rules: [{ class: 5, max_failed: 0 }] }],
+    [{ rules: [{ class: 13, max_failed: 0 }] }],
     [{ rules: [{ class: 6, max_failed: -1 }] }],
     [{ rules: [{ class: 6, max_failed: 16 }] }],
     [{ rules: [{ class: 6, max_failed: 1.5 }] }],

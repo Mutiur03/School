@@ -54,7 +54,7 @@ export class PublicResultsService {
         school_id: schoolId,
         year,
         class: cls,
-        section,
+        section: { equals: section, mode: 'insensitive' },
         roll,
         student: { available: true, OR: [{ father_phone: phone }, { mother_phone: phone }] },
       },

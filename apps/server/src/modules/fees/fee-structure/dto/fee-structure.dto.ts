@@ -1,3 +1,4 @@
+import { ClassNumber } from '../../../../common/query.dto.js';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -18,10 +19,7 @@ export class StructureQueryDto {
   year!: number;
 
   @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(12)
+  @ClassNumber()
   class?: number;
 }
 
@@ -42,9 +40,7 @@ export class SetStructureDto {
   @Max(2100)
   year!: number;
 
-  @IsInt()
-  @Min(1)
-  @Max(12)
+  @ClassNumber()
   class!: number;
 
   @IsArray()

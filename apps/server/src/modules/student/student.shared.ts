@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx';
+import type { SchoolClass } from '@school/shared-schemas';
 import EmailService from '@/utils/email.service.js';
 import { env } from '@/config/env.js';
 
@@ -23,15 +24,29 @@ export const toRosterRow = <E extends { id: number }, S extends { id: number }>(
   enrollment_id: enrollment.id,
 });
 
-/** Login id: class-6 year (2 digits) + section number (2) + roll (2+), e.g. 260101. */
-export const loginIdOf = (s: { year: number; class: number; section: string; roll: number }) => {
-  const class6Year = s.year - (s.class - 6);
-  let secValue = 1;
-  if (s.section >= 'A' && s.section <= 'Z') secValue = s.section.charCodeAt(0) - 64;
-  else if (!isNaN(Number(s.section))) secValue = Number(s.section);
+type Slot = { year: number; class: number; section: string; roll: number };
+
+/**
+ * Login id: year the student was in the school's first class (2 digits) + section number (2) +
+ * roll (2+), e.g. 260101. The section number is the section's place in its class's list
+ * (1 = first; 1 for a class without sections). With classes 6-10 and sections A/B this is the
+ * old "class-6 year + A=01/B=02" id.
+ */
+export const loginIdOf = (s: Slot, classes: readonly SchoolClass[]) => {
+  const entry = classes.length ? Math.min(...classes.map((c) => c.class)) : 6;
+  const entryYear = s.year - (s.class - entry);
+  const sections = classes.find((c) => c.class === s.class)?.sections ?? [];
+  const index = sections.findIndex((x) => x.toUpperCase() === s.section.trim().toUpperCase());
+  const secValue = index >= 0 ? index + 1 : 1;
   const sectionCode = String(secValue).padStart(2, '0');
   const rollCode = String(s.roll).padStart(2, '0');
-  return BigInt(`${String(class6Year).slice(-2)}${sectionCode}${rollCode}`);
+  return BigInt(`${String(entryYear).slice(-2)}${sectionCode}${rollCode}`);
+};
+
+/** Batch = the year the student leaves the school's last class (SSC year for a 6-10 school). */
+export const batchOf = (s: { year: number; class: number }, classes: readonly SchoolClass[]) => {
+  const final = classes.length ? Math.max(...classes.map((c) => c.class)) : 10;
+  return s.year + (final - s.class) + 1;
 };
 
 /** `.xlsx` bytes; with no rows the sheet still carries `emptyHeaders`. */

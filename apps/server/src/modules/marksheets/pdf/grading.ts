@@ -1,8 +1,7 @@
 import type { Prisma } from '@/generated/prisma/client.js';
+import { hasGroups } from '@school/shared-schemas';
 
 // Pure grading/aggregation shared by the marksheet renderer and the class summary (no DB).
-
-const GROUPED_CLASSES = new Set([9, 10]);
 
 export type ClassStatsSnapshot = {
   highestBySubject: Record<number, number>;
@@ -17,7 +16,7 @@ export type MarksheetSubject = Prisma.subjectsGetPayload<{
 }>;
 
 export function isGroupedClass(klass: number): boolean {
-  return GROUPED_CLASSES.has(klass);
+  return hasGroups(klass);
 }
 
 export function normalizeStudentGroup(group: string | null | undefined): string | null {
@@ -326,7 +325,7 @@ export function calculateGPA(
   let gpaResult = 0.0;
   if (failedSubjectCount === 0) {
     if (!hasFourthSubject) {
-      if (className === 6 || className === 7 || className === 8) {
+      if (!isGroupedClass(className ?? 0)) {
         gpaResult = subjectCount > 0 ? totalGP / subjectCount : 0.0;
       } else {
         // When no 4th subject is provided, apply requested normalization:
@@ -362,11 +361,7 @@ export function getGradeByPercentage(
     marking_scheme?: string;
   },
 ) {
-  if (
-    breakdown &&
-    (breakdown.className === 9 || breakdown.className === 10) &&
-    !breakdown.isOptional
-  ) {
+  if (breakdown && isGroupedClass(breakdown.className ?? 0) && !breakdown.isOptional) {
     // Component-wise pass checks only apply to BREAKDOWN subjects;
     // TOTAL subjects store null CQ/MCQ/PRAC marks which would wrongly read as 0.
     if (

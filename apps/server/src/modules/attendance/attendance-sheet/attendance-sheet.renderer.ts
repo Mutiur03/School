@@ -1,4 +1,5 @@
 import fs from 'fs';
+import { defaultClassName } from '@school/shared-schemas';
 import { Inject, Injectable } from '@nestjs/common';
 import PDFDocument from 'pdfkit';
 import type { PrismaClient } from '@/generated/prisma/client.js';
@@ -38,14 +39,6 @@ const MONTH_NAMES = [
   'November',
   'December',
 ];
-
-const CLASS_NAMES: Record<string, string> = {
-  '6': 'Six',
-  '7': 'Seven',
-  '8': 'Eight',
-  '9': 'Nine',
-  '10': 'Ten',
-};
 
 type StudentRow = {
   studentId: number;
@@ -391,7 +384,7 @@ export class AttendanceSheetRenderer {
       });
     y += FONT_TITLE + 3;
 
-    const classLabel = CLASS_NAMES[String(cls)] || String(cls);
+    const classLabel = defaultClassName(Number(cls));
     const monthLabel = MONTH_NAMES[month - 1] || String(month);
     const infoLine = `Class: ${classLabel}    Section: ${section}    Month: ${monthLabel} ${year}`;
     doc

@@ -53,6 +53,12 @@ describe('AdmissionSettingsService', () => {
     expect(redis.del).toHaveBeenCalledWith('admission:7');
   });
 
+  it('upsert stores per-class settings as JSON keyed by class', async () => {
+    const class_settings = { '0': { list_type: 'Lottery' }, '6': { user_id: '1001' } };
+    await svc.upsert(7, { admission_year: 2026, class_settings } as any);
+    expect(db.admission.upsert.mock.calls[0][0].update).toMatchObject({ class_settings });
+  });
+
   it('upsert rejects a notice key from another school', async () => {
     await expect(
       svc.upsert(7, { admission_year: 2026, notice_key: '8/notices/a.pdf' }),

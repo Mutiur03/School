@@ -7,7 +7,7 @@ import { AuthSessionStore } from '../auth/auth-sessions.js';
 import generatePassword from '@/utils/pwgenerator.js';
 import { DEFAULT_SMS_TEMPLATES } from '@/constants/smsTemplates.js';
 
-const schoolInfoKey = (id: number) => `school:info:${id}`;
+export const schoolInfoKey = (id: number) => `school:info:${id}`;
 
 function sheetToBuffer(rows: Record<string, unknown>[], sheetName: string): Buffer {
   const worksheet = XLSX.utils.json_to_sheet(rows);
@@ -40,6 +40,14 @@ export class SchoolService {
         }),
         tx.sms_settings.create({
           data: { ...DEFAULT_SMS_TEMPLATES, school_id: school.id },
+        }),
+        // Starting class list (admin edits it under Classes & sections).
+        tx.school_classes.createMany({
+          data: [6, 7, 8, 9, 10].map((c) => ({
+            school_id: school.id,
+            class: c,
+            sections: ['A', 'B'],
+          })),
         }),
         tx.school_subscriptions.create({
           data: {
@@ -144,6 +152,10 @@ export class SchoolService {
         academicProfile: true,
         seo: true,
         promotionVersion: true,
+        classes: {
+          select: { class: true, sections: true },
+          orderBy: { class: 'asc' },
+        },
       },
     });
 

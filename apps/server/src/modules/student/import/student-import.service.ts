@@ -3,10 +3,11 @@ import * as bcrypt from 'bcrypt';
 import type { PrismaClient } from '@/generated/prisma/client.js';
 import { rlsTransaction } from '@/config/prisma.js';
 import generatePassword from '@/utils/pwgenerator.js';
-import type { addStudentsRequestSchema } from '@school/shared-schemas';
+import { hasGroups, type addStudentsRequestSchema } from '@school/shared-schemas';
 import type { z } from 'zod';
 import { PRISMA } from '../../../common/prisma.module.js';
-import { emailCredentials, loginIdOf, xlsxBuffer } from '../student.shared.js';
+import { batchOf, emailCredentials, loginIdOf, xlsxBuffer } from '../student.shared.js';
+import { SchoolClassesService } from '../../school-classes/school-classes.service.js';
 import { freeRolls } from './free-rolls.js';
 
 export type NewStudent = z.infer<typeof addStudentsRequestSchema>['students'][number];
@@ -25,7 +26,10 @@ const CREDENTIAL_HEADERS = [
 /** Admission / spreadsheet import: creates students + enrollments and returns their logins. */
 @Injectable()
 export class StudentImportService {
-  constructor(@Inject(PRISMA) private readonly prisma: PrismaClient) {}
+  constructor(
+    @Inject(PRISMA) private readonly prisma: PrismaClient,
+    private readonly schoolClasses: SchoolClassesService,
+  ) {}
 
   /**
    * One roll already held by someone else (e.g. a retained student numbered after promotion) moves
@@ -34,15 +38,17 @@ export class StudentImportService {
    */
   async addStudents(schoolId: number, students: NewStudent[]) {
     const thisYear = new Date().getFullYear();
-    const slots = students.map((s) => ({
+    const sections = await this.schoolClasses.checkSections(schoolId, students);
+    const classes = await this.schoolClasses.findAll(schoolId);
+    const slots = students.map((s, i) => ({
       year: s.year ?? thisYear,
       class: s.class,
-      section: s.section.trim().toUpperCase() || 'A',
+      section: sections[i],
       roll: s.roll,
-      group: s.class >= 9 ? s.group?.trim() || null : null,
+      group: hasGroups(s.class) ? s.group?.trim() || null : null,
     }));
 
-    const fileLoginIds = new Set(slots.map(loginIdOf));
+    const fileLoginIds = new Set(slots.map((s) => loginIdOf(s, classes)));
     const enrolled = await this.prisma.student_enrollments.findMany({
       where: {
         school_id: schoolId,
@@ -71,8 +77,8 @@ export class StudentImportService {
           roll: rolls[i],
           password,
           hashedPassword: await bcrypt.hash(password, 10),
-          batch: String(slot.year + 11 - slot.class),
-          loginId: loginIdOf({ ...slot, roll: rolls[i] }),
+          batch: String(batchOf(slot, classes)),
+          loginId: loginIdOf({ ...slot, roll: rolls[i] }, classes),
         };
       }),
     );

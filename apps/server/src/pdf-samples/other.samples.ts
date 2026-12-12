@@ -267,15 +267,21 @@ export async function otherSamples(): Promise<PdfSampleGroup[]> {
           });
           const settings = {
             [cfg.settingsYearField]: year,
-            instruction_for_a: 'Sample instruction for section A.',
-            instruction_for_b: 'Sample instruction for section B.',
+            sections: {
+              A: { instruction: 'Sample instruction for section A.' },
+              B: { instruction: 'Sample instruction for section B.' },
+            },
             attachment_instruction: 'Sample attachment instruction.',
             notice: 'Sample notice',
           };
           prisma[cfg.studentModel] = { findFirst: async () => registration };
           prisma[cfg.settingsModel] = { findFirst: async () => settings };
           prisma.school = { findUnique: async () => schoolRow };
-          const service = new RegistrationService(prisma, new RegistrationPdfService(prisma));
+          const service = new RegistrationService(
+            prisma,
+            new RegistrationPdfService(prisma),
+            {} as any,
+          );
           const result = await service.downloadPdf(
             SCHOOL_ID,
             cfg,
@@ -295,8 +301,10 @@ export async function otherSamples(): Promise<PdfSampleGroup[]> {
       findFirst: async () => ({
         instruction: 'Sample instruction',
         ingikar: 'Sample declaration',
-        attachment_instruction_class6: 'Sample attachments',
-        attachment_instruction_class9: 'Sample attachments',
+        class_settings: {
+          '6': { attachment_instruction: 'Sample attachments' },
+          '9': { attachment_instruction: 'Sample attachments' },
+        },
       }),
     };
     const admission = (cls: string, list: string) =>
