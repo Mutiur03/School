@@ -5,7 +5,9 @@
  * present/absent, past days read-only, legend, an unsaved-changes bar with Discard, and
  * "Save & send SMS" (POST /api/attendance with an `sms` block).
  *
- * Desktop: the web table (sticky Roll + Student, one column per visible day, mark-all header).
+ * Tablets and laptops: `WideAttendance` takes today's attendance (class buttons, a grid of
+ * student cards, a summary panel from 1024px, keyboard marking on the web); its "Month sheet"
+ * tab opens the web table (sticky Roll + Student, one column per visible day, mark-all header).
  * Phones: `PhoneAttendance` takes today's attendance (whole-row taps, roll call, a review sheet
  * before saving, and today's unsaved marks kept on the device as a draft). "Past days" opens the
  * list below with large Present / Absent toggles and the visible past days as small status icons.
@@ -19,6 +21,7 @@ import { PageLayout } from '@/components/layout/PageLayout';
 import { StatusBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
+import { Tabs } from '@/components/ui/Tabs';
 import { controlClassName, controlFrameStyle, useControlTouch } from '@/components/ui/control';
 import { useTheme } from '@/theme/ThemeProvider';
 import { useToast } from '@/components/ui/Toast';
@@ -57,6 +60,7 @@ import { useTenant } from '@/tenant/TenantProvider';
 import { useTenantStorage } from '@/tenant/useTenantStorage';
 import { confirmDiscard } from './confirm';
 import { PhoneAttendance } from './phone/PhoneAttendance';
+import { VIEW_TABS, WideAttendance, type ViewTab } from './wide/WideAttendance';
 import {
   applyToggle,
   attendanceSmsEstimate,
@@ -237,7 +241,8 @@ export function AttendanceScreen() {
   const toast = useToast();
   const [exporting, setExporting] = useState(false);
   const pathname = usePathname();
-  // Phones open on today's flow; "Past days" switches to the full layout below.
+  // Every size opens on today's flow (phone, or tablet / laptop); "Past days" on phones and the
+  // "Month sheet" tab on wider screens switch to the full layout below.
   const [history, setHistory] = useState(false);
   const [pulling, setPulling] = useState(false);
 
@@ -561,13 +566,23 @@ export function AttendanceScreen() {
     setPulling(false);
   };
 
+  const dayLabel = `Today, ${WEEKDAYS[now.getDay()]} ${todayDay} ${(MONTHS[now.getMonth()] ?? '').slice(0, 3)}`;
+  const retryLoad = () => {
+    void studentsQ.refetch();
+    void recordsQ.refetch();
+  };
+  const openRunningAway = () =>
+    router.push(
+      pathname.startsWith('/teacher') ? '/teacher/attendance-double' : '/attendance-double',
+    );
+
   if (mobile && !history) {
     return (
       <View className="flex-1" testID="attendance-screen">
         <PhoneAttendance
           level={level}
           section={section}
-          dayLabel={`Today, ${WEEKDAYS[now.getDay()]} ${todayDay} ${(MONTHS[now.getMonth()] ?? '').slice(0, 3)}`}
+          dayLabel={dayLabel}
           onPickClass={pickClass}
           students={students}
           saved={saved}
@@ -576,26 +591,51 @@ export function AttendanceScreen() {
           day={todayDay}
           loading={loading}
           loadError={loadError}
-          onRetryLoad={() => {
-            void studentsQ.refetch();
-            void recordsQ.refetch();
-          }}
+          onRetryLoad={retryLoad}
           notice={notice}
           saving={save.isPending}
           canSave={canSave}
           onSave={onSave}
           smsCost={smsCost}
           smsBalance={smsQ.data?.sms_balance ?? null}
-          onRunningAway={() =>
-            router.push(
-              pathname.startsWith('/teacher') ? '/teacher/attendance-double' : '/attendance-double',
-            )
-          }
+          onRunningAway={openRunningAway}
           onPastDays={() => setHistory(true)}
           onExport={() => void exportPdf()}
           exporting={exporting}
           onRefresh={() => void pull()}
           refreshing={pulling}
+        />
+      </View>
+    );
+  }
+
+  if (!history) {
+    return (
+      <View className="flex-1" testID="attendance-screen">
+        <WideAttendance
+          level={level}
+          section={section}
+          dayLabel={dayLabel}
+          onPickClass={pickClass}
+          students={students}
+          saved={saved}
+          edits={edits}
+          setEdits={setEdits}
+          day={todayDay}
+          loading={loading}
+          loadError={loadError}
+          onRetryLoad={retryLoad}
+          notice={notice}
+          saving={save.isPending}
+          canSave={canSave}
+          onSave={onSave}
+          smsCost={smsCost}
+          smsBalance={smsQ.data?.sms_balance ?? null}
+          onRunningAway={openRunningAway}
+          onMonthSheet={() => {
+            setVisibleDays(Array.from({ length: daysInMonth(year, month) }, (_, i) => i + 1));
+            setHistory(true);
+          }}
         />
       </View>
     );
@@ -839,7 +879,17 @@ export function AttendanceScreen() {
           </>
         }
       >
-        <View className="-mt-4 flex-row flex-wrap items-end gap-2">
+        {!mobile ? (
+          <View className="-mt-4">
+            <Tabs<ViewTab>
+              tabs={VIEW_TABS}
+              value="month"
+              onChange={(id) => id === 'today' && backToToday()}
+              testID="att-view"
+            />
+          </View>
+        ) : null}
+        <View className={cn('flex-row flex-wrap items-end gap-2', mobile && '-mt-4')}>
           <Select
             label="Class"
             placeholder="Select class"

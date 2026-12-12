@@ -9,16 +9,7 @@ import { Pressable, View } from 'react-native';
 import { PageLayout } from '@/components/layout/PageLayout';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
-import {
-  AlertTriangle,
-  CalendarDays,
-  CheckCircle2,
-  Ellipsis,
-  FileText,
-  Footprints,
-  Loader2,
-  WifiOff,
-} from '@/components/ui/icons';
+import { CalendarDays, CheckCircle2, Ellipsis, FileText, Footprints } from '@/components/ui/icons';
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states';
 import { Text } from '@/components/ui/Text';
 import type { AttendanceStatus, AttendanceStudent } from '@/lib/api';
@@ -35,13 +26,14 @@ import {
   type RowFilter,
 } from '../model';
 import { ClassChip, ClassSheet } from './ClassChip';
+import { NoticeBanner, type AttendanceNotice } from './NoticeBanner';
 import { PhoneRow, type RowTone } from './PhoneRow';
 import { ReviewSheet } from './ReviewSheet';
 import { RollCall } from './RollCall';
 import { SaveBar } from './SaveBar';
 import { Sheet } from './Sheet';
 
-export type PhoneNotice = { tone: 'ok' | 'warn' | 'error'; text: string; offline?: boolean };
+export type PhoneNotice = AttendanceNotice;
 
 const STATUS_WORD: Record<AttendanceStatus, string> = {
   present: 'present',
@@ -164,45 +156,15 @@ export function PhoneAttendance({
     setReviewOpen(false);
   };
 
-  const banner = saving ? (
-    <View className="flex-row items-center gap-2.5 rounded-xl bg-slate-100 px-3.5 py-3">
-      <Icon icon={Loader2} size={18} color="mutedForeground" />
-      <Text size="sm">Saving and sending SMS…</Text>
-    </View>
-  ) : notice ? (
-    <View
-      testID="att-notice"
-      accessibilityLiveRegion="polite"
-      className={cn(
-        'flex-row items-center gap-2.5 rounded-xl border px-3.5 py-3',
-        notice.tone === 'ok' && 'border-emerald-200 bg-emerald-50',
-        notice.tone === 'warn' && 'border-amber-200 bg-amber-50',
-        notice.tone === 'error' && 'border-red-200 bg-red-50',
-      )}
-    >
-      <Icon
-        icon={
-          notice.tone === 'ok' ? CheckCircle2 : notice.tone === 'warn' ? AlertTriangle : WifiOff
-        }
-        size={18}
-        rawColor={notice.tone === 'ok' ? '#007a55' : notice.tone === 'warn' ? '#bb4d00' : '#c10007'}
-      />
-      <Text
-        size="sm"
-        className={cn(
-          'flex-1',
-          notice.tone === 'ok' && 'text-emerald-900',
-          notice.tone === 'warn' && 'text-amber-900',
-          notice.tone === 'error' && 'text-red-900',
-        )}
-      >
-        {notice.text}
-      </Text>
-      {notice.tone === 'error' && unsaved > 0 ? (
-        <Button size="sm" variant="outline" label="Retry" onPress={onSave} disabled={!canSave} />
-      ) : null}
-    </View>
-  ) : null;
+  const banner = (
+    <NoticeBanner
+      saving={saving}
+      notice={notice}
+      showRetry={unsaved > 0}
+      canSave={canSave}
+      onRetry={onSave}
+    />
+  );
 
   const header = (
     <View className="gap-3">
