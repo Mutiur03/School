@@ -5,15 +5,20 @@
  * every 8 s while running, every 60 s while class bundles are stale, otherwise not at all.
  */
 import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { Text } from '@/components/ui/Text';
 import { plural } from '@/features/admin/errors';
 import {
+  applyLivePush,
   formatBundleScope,
   genPanelView,
+  hasStaleBundles,
+  isGenComplete,
   marksheetPollMs,
+  marksheetTopic,
+  parseMarksheetStatus,
   type MarksheetGenStatus,
 } from '@/lib/api';
 import { useApi } from '@/session/ApiProvider';
@@ -22,16 +27,58 @@ import { useTenant } from '@/tenant/TenantProvider';
 import { useTheme } from '@/theme/ThemeProvider';
 import { cn } from '@/lib/utils';
 
+/**
+ * Live progress for one exam, over the shared socket (lib/api/live-hub.ts). Pushes are folded into
+ * the same query the panel reads. Returns whether the socket is connected.
+ */
+function useMarksheetLive(examId: number | undefined, tenantKey: string): boolean {
+  const { live } = useApi();
+  const qc = useQueryClient();
+  const [connected, setConnected] = useState(false);
+  useEffect(() => {
+    if (!examId) return;
+    const queryKey = privateQueryKey(tenantKey, 'marksheet-gen-status', examId);
+    let wasDown = false;
+    const off = live.subscribe(marksheetTopic(examId), {
+      onMessage: (event, data) => {
+        if (event !== 'progress') return;
+        const next = parseMarksheetStatus(data);
+        qc.setQueryData<MarksheetGenStatus>(queryKey, (prev) => applyLivePush(prev, next));
+        // Pushes carry no stale list: once complete, refetch for the authoritative status.
+        if (isGenComplete(next)) void qc.invalidateQueries({ queryKey });
+      },
+      onConnection: (up) => {
+        setConnected(up);
+        // Frames missed while the link was down: refetch once the socket is back.
+        if (!up) wasDown = true;
+        else if (wasDown) {
+          wasDown = false;
+          void qc.invalidateQueries({ queryKey });
+        }
+      },
+    });
+    return () => {
+      off();
+      setConnected(false);
+    };
+  }, [examId, tenantKey, live, qc]);
+  return connected;
+}
+
 /** `idlePoll: false` (list rows): stop polling when nothing is generating; exam mutations and remount recheck. */
 export function useMarksheetStatus(examId: number | undefined, { idlePoll = true } = {}) {
   const { marks } = useApi();
   const { resolution } = useTenant();
+  const connected = useMarksheetLive(examId, resolution.tenantKey);
   return useQuery({
     queryKey: privateQueryKey(resolution.tenantKey, 'marksheet-gen-status', examId ?? 0),
     queryFn: ({ signal }) => marks.marksheetStatus(examId!, signal),
     enabled: !!examId,
-    refetchInterval: (q) =>
-      !idlePoll && q.state.data?.total === 0 ? false : marksheetPollMs(q.state.data),
+    refetchInterval: (q) => {
+      // Live pushes cover every change except the stale list, which only polling refreshes.
+      if (connected && !hasStaleBundles(q.state.data)) return false;
+      return !idlePoll && q.state.data?.total === 0 ? false : marksheetPollMs(q.state.data);
+    },
   });
 }
 

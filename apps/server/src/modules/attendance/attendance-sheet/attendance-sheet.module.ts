@@ -10,7 +10,7 @@ import { AttendanceSheetRenderer } from './attendance-sheet.renderer.js';
 import { AttendanceSheetService } from './attendance-sheet.service.js';
 import { AttendanceSheetWorker } from './attendance-sheet.worker.js';
 
-/** Monthly attendance sheet PDF: renderer, R2 cache (hash + serve/invalidate), Bull jobs + worker. */
+/** Monthly attendance sheet PDF: renderer, R2 cache (hash + serve/invalidate), RabbitMQ jobs + worker. */
 @Module({
   controllers: [AttendanceSheetController],
   providers: [

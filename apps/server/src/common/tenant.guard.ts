@@ -33,6 +33,8 @@ export class TenantGuard implements CanActivate {
   ) {}
 
   async canActivate(ctx: ExecutionContext) {
+    // HTTP only: WebSocket gateways check the tenant themselves on connect.
+    if (ctx.getType() !== 'http') return true;
     const targets = [ctx.getHandler(), ctx.getClass()];
     if (this.reflector.getAllAndOverride<boolean>(PRE_TENANT, targets)) return true;
 

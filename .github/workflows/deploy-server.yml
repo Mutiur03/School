@@ -133,6 +133,16 @@ jobs:
         options: >-
           --health-cmd "redis-cli ping"
           --health-interval 5s --health-timeout 5s --health-retries 20
+      rabbitmq:
+        image: rabbitmq:4-management
+        env:
+          RABBITMQ_DEFAULT_USER: ci
+          RABBITMQ_DEFAULT_PASS: ci
+        ports:
+          - 5672:5672
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping"
+          --health-interval 5s --health-timeout 5s --health-retries 20
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -171,6 +181,7 @@ jobs:
           JWT_SECRET: ci-test-secret
           ENCRYPTION_KEY: '0000000000000000000000000000000000000000000000000000000000000000'
           REDIS_HOST: 127.0.0.1
+          RABBITMQ_URL: amqp://ci:ci@127.0.0.1:5672
         run: |
           pnpm test:nest:unit --ci
           pnpm test:nest:http --ci
@@ -348,7 +359,7 @@ jobs:
             if ! docker volume inspect "${COMPOSE_PROJECT}_postgres_data" >/dev/null 2>&1 \
                && docker volume inspect postgres_school_lbp_data >/dev/null 2>&1; then
               echo "Migrating volumes (one-time)..."
-              docker stop lbp-school_backend-1 lbp-postgres_school-1 lbp-school_redis-1 || true
+              docker stop lbp-school_backend-1 lbp-postgres_school-1 lbp-school_redis-1 lbp-school_rabbitmq-1 || true
               docker run --rm -v postgres_school_lbp_data:/from:ro -v "${COMPOSE_PROJECT}_postgres_data":/to alpine sh -c 'cp -a /from/. /to/'
               if docker volume inspect redis_school_lbp_data >/dev/null 2>&1; then
                 docker run --rm -v redis_school_lbp_data:/from:ro -v "${COMPOSE_PROJECT}_redis_data":/to alpine sh -c 'cp -a /from/. /to/'
@@ -356,7 +367,7 @@ jobs:
             fi
 
             echo "Starting database and redis..."
-            docker compose --env-file "$ENV_FILE" up -d postgres_school school_redis
+            docker compose --env-file "$ENV_FILE" up -d postgres_school school_redis school_rabbitmq
             until docker compose --env-file "$ENV_FILE" exec -T postgres_school sh -c 'pg_isready -U "$POSTGRES_USER"'; do sleep 2; done
 
             echo "Running database migrations..."

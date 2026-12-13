@@ -25,11 +25,11 @@ School/
 
 ### Applications
 
-| App              | Purpose                                        | Default dev port    |
-| ---------------- | ---------------------------------------------- | ------------------- |
-| **server**       | REST API, Prisma, Bull workers, PDF generation | `5000` (see `PORT`) |
-| **client-next**  | Public institutional website                   | `3000`              |
-| **workers/edge** | Tenant routing + cookie/session edge worker    | `8787`              |
+| App              | Purpose                                            | Default dev port    |
+| ---------------- | -------------------------------------------------- | ------------------- |
+| **server**       | REST API, Prisma, RabbitMQ workers, PDF generation | `5000` (see `PORT`) |
+| **client-next**  | Public institutional website                       | `3000`              |
+| **workers/edge** | Tenant routing + cookie/session edge worker        | `8787`              |
 
 ---
 
@@ -49,7 +49,7 @@ flowchart LR
   subgraph backend [Server]
     API[Express API]
     W[Marksheet Worker in-process]
-    Q[Bull Queue Redis]
+    Q[RabbitMQ background jobs]
   end
 
   subgraph data [Data]
@@ -71,7 +71,7 @@ flowchart LR
 
 - **Multi-tenant:** Schools are isolated via subdomain routing and Postgres **row-level security (RLS)** (`school_id` context on each request).
 - **Source of truth:** Postgres (`marks`, enrollments, exams). R2 and cache tables are disposable PDF cache.
-- **Background jobs:** **Bull + Redis** — marksheet PDF queue, SMS, and other async work.
+- **Background jobs:** **RabbitMQ** — marksheet and attendance-sheet PDF queues. Redis stores small queue deduplication and priority metadata and also serves cache, throttling, and tenant-resolution needs.
 
 ---
 
@@ -154,7 +154,7 @@ Full specification: [`apps/server/docs/marksheet-regeneration.md`](apps/server/d
 | **Public site**    | Next.js 16, React 19, Tailwind 4                                |
 | **API**            | Node.js, Express (ESM), TypeScript, Zod                         |
 | **Database**       | PostgreSQL, Prisma, RLS per school                              |
-| **Queue**          | Bull, Redis (ioredis)                                           |
+| **Queue**          | RabbitMQ (amqplib), Redis (ioredis) for queue metadata          |
 | **Marksheet PDFs** | PDFKit, pdf-to-img rasterization, hash cache on R2              |
 | **Other PDFs**     | Puppeteer (admission / registration forms)                      |
 | **Storage**        | Cloudflare R2 (primary), Cloudinary (images)                    |
@@ -169,7 +169,8 @@ Full specification: [`apps/server/docs/marksheet-regeneration.md`](apps/server/d
 
 - Node.js 20+
 - PostgreSQL
-- Redis (required for marksheet queue and other Bull jobs)
+- Redis (cache, throttling, tenant resolution, and RabbitMQ queue metadata)
+- RabbitMQ (required for marksheet and attendance-sheet workers)
 - Cloudflare R2 credentials (for file storage and marksheet cache)
 
 ### Install
@@ -210,6 +211,7 @@ transport and the rollout order.
 
 ```env
 REDIS_HOST=127.0.0.1
+RABBITMQ_URL=amqp://school_app:rabbitmq@127.0.0.1:5672
 R2_ACCOUNT_ID=...
 R2_ACCESS_KEY_ID=...
 R2_SECRET_ACCESS_KEY=...

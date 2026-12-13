@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import type { PrismaClient } from '@/generated/prisma/client.js';
 import { getFileBuffer } from '@/config/r2.js';
-import { PRIORITY_BACKFILL, PRIORITY_USER, enqueueUserPriority } from '@/utils/bullQueue.js';
+import { PRIORITY_BACKFILL, PRIORITY_USER, enqueueUserPriority } from '@/utils/queueHelpers.js';
 import logger from '@/utils/logger.js';
 import { PRISMA } from '../../../common/prisma.module.js';
 import { AttendanceSheetHashService } from './attendance-sheet-hash.service.js';
@@ -18,7 +18,7 @@ import type { AttendanceSheetJob, AttendanceSheetQueue } from './attendance-shee
 
 const SERVE_TIMEOUT_MS = Number(process.env.ATTENDANCE_SHEET_SERVE_TIMEOUT_MS || '120000');
 const SERVE_POLL_MS = Number(process.env.ATTENDANCE_SHEET_SERVE_POLL_MS || '500');
-/** Default serve mode: render in the request (true) or via the Bull queue + poll (false). */
+/** Default serve mode: render in the request (true) or via the RabbitMQ queue + poll (false). */
 const ATTENDANCE_SHEET_INLINE = true;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -184,7 +184,7 @@ export class AttendanceSheetService {
     const job: AttendanceSheetJob = { schoolId, year, month, class: cls, section };
 
     if (inline) {
-      // Same processJob as the Bull worker → same R2 upload + DB ready row.
+      // Same processJob as the RabbitMQ worker → same R2 upload + DB ready row.
       // Only the trigger differs (this request vs queue). Retry if a mid-render
       // hash drift left the row pending (queue would deferRequeue instead).
       for (let attempt = 0; attempt < 3; attempt++) {

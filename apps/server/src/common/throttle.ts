@@ -101,13 +101,13 @@ export const throttlerOptions = (redis: Pick<Redis, 'multi'>): ThrottlerModuleOp
     limit: LIMITS[name].limit,
     ttl: LIMITS[name].ttl,
     blockDuration: 0, // plain sliding window: no extra lock-out after the limit is hit
-    skipIf:
-      name === 'global'
-        ? (ctx) => {
-            const req = ctx.switchToHttp().getRequest<{ originalUrl?: string; url: string }>();
-            return SKIP_GLOBAL.some((part) => (req.originalUrl || req.url).includes(part));
-          }
-        : optedIn(name),
+    // Only HTTP is budgeted: WebSocket messages have no request URL and no per-route opt-in.
+    skipIf: (ctx) => {
+      if (ctx.getType() !== 'http') return true;
+      if (name !== 'global') return optedIn(name)(ctx);
+      const req = ctx.switchToHttp().getRequest<{ originalUrl?: string; url: string }>();
+      return SKIP_GLOBAL.some((part) => (req.originalUrl || req.url).includes(part));
+    },
   })),
   // Key per budget name + IP, so routes sharing a name share the bucket.
   generateKey: (_ctx, tracker, name) => `${name}:${tracker}`,

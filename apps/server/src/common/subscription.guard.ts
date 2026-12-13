@@ -21,6 +21,8 @@ const locked = (message: string, data: unknown) =>
 @Injectable()
 export class SubscriptionGuard implements CanActivate {
   async canActivate(ctx: ExecutionContext) {
+    // HTTP only: WebSocket gateways check the subscription themselves on connect.
+    if (ctx.getType() !== 'http') return true;
     const req = ctx.switchToHttp().getRequest<Request>();
     const path = (req.originalUrl || req.url || '').split('?')[0];
     if (path.startsWith('/api/auth/')) return true;

@@ -19,6 +19,7 @@ export * from './subjects';
 export * from './exams';
 export * from './marks';
 export * from './marksheet-status';
+export * from './live-hub';
 export * from './levels';
 export * from './school-classes';
 export * from './promotions';

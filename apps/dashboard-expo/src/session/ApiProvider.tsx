@@ -89,6 +89,11 @@ import {
   type SchoolApi,
   type SessionSnapshot,
   type StudentsApi,
+  createLiveHub,
+  LIVE_PROTOCOL,
+  liveUrl,
+  type LiveHub,
+  type LiveSocket,
 } from '@/lib/api';
 import { appBuildHeaders, cachedWebDeviceHeaders, nativeDeviceHeaders } from '@/lib/device-info';
 import { getDeviceId } from '@/lib/storage/device-id';
@@ -130,12 +135,21 @@ export interface ApiContextValue {
   registration: RegistrationApi;
   /** Super-admin endpoints. null unless the tenant is platform mode. */
   platform: PlatformApi | null;
+  /** One shared WebSocket for every live topic (see lib/api/live-hub.ts). */
+  live: LiveHub;
   session: SessionManager;
   /** End the session: server logout (best effort) then local cleanup. */
   signOut: () => Promise<void>;
 }
 
 const ApiContext = createContext<ApiContextValue | null>(null);
+
+/** The page's origin on web; in dev, the local edge port (`pnpm dev:edge`, :8787) instead. */
+function devOrPageOrigin(): string {
+  const loc = (globalThis as { location?: Location }).location;
+  if (!loc) return '';
+  return __DEV__ ? `${loc.protocol}//${loc.hostname}:8787` : loc.origin;
+}
 
 export function ApiProvider({
   tenant,
@@ -180,6 +194,15 @@ export function ApiProvider({
       transport: native ? 'body' : 'cookie',
     });
     const manager = session;
+    // Same-origin web: the page origin. Dev web: the local edge on :8787, because Metro's dev proxy
+    // forwards HTTP only and cannot carry a WebSocket upgrade.
+    const liveBase = baseUrl || (Platform.OS === 'web' ? devOrPageOrigin() : '');
+    const live = createLiveHub({
+      url: () => liveUrl(liveBase, tenantHeader ?? null),
+      token: () => manager.getAccessToken(),
+      protocol: LIVE_PROTOCOL,
+      createSocket: (url, protocols) => new WebSocket(url, protocols) as unknown as LiveSocket,
+    });
 
     return {
       client,
@@ -214,6 +237,7 @@ export function ApiProvider({
       registration: createRegistrationApi(client),
       platform: tenant.source === 'platform' ? createPlatformApi(client) : null,
       session: manager,
+      live,
       signOut: async () => {
         try {
           await auth.logout(await manager.storedRefreshToken());

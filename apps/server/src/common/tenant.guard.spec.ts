@@ -16,6 +16,7 @@ const run = (host: string, flags: Record<string, boolean> = {}) => {
   const ctx = {
     getHandler: () => null,
     getClass: () => null,
+    getType: () => 'http',
     switchToHttp: () => ({ getRequest: () => req }),
   } as unknown as ExecutionContext;
   return { req, result: new TenantGuard(tenants, reflector).canActivate(ctx) };

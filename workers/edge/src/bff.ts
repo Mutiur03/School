@@ -11,6 +11,7 @@ import {
 } from './auth-proxy.js';
 import { applyClientIp } from './client-ip.js';
 import { logRequest, now, requestId } from './log.js';
+import { isWebSocketUpgrade } from './websocket.js';
 
 type Env = { BACKEND_URL: string; EDGE_SECRET?: string };
 
@@ -189,6 +190,11 @@ export const handleBff = async (request: Request, env: Env): Promise<Response> =
     const cookies = parseCookies(request.headers.get('cookie'));
     applyTenantHeaders(headers, request, requestUrl);
     applyClientIp(headers, request, env.EDGE_SECRET);
+
+    // WebSocket: pass the handshake through untouched, no CORS wrap (it would drop the socket).
+    if (isWebSocketUpgrade(request)) {
+      return finish(await forwardOrUnavailable(request, targetUrl, headers), 'ws-proxy');
+    }
 
     const sessionResponse = await tryHandleAuthSession({
       request,

@@ -6,7 +6,7 @@ import {
   PRIORITY_BACKFILL,
   defaultJobOpts,
   ensureJobQueued as ensureJobQueuedShared,
-} from '@/utils/bullQueue.js';
+} from '@/utils/queueHelpers.js';
 import logger from '@/utils/logger.js';
 import { PRISMA } from '../../../common/prisma.module.js';
 import { AttendanceSheetHashService } from './attendance-sheet-hash.service.js';
@@ -27,7 +27,7 @@ export const attendanceSheetR2Key = (
 ) => `${schoolId}/attendance/${year}/${String(month).padStart(2, '0')}/class-${cls}-${section}.pdf`;
 const r2Key = attendanceSheetR2Key;
 
-/** Bull job handlers for the monthly sheet: render + R2 upload, plus boot-time recovery and backfill. */
+/** RabbitMQ job handlers for the monthly sheet: render + R2 upload, plus boot-time recovery and backfill. */
 @Injectable()
 export class AttendanceSheetJobsService {
   constructor(
@@ -417,7 +417,7 @@ export class AttendanceSheetJobsService {
   }
 
   /**
-   * Re-enqueue after the current Bull job finishes. Same jobId cannot be added
+   * Re-enqueue after the current RabbitMQ job finishes. Same jobId cannot be added
    * while a handler is still active.
    */
   private deferRequeue(job: AttendanceSheetJob): void {
@@ -441,7 +441,7 @@ export class AttendanceSheetJobsService {
 
   /**
    * Render PDF → upload R2 → mark attendance_sheets ready.
-   * Used by both the Bull worker and inline serve (identical DB/R2 output).
+   * Used by both the RabbitMQ worker and inline serve (identical DB/R2 output).
    */
   async processJob(job: AttendanceSheetJob, opts?: { inline?: boolean }): Promise<void> {
     const { schoolId, year, month, class: cls, section } = job;
@@ -473,7 +473,7 @@ export class AttendanceSheetJobsService {
           data: { status: 'generating', attempts: { increment: 1 } },
         });
         if (claim.count === 0) {
-          // Bull retry after a crash: row stuck in generating, job still valid.
+          // RabbitMQ retry after a crash: row stuck in generating, job still valid.
           // Reclaim so we don't no-op and leave the sheet orphaned until boot.
           const reclaim = await this.prisma.attendance_sheets.updateMany({
             where: {
@@ -703,7 +703,7 @@ export class AttendanceSheetJobsService {
               data: { status: 'failed', error: msg.slice(0, 500) },
             })
             .catch(() => {});
-          throw e; // Bull retries; inline serve surfaces as 500
+          throw e; // RabbitMQ retries; inline serve surfaces as 500
         }
       },
     );

@@ -24,6 +24,7 @@ const envSchema = z.object({
   REDIS_HOST: z.string().optional(),
   /** Redis logical db (default 0); lets parallel local test runs share one Redis. */
   REDIS_DB: z.coerce.number().int().min(0).default(0),
+  RABBITMQ_URL: z.string().url().optional(),
 
   SHORT_TERM_CACHE_TTL: z.coerce.number().int().positive().default(300),
   LONG_TERM_CACHE_TTL: z.coerce.number().int().positive().default(3600),

@@ -19,11 +19,38 @@ services:
       - DATABASE_URL=postgresql://${APP_DB_ROLE:-school_app}:${APP_DB_PASSWORD:-postgres}@postgres_school:5432/${POSTGRES_DB}?options=-c%20timezone%3DAsia%2FDhaka
       - DIRECT_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres_school:5432/${POSTGRES_DB}?options=-c%20timezone%3DAsia%2FDhaka
       - REDIS_HOST=school_redis
+      - RABBITMQ_URL=amqp://school_app:${RABBITMQ_PASSWORD:-rabbitmq}@school_rabbitmq:5672
     env_file:
       - ${ENV_FILE:-.env}
+    depends_on:
+      school_rabbitmq:
+        condition: service_healthy
     networks:
       - default
       - proxy-nw
+
+  # Queue consumers (marksheet PDFs, attendance sheets). Same image, no port, no proxy labels.
+  school_worker:
+    build:
+      context: ../..
+      dockerfile: apps/server/Dockerfile
+    image: school_backend
+    restart: unless-stopped
+    command: ['node', '--import', './dist/instrument.js', 'dist/worker.js']
+    volumes:
+      - ./uploads:/app/apps/server/uploads
+      - ./logs:/app/apps/server/logs
+    environment:
+      # Same host-dependent values as school_backend (see there).
+      - DATABASE_URL=postgresql://${APP_DB_ROLE:-school_app}:${APP_DB_PASSWORD:-postgres}@postgres_school:5432/${POSTGRES_DB}?options=-c%20timezone%3DAsia%2FDhaka
+      - DIRECT_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres_school:5432/${POSTGRES_DB}?options=-c%20timezone%3DAsia%2FDhaka
+      - REDIS_HOST=school_redis
+      - RABBITMQ_URL=amqp://school_app:${RABBITMQ_PASSWORD:-rabbitmq}@school_rabbitmq:5672
+    env_file:
+      - ${ENV_FILE:-.env}
+    depends_on:
+      school_rabbitmq:
+        condition: service_healthy
 
   postgres_school:
     image: postgres:17-alpine
@@ -49,6 +76,23 @@ services:
       - redis_data:/data
     command: ['redis-server', '--appendonly', 'yes']
 
+  school_rabbitmq:
+    image: rabbitmq:4-management-alpine
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:${RABBITMQ_PORT:-5672}:5672'
+      - '127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672'
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: school_app
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-rabbitmq}
+    healthcheck:
+      test: ['CMD', 'rabbitmq-diagnostics', '-q', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
 networks:
   proxy-nw:
     external: true
@@ -56,3 +100,4 @@ networks:
 volumes:
   postgres_data:
   redis_data:
+  rabbitmq_data:

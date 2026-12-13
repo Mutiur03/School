@@ -15,7 +15,7 @@ import {
   PRIORITY_USER,
   defaultJobOpts,
   enqueueUserPriority,
-} from '@/utils/bullQueue.js';
+} from '@/utils/queueHelpers.js';
 import { PRISMA } from '../../../common/prisma.module.js';
 import type { AuthUser } from '../../../common/current-user.decorator.js';
 import {
@@ -785,7 +785,7 @@ export class MarksheetCacheService {
   /**
    * Re-queue class bundles when marks change for the given students.
    * Upserts ALL + each affected section (+ existing composite keys) to pending
-   * and enqueues Bull jobs — same shape as teacher/head bundle invalidation.
+   * and enqueues RabbitMQ jobs — same shape as teacher/head bundle invalidation.
    */
   private async enqueueBundlesForStudents(
     schoolId: number,
