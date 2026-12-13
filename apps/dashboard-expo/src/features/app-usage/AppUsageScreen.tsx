@@ -62,6 +62,7 @@ import {
   barLabel,
   chartBars,
   dayTitle,
+  duration,
   initials,
   installAnswer,
   installedWhen,
@@ -568,6 +569,11 @@ function DayUsers({
             </Text>
             {u.app ? <Text className="text-[11px] text-slate-500">App</Text> : null}
             {u.web ? <Text className="text-[11px] text-slate-500">Web</Text> : null}
+            {u.minutes ? (
+              <Text weight="medium" className="text-[11px] text-slate-700 dark:text-slate-300">
+                {duration(u.minutes)}
+              </Text>
+            ) : null}
           </Pressable>
         ))}
       </View>
@@ -701,6 +707,11 @@ function UserDialog({
               ['Last on the app', day(d.lastAppDay)],
               ['Last on the website', day(d.lastWebDay)],
               ['Active days, last 4 weeks', String(d.activeDays)],
+              ['Active time today', d.activeToday ? duration(d.activeToday) : 'Not recorded yet'],
+              [
+                'Active time, last 7 days',
+                d.activeWeek ? duration(d.activeWeek) : 'Not recorded yet',
+              ],
               ...d.phones.map((p, i) => [
                 d.phones.length > 1 ? `Phone ${i + 1}` : 'Phone',
                 `${[p.phone, p.os].filter(Boolean).join(' · ') || 'Not known'}, ${lastUsed(p.lastSeenAt, today)}`,
@@ -859,7 +870,7 @@ function Hours({ s, wide }: { s: AppUsageSummary; wide: boolean }) {
   const max = Math.max(1, ...s.hours.flat());
   const [hov, setHov] = useState<{ d: number; h: number } | null>(null);
   const line = hov
-    ? `${WEEKDAYS[hov.d]} ${hour12(hov.h)}: ${plainCount(s.hours[hov.d]![hov.h]!, 'sign-in')}`
+    ? `${WEEKDAYS[hov.d]} ${hour12(hov.h)}: ${active(s.hours[hov.d]![hov.h]!)}`
     : 'Hover a square for the number';
   return (
     <Card wide={wide} className="gap-3" testID="app-usage-hours">
@@ -872,7 +883,7 @@ function Hours({ s, wide }: { s: AppUsageSummary; wide: boolean }) {
             {row.map((n, h) => (
               <Pressable
                 key={h}
-                accessibilityLabel={`${WEEKDAYS[d]} ${hour12(h)}: ${plainCount(n, 'sign-in')}`}
+                accessibilityLabel={`${WEEKDAYS[d]} ${hour12(h)}: ${active(n)}`}
                 onPress={() => setHov({ d, h })}
                 onHoverIn={() => setHov({ d, h })}
                 onHoverOut={() => setHov(null)}
@@ -895,12 +906,15 @@ function Hours({ s, wide }: { s: AppUsageSummary; wide: boolean }) {
           ))}
         </View>
       </View>
-      <Muted>Each sign-in is counted at the hour it was last used.</Muted>
+      <Muted>
+        People active in that hour, added up over the last 30 days. Fills in from the day this was
+        turned on.
+      </Muted>
     </Card>
   );
 }
 
-const plainCount = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+const active = (n: number) => `${n} ${n === 1 ? 'person' : 'people'} active`;
 
 // ---------------------------------------------------------------- section 2
 

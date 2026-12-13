@@ -77,6 +77,33 @@ type DeviceRow = {
   last_seen_at: Date;
 };
 
+/** Set bits in a minutes mask: the minutes of that hour the person was active. */
+const popcount = (n: bigint) => {
+  let c = 0;
+  for (; n > 0n; n >>= 1n) c += Number(n & 1n);
+  return c;
+};
+
+/**
+ * Active minutes per person from hour rows. A minute that both the app and the website were
+ * used in counts once: the masks of one person and hour are OR-ed before counting.
+ */
+function activeMinutes(
+  rows: { user_role: string; user_id: number; day: Date; hour: number; minutes: bigint }[],
+) {
+  const masks = new Map<string, bigint>();
+  for (const r of rows) {
+    const k = `${r.user_role}:${r.user_id}:${r.day.toISOString()}:${r.hour}`;
+    masks.set(k, (masks.get(k) ?? 0n) | r.minutes);
+  }
+  const per = new Map<string, number>();
+  for (const [k, m] of masks) {
+    const who = k.split(':').slice(0, 2).join(':');
+    per.set(who, (per.get(who) ?? 0) + popcount(m));
+  }
+  return per;
+}
+
 const dayDate = (day: string) => new Date(`${day}T00:00:00.000Z`);
 const addDays = (day: string, n: number) =>
   new Date(dayDate(day).getTime() + n * DAY_MS).toISOString().slice(0, 10);
@@ -104,6 +131,7 @@ export class AppUsageService {
     const prevWeekFrom = addDays(today, -13);
     const monthFrom = addDays(today, -27);
     const monthAgo = new Date(now.getTime() - 30 * DAY_MS);
+    const hoursFrom = addDays(today, -29);
     const af = activitySql(f);
     const afAnySchool = activitySql(f, false);
 
@@ -136,13 +164,11 @@ export class AppUsageService {
               SELECT (SELECT COUNT(*) FROM t)::int AS this_week,
                      (SELECT COUNT(*) FROM l)::int AS last_week,
                      (SELECT COUNT(*) FROM t JOIN l USING ("user_role", "user_id"))::int AS returning`,
-            // Last activity of each sign-in, by Dhaka weekday and hour (touched at most once a minute).
+            // People active in each Dhaka weekday and hour, summed over the last 30 days.
             tx.$queryRaw<{ dow: number; hr: number; n: number }[]>`
-              SELECT EXTRACT(DOW FROM ("last_used_at" AT TIME ZONE 'Asia/Dhaka'))::int AS dow,
-                     EXTRACT(HOUR FROM ("last_used_at" AT TIME ZONE 'Asia/Dhaka'))::int AS hr,
-                     COUNT(*)::int AS n
-              FROM "auth_sessions"
-              WHERE "last_used_at" >= ${monthAgo} AND "user_role" <> 'super_admin' ${af}
+              SELECT EXTRACT(DOW FROM "day")::int AS dow, "hour"::int AS hr, COUNT(*)::int AS n
+              FROM "app_active_hours"
+              WHERE "day" >= ${hoursFrom}::date ${af}
               GROUP BY 1, 2`,
           ]),
         ),
@@ -470,7 +496,9 @@ export class AppUsageService {
   async userDetail(role: string, id: number, now: Date = new Date()) {
     const from = dayDate(addDays(dhakaDay(now), -(DEFAULT_RANGE - 1)));
     const who = { user_role: role, user_id: id };
-    const [days, devices, sessions, schools] = await Promise.all([
+    const today = dhakaDay(now);
+    const weekFromDate = dayDate(addDays(today, -6));
+    const [days, devices, sessions, schools, hourRows] = await Promise.all([
       this.prisma.app_active_days.findMany({
         where: { ...who, day: { gte: from } },
         select: { day: true, client: true, school_id: true },
@@ -482,7 +510,16 @@ export class AppUsageService {
         take: SESSIONS_SHOWN * 2,
       }),
       this.prisma.school.findMany({ select: { id: true, name: true, shortName: true } }),
+      this.prisma.app_active_hours.findMany({
+        where: { ...who, day: { gte: weekFromDate } },
+        select: { user_role: true, user_id: true, day: true, hour: true, minutes: true },
+      }),
     ]);
+    const key = `${role}:${id}`;
+    const activeToday = activeMinutes(
+      hourRows.filter((r) => r.day.toISOString().slice(0, 10) === today),
+    ).get(key);
+    const activeWeek = activeMinutes(hourRows).get(key);
     const name = (await this.names([who])).get(`${role}:${id}`);
     if (!name) throw new NotFoundException('Person not found');
     const schoolName = new Map(schools.map((s) => [s.id, s.shortName?.trim() || s.name]));
@@ -502,6 +539,9 @@ export class AppUsageService {
       lastAppDay: lastDay('native'),
       lastWebDay: lastDay('web'),
       activeDays: new Set(days.map((d) => d.day.toISOString())).size,
+      /** Minutes with a request today and in the last 7 days (recorded from when this was added). */
+      activeToday: activeToday ?? 0,
+      activeWeek: activeWeek ?? 0,
       phones: devices.map((d) => {
         const dev = (d.device ?? {}) as { name?: string; os?: string };
         return {
@@ -575,10 +615,17 @@ export class AppUsageService {
   }
 
   private async usersOnDay(day: string, schoolName: Map<number, string>, f: UsageFilters) {
-    const rows = await this.prisma.app_active_days.findMany({
-      where: { ...activityWhere(f), day: dayDate(day) },
-      select: { user_role: true, user_id: true, school_id: true, client: true },
-    });
+    const [rows, hourRows] = await Promise.all([
+      this.prisma.app_active_days.findMany({
+        where: { ...activityWhere(f), day: dayDate(day) },
+        select: { user_role: true, user_id: true, school_id: true, client: true },
+      }),
+      this.prisma.app_active_hours.findMany({
+        where: { ...activityWhere(f), day: dayDate(day) },
+        select: { user_role: true, user_id: true, day: true, hour: true, minutes: true },
+      }),
+    ]);
+    const mins = activeMinutes(hourRows);
     const name = await this.names(rows);
     const by = new Map<
       string,
@@ -590,6 +637,8 @@ export class AppUsageService {
         school: string;
         app: boolean;
         web: boolean;
+        /** Minutes with at least one request; 0 before this was recorded. */
+        minutes: number;
       }
     >();
     for (const r of rows) {
@@ -602,6 +651,7 @@ export class AppUsageService {
         school: schoolName.get(r.school_id) ?? '',
         app: false,
         web: false,
+        minutes: mins.get(key) ?? 0,
       };
       if (r.client === 'native') u.app = true;
       else u.web = true;

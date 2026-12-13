@@ -69,6 +69,8 @@ export interface AppDayUser {
   school: string;
   app: boolean;
   web: boolean;
+  /** Minutes with at least one request that day; 0 before this was recorded. */
+  minutes: number;
 }
 
 export interface AppQuietUser {
@@ -116,6 +118,9 @@ export interface AppUserDetail {
   lastWebDay: string | null;
   /** Days active in the last 4 weeks. */
   activeDays: number;
+  /** Minutes with a request today and in the last 7 days. */
+  activeToday: number;
+  activeWeek: number;
   phones: { phone: string | null; os: string | null; firstSeenAt: string; lastSeenAt: string }[];
   sessions: {
     familyId: string;
@@ -220,6 +225,7 @@ const parseDayUser = (u: Json): AppDayUser => ({
   school: str(u.school),
   app: u.app === true,
   web: u.web === true,
+  minutes: num(u.minutes),
 });
 
 export function parseAppUsageSummary(
@@ -374,6 +380,8 @@ export function createAppUsageApi(client: ApiClient) {
         lastAppDay: strOrNull(o.lastAppDay),
         lastWebDay: strOrNull(o.lastWebDay),
         activeDays: num(o.activeDays),
+        activeToday: num(o.activeToday),
+        activeWeek: num(o.activeWeek),
         phones: objArray(o.phones ?? [], path).map((p) => ({
           phone: strOrNull(p.phone),
           os: strOrNull(p.os),
