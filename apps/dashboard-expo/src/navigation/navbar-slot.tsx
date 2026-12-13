@@ -1,5 +1,5 @@
 /**
- * Lets a page put a back arrow and one main action into the tablet and laptop navbar, as the
+ * Lets a page put a back arrow, one main action and a short note into the tablet and laptop navbar, as the
  * redesign mockups do (notices: "New notice" on the right of the bar, a back arrow before the
  * title when a notice is open on tablet portrait). Phones keep their own navbar; pages there use
  * a floating button or a full-screen view instead.
@@ -34,6 +34,8 @@ export interface NavbarAction {
 interface Slot {
   back?: NavbarBack;
   action?: NavbarAction;
+  /** A short grey line on the right of the bar (App usage: "All schools · updated 2 minutes ago"). */
+  note?: string;
 }
 
 const Ctx = createContext<{ slot: Slot; setSlot: (s: Slot) => void } | null>(null);
@@ -49,7 +51,7 @@ export function useNavbarSlot(): Slot {
   return useContext(Ctx)?.slot ?? {};
 }
 
-export function NavbarSlot({ back, action }: Slot) {
+export function NavbarSlot({ back, action, note }: Slot) {
   const ctx = useContext(Ctx);
   const setSlot = ctx?.setSlot;
   const latest = useRef({ back, action });
@@ -75,8 +77,9 @@ export function NavbarSlot({ back, action }: Slot) {
               onPress: () => latest.current.action?.onPress(),
             }
           : undefined,
+      note,
     });
-  }, [setSlot, backLabel, actionLabel, actionIcon, actionTestID]);
+  }, [setSlot, backLabel, actionLabel, actionIcon, actionTestID, note]);
 
   useEffect(() => (setSlot ? () => setSlot({}) : undefined), [setSlot]);
   return null;

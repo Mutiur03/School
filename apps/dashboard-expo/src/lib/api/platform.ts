@@ -13,6 +13,7 @@ import type { SchoolClass } from '@school/shared-schemas';
 import type { ApiClient } from './client';
 import { parsePlatformSchoolClasses, type PlatformSchoolClass } from './school-classes';
 import { normalizeSchoolCode } from './school-codes';
+import { createAppUsageApi } from './app-usage';
 import { ApiError } from './errors';
 import {
   bool,
@@ -430,6 +431,7 @@ export function createPlatformApi(client: ApiClient, fetchImpl?: typeof fetch) {
     );
 
   return {
+    ...createAppUsageApi(client),
     /**
      * The platform access code (server env PLATFORM_ACCESS_CODE) to show as a QR, or null when it
      * is not set up. A server without the endpoint (404) is "not set up" too. Only a well-formed

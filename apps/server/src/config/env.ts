@@ -33,6 +33,8 @@ const envSchema = z.object({
   BULK_SMS_SENDER_IDS: z.string().optional(),
   /** Local SMS catcher (npx smspitt). When set, every send is captured there and nothing is delivered. */
   SMSPIT_URL: z.string().url().optional(),
+  /** Self-hosted expo-updates worker (GET /app-version): newest APK and oldest build allowed. */
+  APP_UPDATES_URL: z.string().url().default('https://expo-updates.mutiurrahman.com'),
 
   // Storage
   R2_ACCOUNT_ID: z.string().optional(),

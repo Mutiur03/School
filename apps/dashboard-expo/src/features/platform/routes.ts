@@ -37,4 +37,11 @@ export const PLATFORM_LINKS = {
     webPath: '/super_admin/settings/sms',
     href: '/platform/sms',
   },
+  // Expo-only: who uses the app and on which version.
+  appUsage: {
+    id: 'platform-app-usage',
+    label: 'App usage',
+    webPath: null,
+    href: '/platform/app-usage',
+  },
 } as const satisfies Record<string, NavLink>;

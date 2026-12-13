@@ -119,7 +119,8 @@ export type BuiltHref =
   | '/platform/exam-types'
   | '/platform/classes'
   | '/platform/sessions'
-  | '/platform/sms';
+  | '/platform/sms'
+  | '/platform/app-usage';
 export type NavHref = BuiltHref | `/soon/${string}`;
 
 export interface NavLink {

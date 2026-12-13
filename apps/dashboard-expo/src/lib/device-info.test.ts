@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { nativeDeviceHeaders, webDeviceHeaders } from './device-info';
+import { appBuildHeaders, nativeDeviceHeaders, webDeviceHeaders } from './device-info';
 
 test('android: brand + model, release as OS, no doubled brand', () => {
   assert.deepEqual(
@@ -86,6 +86,20 @@ test('web without userAgentData (Firefox, Safari) or when the browser refuses: n
         },
       },
     }),
+    {},
+  );
+});
+
+test('appBuildHeaders sends the channel, runtime and update id', () => {
+  assert.deepEqual(
+    appBuildHeaders({ channel: 'production', runtimeVersion: 'abc.123', updateId: 'u-1' }),
+    { 'X-App-Channel': 'production', 'X-App-Runtime': 'abc.123', 'X-App-Update': 'u-1' },
+  );
+});
+
+test('appBuildHeaders leaves out missing or unsafe values', () => {
+  assert.deepEqual(
+    appBuildHeaders({ channel: null, runtimeVersion: 'a b', updateId: undefined }),
     {},
   );
 });
