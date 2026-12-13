@@ -106,6 +106,8 @@ model School {
   fee_receipt_items        fee_receipt_items[]
   access_codes             school_access_codes[]
   auth_sessions            auth_sessions[]
+  app_devices              app_devices[]
+  app_active_days          app_active_days[]
 
   @@index([name])
   @@index([subdomain])
@@ -1791,4 +1793,47 @@ model auth_sessions {
   @@index([user_role, user_id])
   @@index([user_role, user_id, device_id])
   @@index([expires_at])
+}
+
+/// One row per app install and person: when that phone was first and last used by them, and
+/// which app build it runs (X-App-Runtime / X-App-Channel / X-App-Update headers). Unlike
+/// auth_sessions these rows are never deleted at sign-out, so installs and versions keep their
+/// history. Feeds the platform App usage page.
+model app_devices {
+  id            Int      @id @default(autoincrement())
+  /// Client-generated stable install id (X-Device-Id).
+  device_id     String   @db.VarChar(64)
+  user_role     String   @db.VarChar(16)
+  user_id       Int
+  school_id     Int      @default(dbgenerated("app.current_school_id()"))
+  school        School   @relation(fields: [school_id], references: [id], onDelete: Cascade)
+  /// { os?, type?, name? }
+  device        Json?
+  /// expo-updates channel (staging | production)
+  channel       String?  @db.VarChar(32)
+  /// expo-updates runtime version (one per native build)
+  runtime       String?  @db.VarChar(128)
+  /// OTA update id running on the phone
+  update_id     String?  @db.VarChar(64)
+  first_seen_at DateTime @default(now())
+  last_seen_at  DateTime @default(now())
+
+  @@unique([device_id, user_role, user_id])
+  @@index([school_id])
+  @@index([first_seen_at])
+  @@index([channel, runtime])
+}
+
+/// One row per person per day (Asia/Dhaka) and client (native app or web) they used.
+model app_active_days {
+  day       DateTime @db.Date
+  user_role String   @db.VarChar(16)
+  user_id   Int
+  /// native | web
+  client    String   @db.VarChar(8)
+  school_id Int      @default(dbgenerated("app.current_school_id()"))
+  school    School   @relation(fields: [school_id], references: [id], onDelete: Cascade)
+
+  @@id([day, user_role, user_id, client])
+  @@index([school_id, day])
 }

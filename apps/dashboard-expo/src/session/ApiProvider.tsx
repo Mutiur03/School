@@ -12,6 +12,7 @@
  * (`platform`) are only constructed in that mode: a school session never holds them.
  */
 import { useQueryClient } from '@tanstack/react-query';
+import * as Updates from 'expo-updates';
 import { Platform } from 'react-native';
 import {
   createContext,
@@ -89,7 +90,7 @@ import {
   type SessionSnapshot,
   type StudentsApi,
 } from '@/lib/api';
-import { cachedWebDeviceHeaders, nativeDeviceHeaders } from '@/lib/device-info';
+import { appBuildHeaders, cachedWebDeviceHeaders, nativeDeviceHeaders } from '@/lib/device-info';
 import { getDeviceId } from '@/lib/storage/device-id';
 import { createSessionPersistence } from '@/lib/storage/session-persistence';
 import { purgePrivateQueries, TENANT_ROOT } from '@/tenant/query-keys';
@@ -163,6 +164,7 @@ export function ApiProvider({
         ...(tenantHeader ? { 'x-tenant-host': tenantHeader } : {}),
         ...(native ? NATIVE_CLIENT_HEADER : {}),
         ...(native ? nativeDeviceHeaders(Platform) : await cachedWebDeviceHeaders()),
+        ...(native ? appBuildHeaders(Updates) : {}),
       }),
       auth: {
         getAccessToken: () => session?.getAccessToken() ?? null,
