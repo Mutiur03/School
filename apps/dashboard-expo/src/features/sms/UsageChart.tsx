@@ -5,9 +5,9 @@
  */
 import { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { SectionCard } from '@/components/ui/SectionCard';
 import { Skeleton } from '@/components/ui/states';
 import { Text } from '@/components/ui/Text';
+import { Card } from '@/features/sms/look';
 import { USAGE_RANGES, usageModel, type UsageRange } from '@/features/sms/overview-model';
 import type { SmsUsageDay } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -26,7 +26,7 @@ function RangeToggle({
   onChange: (r: UsageRange) => void;
 }) {
   return (
-    <View className="bg-muted flex-row rounded-lg p-0.5" role="radiogroup">
+    <View className="bg-muted flex-row rounded-[10px] p-[3px]" role="radiogroup">
       {USAGE_RANGES.map((r) => {
         const on = r === value;
         return (
@@ -36,7 +36,7 @@ function RangeToggle({
             aria-checked={on}
             accessibilityState={{ selected: on }}
             onPress={() => onChange(r)}
-            className={cn('rounded-md px-2.5 py-1', on && 'bg-background')}
+            className={cn('rounded-lg px-3 py-1', on && 'bg-background shadow-sm')}
             testID={`sms-range-${r}`}
           >
             <Text
@@ -57,11 +57,15 @@ export function UsageChart({
   days,
   today,
   loading,
+  tall,
 }: {
   days: SmsUsageDay[] | undefined;
   today: string;
   loading: boolean;
+  /** Laptop and tablet: a 190px chart, as in the mockup (phones 140px). */
+  tall?: boolean;
 }) {
+  const plot = tall ? 'h-[190px]' : 'h-[140px]';
   const [range, setRange] = useState<UsageRange>(30);
   const [picked, setPicked] = useState<string | null>(null);
   const m = useMemo(() => usageModel(days ?? [], range, today), [days, range, today]);
@@ -70,10 +74,10 @@ export function UsageChart({
   const avgPct = m.max ? Math.min(100, (m.avg / m.max) * 100) : 0;
 
   return (
-    <SectionCard testID="sms-usage-card">
+    <Card testID="sms-usage-card" className={tall ? 'p-5' : 'p-4'}>
       <View className="gap-3">
         <View className="flex-row items-center justify-between gap-2">
-          <Text size="sm" weight="semibold">
+          <Text size="base" weight="semibold">
             Credits used
           </Text>
           <RangeToggle
@@ -112,10 +116,10 @@ export function UsageChart({
           )}
         </View>
         {loading && !days ? (
-          <Skeleton height={140} />
+          <Skeleton height={tall ? 190 : 140} />
         ) : (
           <View className="flex-row gap-2" testID="sms-usage-chart">
-            <View className="h-36 w-9 items-end justify-between">
+            <View className={cn(plot, 'w-9 items-end justify-between')}>
               {m.ticks.map((t, i) => (
                 <Text key={i} size="xs" color="mutedForeground" tabular className="leading-none">
                   {t.toLocaleString()}
@@ -123,7 +127,7 @@ export function UsageChart({
               ))}
             </View>
             <View className="flex-1">
-              <View className="h-36" accessibilityLabel={`Credits used per ${per}`}>
+              <View className={plot} accessibilityLabel={`Credits used per ${per}`}>
                 {[0, 50, 100].map((p) => (
                   <View
                     key={p}
@@ -218,6 +222,6 @@ export function UsageChart({
           School days only. Fridays with no texts are left out.
         </Text>
       </View>
-    </SectionCard>
+    </Card>
   );
 }
