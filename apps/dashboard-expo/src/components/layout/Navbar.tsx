@@ -67,7 +67,7 @@ function WideNavbar({ showName }: { showName: boolean }) {
   const pathname = usePathname();
   const pageTitle = titleForPath(pathname, entries, homeHref) ?? title;
   const crumb = crumbForPath(pathname, entries, homeHref);
-  const { back, action } = useNavbarSlot();
+  const { back, action, note } = useNavbarSlot();
   return (
     <View
       testID="navbar"
@@ -103,6 +103,16 @@ function WideNavbar({ showName }: { showName: boolean }) {
           {pageTitle}
         </Text>
       </View>
+      {note ? (
+        <Text
+          color="mutedForeground"
+          numberOfLines={1}
+          className="text-[14px]"
+          testID="navbar-note"
+        >
+          {note}
+        </Text>
+      ) : null}
       {action ? (
         <Button
           label={action.label}

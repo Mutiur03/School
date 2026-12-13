@@ -35,3 +35,4 @@ export * from './admission';
 export * from './gallery';
 export * from './registration';
 export * from './platform';
+export * from './app-usage';

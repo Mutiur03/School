@@ -46,6 +46,32 @@ export function nativeDeviceHeaders(platform: PlatformLike): Record<string, stri
   };
 }
 
+/** What expo-updates knows about the running build (pass `Updates`). */
+export interface UpdatesLike {
+  channel?: string | null;
+  runtimeVersion?: string | null;
+  updateId?: string | null;
+}
+
+const SAFE_ID = /^[A-Za-z0-9._-]{1,128}$/;
+
+/**
+ * The native app's build, for the platform App usage page: which channel and runtime it runs
+ * and which over-the-air update is on top. Values the server can't use are left out.
+ */
+export function appBuildHeaders(u: UpdatesLike): Record<string, string> {
+  const ok = (v: string | null | undefined, max: number) =>
+    v && v.length <= max && SAFE_ID.test(v) ? v : '';
+  const channel = ok(u.channel, 32);
+  const runtime = ok(u.runtimeVersion, 128);
+  const update = ok(u.updateId, 64);
+  return {
+    ...(channel ? { 'X-App-Channel': channel } : {}),
+    ...(runtime ? { 'X-App-Runtime': runtime } : {}),
+    ...(update ? { 'X-App-Update': update } : {}),
+  };
+}
+
 interface UserAgentDataLike {
   platform?: string;
   mobile?: boolean;

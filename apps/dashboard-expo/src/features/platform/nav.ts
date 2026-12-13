@@ -1,5 +1,12 @@
 /** Platform shell menu: sidebar on wide screens; drawer plus the same four as bottom tabs on phones. */
-import { Building2, ClipboardList, Home, Layers, MessageSquare } from '@/components/ui/icons';
+import {
+  Building2,
+  ClipboardList,
+  Home,
+  Layers,
+  MessageSquare,
+  Smartphone,
+} from '@/components/ui/icons';
 import type { NavConfig } from '@/navigation/nav-context';
 import type { MobileTab, NavEntry } from '@/navigation/nav-items';
 import { PLATFORM_LINKS as L } from './routes';
@@ -17,6 +24,7 @@ const ENTRIES: NavEntry[] = [
   { ...L.examTypes, icon: ClipboardList },
   { ...L.classes, icon: Layers },
   { ...L.sms, icon: MessageSquare },
+  { ...L.appUsage, icon: Smartphone },
 ];
 
 export const PLATFORM_NAV: NavConfig = {
