@@ -1,6 +1,4 @@
-import { closeApp, createNestApp } from '../../bootstrap.js';
-import { MARKSHEET_QUEUE } from '../marksheets/jobs/marksheet.queue.js';
-import type { MarksheetQueue } from '../marksheets/jobs/marksheet.queue.js';
+import { closeApp } from '../../bootstrap.js';
 import type { Server } from 'node:http';
 import jwt from 'jsonwebtoken';
 import { createApp } from '../../bootstrap.js';
@@ -101,14 +99,6 @@ afterAll(async () => {
     await prisma.subjects.deleteMany({ where: { ...where, id: seeded.subjectId } });
     await prisma.exams.deleteMany({ where: { school_id: schoolId, id: seeded.examId } });
   });
-  // Redis is shared with dev: drop any marksheet job the saves queued for the temp year.
-  const jobs = await (
-    await createNestApp()
-  )
-    .get<MarksheetQueue>(MARKSHEET_QUEUE)
-    .getJobs(['waiting', 'delayed', 'paused', 'failed']);
-  await Promise.all(jobs.filter((j) => j?.data?.year === YEAR).map((j) => j.remove()));
-
   server.closeAllConnections();
   await new Promise((r) => server.close(r));
   await closeApp();
