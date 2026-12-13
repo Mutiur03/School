@@ -23,7 +23,7 @@ const shortClass = (cls: number) => (cls < 1 ? className(cls) : String(cls));
 /** Unread dots stop after this many days, so a new phone does not light up a year of notices. */
 export const UNREAD_DAYS = 30;
 
-const MONTHS = [
+export const MONTHS = [
   'January',
   'February',
   'March',

@@ -11,10 +11,12 @@
  */
 import { usePathname } from 'expo-router';
 import { Pressable, View } from 'react-native';
+import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
-import { Menu } from '@/components/ui/icons';
+import { ChevronLeft, Menu } from '@/components/ui/icons';
 import { Text } from '@/components/ui/Text';
 import { useNav } from '@/navigation/nav-context';
+import { useNavbarSlot } from '@/navigation/navbar-slot';
 import { crumbForPath, titleForPath } from '@/navigation/nav-items';
 import { useTenant } from '@/tenant/TenantProvider';
 import { UserMenu } from './UserMenu';
@@ -65,11 +67,23 @@ function WideNavbar({ showName }: { showName: boolean }) {
   const pathname = usePathname();
   const pageTitle = titleForPath(pathname, entries, homeHref) ?? title;
   const crumb = crumbForPath(pathname, entries, homeHref);
+  const { back, action } = useNavbarSlot();
   return (
     <View
       testID="navbar"
       className="border-border bg-sidebar z-[3] h-16 flex-row items-center gap-3 border-b pl-6 pr-4"
     >
+      {back ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={back.label}
+          testID="navbar-back"
+          onPress={back.onPress}
+          className="hover:bg-accent active:bg-accent -ml-3 h-11 w-11 items-center justify-center rounded-lg"
+        >
+          <Icon icon={ChevronLeft} size={22} />
+        </Pressable>
+      ) : null}
       <View
         className="min-w-0 flex-1"
         accessibilityLabel={crumb ? `${pageTitle}, ${crumb}` : pageTitle}
@@ -89,6 +103,14 @@ function WideNavbar({ showName }: { showName: boolean }) {
           {pageTitle}
         </Text>
       </View>
+      {action ? (
+        <Button
+          label={action.label}
+          icon={action.icon}
+          onPress={action.onPress}
+          testID={action.testID}
+        />
+      ) : null}
       <UserMenu placement="dropdown" trigger={showName ? 'pill' : 'avatar'} />
     </View>
   );
