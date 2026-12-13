@@ -106,6 +106,7 @@ describe('AppUsageService.summary', () => {
     });
     expect(s.versions).toEqual({ upToDate: 1, updateWaiting: 1, cantOpen: 1, unknown: 1 });
     expect(s.roles).toEqual({ student: 2, teacher: 1, admin: 1 });
+    expect(s.newRoles).toEqual({ student: 1, teacher: 1, admin: 0 });
     expect(lookup).toHaveBeenCalledTimes(3); // once per runtime in use
     expect(s.downloadUrl).toBe('https://u.test/production/apk/170.apk');
   });

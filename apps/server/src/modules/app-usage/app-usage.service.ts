@@ -57,15 +57,15 @@ export class AppUsageService {
     const [daily, todayRow, weekBySchool, firstDay, devices, schools] = await Promise.all([
       this.prisma.$queryRaw<{ day: Date; people: number }[]>`
         SELECT "day", COUNT(DISTINCT ("user_role", "user_id"))::int AS people
-        FROM "app_active_days" WHERE "day" >= ${dayDate(from)}
+        FROM "app_active_days" WHERE "day" >= ${from}::date
         GROUP BY "day"`,
       this.prisma.$queryRaw<{ people: number; app: number }[]>`
         SELECT COUNT(DISTINCT ("user_role", "user_id"))::int AS people,
                COUNT(DISTINCT ("user_role", "user_id")) FILTER (WHERE "client" = 'native')::int AS app
-        FROM "app_active_days" WHERE "day" = ${dayDate(today)}`,
+        FROM "app_active_days" WHERE "day" = ${today}::date`,
       this.prisma.$queryRaw<{ school_id: number; people: number }[]>`
         SELECT "school_id", COUNT(DISTINCT ("user_role", "user_id"))::int AS people
-        FROM "app_active_days" WHERE "day" >= ${dayDate(weekFrom)}
+        FROM "app_active_days" WHERE "day" >= ${weekFrom}::date
         GROUP BY "school_id"`,
       this.prisma.app_active_days.findFirst({ orderBy: { day: 'asc' }, select: { day: true } }),
       this.prisma.app_devices.findMany({
@@ -110,7 +110,13 @@ export class AppUsageService {
     for (const d of devices) versions[status.get(d.id)!.status]++;
 
     const roles = { student: 0, teacher: 0, admin: 0 };
-    for (const d of devices) if (d.user_role in roles) roles[d.user_role as keyof typeof roles]++;
+    const newRoles = { student: 0, teacher: 0, admin: 0 };
+    for (const d of devices) {
+      if (!(d.user_role in roles)) continue;
+      const r = d.user_role as keyof typeof roles;
+      roles[r]++;
+      if (d.first_seen_at >= monthAgo) newRoles[r]++;
+    }
 
     const newest = [...devices]
       .sort((a, b) => b.first_seen_at.getTime() - a.first_seen_at.getTime())
@@ -128,7 +134,7 @@ export class AppUsageService {
         peopleToday: people,
         appToday: app,
         webToday: people - app,
-        newThisMonth: devices.filter((d) => d.first_seen_at >= monthAgo).length,
+        newThisMonth: newRoles.student + newRoles.teacher + newRoles.admin,
         cantOpen: versions.cantOpen,
       },
       days,
@@ -142,6 +148,7 @@ export class AppUsageService {
         }))
         .sort((a, b) => b.peopleThisWeek - a.peopleThisWeek || a.name.localeCompare(b.name)),
       roles,
+      newRoles,
       versions,
       downloadUrl: this.downloadUrl(status),
       newest: await this.people(newest, status, schoolName, today),
