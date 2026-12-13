@@ -12,6 +12,7 @@ import type { NodeRequest as Request } from '@nestjs/platform-node';
 import jwt from 'jsonwebtoken';
 import { syncSentryUser } from '@/config/sentry.js';
 import type { PrismaClient } from '@/generated/prisma/client.js';
+import { recordAppUse } from '@/modules/app-usage/app-usage.recorder.js';
 import { AuthSessionStore, type SessionOwner } from '@/modules/auth/auth-sessions.js';
 import { verifyAccessToken } from '@/modules/auth/auth-tokens.js';
 import { assertSuperAdminHostAllowed } from '@/utils/superAdminDomain.js';
@@ -31,6 +32,15 @@ async function touchSession(db: PrismaClient, owner: SessionOwner, sid: string) 
     return; // fail open: skip the touch rather than hammer the DB without a throttle
   }
   await new AuthSessionStore(db).touch(owner, sid);
+}
+
+/** Feed the platform App usage page (school users only). Fire-and-forget, like the touch. */
+async function recordUse(db: PrismaClient, req: Request, role: string, userId: number) {
+  // Unit and HTTP tests skip it: the recorder has its own tests, and a stray Redis client would
+  // keep Jest open.
+  if (role === 'super_admin' || !req.schoolId || process.env.NODE_ENV === 'test') return;
+  const { redis } = await import('@/config/redis.js');
+  await recordAppUse(db, redis, req, { role, userId, schoolId: req.schoolId });
 }
 
 /**
@@ -100,6 +110,7 @@ export async function authenticateRequest(
       decoded.sid,
     ).catch(() => undefined);
   }
+  void recordUse(db, req, role, id).catch(() => undefined);
   syncSentryUser(req.user);
 }
 
