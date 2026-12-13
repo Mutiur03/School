@@ -37,6 +37,9 @@ services:
     image: school_backend
     restart: unless-stopped
     command: ['node', '--import', './dist/instrument.js', 'dist/worker.js']
+    # Covers the 3-minute queue drain on SIGTERM (MARKSHEET_DRAIN_TIMEOUT_MS). Compose's 10 s
+    # default would SIGKILL a render mid-job on every deploy.
+    stop_grace_period: 200s
     volumes:
       - ./uploads:/app/apps/server/uploads
       - ./logs:/app/apps/server/logs
