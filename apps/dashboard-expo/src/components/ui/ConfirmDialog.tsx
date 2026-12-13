@@ -48,7 +48,7 @@ export function ConfirmDialog({
         </>
       }
     >
-      <Text size="sm" color="mutedForeground">
+      <Text color="mutedForeground" className="text-[15px] leading-[22px]">
         {message}
       </Text>
     </Dialog>
