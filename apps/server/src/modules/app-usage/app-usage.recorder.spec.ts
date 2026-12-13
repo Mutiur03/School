@@ -19,6 +19,7 @@ const store = (): ThrottleStore & { keys: Set<string> } => {
   return {
     keys,
     set: jest.fn(async (k: string) => (keys.has(k) ? null : (keys.add(k), 'OK'))) as any,
+    del: jest.fn(async (k: string) => keys.delete(k)) as any,
   };
 };
 const nativeReq = (extra: Record<string, string> = {}): any => ({

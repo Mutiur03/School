@@ -22,6 +22,7 @@ export interface UsageOwner {
 /** The one Redis call this needs (ioredis `set key value EX ttl NX`). */
 export interface ThrottleStore {
   set(key: string, value: string, ex: 'EX', ttl: number, nx: 'NX'): Promise<string | null>;
+  del(key: string): Promise<unknown>;
 }
 
 type Db = Pick<PrismaClient, 'app_devices' | 'app_active_days'>;
@@ -70,20 +71,25 @@ export async function recordAppUse(
   const inSchool = <T>(fn: () => Promise<T>) =>
     runWithRlsContext({ schoolId: owner.schoolId, isSuperAdmin: false }, async () => await fn());
 
-  if ((await store.set(`app_day:${day}:${client}:${who}`, '1', 'EX', DAY_TTL_S, 'NX')) === 'OK') {
+  const dayKey = `app_day:${day}:${client}:${who}`;
+  if ((await store.set(dayKey, '1', 'EX', DAY_TTL_S, 'NX')) === 'OK') {
     const key = {
       day: new Date(`${day}T00:00:00.000Z`),
       user_role: owner.role,
       user_id: owner.userId,
       client,
     };
+    // A failed write must not leave the key behind, or the person is skipped for the day.
     await inSchool(() =>
       db.app_active_days.upsert({
         where: { day_user_role_user_id_client: key },
         create: { ...key, school_id: owner.schoolId },
         update: {},
       }),
-    );
+    ).catch(async (e) => {
+      await store.del(dayKey).catch(() => undefined);
+      throw e;
+    });
   }
 
   const id = header(req, 'x-device-id');
@@ -126,5 +132,8 @@ export async function recordAppUse(
       },
       update: seen,
     }),
-  );
+  ).catch(async (e) => {
+    await store.del(throttle).catch(() => undefined);
+    throw e;
+  });
 }

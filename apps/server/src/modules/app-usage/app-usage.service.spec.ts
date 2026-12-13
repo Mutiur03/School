@@ -1,6 +1,13 @@
 import { jest } from '@jest/globals';
-import { AppUsageService } from './app-usage.service.js';
 import type { AppVersionSource, BuildInfo } from './app-versions.js';
+
+// ESM: mock before importing the service. rlsTransaction hands the current fake client to the callback.
+let current: unknown;
+jest.unstable_mockModule('@/config/prisma.js', () => ({
+  prisma: {},
+  rlsTransaction: (fn: (tx: unknown) => unknown) => fn(current),
+}));
+const { AppUsageService } = await import('./app-usage.service.js');
 
 const now = new Date('2026-12-13T06:00:00.000Z'); // Sun 13 Dec, noon in Dhaka
 const d = (s: string) => new Date(`${s}T00:00:00.000Z`);
@@ -85,6 +92,7 @@ function build() {
     admin: { findMany: jest.fn(async () => [{ id: 3, username: 'rupsha_admin' }]) },
   };
   const lookup = jest.fn(async (_c: string, r: string) => infos[r] ?? null);
+  current = prisma;
   const svc = new AppUsageService(prisma as any, { lookup } as unknown as AppVersionSource);
   return { svc, prisma, lookup };
 }

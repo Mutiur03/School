@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { PrismaClient } from '@/generated/prisma/client.js';
+import { rlsTransaction } from '@/config/prisma.js';
 import { PRISMA } from '../../common/prisma.module.js';
 import { dhakaDay } from './app-usage.recorder.js';
 import { AppVersionSource, statusOf, type BuildInfo, type VersionStatus } from './app-versions.js';
@@ -54,19 +55,25 @@ export class AppUsageService {
     const weekFrom = addDays(today, -6);
     const monthAgo = new Date(now.getTime() - 30 * DAY_MS);
 
-    const [daily, todayRow, weekBySchool, firstDay, devices, schools] = await Promise.all([
-      this.prisma.$queryRaw<{ day: Date; people: number }[]>`
-        SELECT "day", COUNT(DISTINCT ("user_role", "user_id"))::int AS people
-        FROM "app_active_days" WHERE "day" >= ${from}::date
-        GROUP BY "day"`,
-      this.prisma.$queryRaw<{ people: number; app: number }[]>`
-        SELECT COUNT(DISTINCT ("user_role", "user_id"))::int AS people,
-               COUNT(DISTINCT ("user_role", "user_id")) FILTER (WHERE "client" = 'native')::int AS app
-        FROM "app_active_days" WHERE "day" = ${today}::date`,
-      this.prisma.$queryRaw<{ school_id: number; people: number }[]>`
-        SELECT "school_id", COUNT(DISTINCT ("user_role", "user_id"))::int AS people
-        FROM "app_active_days" WHERE "day" >= ${weekFrom}::date
-        GROUP BY "school_id"`,
+    // $queryRaw skips the RLS extension and the table forces RLS, so the raw counts run in an
+    // rlsTransaction (super-admin GUCs set on that connection) or they see no rows.
+    const [[daily, todayRow, weekBySchool], firstDay, devices, schools] = await Promise.all([
+      rlsTransaction((tx) =>
+        Promise.all([
+          tx.$queryRaw<{ day: Date; people: number }[]>`
+            SELECT "day", COUNT(DISTINCT ("user_role", "user_id"))::int AS people
+            FROM "app_active_days" WHERE "day" >= ${from}::date
+            GROUP BY "day"`,
+          tx.$queryRaw<{ people: number; app: number }[]>`
+            SELECT COUNT(DISTINCT ("user_role", "user_id"))::int AS people,
+                   COUNT(DISTINCT ("user_role", "user_id")) FILTER (WHERE "client" = 'native')::int AS app
+            FROM "app_active_days" WHERE "day" = ${today}::date`,
+          tx.$queryRaw<{ school_id: number; people: number }[]>`
+            SELECT "school_id", COUNT(DISTINCT ("user_role", "user_id"))::int AS people
+            FROM "app_active_days" WHERE "day" >= ${weekFrom}::date
+            GROUP BY "school_id"`,
+        ]),
+      ),
       this.prisma.app_active_days.findFirst({ orderBy: { day: 'asc' }, select: { day: true } }),
       this.prisma.app_devices.findMany({
         select: {
