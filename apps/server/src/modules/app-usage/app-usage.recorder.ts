@@ -5,12 +5,15 @@
  *
  * - app_active_days: one row per person, Dhaka day and client (native app or web). Redis keeps
  *   it to one write per person and day.
+ * - app_active_hours: per person, Dhaka hour and client, with a bit per active minute: the
+ *   busy-hours grid and each person's active time.
  * - app_devices: one row per install (X-Device-Id) and person, with the build the native app
  *   says it runs (X-App-Channel / X-App-Runtime / X-App-Update). At most one write per hour per
  *   install, person and build; a new build writes at once.
  */
 import type { NodeRequest as Request } from '@nestjs/platform-node';
 import type { PrismaClient } from '@/generated/prisma/client.js';
+import { rlsTransaction } from '@/config/prisma.js';
 import { runWithRlsContext } from '@/config/rlsContextStore.js';
 
 export interface UsageOwner {
@@ -28,6 +31,7 @@ export interface ThrottleStore {
 type Db = Pick<PrismaClient, 'app_devices' | 'app_active_days'>;
 
 const DAY_TTL_S = 26 * 60 * 60;
+const MINUTE_TTL_S = 2 * 60;
 const DEVICE_TTL_S = 60 * 60;
 const SAFE = /^[A-Za-z0-9._-]{1,128}$/;
 const DEVICE_ID = /^[A-Za-z0-9_-]{16,64}$/;
@@ -88,6 +92,32 @@ export async function recordAppUse(
       }),
     ).catch(async (e) => {
       await store.del(dayKey).catch(() => undefined);
+      throw e;
+    });
+  }
+
+  // One row per person and Dhaka hour; bit m of `minutes` is set once they made a request in
+  // minute m. Redis lets one write through per person and minute.
+  const dhaka = new Date(now.getTime() + 6 * 60 * 60 * 1000);
+  const hour = dhaka.getUTCHours();
+  const minute = dhaka.getUTCMinutes();
+  const minuteKey = `app_min:${day}:${hour}:${minute}:${client}:${who}`;
+  if ((await store.set(minuteKey, '1', 'EX', MINUTE_TTL_S, 'NX')) === 'OK') {
+    const bit = 1n << BigInt(minute);
+    const at = new Date(`${day}T00:00:00.000Z`);
+    // A raw upsert (the bit is OR-ed in), so it runs in rlsTransaction: $queryRaw/$executeRaw
+    // skip the RLS extension and the table forces RLS.
+    await inSchool(() =>
+      rlsTransaction(
+        (tx) =>
+          tx.$executeRaw`
+            INSERT INTO "app_active_hours" ("day", "hour", "user_role", "user_id", "client", "school_id", "minutes")
+            VALUES (${at}::date, ${hour}, ${owner.role}, ${owner.userId}, ${client}, ${owner.schoolId}, ${bit})
+            ON CONFLICT ("day", "hour", "user_role", "user_id", "client")
+            DO UPDATE SET "minutes" = "app_active_hours"."minutes" | ${bit}`,
+      ),
+    ).catch(async (e) => {
+      await store.del(minuteKey).catch(() => undefined);
       throw e;
     });
   }

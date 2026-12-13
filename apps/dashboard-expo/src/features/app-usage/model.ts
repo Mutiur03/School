@@ -48,6 +48,14 @@ export function lastUsed(iso: string, today: string): string {
   return shortDate(day);
 }
 
+/** Active time: 0 -> "", 45 -> "45m", 80 -> "1h 20m", 120 -> "2h". */
+export function duration(minutes: number): string {
+  if (minutes <= 0) return '';
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return h ? (m ? `${h}h ${m}m` : `${h}h`) : `${m}m`;
+}
+
 /** Two letters for the round avatar: "Rahima Akter" → "RA", "rupsha_admin" → "RU". */
 export function initials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);

@@ -108,6 +108,7 @@ model School {
   auth_sessions            auth_sessions[]
   app_devices              app_devices[]
   app_active_days          app_active_days[]
+  app_active_hours         app_active_hours[]
 
   @@index([name])
   @@index([subdomain])
@@ -1822,6 +1823,25 @@ model app_devices {
   @@index([school_id])
   @@index([first_seen_at])
   @@index([channel, runtime])
+}
+
+/// One row per person per day (Asia/Dhaka) and client (native app or web) they used.
+/// One row per person per hour (Asia/Dhaka) and client they used: feeds the busy-hours grid.
+model app_active_hours {
+  day       DateTime @db.Date
+  /// 0-23, Dhaka
+  hour      Int      @db.SmallInt
+  /// Bit m set = the person made a request in minute m of this hour.
+  minutes   BigInt   @default(0)
+  user_role String   @db.VarChar(16)
+  user_id   Int
+  /// native | web
+  client    String   @db.VarChar(8)
+  school_id Int      @default(dbgenerated("app.current_school_id()"))
+  school    School   @relation(fields: [school_id], references: [id], onDelete: Cascade)
+
+  @@id([day, hour, user_role, user_id, client])
+  @@index([school_id, day])
 }
 
 /// One row per person per day (Asia/Dhaka) and client (native app or web) they used.

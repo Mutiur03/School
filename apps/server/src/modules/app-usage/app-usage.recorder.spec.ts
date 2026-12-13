@@ -1,13 +1,23 @@
 import { jest } from '@jest/globals';
-import { appBuildOf, dhakaDay, recordAppUse, type ThrottleStore } from './app-usage.recorder.js';
+import type { ThrottleStore } from './app-usage.recorder.js';
 
 type Fn = (args: any) => Promise<any>;
 const daysUpsert = jest.fn<Fn>();
+const hoursExec =
+  jest.fn<(strings: TemplateStringsArray, ...values: unknown[]) => Promise<number>>();
 const devicesUpsert = jest.fn<Fn>();
 const db = {
   app_active_days: { upsert: daysUpsert },
+  $executeRaw: hoursExec,
   app_devices: { upsert: devicesUpsert },
 } as any;
+
+// ESM: mock before importing the recorder. rlsTransaction just hands the fake client over.
+jest.unstable_mockModule('@/config/prisma.js', () => ({
+  prisma: {},
+  rlsTransaction: (fn: (tx: unknown) => unknown) => fn(db),
+}));
+const { appBuildOf, dhakaDay, recordAppUse } = await import('./app-usage.recorder.js');
 
 const DEVICE = 'abcdef0123456789abcd';
 const owner = { role: 'teacher', userId: 9, schoolId: 3 };
@@ -94,6 +104,29 @@ describe('recordAppUse', () => {
     await recordAppUse(db, s, nativeReq(), owner, now);
     expect(daysUpsert).toHaveBeenCalledTimes(1);
     expect(devicesUpsert).toHaveBeenCalledTimes(1);
+  });
+
+  it('marks the Dhaka minute once per person and minute, and the next minute again', async () => {
+    const s = store();
+    await recordAppUse(db, s, nativeReq(), owner, now);
+    await recordAppUse(db, s, nativeReq(), owner, now);
+    expect(hoursExec).toHaveBeenCalledTimes(1);
+    // 20:30 UTC is 02:30 in Dhaka: hour 2, minute 30
+    const [, at, hour, role, userId, client, schoolId, bit] = hoursExec.mock.calls[0]!;
+    expect([hour, role, userId, client, schoolId]).toEqual([2, 'teacher', 9, 'native', 3]);
+    expect(at).toEqual(new Date('2026-12-13T00:00:00.000Z'));
+    expect(bit).toBe(1n << 30n);
+    await recordAppUse(db, s, nativeReq(), owner, new Date(now.getTime() + 60 * 1000));
+    expect(hoursExec).toHaveBeenCalledTimes(2);
+    expect(hoursExec.mock.calls[1]![7]).toBe(1n << 31n);
+  });
+
+  it('a failed minute write leaves no key behind, so the next request retries', async () => {
+    const s = store();
+    hoursExec.mockRejectedValueOnce(new Error('db down'));
+    await expect(recordAppUse(db, s, nativeReq(), owner, now)).rejects.toThrow('db down');
+    await recordAppUse(db, s, nativeReq(), owner, now);
+    expect(hoursExec).toHaveBeenCalledTimes(2);
   });
 
   it('a new build writes the device again within the hour', async () => {

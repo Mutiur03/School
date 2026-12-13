@@ -53,7 +53,7 @@ function build() {
   const queryRaw = jest.fn(async (strings: TemplateStringsArray) => {
     const sql = strings.join('?');
     if (sql.includes('WITH t AS')) return [{ this_week: 5, last_week: 4, returning: 3 }];
-    if (sql.includes('auth_sessions')) return [{ dow: 0, hr: 10, n: 7 }];
+    if (sql.includes('app_active_hours')) return [{ dow: 0, hr: 10, n: 7 }];
     if (sql.includes('GROUP BY "day"'))
       return [
         { day: d('2026-12-10'), people: 200 },
@@ -82,6 +82,14 @@ function build() {
             ],
       ),
       findMany: jest.fn(async () => [{ user_role: 'student', user_id: 1, day: d('2026-12-13') }]),
+    },
+    app_active_hours: {
+      findMany: jest.fn(async () => [
+        // The app and the website in the same minutes count once: 0b111 | 0b110 = 3 minutes.
+        { user_role: 'student', user_id: 1, day: d('2026-12-13'), hour: 9, minutes: 7n },
+        { user_role: 'student', user_id: 1, day: d('2026-12-13'), hour: 9, minutes: 6n },
+        { user_role: 'student', user_id: 1, day: d('2026-12-12'), hour: 9, minutes: 1n },
+      ]),
     },
     auth_sessions: {
       findFirst: jest.fn(async (a: any) => (a.where.family_id === 'f1' ? { school_id: 1 } : null)),
@@ -295,6 +303,8 @@ describe('AppUsageService.userDetail', () => {
       active: true,
     });
     expect(u.activeDays).toBe(1);
+    expect(u.activeToday).toBe(3);
+    expect(u.activeWeek).toBe(4);
   });
 });
 

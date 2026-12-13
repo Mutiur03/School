@@ -9,6 +9,7 @@ import {
   barLabel,
   chartBars,
   dayTitle,
+  duration,
   initials,
   installAnswer,
   installedWhen,
@@ -177,4 +178,11 @@ describe('parseAppUsageSummary', () => {
     assert.equal(s.totals.phones, 0);
     assert.deepEqual(s.days, []);
   });
+});
+
+it('duration: minutes as 45m, 1h 20m, 2h, nothing for zero', () => {
+  assert.equal(duration(0), '');
+  assert.equal(duration(45), '45m');
+  assert.equal(duration(80), '1h 20m');
+  assert.equal(duration(120), '2h');
 });
