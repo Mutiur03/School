@@ -1,0 +1,83 @@
+/**
+ * Lets a page put a back arrow and one main action into the tablet and laptop navbar, as the
+ * redesign mockups do (notices: "New notice" on the right of the bar, a back arrow before the
+ * title when a notice is open on tablet portrait). Phones keep their own navbar; pages there use
+ * a floating button or a full-screen view instead.
+ *
+ * A page renders <NavbarSlot back={...} action={...} />; it renders nothing itself and clears the
+ * slot when it unmounts. Callbacks are read from a ref, so a page can pass new functions on every
+ * render without the navbar re-registering.
+ */
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import type { LucideIcon } from '@/components/ui/icons';
+
+export interface NavbarBack {
+  label: string;
+  onPress: () => void;
+}
+
+export interface NavbarAction {
+  label: string;
+  icon?: LucideIcon;
+  onPress: () => void;
+  testID?: string;
+}
+
+interface Slot {
+  back?: NavbarBack;
+  action?: NavbarAction;
+}
+
+const Ctx = createContext<{ slot: Slot; setSlot: (s: Slot) => void } | null>(null);
+
+export function NavbarSlotProvider({ children }: { children: ReactNode }) {
+  const [slot, setSlot] = useState<Slot>({});
+  const value = useMemo(() => ({ slot, setSlot }), [slot]);
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+/** What the current page put in the navbar (empty outside a provider). */
+export function useNavbarSlot(): Slot {
+  return useContext(Ctx)?.slot ?? {};
+}
+
+export function NavbarSlot({ back, action }: Slot) {
+  const ctx = useContext(Ctx);
+  const setSlot = ctx?.setSlot;
+  const latest = useRef({ back, action });
+  latest.current = { back, action };
+  const backLabel = back?.label;
+  const actionLabel = action?.label;
+  const actionIcon = action?.icon;
+  const actionTestID = action?.testID;
+
+  useEffect(() => {
+    if (!setSlot) return;
+    setSlot({
+      back:
+        backLabel !== undefined
+          ? { label: backLabel, onPress: () => latest.current.back?.onPress() }
+          : undefined,
+      action:
+        actionLabel !== undefined
+          ? {
+              label: actionLabel,
+              icon: actionIcon,
+              testID: actionTestID,
+              onPress: () => latest.current.action?.onPress(),
+            }
+          : undefined,
+    });
+  }, [setSlot, backLabel, actionLabel, actionIcon, actionTestID]);
+
+  useEffect(() => (setSlot ? () => setSlot({}) : undefined), [setSlot]);
+  return null;
+}

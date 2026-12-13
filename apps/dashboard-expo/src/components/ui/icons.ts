@@ -68,6 +68,7 @@ export { default as Award } from 'lucide-react-native/icons/award';
 export { default as CalendarDays } from 'lucide-react-native/icons/calendar-days';
 export { default as Download } from 'lucide-react-native/icons/download';
 export { default as ExternalLink } from 'lucide-react-native/icons/external-link';
+export { default as Globe } from 'lucide-react-native/icons/globe';
 export { default as Share2 } from 'lucide-react-native/icons/share-2';
 export { default as FileText } from 'lucide-react-native/icons/file-text';
 export { default as Paperclip } from 'lucide-react-native/icons/paperclip';

@@ -6,17 +6,17 @@
 import { calculateSMSCount } from '@school/shared-schemas';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
-import { Field } from '@/components/ui/Field';
 import { Input } from '@/components/ui/Input';
 import { Text } from '@/components/ui/Text';
 import { useToast } from '@/components/ui/Toast';
 import { plural } from '@/features/admin/errors';
 import { bulkCost } from '@/features/sms/model';
 import type { ClassSection, Notice, SmsStudentCount } from '@/lib/api';
+import { cn } from '@/lib/utils';
 import { useApi } from '@/session/ApiProvider';
 import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import { privateQueryKey } from '@/tenant/query-keys';
@@ -25,7 +25,6 @@ import {
   classPhones,
   classTexted,
   classText,
-  costLine,
   sectionTexted,
   textedKeys,
   sectionsFor,
@@ -90,48 +89,82 @@ export function TextsFields({
   balance,
   error,
   texted,
+  wide,
 }: {
   value: TextsValue;
   onChange: (v: TextsValue) => void;
   count: SmsStudentCount | undefined;
   balance: number | null;
   error?: string;
-  /** What this notice was already texted to (see `textedKeys`); chips say so. */
+  /** What this notice was already texted to (see `textedKeys`); tiles say so. */
   texted?: ReadonlySet<string>;
+  /** Laptop writer: 48px tiles, 10px corners on the cost box. */
+  wide?: boolean;
 }) {
   const { classes } = useSchoolClasses();
   const cost = textsCost(value, count, balance);
+  const allOn = classes.length > 0 && classes.every((c) => value.classes.includes(c));
+  const setClasses = (next: number[]) =>
+    onChange({
+      ...value,
+      classes: next,
+      sections: value.sections.filter((s) => next.includes(s.class)),
+    });
   return (
-    <View className="gap-3" testID="notice-texts">
-      <Field
-        label="Classes"
-        hint={texted?.size ? 'Already texted classes and sections are marked.' : undefined}
-      >
-        <View className="flex-row flex-wrap gap-2">
+    <View className="gap-3.5" testID="notice-texts">
+      <View className="gap-2">
+        <Text weight="semibold" className="text-sm">
+          Which classes
+        </Text>
+        <View className="-m-1 flex-row flex-wrap">
           {classes.map((c) => {
             const done = texted ? classTexted(texted, c, sectionsFor(count, c)) : 'none';
+            const phones = count ? classPhones(count, c) : null;
             return (
-              <ToggleChip
+              <ClassTile
                 key={c}
+                wide={wide}
                 testID={`notice-text-class-${c}`}
-                label={
-                  (count ? `${classText(c)} · ${classPhones(count, c)}` : classText(c)) +
-                  (done === 'all' ? ' · texted' : done === 'some' ? ' · partly texted' : '')
+                title={classText(c)}
+                sub={
+                  done === 'all'
+                    ? 'Texted'
+                    : done === 'some'
+                      ? 'Partly texted'
+                      : phones === null
+                        ? ' '
+                        : plural(phones, 'phone')
                 }
                 on={value.classes.includes(c)}
-                onPress={() => {
-                  const classes = toggle(value.classes, c).sort((a, b) => a - b);
-                  onChange({
-                    ...value,
-                    classes,
-                    sections: value.sections.filter((s) => classes.includes(s.class)),
-                  });
-                }}
+                onPress={() => setClasses(toggle(value.classes, c).sort((a, b) => a - b))}
               />
             );
           })}
+          {classes.length > 1 ? (
+            <ClassTile
+              all
+              wide={wide}
+              testID="notice-text-class-all"
+              title="All"
+              sub={
+                count
+                  ? plural(
+                      classes.reduce((sum, c) => sum + classPhones(count, c), 0),
+                      'phone',
+                    )
+                  : ' '
+              }
+              on={allOn}
+              onPress={() => setClasses(allOn ? [] : [...classes])}
+            />
+          ) : null}
         </View>
-      </Field>
+        <Text color="mutedForeground" className="text-[13px] leading-[18px]">
+          {texted?.size
+            ? 'Classes already texted are marked. Goes to the guardian numbers on file.'
+            : 'Goes to the guardian numbers on file.'}
+        </Text>
+      </View>
       {value.classes.map((c) => {
         const names = sectionsFor(count, c);
         if (names.length < 2) return null;
@@ -151,11 +184,10 @@ export function TextsFields({
           });
         };
         return (
-          <Field
-            key={c}
-            label={`${classText(c)} sections`}
-            hint="Untick a section to leave it out."
-          >
+          <View key={c} className="gap-2">
+            <Text weight="semibold" className="text-sm">
+              {`${classText(c)} sections`}
+            </Text>
             <View className="flex-row flex-wrap gap-2">
               {names.map((s) => (
                 <ToggleChip
@@ -167,10 +199,13 @@ export function TextsFields({
                 />
               ))}
             </View>
-          </Field>
+          </View>
         );
       })}
-      <Field label="Text message" error={error}>
+      <View className="gap-1.5">
+        <Text weight="semibold" className="text-sm">
+          Text message
+        </Text>
         <Input
           value={value.message}
           onChangeText={(message) => onChange({ ...value, message })}
@@ -179,32 +214,122 @@ export function TextsFields({
           accessibilityLabel="Text message"
           testID="notice-text-message"
         />
-      </Field>
-      <View className="gap-0.5">
-        {value.message ? (
-          <Text size="xs" color="mutedForeground" tabular>
-            {smsCounterLine(value.message, smsCounter)}
-          </Text>
-        ) : null}
-        {value.classes.length ? (
-          <Text
-            size="xs"
-            weight="medium"
-            color={cost.tooExpensive ? 'destructive' : 'foreground'}
-            tabular
-            testID="notice-text-cost"
-          >
-            {cost.tooExpensive
-              ? `Not enough credits: ${cost.credits.toLocaleString()} needed, ${balance?.toLocaleString()} left`
-              : costLine(cost.withPhone, cost.credits, balance)}
-          </Text>
-        ) : null}
-        {value.classes.length && cost.total > cost.withPhone ? (
-          <Text size="xs" color="mutedForeground">
-            {`${plural(cost.total - cost.withPhone, 'student')} have no guardian phone and get no text.`}
+        <Text color="mutedForeground" tabular className="text-[13px] leading-[18px]">
+          {value.message
+            ? smsCounterLine(value.message, smsCounter)
+            : 'Keep it short: one SMS is 160 characters.'}
+        </Text>
+        {error ? (
+          <Text size="sm" color="destructive">
+            {error}
           </Text>
         ) : null}
       </View>
+      {value.classes.length ? (
+        <View
+          testID="notice-text-cost"
+          className={cn(
+            'gap-1.5 border px-3.5 py-3',
+            wide ? 'rounded-[10px]' : 'rounded-[12px]',
+            cost.tooExpensive
+              ? 'border-destructive/30 bg-destructive/5'
+              : 'border-border bg-muted/50',
+          )}
+        >
+          <CostRow label="Guardians with a phone" value={cost.withPhone.toLocaleString()} />
+          <CostRow label="Credits this will use" value={cost.credits.toLocaleString()} />
+          {balance !== null ? (
+            <CostRow
+              label={
+                wide ? `Left after sending (of ${balance.toLocaleString()})` : 'Left after sending'
+              }
+              value={Math.max(0, balance - cost.credits).toLocaleString()}
+              danger={cost.tooExpensive}
+            />
+          ) : null}
+          {cost.tooExpensive ? (
+            <Text weight="medium" color="destructive" className="text-[13px] leading-[18px]">
+              Not enough credits for this. Pick fewer classes or shorten the text.
+            </Text>
+          ) : cost.total > cost.withPhone ? (
+            <Text color="mutedForeground" className="text-[13px] leading-[18px]">
+              {`${plural(cost.total - cost.withPhone, 'student')} have no guardian phone and get no text.`}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function ClassTile({
+  title,
+  sub,
+  on,
+  all,
+  wide,
+  onPress,
+  testID,
+}: {
+  title: string;
+  sub: string;
+  on: boolean;
+  all?: boolean;
+  wide?: boolean;
+  onPress: () => void;
+  testID?: string;
+}) {
+  return (
+    <View className="w-1/3 p-1">
+      <Pressable
+        testID={testID}
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: on }}
+        accessibilityLabel={`${title}, ${sub}`}
+        onPress={onPress}
+        className={cn(
+          'justify-center border px-2.5 py-1.5 active:opacity-80',
+          wide ? 'min-h-12 rounded-[8px]' : 'min-h-[52px] rounded-[10px]',
+          on
+            ? 'border-primary bg-primary'
+            : cn('border-control hover:bg-muted', all ? 'bg-muted' : 'bg-card'),
+        )}
+      >
+        <Text
+          weight="semibold"
+          numberOfLines={1}
+          color={on ? 'primaryForeground' : 'foreground'}
+          className="text-sm leading-[18px]"
+        >
+          {title}
+        </Text>
+        <Text
+          numberOfLines={1}
+          tabular
+          color={on ? 'primaryForeground' : 'mutedForeground'}
+          className={cn('text-xs leading-4', on && 'opacity-80')}
+        >
+          {sub}
+        </Text>
+      </Pressable>
+    </View>
+  );
+}
+
+function CostRow({ label, value, danger }: { label: string; value: string; danger?: boolean }) {
+  return (
+    <View className="flex-row items-center justify-between gap-3">
+      <Text color="mutedForeground" className="flex-1 text-sm">
+        {label}
+      </Text>
+      <Text
+        weight="semibold"
+        tabular
+        color={danger ? 'destructive' : 'foreground'}
+        className="text-sm"
+      >
+        {value}
+      </Text>
     </View>
   );
 }
