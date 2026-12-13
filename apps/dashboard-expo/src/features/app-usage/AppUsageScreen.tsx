@@ -12,7 +12,7 @@
  * four tiles in a row; from 900px of content the cards pair up in two columns; a person opens in
  * a 460px dialog. Names show to super admins only (the endpoint is super-admin only).
  */
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Platform,
@@ -28,6 +28,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AnimatedModal } from '@/components/ui/AnimatedModal';
 import { Dialog } from '@/components/ui/Dialog';
 import { Icon } from '@/components/ui/Icon';
+import { Input } from '@/components/ui/Input';
 import {
   AlertCircle,
   ArrowUp,
@@ -43,7 +44,16 @@ import { Text } from '@/components/ui/Text';
 import { useToast } from '@/components/ui/Toast';
 import { usePlatformKey } from '@/features/platform/ui';
 import { SegPick, useContentWidth } from '@/features/sms/look';
-import type { AppPhoneFilter, AppUsagePerson, AppUsageSummary } from '@/lib/api/app-usage';
+import {
+  DEFAULT_FILTERS,
+  type AppDayUser,
+  type AppSearchHit,
+  type AppUsageFilters,
+  type AppUserDetail,
+  type AppPhoneFilter,
+  type AppUsagePerson,
+  type AppUsageSummary,
+} from '@/lib/api/app-usage';
 import { cn } from '@/lib/utils';
 import { NavbarSlot } from '@/navigation/navbar-slot';
 import { usePlatformApi } from '@/session/ApiProvider';
@@ -51,6 +61,7 @@ import { useTheme } from '@/theme/ThemeProvider';
 import {
   barLabel,
   chartBars,
+  dayTitle,
   initials,
   installAnswer,
   installedWhen,
@@ -398,13 +409,35 @@ function Tiles({
 
 // ---------------------------------------------------------------- section 1
 
-function UseChart({ s, wide }: { s: AppUsageSummary; wide: boolean }) {
-  const { bars, avg } = useMemo(() => chartBars(s, wide ? 0 : 0.03), [s, wide]);
-  const [sel, setSel] = useState<number | null>(null);
-  const cur = sel ?? bars.length - 1;
+function UseChart({
+  s,
+  wide,
+  onUser,
+  filters,
+}: {
+  s: AppUsageSummary;
+  wide: boolean;
+  onUser: (u: UserRef) => void;
+  filters: AppUsageFilters;
+}) {
+  const { bars, max } = useMemo(() => chartBars(s, wide ? 0 : 0.03), [s, wide]);
+  // A click pins a day; hovering previews another one without losing the pin.
+  const [pinned, setPinned] = useState<number | null>(null);
+  const [hover, setHover] = useState<number | null>(null);
+  const cur = hover ?? pinned ?? bars.length - 1;
   const picked = bars[cur];
   const label = picked ? barLabel(picked, s.today) : null;
   const total = s.totals.appToday + s.totals.webToday;
+  const platform = usePlatformApi();
+  const key = usePlatformKey();
+  const pickedDay = picked?.day ?? s.today;
+  const dayQ = useQuery({
+    queryKey: key('app-usage', 'day', pickedDay, filters),
+    queryFn: ({ signal }) => platform.appDay(pickedDay, filters, signal),
+    enabled: pickedDay !== s.today && !!picked?.people,
+    staleTime: 5 * 60_000,
+  });
+  const users: AppDayUser[] | undefined = pickedDay === s.today ? s.todayUsers : dayQ.data;
   return (
     <Card wide={wide} className={wide ? 'gap-3.5' : 'gap-3 pt-[18px]'} testID="app-usage-chart">
       <CardHead title="People per day" wide={wide} right={<Muted>Last 4 weeks</Muted>} />
@@ -426,16 +459,10 @@ function UseChart({ s, wide }: { s: AppUsageSummary; wide: boolean }) {
           wide ? 'h-[180px] gap-1' : 'h-[140px] gap-[3px]',
         )}
       >
-        {avg !== null ? (
-          <View
-            pointerEvents="none"
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-            // A zero-height box with a dashed outline: Android only dashes a border on all sides.
-            className="absolute left-0 right-0 h-0 border-slate-400"
-            style={{ bottom: `${avg * 100}%`, borderWidth: 0.75, borderStyle: 'dashed' }}
-          />
-        ) : null}
+        <View pointerEvents="none" className="absolute inset-0 justify-between">
+          <Text className="text-[12px] text-slate-400">{max}</Text>
+          <Text className="text-[12px] text-slate-400">0</Text>
+        </View>
         {bars.map((b, i) => {
           const on = i === cur;
           return (
@@ -444,7 +471,9 @@ function UseChart({ s, wide }: { s: AppUsageSummary; wide: boolean }) {
               accessibilityRole="button"
               accessibilityLabel={b.aria}
               accessibilityState={{ selected: on }}
-              onPress={() => setSel(i)}
+              onPress={() => setPinned(i)}
+              onHoverIn={() => setHover(i)}
+              onHoverOut={() => setHover(null)}
               className="h-full min-w-0 flex-1 justify-end"
               testID={`app-usage-bar-${b.day}`}
             >
@@ -452,7 +481,7 @@ function UseChart({ s, wide }: { s: AppUsageSummary; wide: boolean }) {
                 className={cn(
                   'w-full',
                   wide ? 'rounded-[5px]' : 'rounded-[4px]',
-                  on ? 'bg-blue-900' : b.off ? 'bg-blue-200 dark:bg-blue-900/50' : 'bg-blue-600',
+                  on ? 'bg-blue-900' : 'bg-blue-600',
                 )}
                 style={{ height: `${b.h * 100}%` }}
               />
@@ -462,11 +491,6 @@ function UseChart({ s, wide }: { s: AppUsageSummary; wide: boolean }) {
       </View>
       <View className="flex-row justify-between gap-2">
         <Text className="text-[13px] text-slate-500">{bars[0] ? shortDate(bars[0].day) : ''}</Text>
-        <Text className="shrink text-center text-[13px] text-slate-500" numberOfLines={1}>
-          {wide
-            ? 'Light bars: Fri and Sat, school closed · Dashed line: usual school day'
-            : 'Dashed line: usual day'}
-        </Text>
         <Text className="text-[13px] text-slate-500">Today</Text>
       </View>
       <View
@@ -488,15 +512,256 @@ function UseChart({ s, wide }: { s: AppUsageSummary; wide: boolean }) {
         >
           Today <Text weight="bold">{s.totals.appToday}</Text> used the phone app and{' '}
           <Text weight="bold">{s.totals.webToday}</Text> used the website.
-          {wide ? '' : ' Light bars are Fridays and Saturdays, when school is closed.'}
         </Text>
       </View>
+      {users?.length ? (
+        <DayUsers
+          users={users}
+          title={`Active ${label ? label.title.replace('Today, ', 'today, ') : ''}`}
+          onOpen={onUser}
+        />
+      ) : null}
+      {!users && dayQ.isLoading ? (
+        <Muted className="border-t border-slate-100 pt-3 dark:border-slate-800">
+          Loading names…
+        </Muted>
+      ) : null}
+    </Card>
+  );
+}
+
+export interface UserRef {
+  role: string;
+  id: number;
+}
+
+/** Compact "who used it": app and website users side by side, equal weight, tap for sessions. */
+function DayUsers({
+  users,
+  title,
+  onOpen,
+}: {
+  users: AppDayUser[];
+  title: string;
+  onOpen: (u: UserRef) => void;
+}) {
+  return (
+    <View
+      className="gap-2.5 border-t border-slate-100 pt-3 dark:border-slate-800"
+      testID="app-usage-day-users"
+    >
+      <Text weight="semibold" className="text-[14px]">
+        {`${title} · ${users.length}`}
+      </Text>
+      <View className="flex-row flex-wrap gap-2">
+        {users.map((u) => (
+          <Pressable
+            key={`${u.userRole}:${u.userId}`}
+            accessibilityRole="button"
+            accessibilityLabel={`${u.name}, ${[u.app ? 'app' : null, u.web ? 'website' : null].filter(Boolean).join(' and ')}`}
+            onPress={() => onOpen({ role: u.userRole, id: u.userId })}
+            className="flex-row items-center gap-2 rounded-full border border-slate-200 py-1 pl-1 pr-3 dark:border-slate-700"
+          >
+            <Avatar name={u.name} tone="blue" size={26} />
+            <Text className="text-[13px]" numberOfLines={1}>
+              {u.name}
+            </Text>
+            {u.app ? <Text className="text-[11px] text-slate-500">App</Text> : null}
+            {u.web ? <Text className="text-[11px] text-slate-500">Web</Text> : null}
+          </Pressable>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+const when = (iso: string) =>
+  new Date(iso).toLocaleString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Asia/Dhaka',
+  });
+
+function SessionList({
+  sessions,
+  limit,
+  onSignOut,
+}: {
+  sessions: AppUserDetail['sessions'];
+  limit?: number;
+  onSignOut?: (familyId: string) => void;
+}) {
+  const shown = limit ? sessions.slice(0, limit) : sessions;
+  const [ask, setAsk] = useState<string | null>(null);
+  return (
+    <View className="gap-2.5">
+      <Text weight="semibold" className="text-[15px]">
+        Sessions
+      </Text>
+      {shown.length === 0 ? (
+        <Muted>No sign-ins on record.</Muted>
+      ) : (
+        shown.map((x, i) => (
+          <View
+            key={`${x.signedInAt}-${i}`}
+            className="gap-0.5 border-t border-slate-100 pt-2.5 dark:border-slate-800"
+          >
+            <View className="flex-row justify-between gap-3">
+              <Text weight="medium" className="shrink text-[14px]">
+                {`${x.client}${x.device ? ` · ${x.device}` : ''}`}
+              </Text>
+              <Text className={cn('text-[13px]', x.active ? 'text-green-600' : 'text-slate-400')}>
+                {x.active ? 'Signed in' : 'Expired'}
+              </Text>
+            </View>
+            <Text className="text-[13px] text-slate-500">{`Last used ${when(x.lastUsedAt)}`}</Text>
+            {x.location || x.ip ? (
+              <Text className="text-[13px] text-slate-500">
+                {[x.location, x.ip].filter(Boolean).join(' · ')}
+              </Text>
+            ) : null}
+            {x.unrecognised ? (
+              <Text weight="medium" className="text-[13px] text-amber-600">
+                Unrecognised phone: not one of their installs
+              </Text>
+            ) : null}
+            {onSignOut && x.active ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  if (ask === x.familyId) {
+                    setAsk(null);
+                    onSignOut(x.familyId);
+                  } else setAsk(x.familyId);
+                }}
+                className="self-start pt-1"
+              >
+                <Text weight="medium" className="text-[13px] text-red-600">
+                  {ask === x.familyId ? 'Tap again to sign this session out' : 'Sign out'}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ))
+      )}
+    </View>
+  );
+}
+
+function useUserDetail(role: string | undefined, id: number | undefined, enabled: boolean) {
+  const platform = usePlatformApi();
+  const key = usePlatformKey();
+  return useQuery({
+    queryKey: key('app-usage', 'user', role ?? '', id ?? 0),
+    queryFn: ({ signal }) => platform.appUser(role!, id!, signal),
+    enabled: enabled && !!role && !!id,
+    staleTime: 60_000,
+  });
+}
+
+/** One person: current info and their sign-in sessions. */
+function UserDialog({
+  user,
+  today,
+  onClose,
+}: {
+  user: UserRef | null;
+  today: string;
+  onClose: () => void;
+}) {
+  const q = useUserDetail(user?.role, user?.id, !!user);
+  const qc = useQueryClient();
+  const platform = usePlatformApi();
+  const key = usePlatformKey();
+  const out = useMutation({
+    mutationFn: (familyId: string) => platform.appSignOut(user!.role, user!.id, familyId),
+    onSuccess: () => qc.invalidateQueries({ queryKey: key('app-usage', 'user') }),
+  });
+  const d = q.data;
+  const day = (ymd: string | null) => (ymd ? dayTitle(ymd, today) : 'Never');
+  return (
+    <Dialog
+      open={!!user}
+      onClose={onClose}
+      title={d?.name ?? 'Person'}
+      size="xl"
+      testID="app-usage-user"
+    >
+      {q.isLoading ? (
+        <Muted className="py-4">Loading…</Muted>
+      ) : q.isError || !d ? (
+        <Muted className="py-4">Couldn't load this person. Close and try again.</Muted>
+      ) : (
+        <View className="gap-4">
+          <Muted>{`${d.role}${d.school ? ` at ${d.school}` : ''}`}</Muted>
+          <View className="gap-2">
+            {[
+              ['Last on the app', day(d.lastAppDay)],
+              ['Last on the website', day(d.lastWebDay)],
+              ['Active days, last 4 weeks', String(d.activeDays)],
+              ...d.phones.map((p, i) => [
+                d.phones.length > 1 ? `Phone ${i + 1}` : 'Phone',
+                `${[p.phone, p.os].filter(Boolean).join(' · ') || 'Not known'}, ${lastUsed(p.lastSeenAt, today)}`,
+              ]),
+            ].map(([l, v]) => (
+              <View key={l} className="flex-row justify-between gap-3">
+                <Text className="text-[14px] text-slate-500">{l}</Text>
+                <Text className="shrink text-right text-[14px]">{v}</Text>
+              </View>
+            ))}
+          </View>
+          <SessionList sessions={d.sessions} onSignOut={(id) => out.mutate(id)} />
+        </View>
+      )}
+    </Dialog>
+  );
+}
+
+function WebUsers({
+  s,
+  wide,
+  onUser,
+}: {
+  s: AppUsageSummary;
+  wide: boolean;
+  onUser: (u: UserRef) => void;
+}) {
+  const { total, list } = s.webUsers;
+  return (
+    <Card wide={wide} className="gap-1" testID="app-usage-web-users">
+      <View className="pb-1.5">
+        <CardHead title="Website users" wide={wide} right={<Muted>last 7 days</Muted>} />
+      </View>
+      {list.length === 0 ? (
+        <Muted className="py-2">No one has used the website yet.</Muted>
+      ) : (
+        list.map((u) => (
+          <Pressable
+            key={`${u.userRole}:${u.userId}`}
+            accessibilityRole="button"
+            onPress={() => onUser({ role: u.userRole, id: u.userId })}
+            className="flex-row items-center justify-between gap-2 py-2"
+          >
+            <Text className="shrink text-[15px]" numberOfLines={1}>
+              {u.name}
+              <Text className="text-slate-500">{` · ${u.role}${u.school ? ` at ${u.school}` : ''}`}</Text>
+            </Text>
+            <Text className="text-[13px] text-slate-500">
+              {`${dayTitle(u.lastDay, s.today)} · ${u.days === 1 ? '1 day' : `${u.days} days`}`}
+            </Text>
+          </Pressable>
+        ))
+      )}
+      {total > list.length ? (
+        <Muted className="pt-1">{`and ${total - list.length} more`}</Muted>
+      ) : null}
     </Card>
   );
 }
 
 function BySchool({ s, wide }: { s: AppUsageSummary; wide: boolean }) {
-  const top = Math.max(1, ...s.schools.map((x) => x.peopleThisWeek));
   return (
     <Card wide={wide} className="gap-1" testID="app-usage-schools">
       <View className="pb-1.5">
@@ -513,17 +778,169 @@ function BySchool({ s, wide }: { s: AppUsageSummary; wide: boolean }) {
               tabular
               className={cn('text-[16px]', x.peopleThisWeek ? undefined : 'text-slate-400')}
             >
-              {x.peopleThisWeek ? x.peopleThisWeek : 'No one yet'}
+              {x.peopleThisWeek
+                ? x.people
+                  ? `${x.peopleThisWeek} of ${x.people} · ${Math.round((x.peopleThisWeek / x.people) * 100)}%`
+                  : x.peopleThisWeek
+                : 'No one yet'}
             </Text>
           </View>
-          <Track share={x.peopleThisWeek / top} />
+          <Track share={x.people ? x.peopleThisWeek / x.people : x.peopleThisWeek ? 1 : 0} />
         </View>
       ))}
     </Card>
   );
 }
 
+/** Retention: who came back this week, and who has gone quiet. */
+function Retention({
+  s,
+  wide,
+  onUser,
+}: {
+  s: AppUsageSummary;
+  wide: boolean;
+  onUser: (u: UserRef) => void;
+}) {
+  const r = s.retention;
+  const back = r.lastWeek ? Math.round((r.returning / r.lastWeek) * 100) : null;
+  return (
+    <Card wide={wide} className="gap-3" testID="app-usage-retention">
+      <CardHead title="Coming back" wide={wide} right={<Muted>last 7 days</Muted>} />
+      <Text className="text-[15px] leading-[22px]">
+        <Text weight="bold">{r.thisWeek}</Text>
+        {` people this week, `}
+        <Text weight="bold">{r.lastWeek}</Text>
+        {` the week before. `}
+        {back === null ? null : (
+          <>
+            <Text weight="bold">{back}%</Text>
+            {` of last week's people came back.`}
+          </>
+        )}
+      </Text>
+      <View className="gap-2.5 border-t border-slate-100 pt-3 dark:border-slate-800">
+        <Text weight="semibold" className="text-[14px]">
+          {`Gone quiet · ${r.quiet.total}`}
+        </Text>
+        {r.quiet.list.length === 0 ? (
+          <Muted>No one used it in the last 4 weeks and then stopped.</Muted>
+        ) : (
+          <View className="flex-row flex-wrap gap-2">
+            {r.quiet.list.map((u) => (
+              <Pressable
+                key={`${u.userRole}:${u.userId}`}
+                accessibilityRole="button"
+                onPress={() => onUser({ role: u.userRole, id: u.userId })}
+                className="flex-row items-center gap-2 rounded-full border border-slate-200 py-1 pl-1 pr-3 dark:border-slate-700"
+              >
+                <Avatar name={u.name} tone="red" size={26} />
+                <Text className="text-[13px]" numberOfLines={1}>
+                  {u.name}
+                </Text>
+                <Text className="text-[11px] text-slate-500">{`last ${shortDate(u.lastDay)}`}</Text>
+              </Pressable>
+            ))}
+          </View>
+        )}
+        {r.quiet.total > r.quiet.list.length ? (
+          <Muted>{`and ${r.quiet.total - r.quiet.list.length} more`}</Muted>
+        ) : null}
+      </View>
+    </Card>
+  );
+}
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const hour12 = (h: number) => `${h % 12 === 0 ? 12 : h % 12}${h < 12 ? 'am' : 'pm'}`;
+
+/** Peak hours: sign-in activity by weekday and hour, darker = busier. */
+function Hours({ s, wide }: { s: AppUsageSummary; wide: boolean }) {
+  const max = Math.max(1, ...s.hours.flat());
+  const [hov, setHov] = useState<{ d: number; h: number } | null>(null);
+  const line = hov
+    ? `${WEEKDAYS[hov.d]} ${hour12(hov.h)}: ${plainCount(s.hours[hov.d]![hov.h]!, 'sign-in')}`
+    : 'Hover a square for the number';
+  return (
+    <Card wide={wide} className="gap-3" testID="app-usage-hours">
+      <CardHead title="Busy hours" wide={wide} right={<Muted>last 30 days</Muted>} />
+      <Text className="text-[14px] text-slate-700 dark:text-slate-300">{line}</Text>
+      <View className="gap-[3px]">
+        {s.hours.map((row, d) => (
+          <View key={d} className="flex-row items-center gap-[3px]">
+            <Text className="w-8 text-[11px] text-slate-500">{WEEKDAYS[d]}</Text>
+            {row.map((n, h) => (
+              <Pressable
+                key={h}
+                accessibilityLabel={`${WEEKDAYS[d]} ${hour12(h)}: ${plainCount(n, 'sign-in')}`}
+                onPress={() => setHov({ d, h })}
+                onHoverIn={() => setHov({ d, h })}
+                onHoverOut={() => setHov(null)}
+                className="h-4 min-w-0 flex-1 rounded-[3px] bg-blue-600"
+                style={{ opacity: n ? 0.15 + 0.85 * (n / max) : 0.06 }}
+              />
+            ))}
+          </View>
+        ))}
+        <View className="flex-row gap-[3px]">
+          <View className="w-8" />
+          {Array.from({ length: 24 }, (_, h) => (
+            <View key={h} className="min-w-0 flex-1 items-center">
+              {h % 6 === 0 ? (
+                <Text className="text-[10px] text-slate-500" numberOfLines={1}>
+                  {hour12(h)}
+                </Text>
+              ) : null}
+            </View>
+          ))}
+        </View>
+      </View>
+      <Muted>Each sign-in is counted at the hour it was last used.</Muted>
+    </Card>
+  );
+}
+
+const plainCount = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
 // ---------------------------------------------------------------- section 2
+
+/** Phones installed but not used for 4 weeks. */
+function IdlePhones({
+  s,
+  wide,
+  today,
+  onOpen,
+}: {
+  s: AppUsageSummary;
+  wide: boolean;
+  today: string;
+  onOpen: (p: AppUsagePerson) => void;
+}) {
+  const { total, list } = s.idlePhones;
+  return (
+    <Card wide={wide} className="gap-1" testID="app-usage-idle">
+      <CardHead title="Not used lately" wide={wide} right={<Muted>4 weeks or more</Muted>} />
+      {list.length === 0 ? (
+        <Muted className="py-2">Every phone was used in the last 4 weeks.</Muted>
+      ) : (
+        list.map((p, i) => (
+          <PersonRow
+            key={p.id}
+            p={p}
+            right={lastUsed(p.lastSeenAt, today)}
+            tone="blue"
+            first={i === 0}
+            wide={wide}
+            onPress={() => onOpen(p)}
+          />
+        ))
+      )}
+      {total > list.length ? (
+        <Muted className="pt-1">{`and ${total - list.length} more`}</Muted>
+      ) : null}
+    </Card>
+  );
+}
 
 function Roles({ s, wide }: { s: AppUsageSummary; wide: boolean }) {
   const rows = [
@@ -851,6 +1268,7 @@ function PersonView({
   const last = useRef(p);
   if (p) last.current = p;
   const shown = p ?? last.current;
+  const detail = useUserDetail(shown?.userRole, shown?.userId, !!p);
   if (!shown) return null;
   const box = statusBox(shown.status);
   const red = shown.status === 'cantOpen';
@@ -925,6 +1343,7 @@ function PersonView({
           </View>
         ))}
       </View>
+      {detail.data ? <SessionList sessions={detail.data.sessions} limit={5} /> : null}
     </>
   );
   return (
@@ -1065,6 +1484,189 @@ function PhoneList({
   );
 }
 
+const RANGE_OPTIONS = [
+  { value: '7', label: '7 days' },
+  { value: '28', label: '4 weeks' },
+  { value: '90', label: '3 months' },
+] as const;
+const ROLE_OPTIONS = [
+  { value: 'all', label: 'Everyone' },
+  { value: 'student', label: 'Students' },
+  { value: 'teacher', label: 'Teachers' },
+  { value: 'admin', label: 'Admins' },
+] as const;
+const CLIENT_OPTIONS = [
+  { value: 'all', label: 'App + website' },
+  { value: 'native', label: 'App' },
+  { value: 'web', label: 'Website' },
+] as const;
+
+function csvOf(
+  rows: { day: string; name: string; role: string; school: string; client: string }[],
+) {
+  const cell = (v: string) => `"${v.replace(/"/g, '""')}"`;
+  return [
+    'Day,Name,Role,School,Client',
+    ...rows.map((r) => [r.day, r.name, r.role, r.school, r.client].map(cell).join(',')),
+  ].join('\n');
+}
+
+function FilterBar({
+  filters,
+  schools,
+  onChange,
+  onUser,
+}: {
+  filters: AppUsageFilters;
+  schools: { id: number; name: string }[];
+  onChange: (f: AppUsageFilters) => void;
+  onUser: (u: UserRef) => void;
+}) {
+  const platform = usePlatformApi();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const download = async () => {
+    setBusy(true);
+    try {
+      const csv = csvOf(await platform.appExport(filters));
+      if (Platform.OS === 'web' && typeof document !== 'undefined') {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+        a.download = `app-usage-${filters.range}d.csv`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+      } else {
+        await Share.share({ message: csv });
+      }
+    } catch {
+      toast.error("Couldn't export. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <View className="gap-2.5" testID="app-usage-filters">
+      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+        <View className="flex-row items-center gap-2.5">
+          <SegPick
+            options={RANGE_OPTIONS}
+            value={String(filters.range) as '7' | '28' | '90'}
+            onChange={(v) => onChange({ ...filters, range: Number(v) as 7 | 28 | 90 })}
+            label="Time range"
+          />
+          <SegPick
+            options={[
+              { value: 'all', label: 'All schools' },
+              ...schools.map((x) => ({ value: String(x.id), label: x.name })),
+            ]}
+            value={filters.school ? String(filters.school) : 'all'}
+            onChange={(v) => onChange({ ...filters, school: v === 'all' ? undefined : Number(v) })}
+            label="School"
+          />
+          <SegPick
+            options={ROLE_OPTIONS}
+            value={filters.role ?? 'all'}
+            onChange={(v) =>
+              onChange({
+                ...filters,
+                role: v === 'all' ? undefined : (v as AppUsageFilters['role']),
+              })
+            }
+            label="Role"
+          />
+          <SegPick
+            options={CLIENT_OPTIONS}
+            value={filters.client ?? 'all'}
+            onChange={(v) =>
+              onChange({
+                ...filters,
+                client: v === 'all' ? undefined : (v as AppUsageFilters['client']),
+              })
+            }
+            label="Where they used it"
+          />
+        </View>
+      </ScrollView>
+      <View className="flex-row items-start gap-2.5">
+        <View className="min-w-0 flex-1">
+          <SearchBox filters={filters} onUser={onUser} />
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          disabled={busy}
+          onPress={() => void download()}
+          className="border-border bg-card hover:bg-accent min-h-11 items-center justify-center rounded-[12px] border px-4"
+        >
+          <Text weight="semibold" className="text-[14px]">
+            {busy ? 'Preparing…' : 'Download CSV'}
+          </Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+function SearchBox({
+  filters,
+  onUser,
+}: {
+  filters: AppUsageFilters;
+  onUser: (u: UserRef) => void;
+}) {
+  const platform = usePlatformApi();
+  const key = usePlatformKey();
+  const [text, setText] = useState('');
+  const [term, setTerm] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => setTerm(text.trim()), 250);
+    return () => clearTimeout(t);
+  }, [text]);
+  const q = useQuery({
+    queryKey: key('app-usage', 'search', term, filters),
+    queryFn: ({ signal }) => platform.appSearch(term, filters, signal),
+    enabled: term.length >= 2,
+    staleTime: 60_000,
+  });
+  const hits: AppSearchHit[] = term.length >= 2 ? (q.data ?? []) : [];
+  return (
+    <View className="gap-1.5">
+      <Input
+        value={text}
+        onChangeText={setText}
+        placeholder="Find a person by name"
+        accessibilityLabel="Find a person"
+        maxLength={60}
+      />
+      {term.length >= 2 ? (
+        <View className="border-border bg-card rounded-[12px] border px-3.5 py-1">
+          {q.isLoading ? (
+            <Muted className="py-2">Searching…</Muted>
+          ) : hits.length === 0 ? (
+            <Muted className="py-2">No one found.</Muted>
+          ) : (
+            hits.map((h) => (
+              <Pressable
+                key={`${h.userRole}:${h.userId}`}
+                accessibilityRole="button"
+                onPress={() => {
+                  onUser({ role: h.userRole, id: h.userId });
+                  setText('');
+                }}
+                className="flex-row items-center justify-between gap-2 py-2"
+              >
+                <Text className="shrink text-[15px]" numberOfLines={1}>
+                  {h.name}
+                </Text>
+                <Text className="text-[13px] text-slate-500">{`${h.role}${h.school ? ` · ${h.school}` : ''}`}</Text>
+              </Pressable>
+            ))
+          )}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 // ---------------------------------------------------------------- loading and error
 
 function Loading({ phone }: { phone: boolean }) {
@@ -1124,11 +1726,14 @@ export function AppUsageScreen() {
   const { width: cw, onLayout } = useContentWidth();
   // Laptop layout (two columns, roomier tiles) once the page column has 900px inside its padding.
   const two = !phone && cw - 64 >= 900;
+  const [filters, setFilters] = useState<AppUsageFilters>(DEFAULT_FILTERS);
   const q = useQuery({
-    queryKey: key('app-usage'),
-    queryFn: ({ signal }) => platform.appUsage(signal),
+    queryKey: key('app-usage', filters),
+    queryFn: ({ signal }) => platform.appUsage(filters, signal),
     staleTime: 60_000,
+    placeholderData: keepPreviousData,
   });
+  const [tab, setTab] = useState<Section>('use');
   const s = q.data;
 
   const [now, setNow] = useState(() => Date.now());
@@ -1145,10 +1750,17 @@ export function AppUsageScreen() {
   };
   // Section tops are measured inside the padded content, so add the top padding back.
   const padTop = phone ? 20 : two ? 32 : 24;
-  const jump = (k: Section) =>
+  const jump = (k: Section) => {
+    if (phone) {
+      setTab(k);
+      scroll.current?.scrollTo({ y: 0, animated: true });
+      return;
+    }
     scroll.current?.scrollTo({ y: Math.max(0, tops.current[k] + padTop - 8), animated: true });
+  };
 
   const [person, setPerson] = useState<AppUsagePerson | null>(null);
+  const [userRef, setUserRef] = useState<UserRef | null>(null);
   const [list, setList] = useState<{ open: boolean; filter: AppPhoneFilter }>({
     open: false,
     filter: 'all',
@@ -1171,6 +1783,34 @@ export function AppUsageScreen() {
   return (
     <View className="bg-background flex-1" onLayout={onLayout} testID="app-usage-screen">
       {!phone ? <NavbarSlot note={stamp} /> : null}
+      {s ? (
+        <View
+          className="bg-background border-b border-slate-100 pb-3 dark:border-slate-800"
+          style={{ paddingHorizontal: phone ? 20 : two ? 32 : 24, paddingTop: phone ? 12 : 16 }}
+        >
+          <View className="w-full max-w-[1184px] gap-2.5 self-center">
+            <FilterBar
+              filters={filters}
+              schools={s.schools.map((x) => ({ id: x.id, name: x.name }))}
+              onChange={setFilters}
+              onUser={setUserRef}
+            />
+            {phone ? (
+              <SegPick
+                options={[
+                  { value: 'use', label: 'Use' },
+                  { value: 'installs', label: 'Installs' },
+                  { value: 'versions', label: 'Versions' },
+                ]}
+                value={tab}
+                onChange={setTab}
+                label="Section"
+                fill
+              />
+            ) : null}
+          </View>
+        </View>
+      ) : null}
       {q.isLoading ? (
         <Loading phone={phone} />
       ) : q.isError || !s ? (
@@ -1202,6 +1842,7 @@ export function AppUsageScreen() {
 
             <View
               onLayout={at('use')}
+              style={phone && tab !== 'use' ? { display: 'none' } : undefined}
               className={phone ? 'gap-3.5' : 'gap-4'}
               testID="app-usage-use"
             >
@@ -1213,16 +1854,26 @@ export function AppUsageScreen() {
               />
               <View className={pair}>
                 <View className={two ? 'min-w-0' : undefined} style={two ? { flex: 3 } : undefined}>
-                  <UseChart s={s} wide={!phone} />
+                  <UseChart s={s} wide={!phone} onUser={setUserRef} filters={filters} />
                 </View>
                 <View className={two ? 'min-w-0' : undefined} style={two ? { flex: 2 } : undefined}>
                   <BySchool s={s} wide={!phone} />
+                </View>
+              </View>
+              <WebUsers s={s} wide={!phone} onUser={setUserRef} />
+              <View className={pair}>
+                <View className={two ? 'min-w-0 flex-1' : undefined}>
+                  <Retention s={s} wide={!phone} onUser={setUserRef} />
+                </View>
+                <View className={two ? 'min-w-0 flex-1' : undefined}>
+                  <Hours s={s} wide={!phone} />
                 </View>
               </View>
             </View>
 
             <View
               onLayout={at('installs')}
+              style={phone && tab !== 'installs' ? { display: 'none' } : undefined}
               className={phone ? 'gap-3.5' : 'gap-4'}
               testID="app-usage-installs"
             >
@@ -1245,10 +1896,12 @@ export function AppUsageScreen() {
                   />
                 </View>
               </View>
+              <IdlePhones s={s} wide={!phone} today={s.today} onOpen={setPerson} />
             </View>
 
             <View
               onLayout={at('versions')}
+              style={phone && tab !== 'versions' ? { display: 'none' } : undefined}
               className={phone ? 'gap-3.5' : 'gap-4'}
               testID="app-usage-versions-section"
             >
@@ -1295,6 +1948,7 @@ export function AppUsageScreen() {
         onClose={() => setPerson(null)}
         link={link}
       />
+      <UserDialog user={userRef} today={s?.today ?? ''} onClose={() => setUserRef(null)} />
       <PhoneList
         open={list.open}
         initial={list.filter}

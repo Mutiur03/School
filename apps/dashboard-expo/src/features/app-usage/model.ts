@@ -191,6 +191,7 @@ export function statusRows(s: AppUsageSummary): StatusRow[] {
 export interface Bar {
   day: string;
   people: number | null;
+  before: number | null;
   off: boolean;
   /** Bar height as a share of the chart, 0..1. */
   h: number;
@@ -201,7 +202,7 @@ export interface Bar {
 export function chartBars(
   s: AppUsageSummary,
   minShare = 0.03,
-): { bars: Bar[]; avg: number | null } {
+): { bars: Bar[]; avg: number | null; max: number } {
   const peak = Math.max(1, s.usualSchoolDay ?? 0, ...s.days.map((d) => d.people ?? 0));
   const max = Math.ceil((peak * 1.2) / 10) * 10;
   const bars = s.days.map((d) => {
@@ -209,13 +210,14 @@ export function chartBars(
     return {
       day: d.day,
       people: d.people,
+      before: d.before,
       off: d.off,
       h: v ? Math.max(minShare, v / max) : 0,
       aria: `${dayTitle(d.day, s.today)}: ${d.people === null ? 'not counted' : plural(v, 'person', 'people')}`,
     };
   });
   const avg = isFirstDay(s) || s.usualSchoolDay === null ? null : s.usualSchoolDay / max;
-  return { bars, avg };
+  return { bars, avg, max };
 }
 
 /** "Today, Sun 13 Dec" and "286 people" for the picked bar. */
@@ -223,7 +225,7 @@ export function barLabel(b: Bar, today: string): { title: string; value: string 
   const value =
     b.people === null || (b.people === 0 && b.day > today)
       ? 'not counted yet'
-      : `${plural(b.people, 'person', 'people')}${b.off ? ', school closed' : ''}`;
+      : `${plural(b.people, 'person', 'people')}${b.off ? ', school closed' : ''}${b.before === null ? '' : ` · ${b.before} the week before`}`;
   return { title: dayTitle(b.day, today), value };
 }
 
