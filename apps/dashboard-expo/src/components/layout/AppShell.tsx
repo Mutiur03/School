@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { navLayoutForWidth } from '@/hooks/nav-layout';
 import { useCoarsePointer } from '@/hooks/useCoarsePointer';
 import { LeaveGuardProvider } from '@/navigation/LeaveGuard';
+import { NavbarSlotProvider } from '@/navigation/navbar-slot';
 import { UpdateStrip } from '@/features/app-update/indicators';
 import { useTenantStorage } from '@/tenant/useTenantStorage';
 import { BottomTabBar } from './BottomTabBar';
@@ -73,58 +74,60 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <LeaveGuardProvider>
-      <View
-        className="bg-background flex-1"
-        style={{ paddingTop: insets.top }}
-        testID={layout === 'phone' ? 'shell-mobile' : 'shell-desktop'}
-      >
-        {layout === 'phone' ? (
-          <>
-            <Navbar
-              compact
-              menuOpen={drawerOpen}
-              onOpenMenu={() => {
-                setOpenGroup(null);
-                setDrawerOpen(true);
-              }}
-            />
-            <UpdateStrip />
-            <View className="min-w-0 flex-1">{children}</View>
-            <BottomTabBar />
-          </>
-        ) : (
-          <View className="flex-1 flex-row">
-            {layout === 'rail' || collapsed ? (
-              <NavRail
-                touch={touch}
-                expandLabel={layout === 'rail' ? 'Open menu' : 'Expand menu'}
-                onExpand={expandFromRail}
-              />
-            ) : (
-              <Sidebar
-                touch={touch}
-                openGroupId={openGroup}
-                onCollapse={() => {
+      <NavbarSlotProvider>
+        <View
+          className="bg-background flex-1"
+          style={{ paddingTop: insets.top }}
+          testID={layout === 'phone' ? 'shell-mobile' : 'shell-desktop'}
+        >
+          {layout === 'phone' ? (
+            <>
+              <Navbar
+                compact
+                menuOpen={drawerOpen}
+                onOpenMenu={() => {
                   setOpenGroup(null);
-                  setCollapsed(true);
+                  setDrawerOpen(true);
                 }}
               />
-            )}
-            <View className="min-w-0 flex-1">
-              <Navbar compact={false} showName={layout === 'sidebar'} />
+              <UpdateStrip />
               <View className="min-w-0 flex-1">{children}</View>
+              <BottomTabBar />
+            </>
+          ) : (
+            <View className="flex-1 flex-row">
+              {layout === 'rail' || collapsed ? (
+                <NavRail
+                  touch={touch}
+                  expandLabel={layout === 'rail' ? 'Open menu' : 'Expand menu'}
+                  onExpand={expandFromRail}
+                />
+              ) : (
+                <Sidebar
+                  touch={touch}
+                  openGroupId={openGroup}
+                  onCollapse={() => {
+                    setOpenGroup(null);
+                    setCollapsed(true);
+                  }}
+                />
+              )}
+              <View className="min-w-0 flex-1">
+                <Navbar compact={false} showName={layout === 'sidebar'} />
+                <View className="min-w-0 flex-1">{children}</View>
+              </View>
             </View>
-          </View>
-        )}
-        {layout === 'sidebar' ? null : (
-          <MobileDrawer
-            open={drawerOpen}
-            onClose={() => setDrawerOpen(false)}
-            openGroupId={openGroup}
-            accountPlacement={layout === 'rail' ? 'dropup' : 'sheet'}
-          />
-        )}
-      </View>
+          )}
+          {layout === 'sidebar' ? null : (
+            <MobileDrawer
+              open={drawerOpen}
+              onClose={() => setDrawerOpen(false)}
+              openGroupId={openGroup}
+              accountPlacement={layout === 'rail' ? 'dropup' : 'sheet'}
+            />
+          )}
+        </View>
+      </NavbarSlotProvider>
     </LeaveGuardProvider>
   );
 }

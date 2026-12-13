@@ -1,8 +1,10 @@
 /**
- * Port of dashboard/src/components/Popup.tsx as used by the admin forms: a centred card
- * (`rounded-xl border bg-card shadow`), header `border-b px-5 py-4` with a `text-base
- * font-semibold` title and close button, scrolling body `px-5 py-4 gap-4`, footer
- * `border-t px-5 py-3` with right-aligned actions. Phones get a near-full-height sheet.
+ * Dialog drawn to the redesign mockups (update prompt, attendance review, notices).
+ * Phones: a bottom sheet with 20px top corners, a grab handle, a 20px title and the actions
+ * stacked full width, main action on top. Wider screens: a borderless 18px-corner card with
+ * 24px padding and right-aligned actions. No divider lines. The X only shows where there is no
+ * footer to close from, or on the big xl/full form dialogs; the backdrop, Escape and Android
+ * back still close every dialog.
  */
 import { useRef, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
@@ -41,6 +43,7 @@ export function Dialog({
   children,
   footer,
   size = 'lg',
+  footerLayout = 'stack',
   testID,
 }: {
   open: boolean;
@@ -50,6 +53,8 @@ export function Dialog({
   children: ReactNode;
   footer?: ReactNode;
   size?: keyof typeof WIDTH;
+  /** Phones stack footer actions full width; `row` keeps them in one line (photo viewer). */
+  footerLayout?: 'stack' | 'row';
   testID?: string;
 }) {
   const { shadows } = useTheme();
@@ -62,6 +67,7 @@ export function Dialog({
   ({ title, description, children, footer } = open
     ? { title, description, children, footer }
     : lastOpen.current);
+  const showClose = !footer || size === 'xl' || size === 'full';
   return (
     <AnimatedModal visible={open} onRequestClose={onClose} variant={mobile ? 'sheet' : 'center'}>
       <KeyboardAvoidingView
@@ -79,29 +85,52 @@ export function Dialog({
           testID={testID}
           accessibilityViewIsModal
           className={cn(
-            'border-border bg-card w-full overflow-hidden border',
-            mobile ? 'max-h-[92%] rounded-t-xl' : cn('max-h-[90%] rounded-xl', WIDTH[size]),
+            'bg-card w-full overflow-hidden',
+            mobile ? 'max-h-[92%] rounded-t-[20px]' : cn('max-h-[90%] rounded-[18px]', WIDTH[size]),
           )}
           style={{ boxShadow: shadows.popover, paddingBottom: mobile ? insets.bottom : 0 }}
         >
-          <View className="border-border flex-row items-center justify-between gap-3 border-b px-5 py-4">
-            <View className="min-w-0 flex-1">
-              <Text size="base" weight="semibold" accessibilityRole="header" numberOfLines={2}>
+          {mobile ? (
+            <View
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              className="bg-control mt-2.5 h-1 w-10 self-center rounded-full"
+            />
+          ) : null}
+          <View
+            className={cn(
+              'flex-row items-start justify-between gap-3',
+              mobile ? 'px-5 pb-1 pt-3' : 'px-6 pb-1 pt-6',
+            )}
+          >
+            <View className="min-w-0 flex-1 gap-1">
+              <Text size="xl" weight="semibold" accessibilityRole="header" numberOfLines={2}>
                 {title}
               </Text>
               {description ? (
-                <Text size="sm" color="mutedForeground" className="mt-0.5">
+                <Text color="mutedForeground" className="text-[15px] leading-[22px]">
                   {description}
                 </Text>
               ) : null}
             </View>
-            <CloseButton onPress={onClose} />
+            {showClose ? <CloseButton onPress={onClose} /> : null}
           </View>
-          <KeyboardAwareScrollView frame="shrink" contentContainerClassName="gap-4 px-5 py-4">
+          <KeyboardAwareScrollView
+            frame="shrink"
+            contentContainerClassName={cn('gap-4', mobile ? 'px-5 py-3' : 'px-6 py-3')}
+          >
             <FormChain>{children}</FormChain>
           </KeyboardAwareScrollView>
           {footer ? (
-            <View className="border-border flex-row flex-wrap items-center justify-end gap-2 border-t px-5 py-3">
+            <View
+              className={cn(
+                'gap-2',
+                mobile ? 'px-5 pb-5 pt-2' : 'px-6 pb-6 pt-3',
+                mobile && footerLayout === 'stack'
+                  ? 'flex-col-reverse'
+                  : 'flex-row flex-wrap items-center justify-end',
+              )}
+            >
               {footer}
             </View>
           ) : null}

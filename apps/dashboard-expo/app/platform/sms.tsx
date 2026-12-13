@@ -11,14 +11,7 @@ import { View } from 'react-native';
 import { PageLayout } from '@/components/layout/PageLayout';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { Icon } from '@/components/ui/Icon';
-import {
-  ChevronRight,
-  Cloud,
-  MessageSquare,
-  ServerCog,
-  TriangleAlert,
-  Wallet,
-} from '@/components/ui/icons';
+import { ChevronRight, MessageSquare } from '@/components/ui/icons';
 import { SearchInput } from '@/components/ui/SearchInput';
 import { SectionCard } from '@/components/ui/SectionCard';
 import { ErrorState } from '@/components/ui/states';
@@ -26,7 +19,7 @@ import { Text } from '@/components/ui/Text';
 import { filterByName, isLowBalance, smsSummary } from '@/features/platform/model';
 import { SmsTopupRequests } from '@/features/platform/SmsTopupRequests';
 import { ModeBadge, SchoolLogo, usePlatformKey } from '@/features/platform/ui';
-import { StatsCard } from '@/features/student/components';
+import { Tile } from '@/features/sms/look';
 import type { SmsOverviewRow } from '@/lib/api';
 import { usePlatformApi } from '@/session/ApiProvider';
 
@@ -46,6 +39,16 @@ export default function PlatformSmsScreen() {
     [schools, search],
   );
   const summary = smsSummary(schools);
+  // Same query as the requests card below, so the count and the list agree.
+  const waitingQ = useQuery({
+    queryKey: key('sms-topups', 'pending'),
+    queryFn: ({ signal }) => platform.listTopupRequests('pending', signal),
+    staleTime: 30_000,
+  });
+  const waiting = waitingQ.data?.filter((r) => r.status === 'pending').length ?? 0;
+  const handedOut = schools
+    .filter((r) => r.configured && !r.self_hosted)
+    .reduce((sum, r) => sum + (r.estimated_sms ?? 0), 0);
   const loading = q.isLoading;
   const open = (row: SmsOverviewRow) =>
     router.push({
@@ -113,33 +116,26 @@ export default function PlatformSmsScreen() {
           onRetry={() => void q.refetch()}
         />
       ) : null}
-      <View className="flex-row flex-wrap gap-4">
-        <StatsCard
-          label="Shared account balance"
-          value={q.data?.system.estimated_sms ?? '—'}
-          color="blue"
-          icon={Wallet}
-          loading={loading}
+      <View className="flex-row flex-wrap gap-4" testID="platform-sms-kpis">
+        <Tile
+          label="Shared OneCode account"
+          value={loading ? '…' : (q.data?.system.estimated_sms?.toLocaleString() ?? '—')}
+          sub="texts the platform can still hand out"
         />
-        <StatsCard
-          label="Schools on shared account"
-          value={summary.shared}
-          icon={Cloud}
-          loading={loading}
+        <Tile
+          label="Handed to schools"
+          value={loading ? '…' : handedOut.toLocaleString()}
+          sub={`still unused across ${summary.shared} school${summary.shared === 1 ? '' : 's'}`}
         />
-        <StatsCard
-          label="Self-hosted schools"
-          value={summary.selfHosted}
-          color="emerald"
-          icon={ServerCog}
-          loading={loading}
-        />
-        <StatsCard
-          label="Needs attention"
-          value={summary.needsAttention}
-          color={summary.needsAttention > 0 ? 'amber' : 'default'}
-          icon={TriangleAlert}
-          loading={loading}
+        <Tile
+          label="Waiting requests"
+          value={waitingQ.isPending ? '…' : String(waiting)}
+          sub={
+            summary.needsAttention
+              ? `${summary.needsAttention} school${summary.needsAttention === 1 ? '' : 's'} low or not set up`
+              : 'every school has texts'
+          }
+          red={waiting > 0}
         />
       </View>
       {q.data?.system.message && !loading ? (

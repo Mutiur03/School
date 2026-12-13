@@ -1,42 +1,51 @@
 /**
- * Notices for admins, teachers and students.
- *
- * Phone and tablet portrait: the list (search, chips, month groups); tapping a notice opens the
- * reading view with a back button. Tablet landscape and laptop (≥1024): a 380px list beside the
- * reading pane. Admins also write (New notice), edit, text guardians and delete; on phones those
- * sit in a bar under the reading view and a floating New notice button. Readers get unread dots
- * (published in the last 30 days and not opened on this device) and an Unread chip.
+ * Notices for admins, teachers and students, drawn to the "School app notices" mockup.
+ * Phones: search, filter chips and the notices in rounded cards by month, a "New notice" button
+ * for admins; a notice opens full screen with Edit, Text guardians and Delete under it.
+ * Tablets and laptops: the list beside the reader once the content is 900px wide (list 380px
+ * from 1100), otherwise the list with the notice opening in its place and a back arrow in the
+ * navbar; "New notice" sits in the navbar.
  */
 import type { UseQueryResult } from '@tanstack/react-query';
-import { useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, RefreshControl, View } from 'react-native';
-import { PageLayout } from '@/components/layout/PageLayout';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AnimatedModal } from '@/components/ui/AnimatedModal';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Icon } from '@/components/ui/Icon';
-import { Bell, MessageSquareText, Pencil, Plus, Trash2, WifiOff } from '@/components/ui/icons';
+import { Bell, ChevronLeft, Plus, WifiOff } from '@/components/ui/icons';
 import { ScrollView } from '@/components/ui/ScrollView';
 import { SearchInput } from '@/components/ui/SearchInput';
-import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states';
+import { ErrorState, Skeleton } from '@/components/ui/states';
 import { Text } from '@/components/ui/Text';
 import { useToast } from '@/components/ui/Toast';
-import { openNoticeFile } from '@/features/student/components';
 import { useAdminMutation } from '@/features/admin/useAdminMutation';
-import { useBreakpoint, useMinWidth } from '@/hooks/useBreakpoint';
+import { useContentWidth } from '@/features/sms/look';
+import { openNoticeFile } from '@/features/student/components';
+import { useBreakpoint } from '@/hooks/useBreakpoint';
 import type { Notice } from '@/lib/api';
-import { useApi } from '@/session/ApiProvider';
 import { cn } from '@/lib/utils';
+import { NavbarSlot } from '@/navigation/navbar-slot';
+import { useApi } from '@/session/ApiProvider';
 import {
   chipsFor,
+  clockTime,
   filterNotices,
   isScheduled,
-  noticeSummary,
+  timeLabel,
   unreadIds,
   type NoticeChip,
 } from './model';
 import { NoticeComposer, type PublishResult } from './NoticeComposer';
-import { NoticeGroups, NoticeReader, ToggleChip } from './NoticeParts';
+import {
+  FilterChip,
+  NoticeActionBar,
+  NoticeArticle,
+  NoticeGroups,
+  NoticeToolbar,
+} from './NoticeParts';
 import { TextedDialog, TextGuardiansDialog } from './NoticeTexts';
 import { useReadNotices } from './read-state';
 
@@ -53,8 +62,13 @@ export function NoticesScreen({
   query: UseQueryResult<Notice[]>;
 }) {
   const admin = role === 'admin';
-  const split = useMinWidth('lg');
   const phone = useBreakpoint() === 'mobile';
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const { width: cw, onLayout } = useContentWidth();
+  // Mockup: the list and the reader side by side once the space beside the nav is 900px.
+  const split = !phone && cw >= 900;
+  const paneW = cw >= 1100 ? 380 : 340;
   const toast = useToast();
   const { notices } = useApi();
   const params = useLocalSearchParams<{ id?: string }>();
@@ -125,327 +139,396 @@ export function NoticesScreen({
   };
 
   const canText = (n: Notice) => !isScheduled(n);
-  const wideActions = (n: Notice) => (
-    <>
-      <Button
-        size="sm"
-        variant="outline"
-        icon={Pencil}
-        label="Edit"
-        onPress={() => setComposer({ editing: n })}
-        testID="notice-edit"
-      />
-      {canText(n) ? (
-        <Button
-          size="sm"
-          variant="outline"
-          icon={MessageSquareText}
-          label="Text guardians"
-          onPress={() => setTexting(n)}
-          testID="notice-text"
-        />
-      ) : null}
-      <Button
-        size="sm"
-        variant="outline"
-        icon={Trash2}
-        label="Delete"
-        onPress={() => setDeleteTarget(n)}
-        testID="notice-delete"
-      />
-    </>
-  );
+  const newNotice = () => setComposer({ editing: null });
+  // Keeps the notice on screen while the phone reader slides away.
+  const lastSelected = useRef<Notice | null>(null);
+  if (selected) lastSelected.current = selected;
+  const reading = selected ?? lastSelected.current;
 
   const offline = query.isError && isOffline(query.error);
-  const listBody = query.isPending ? (
-    <View className="gap-3" testID="notice-loading">
-      {[0, 1, 2, 3].map((i) => (
-        <Skeleton key={i} height={64} className="rounded-lg" />
-      ))}
-    </View>
-  ) : query.isError && !query.data ? (
-    <ErrorState
-      title={offline ? "You're offline" : "Couldn't load notices"}
-      message={offline ? 'Connect to the internet to see notices.' : query.error.message}
-      onRetry={() => void query.refetch()}
+  const scheduledCount = useMemo(() => list.filter((n) => isScheduled(n)).length, [list]);
+  const chipCount = (c: NoticeChip) =>
+    c === 'unread' ? unread.size : c === 'scheduled' ? scheduledCount : 0;
+
+  const empty = !query.isPending && !(query.isError && !query.data) && list.length === 0;
+
+  const chips = chipsFor(admin).map((c) => (
+    <FilterChip
+      key={c.id}
+      compact={!phone}
+      testID={`notice-chip-${c.id}`}
+      label={c.label}
+      count={chipCount(c.id)}
+      on={chip === c.id}
+      onPress={() => setChip(c.id)}
     />
-  ) : list.length === 0 ? (
-    <EmptyState
-      icon={Bell}
-      title="No notices yet"
-      message={
-        admin
-          ? 'Notices you publish show up here and in the app.'
-          : 'New notices from your school show up here.'
-      }
-      action={
-        admin ? (
-          <Button label="New notice" icon={Plus} onPress={() => setComposer({ editing: null })} />
-        ) : undefined
-      }
-    />
-  ) : (
-    <>
-      {query.isError ? (
-        <View className="flex-row items-center gap-2 rounded-lg bg-amber-50 px-3 py-2">
-          <Icon icon={WifiOff} size={14} color="mutedForeground" />
-          <Text size="xs" className="flex-1 text-amber-900">
-            Showing saved notices. Pull to refresh when you are back online.
-          </Text>
-        </View>
-      ) : null}
-      {shown.length === 0 ? (
-        <EmptyState
-          message={
-            search.trim()
-              ? `No notices match “${search.trim()}”.`
-              : chip === 'unread'
-                ? "You're all caught up."
-                : chip === 'scheduled'
-                  ? 'Nothing scheduled.'
-                  : 'No notices this month.'
-          }
-        />
-      ) : (
-        <NoticeGroups
-          list={shown}
-          admin={admin}
-          unread={unread}
-          selectedId={split ? selectedId : null}
-          onOpen={(n) => setSelectedId(n.id)}
-        />
-      )}
-    </>
-  );
+  ));
 
   const tools = (
     <View className="gap-3">
       <SearchInput
         value={search}
         onChangeText={setSearch}
-        placeholder="Search notices…"
+        placeholder="Search notices"
         label="Search notices"
         testID="notice-search"
       />
-      <View className="flex-row flex-wrap gap-2" accessibilityRole="radiogroup">
-        {chipsFor(admin).map((c) => (
-          <ToggleChip
-            key={c.id}
-            testID={`notice-chip-${c.id}`}
-            label={c.id === 'unread' && unread.size ? `${c.label} · ${unread.size}` : c.label}
-            on={chip === c.id}
-            onPress={() => setChip(c.id)}
-          />
-        ))}
-      </View>
+      {phone ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerClassName="gap-2"
+          accessibilityRole="radiogroup"
+        >
+          {chips}
+        </ScrollView>
+      ) : (
+        <View className="flex-row flex-wrap gap-2" accessibilityRole="radiogroup">
+          {chips}
+        </View>
+      )}
     </View>
   );
 
-  const description = query.isPending
-    ? 'Loading…'
-    : admin
-      ? noticeSummary(list)
-      : unread.size
-        ? `${unread.size} new`
-        : 'All read';
+  const savedAt = timeLabel(
+    clockTime({ created_at: new Date(query.dataUpdatedAt || Date.now()).toISOString() }),
+  );
+  const offlineBanner = query.isError ? (
+    <View
+      testID="notice-offline"
+      className="flex-row items-center gap-2.5 rounded-[12px] border border-amber-200 bg-amber-50 px-3 py-2.5"
+    >
+      <Icon icon={WifiOff} size={16} rawColor="#973c00" />
+      <Text className="flex-1 text-[13px] leading-[18px] text-amber-800">
+        {`${offline ? "You're offline" : "Couldn't refresh"}. Showing notices from ${savedAt}. Opening a PDF needs a connection.`}
+      </Text>
+      <Button
+        size="sm"
+        variant="outline"
+        label="Retry"
+        onPress={() => void query.refetch()}
+        className="border-amber-200"
+      />
+    </View>
+  ) : null;
 
-  const dialogs = (
-    <>
+  const emptyState = (
+    <View className="items-center gap-3 px-6 py-14" testID="notice-empty">
+      <View
+        className={cn(
+          'bg-muted items-center justify-center rounded-full',
+          phone ? 'h-16 w-16' : 'h-[72px] w-[72px]',
+        )}
+      >
+        <Icon icon={Bell} size={phone ? 28 : 32} color="mutedForeground" />
+      </View>
+      <Text
+        weight="semibold"
+        className={phone ? 'text-xl leading-[26px]' : 'text-[22px] leading-7'}
+      >
+        No notices yet
+      </Text>
+      <Text
+        color="mutedForeground"
+        className="max-w-[360px] text-center text-[15px] leading-[21px]"
+      >
+        {admin
+          ? 'Notices you post show on your school website and in the app.'
+          : 'When your school posts a notice, it shows up here.'}
+      </Text>
       {admin ? (
-        <>
-          <NoticeComposer
-            open={composer !== null}
-            editing={composer?.editing ?? null}
-            onClose={() => setComposer(null)}
-            onSaved={saved}
-          />
-          <TextGuardiansDialog
-            notice={texting}
-            onClose={() => setTexting(null)}
-            onDone={textsDone}
-          />
-          <TextedDialog notice={texted} onClose={() => setTexted(null)} />
-          <ConfirmDialog
-            open={deleteTarget !== null}
-            onClose={() => setDeleteTarget(null)}
-            busy={remove.isPending}
-            onConfirm={() => deleteTarget && remove.mutate(deleteTarget.id)}
-            confirmLabel="Delete notice"
-            message={`Delete "${deleteTarget?.title ?? 'this notice'}"? It disappears for everyone${
-              deleteTarget && (deleteTarget.file ?? deleteTarget.download_url)
-                ? ' and the PDF is removed'
-                : ''
-            }. Texts already sent stay sent.`}
-          />
-        </>
+        <Button
+          size={phone ? 'lg' : 'default'}
+          icon={Plus}
+          label="Write the first notice"
+          onPress={newNotice}
+          className={cn('mt-2', !phone && 'h-11')}
+          testID="notice-first"
+        />
       ) : null}
-    </>
+    </View>
   );
 
-  const newButton = admin ? (
-    <Button
-      label="New notice"
-      icon={Plus}
-      onPress={() => setComposer({ editing: null })}
-      testID="new-notice"
-    />
-  ) : undefined;
+  const noMatch = (
+    <View className="items-center px-6 py-10">
+      <Text color="mutedForeground" className="text-center text-[15px]">
+        {search.trim()
+          ? 'No notices match that.'
+          : chip === 'unread'
+            ? 'You have read every notice.'
+            : chip === 'scheduled'
+              ? 'Nothing scheduled.'
+              : 'No notices this month.'}
+      </Text>
+    </View>
+  );
 
-  if (split) {
-    return (
-      <View className="flex-1 flex-row" testID="notices-split">
-        <View className="border-border w-[380px] border-r">
-          <ScrollView contentContainerClassName="gap-4 p-5">
-            <View className="flex-row items-start justify-between gap-3">
-              <View className="shrink">
-                <Text size="2xl" weight="bold" color="heading" accessibilityRole="header">
-                  Notices
-                </Text>
-                <Text size="sm" color="mutedForeground" tabular>
-                  {description}
-                </Text>
-              </View>
-              {newButton}
-            </View>
-            {tools}
-            {listBody}
-          </ScrollView>
-        </View>
-        <ScrollView className="flex-1" contentContainerClassName="p-8">
-          <View className="w-full max-w-2xl">
-            {selected ? (
-              <NoticeReader
-                notice={selected}
-                admin={admin}
-                onOpenPdf={() => openPdf(selected)}
-                actions={admin ? wideActions(selected) : undefined}
-                textsFailed={failedTexts.has(selected.id)}
-                onRetryTexts={() => setTexting(selected)}
-                onViewTexted={() => setTexted(selected)}
-              />
-            ) : list.length ? (
-              <EmptyState message="Pick a notice to read it." />
-            ) : null}
+  const loadingRows = (
+    <View
+      testID="notice-loading"
+      className={cn(phone && 'border-border overflow-hidden rounded-[14px] border')}
+    >
+      {[0, 1, 2, 3, 4].map((i) => (
+        <View
+          key={i}
+          className={cn(
+            'flex-row gap-3 py-3',
+            phone ? 'pl-3.5 pr-3' : 'px-2',
+            phone && i > 0 && 'border-border border-t',
+          )}
+        >
+          <Skeleton width={44} height={44} className="rounded-[8px]" />
+          <View className="flex-1 gap-2 pt-1">
+            <Skeleton height={14} className="w-4/5 rounded" />
+            <Skeleton height={12} className="w-1/2 rounded" />
           </View>
-        </ScrollView>
-        {dialogs}
-      </View>
-    );
-  }
+        </View>
+      ))}
+    </View>
+  );
 
-  if (selected) {
+  const listContent = query.isPending ? (
+    loadingRows
+  ) : query.isError && !query.data ? (
+    <ErrorState
+      title={offline ? "You're offline" : "Couldn't load notices"}
+      message={offline ? 'Connect to the internet to see notices.' : query.error.message}
+      onRetry={() => void query.refetch()}
+    />
+  ) : empty ? (
+    emptyState
+  ) : shown.length === 0 ? (
+    noMatch
+  ) : (
+    <NoticeGroups
+      pane={!phone}
+      list={shown}
+      admin={admin}
+      unread={unread}
+      failedTexts={failedTexts}
+      selectedId={split ? selectedId : null}
+      onOpen={(n) => setSelectedId(n.id)}
+    />
+  );
+
+  const refresh = (
+    <RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />
+  );
+
+  const article = (n: Notice, wide: boolean) => (
+    <NoticeArticle
+      notice={n}
+      admin={admin}
+      wide={wide}
+      textsFailed={failedTexts.has(n.id)}
+      onRetryTexts={() => setTexting(n)}
+      onOpenLogs={() => router.push('/sms')}
+      onOpenPdf={() => openPdf(n)}
+      onViewTexted={() => setTexted(n)}
+    />
+  );
+
+  const dialogs = admin ? (
+    <>
+      <NoticeComposer
+        open={composer !== null}
+        editing={composer?.editing ?? null}
+        onClose={() => setComposer(null)}
+        onSaved={saved}
+      />
+      <TextGuardiansDialog notice={texting} onClose={() => setTexting(null)} onDone={textsDone} />
+      <TextedDialog notice={texted} onClose={() => setTexted(null)} />
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onClose={() => setDeleteTarget(null)}
+        busy={remove.isPending}
+        onConfirm={() => deleteTarget && remove.mutate(deleteTarget.id)}
+        confirmLabel="Delete notice"
+        message={`Delete "${deleteTarget?.title ?? 'this notice'}"? It disappears for everyone${
+          deleteTarget && (deleteTarget.file ?? deleteTarget.download_url)
+            ? ' and the PDF is removed'
+            : ''
+        }. Texts already sent stay sent.`}
+      />
+    </>
+  ) : null;
+
+  // ---- phone ------------------------------------------------------------------------------
+
+  if (phone) {
+    const detailOpen = selected !== null;
     return (
-      <View className="flex-1">
+      <View className="flex-1" testID="notices-phone">
         <ScrollView
           className="flex-1"
-          contentContainerClassName="grow p-4 sm:p-6"
-          refreshControl={
-            <RefreshControl
-              refreshing={query.isRefetching}
-              onRefresh={() => void query.refetch()}
-            />
-          }
+          contentContainerClassName={cn('gap-3 px-4 pt-3', admin ? 'pb-24' : 'pb-6')}
+          refreshControl={refresh}
         >
-          <View className="w-full max-w-2xl self-center">
-            <NoticeReader
-              notice={selected}
-              admin={admin}
-              onBack={() => setSelectedId(null)}
-              onOpenPdf={() => openPdf(selected)}
-              actions={admin && !phone ? wideActions(selected) : undefined}
-              textsFailed={failedTexts.has(selected.id)}
-              onRetryTexts={() => setTexting(selected)}
-              onViewTexted={() => setTexted(selected)}
-            />
-          </View>
+          {query.isPending ? (
+            <View className="gap-3">
+              <Skeleton height={44} className="rounded-[12px]" />
+              <View className="flex-row gap-2">
+                {[64, 96, 88].map((w) => (
+                  <Skeleton key={w} width={w} height={36} className="rounded-full" />
+                ))}
+              </View>
+            </View>
+          ) : empty || (query.isError && !query.data) ? null : (
+            tools
+          )}
+          {offlineBanner}
+          {listContent}
         </ScrollView>
-        {admin && phone ? (
-          <View
-            className="border-border bg-background flex-row gap-2 border-t px-4 py-3"
-            testID="notice-action-bar"
+        {admin && !empty && !query.isPending ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="New notice"
+            testID="new-notice"
+            onPress={newNotice}
+            className="bg-primary absolute bottom-4 right-4 h-[52px] flex-row items-center gap-2 rounded-[16px] px-5 active:opacity-80"
+            style={{ boxShadow: '0 8px 20px -6px rgba(15, 23, 42, 0.45)' }}
           >
-            <BarButton
-              icon={Pencil}
-              label="Edit"
-              onPress={() => setComposer({ editing: selected })}
-            />
-            {canText(selected) ? (
-              <BarButton
-                icon={MessageSquareText}
-                label="Text guardians"
-                onPress={() => setTexting(selected)}
-              />
-            ) : null}
-            <BarButton
-              icon={Trash2}
-              label="Delete"
-              danger
-              onPress={() => setDeleteTarget(selected)}
-            />
-          </View>
+            <Icon icon={Plus} size={20} color="primaryForeground" />
+            <Text weight="semibold" color="primaryForeground" className="text-[15px]">
+              New notice
+            </Text>
+          </Pressable>
         ) : null}
-        {dialogs}
+        <AnimatedModal
+          visible={detailOpen}
+          onRequestClose={() => setSelectedId(null)}
+          variant="sheet"
+          scrimOpacity={0}
+        >
+          <View className="bg-background flex-1" style={{ paddingTop: insets.top }}>
+            <View className="border-border h-14 flex-row items-center gap-1 border-b px-1.5">
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Back to notices"
+                testID="notice-back"
+                onPress={() => setSelectedId(null)}
+                className="active:bg-muted h-11 w-11 items-center justify-center rounded-full"
+              >
+                <Icon icon={ChevronLeft} size={24} />
+              </Pressable>
+              <Text
+                weight="semibold"
+                accessibilityRole="header"
+                className="text-[17px] leading-[22px]"
+              >
+                Notice
+              </Text>
+            </View>
+            <ScrollView className="flex-1" contentContainerClassName="px-4 pb-6 pt-4">
+              {reading ? article(reading, false) : null}
+            </ScrollView>
+            {admin && reading ? (
+              <View style={{ paddingBottom: insets.bottom }} className="bg-card">
+                <NoticeActionBar
+                  canText={canText(reading)}
+                  onEdit={() => setComposer({ editing: reading })}
+                  onText={() => setTexting(reading)}
+                  onDelete={() => setDeleteTarget(reading)}
+                />
+              </View>
+            ) : (
+              <View style={{ height: insets.bottom }} />
+            )}
+            {detailOpen ? dialogs : null}
+          </View>
+        </AnimatedModal>
+        {detailOpen ? null : dialogs}
       </View>
     );
   }
 
-  return (
+  // ---- tablet and laptop ------------------------------------------------------------------
+
+  const inPlace = !split && selected !== null;
+  const slot = (
+    <NavbarSlot
+      back={inPlace ? { label: 'Back to notices', onPress: () => setSelectedId(null) } : undefined}
+      action={
+        admin && !inPlace && !empty
+          ? { label: 'New notice', icon: Plus, onPress: newNotice, testID: 'new-notice' }
+          : undefined
+      }
+    />
+  );
+
+  const listPane = (
     <View className="flex-1">
-      <PageLayout
-        title="Notices"
-        description={description}
-        actions={phone ? undefined : newButton}
-        onRefresh={() => void query.refetch()}
-        refreshing={query.isRefetching}
+      {empty || (query.isError && !query.data) ? null : (
+        <View className="border-border gap-3 border-b px-4 pb-3 pt-4">
+          {query.isPending ? <Skeleton height={42} className="rounded-[8px]" /> : tools}
+          {offlineBanner}
+        </View>
+      )}
+      <ScrollView
+        className="flex-1"
+        contentContainerClassName="px-2 pb-4 pt-1"
+        refreshControl={refresh}
       >
-        {tools}
-        {listBody}
-        {admin && phone ? <View className="h-16" /> : null}
-      </PageLayout>
-      {admin && phone ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="New notice"
-          testID="new-notice"
-          onPress={() => setComposer({ editing: null })}
-          className="bg-primary absolute bottom-5 right-5 h-14 flex-row items-center gap-2 rounded-full px-5 shadow-lg active:opacity-80"
-        >
-          <Icon icon={Plus} size={20} color="primaryForeground" />
-          <Text size="sm" weight="semibold" color="primaryForeground">
-            New notice
-          </Text>
-        </Pressable>
-      ) : null}
-      {dialogs}
+        {listContent}
+      </ScrollView>
     </View>
   );
-}
 
-function BarButton({
-  icon,
-  label,
-  onPress,
-  danger,
-}: {
-  icon: typeof Pencil;
-  label: string;
-  onPress: () => void;
-  danger?: boolean;
-}) {
+  const reader = (n: Notice) => (
+    <View className="bg-muted/50 flex-1" testID="notice-reading-pane">
+      {admin ? (
+        <NoticeToolbar
+          notice={n}
+          canText={canText(n)}
+          onEdit={() => setComposer({ editing: n })}
+          onText={() => setTexting(n)}
+          onDelete={() => setDeleteTarget(n)}
+        />
+      ) : null}
+      <ScrollView className="flex-1" contentContainerClassName="items-center px-8 pb-10 pt-7">
+        <View className="w-full max-w-[720px]">{article(n, true)}</View>
+      </ScrollView>
+    </View>
+  );
+
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      className={cn(
-        'border-border min-h-12 flex-1 items-center justify-center gap-0.5 rounded-lg border active:opacity-70',
-        danger && 'border-destructive/40',
+    <View className="flex-1" onLayout={onLayout} testID={split ? 'notices-split' : 'notices-wide'}>
+      {slot}
+      {split ? (
+        empty ? (
+          <View className="flex-1 justify-center">{emptyState}</View>
+        ) : (
+          <View className="flex-1 flex-row">
+            <View className="border-border border-r" style={{ width: paneW }}>
+              {listPane}
+            </View>
+            {selected ? (
+              reader(selected)
+            ) : (
+              <View className="bg-muted/50 flex-1 items-center justify-center">
+                {query.isPending ? (
+                  <View className="w-full max-w-[720px] gap-4 px-8">
+                    <Skeleton height={14} className="w-40 rounded" />
+                    <Skeleton height={32} className="w-3/4 rounded" />
+                    <Skeleton height={120} className="rounded-[12px]" />
+                  </View>
+                ) : (
+                  <Text color="mutedForeground" className="text-[15px]">
+                    Pick a notice to read it.
+                  </Text>
+                )}
+              </View>
+            )}
+          </View>
+        )
+      ) : selected ? (
+        reader(selected)
+      ) : empty ? (
+        <View className="flex-1 justify-center">{emptyState}</View>
+      ) : (
+        listPane
       )}
-    >
-      <Icon icon={icon} size={18} color={danger ? 'destructive' : 'foreground'} />
-      <Text size="xs" weight="medium" color={danger ? 'destructive' : 'foreground'}>
-        {label}
-      </Text>
-    </Pressable>
+      {dialogs}
+    </View>
   );
 }

@@ -3,8 +3,18 @@ import { describe, it } from 'node:test';
 import type { SmsSettings, SmsUsageDay } from '@/lib/api';
 import { initialRequired, langField, otherLanguageNote, settingsErrors } from './model';
 import {
+  balanceCardModel,
   balanceState,
+  dayBefore,
+  dayHeading,
+  groupByDay,
+  initials,
   niceMax,
+  sendPill,
+  sendsSummary,
+  sendSub,
+  textLanguage,
+  timeLabel,
   priceLine,
   sendSummary,
   sendTone,
@@ -163,5 +173,84 @@ describe('Bangla templates', () => {
   });
   it('placeholders used in Bangla texts start ticked', () => {
     assert.deepEqual(initialRequired(draft), ['{date}']);
+  });
+});
+
+describe('mockup look helpers', () => {
+  const counts = (total: number, sent: number, failed: number, pending = 0, texts = total) => ({
+    total,
+    sent,
+    failed,
+    pending,
+    texts,
+  });
+
+  it('balance card: red title and pill when low or empty, account kind otherwise', () => {
+    assert.deepEqual(balanceCardModel(balanceState(0, 40), false), {
+      title: 'No texts left',
+      pill: 'Empty',
+      alert: true,
+      warn: true,
+    });
+    assert.equal(balanceCardModel(balanceState(150, 40), false).pill, 'Low');
+    assert.equal(balanceCardModel(balanceState(5000, 40), false).pill, 'Shared account');
+    assert.equal(balanceCardModel(balanceState(5000, 40), true).pill, 'Own account');
+    assert.equal(balanceCardModel(balanceState(5000, 40), true).alert, false);
+  });
+
+  it('send pill: sending, failed, all sent', () => {
+    assert.deepEqual(sendPill(counts(36, 24, 0, 12)), {
+      label: 'Sending · 24 of 36',
+      tone: 'pending',
+    });
+    assert.deepEqual(sendPill(counts(40, 38, 2)), { label: '2 failed · 38 sent', tone: 'failed' });
+    assert.deepEqual(sendPill(counts(40, 40, 0)), { label: 'All 40 sent', tone: 'sent' });
+    assert.deepEqual(sendPill(counts(1, 1, 0)), { label: 'Sent', tone: 'sent' });
+  });
+
+  it('send sub line: where it came from and who sent it', () => {
+    assert.equal(
+      sendSub({ category: 'attendance', sent_by_name: null, sent_by_role: 'system' }),
+      'From attendance · sent automatically',
+    );
+    assert.equal(
+      sendSub({ category: 'bulk', sent_by_name: 'Rina', sent_by_role: 'admin' }),
+      'Message to classes · by Rina',
+    );
+  });
+
+  it('day headings and grouping, newest first', () => {
+    const now = new Date(2026, 11, 12, 15, 0);
+    const at = (d: number, h: number) => new Date(2026, 11, d, h, 0).toISOString();
+    assert.equal(dayHeading(at(12, 9), now), 'TODAY');
+    assert.equal(dayHeading(at(11, 9), now), 'YESTERDAY');
+    assert.equal(dayHeading(at(10, 9), now), 'THU 10 DEC');
+    const g = groupByDay(
+      [{ created_at: at(12, 10) }, { created_at: at(12, 9) }, { created_at: at(11, 9) }],
+      now,
+    );
+    assert.deepEqual(
+      g.map((x) => x.day),
+      ['TODAY', null, 'YESTERDAY'],
+    );
+  });
+
+  it('summary line for the sends on screen', () => {
+    assert.equal(
+      sendsSummary([{ counts: counts(40, 38, 2, 0, 40) }, { counts: counts(1, 1, 0, 0, 2) }]),
+      '2 sends · 41 texts · 2 failed · 42 credits',
+    );
+  });
+
+  it('time, yesterday, language and initials', () => {
+    assert.equal(timeLabel(new Date(2026, 11, 12, 9, 5).toISOString()), '9:05 AM');
+    assert.equal(timeLabel(new Date(2026, 11, 12, 0, 30).toISOString()), '12:30 AM');
+    assert.equal(dayBefore('2026-12-01'), '2026-11-30');
+    assert.equal(dayBefore('2027-01-01'), '2026-12-31');
+    assert.equal(textLanguage('Rahim was absent today'), 'English');
+    assert.equal(textLanguage('রহিম আজ অনুপস্থিত'), 'Bangla');
+    assert.equal(initials('Lalbagh Pilot High School'), 'LP');
+    assert.equal(initials('Rupsha Girls School'), 'RG');
+    assert.equal(initials('  '), '?');
   });
 });
