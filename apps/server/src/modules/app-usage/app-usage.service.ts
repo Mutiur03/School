@@ -1,15 +1,23 @@
-import { Inject, Injectable } from '@nestjs/common';
-import type { PrismaClient } from '@/generated/prisma/client.js';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma, type PrismaClient } from '@/generated/prisma/client.js';
 import { rlsTransaction } from '@/config/prisma.js';
 import { PRISMA } from '../../common/prisma.module.js';
 import { dhakaDay } from './app-usage.recorder.js';
+import { AuthSessionStore } from '../auth/auth-sessions.js';
 import { AppVersionSource, statusOf, type BuildInfo, type VersionStatus } from './app-versions.js';
 
-const DAYS = 28;
+const DEFAULT_RANGE = 28;
+const RANGES = [7, 28, 90];
+const QUIET_SHOWN = 10;
+const EXPORT_MAX = 20000;
+const SEARCH_SHOWN = 8;
+const IDLE_SHOWN = 5;
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Friday and Saturday: the default weekly off days (most schools keep them). */
 const OFF_DAYS = new Set([5, 6]);
 const NEWEST = 4;
+const WEB_USERS_SHOWN = 10;
+const SESSIONS_SHOWN = 10;
 const BLOCKED_SHOWN = 3;
 const ROLE_LABEL: Record<string, string> = {
   student: 'Student',
@@ -18,6 +26,44 @@ const ROLE_LABEL: Record<string, string> = {
 };
 
 export type PhoneFilter = 'all' | VersionStatus;
+
+/** What the page can narrow everything to. `client` only applies to activity, not to phones. */
+export interface UsageFilters {
+  range: number;
+  school?: number;
+  role?: string;
+  client?: 'native' | 'web';
+}
+
+/** Query strings (all optional text) to a clean filter set. Unknown values fall back. */
+export function toFilters(q: {
+  range?: string;
+  school?: string;
+  role?: string;
+  client?: string;
+}): UsageFilters {
+  const range = Number(q.range);
+  const school = Number(q.school);
+  return {
+    range: RANGES.includes(range) ? range : DEFAULT_RANGE,
+    school: Number.isInteger(school) && school > 0 ? school : undefined,
+    role: q.role && q.role in ROLE_LABEL ? q.role : undefined,
+    client: q.client === 'native' || q.client === 'web' ? q.client : undefined,
+  };
+}
+
+/** Prisma `where` for app_active_days / auth_sessions rows. */
+const activityWhere = (f: UsageFilters, withSchool = true) => ({
+  ...(withSchool && f.school ? { school_id: f.school } : {}),
+  ...(f.role ? { user_role: f.role } : {}),
+  ...(f.client ? { client: f.client } : {}),
+});
+
+/** The same narrowing as SQL, appended after a WHERE that already has a condition. */
+const activitySql = (f: UsageFilters, withSchool = true) =>
+  Prisma.sql`${withSchool && f.school ? Prisma.sql`AND "school_id" = ${f.school}` : Prisma.empty}
+    ${f.role ? Prisma.sql`AND "user_role" = ${f.role}` : Prisma.empty}
+    ${f.client ? Prisma.sql`AND "client" = ${f.client}` : Prisma.empty}`;
 
 type DeviceRow = {
   id: number;
@@ -49,56 +95,90 @@ export class AppUsageService {
     private readonly versions: AppVersionSource,
   ) {}
 
-  async summary(now: Date = new Date()) {
+  async summary(f: UsageFilters = { range: DEFAULT_RANGE }, now: Date = new Date()) {
     const today = dhakaDay(now);
-    const from = addDays(today, -(DAYS - 1));
+    const from = addDays(today, -(f.range - 1));
+    // One extra week before the range, so every day can be compared with the same weekday before.
+    const dataFrom = addDays(from, -7);
     const weekFrom = addDays(today, -6);
+    const prevWeekFrom = addDays(today, -13);
+    const monthFrom = addDays(today, -27);
     const monthAgo = new Date(now.getTime() - 30 * DAY_MS);
+    const af = activitySql(f);
+    const afAnySchool = activitySql(f, false);
 
     // $queryRaw skips the RLS extension and the table forces RLS, so the raw counts run in an
     // rlsTransaction (super-admin GUCs set on that connection) or they see no rows.
-    const [[daily, todayRow, weekBySchool], firstDay, devices, schools] = await Promise.all([
-      rlsTransaction((tx) =>
-        Promise.all([
-          tx.$queryRaw<{ day: Date; people: number }[]>`
-            SELECT "day", COUNT(DISTINCT ("user_role", "user_id"))::int AS people
-            FROM "app_active_days" WHERE "day" >= ${from}::date
-            GROUP BY "day"`,
-          tx.$queryRaw<{ people: number; app: number }[]>`
-            SELECT COUNT(DISTINCT ("user_role", "user_id"))::int AS people,
-                   COUNT(DISTINCT ("user_role", "user_id")) FILTER (WHERE "client" = 'native')::int AS app
-            FROM "app_active_days" WHERE "day" = ${today}::date`,
-          tx.$queryRaw<{ school_id: number; people: number }[]>`
-            SELECT "school_id", COUNT(DISTINCT ("user_role", "user_id"))::int AS people
-            FROM "app_active_days" WHERE "day" >= ${weekFrom}::date
-            GROUP BY "school_id"`,
-        ]),
-      ),
-      this.prisma.app_active_days.findFirst({ orderBy: { day: 'asc' }, select: { day: true } }),
-      this.prisma.app_devices.findMany({
-        select: {
-          id: true,
-          user_role: true,
-          user_id: true,
-          school_id: true,
-          device: true,
-          channel: true,
-          runtime: true,
-          first_seen_at: true,
-          last_seen_at: true,
-        },
-      }),
-      this.prisma.school.findMany({ select: { id: true, name: true, shortName: true } }),
-    ]);
+    const [[daily, todayRow, weekBySchool, weekRet, hourRows], firstDay, devices, schools, totals] =
+      await Promise.all([
+        rlsTransaction((tx) =>
+          Promise.all([
+            tx.$queryRaw<{ day: Date; people: number }[]>`
+              SELECT "day", COUNT(DISTINCT ("user_role", "user_id"))::int AS people
+              FROM "app_active_days" WHERE "day" >= ${dataFrom}::date ${af}
+              GROUP BY "day"`,
+            tx.$queryRaw<{ people: number; app: number; web: number }[]>`
+              SELECT COUNT(DISTINCT ("user_role", "user_id"))::int AS people,
+                     COUNT(DISTINCT ("user_role", "user_id")) FILTER (WHERE "client" = 'native')::int AS app,
+                     COUNT(DISTINCT ("user_role", "user_id")) FILTER (WHERE "client" = 'web')::int AS web
+              FROM "app_active_days" WHERE "day" = ${today}::date ${af}`,
+            tx.$queryRaw<{ school_id: number; people: number }[]>`
+              SELECT "school_id", COUNT(DISTINCT ("user_role", "user_id"))::int AS people
+              FROM "app_active_days" WHERE "day" >= ${weekFrom}::date ${afAnySchool}
+              GROUP BY "school_id"`,
+            tx.$queryRaw<{ this_week: number; last_week: number; returning: number }[]>`
+              WITH t AS (
+                SELECT DISTINCT "user_role", "user_id" FROM "app_active_days"
+                WHERE "day" >= ${weekFrom}::date ${af}),
+              l AS (
+                SELECT DISTINCT "user_role", "user_id" FROM "app_active_days"
+                WHERE "day" >= ${prevWeekFrom}::date AND "day" < ${weekFrom}::date ${af})
+              SELECT (SELECT COUNT(*) FROM t)::int AS this_week,
+                     (SELECT COUNT(*) FROM l)::int AS last_week,
+                     (SELECT COUNT(*) FROM t JOIN l USING ("user_role", "user_id"))::int AS returning`,
+            // Last activity of each sign-in, by Dhaka weekday and hour (touched at most once a minute).
+            tx.$queryRaw<{ dow: number; hr: number; n: number }[]>`
+              SELECT EXTRACT(DOW FROM ("last_used_at" AT TIME ZONE 'Asia/Dhaka'))::int AS dow,
+                     EXTRACT(HOUR FROM ("last_used_at" AT TIME ZONE 'Asia/Dhaka'))::int AS hr,
+                     COUNT(*)::int AS n
+              FROM "auth_sessions"
+              WHERE "last_used_at" >= ${monthAgo} AND "user_role" <> 'super_admin' ${af}
+              GROUP BY 1, 2`,
+          ]),
+        ),
+        this.prisma.app_active_days.findFirst({ orderBy: { day: 'asc' }, select: { day: true } }),
+        this.prisma.app_devices.findMany({
+          where: {
+            ...(f.school ? { school_id: f.school } : {}),
+            ...(f.role ? { user_role: f.role } : {}),
+          },
+          select: {
+            id: true,
+            user_role: true,
+            user_id: true,
+            school_id: true,
+            device: true,
+            channel: true,
+            runtime: true,
+            first_seen_at: true,
+            last_seen_at: true,
+          },
+        }),
+        this.prisma.school.findMany({ select: { id: true, name: true, shortName: true } }),
+        this.schoolPopulation(),
+      ]);
 
     const perDay = new Map(daily.map((d) => [d.day.toISOString().slice(0, 10), d.people]));
     const countingSince = firstDay ? firstDay.day.toISOString().slice(0, 10) : null;
-    const days = Array.from({ length: DAYS }, (_, i) => {
+    const counted = (day: string) => countingSince !== null && day >= countingSince;
+    const days = Array.from({ length: f.range }, (_, i) => {
       const day = addDays(from, i);
-      const counted = countingSince !== null && day >= countingSince;
+      const before = addDays(day, -7);
       return {
         day,
-        people: counted ? (perDay.get(day) ?? 0) : null,
+        people: counted(day) ? (perDay.get(day) ?? 0) : null,
+        /** The same weekday a week earlier, null when that was before counting started. */
+        before: counted(before) ? (perDay.get(before) ?? 0) : null,
         off: OFF_DAYS.has(dayDate(day).getUTCDay()),
       };
     });
@@ -109,6 +189,7 @@ export class AppUsageService {
 
     const people = todayRow[0]?.people ?? 0;
     const app = todayRow[0]?.app ?? 0;
+    const web = todayRow[0]?.web ?? 0;
     const week = new Map(weekBySchool.map((r) => [r.school_id, r.people]));
     const schoolName = new Map(schools.map((s) => [s.id, s.shortName?.trim() || s.name]));
 
@@ -140,7 +221,7 @@ export class AppUsageService {
         phones: devices.length,
         peopleToday: people,
         appToday: app,
-        webToday: people - app,
+        webToday: web,
         newThisMonth: newRoles.student + newRoles.teacher + newRoles.admin,
         cantOpen: versions.cantOpen,
       },
@@ -152,15 +233,172 @@ export class AppUsageService {
           id: s.id,
           name: schoolName.get(s.id)!,
           peopleThisWeek: week.get(s.id) ?? 0,
+          /** Students, teachers and admins on record: what "this week" is a share of. */
+          people: totals.get(s.id) ?? 0,
         }))
         .sort((a, b) => b.peopleThisWeek - a.peopleThisWeek || a.name.localeCompare(b.name)),
       roles,
       newRoles,
       versions,
       downloadUrl: this.downloadUrl(status),
+      idlePhones: await this.idlePhones(devices, status, schoolName, today, monthAgo),
+      filters: f,
+      retention: {
+        thisWeek: weekRet[0]?.this_week ?? 0,
+        lastWeek: weekRet[0]?.last_week ?? 0,
+        returning: weekRet[0]?.returning ?? 0,
+        quiet: await this.quiet(f, monthFrom, weekFrom, schoolName),
+      },
+      hours: this.hourGrid(hourRows),
+      todayUsers: await this.usersOnDay(today, schoolName, f),
+      webUsers: await this.webUsers(weekFrom, schoolName, f),
       newest: await this.people(newest, status, schoolName, today),
       cantOpen: await this.people(blocked.slice(0, BLOCKED_SHOWN), status, schoolName, today),
     };
+  }
+
+  /** Phones not used for 4 weeks, longest idle first: installed, then dropped. */
+  private async idlePhones(
+    devices: DeviceRow[],
+    status: Map<number, { info: BuildInfo | null; status: VersionStatus }>,
+    schoolName: Map<number, string>,
+    today: string,
+    since: Date,
+  ) {
+    const idle = devices
+      .filter((d) => d.last_seen_at < since)
+      .sort((a, b) => a.last_seen_at.getTime() - b.last_seen_at.getTime());
+    return {
+      total: idle.length,
+      list: await this.people(idle.slice(0, IDLE_SHOWN), status, schoolName, today),
+    };
+  }
+
+  private hourGrid(rows: { dow: number; hr: number; n: number }[]) {
+    const grid = Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => 0));
+    for (const r of rows) if (grid[r.dow]?.[r.hr] !== undefined) grid[r.dow]![r.hr] = r.n;
+    return grid;
+  }
+
+  /** Students, teachers and admins on record per school. */
+  private async schoolPopulation() {
+    const [st, te, ad] = await Promise.all([
+      this.prisma.students.groupBy({ by: ['school_id'], _count: { _all: true } }),
+      this.prisma.teachers.groupBy({ by: ['school_id'], _count: { _all: true } }),
+      this.prisma.admin.groupBy({ by: ['school_id'], _count: { _all: true } }),
+    ]);
+    const total = new Map<number, number>();
+    for (const r of [...st, ...te, ...ad])
+      total.set(r.school_id, (total.get(r.school_id) ?? 0) + r._count._all);
+    return total;
+  }
+
+  /** People active in the last 4 weeks but not in the last 7 days: most recently gone first. */
+  private async quiet(
+    f: UsageFilters,
+    monthFrom: string,
+    weekFrom: string,
+    schoolName: Map<number, string>,
+  ) {
+    const rows = await this.prisma.app_active_days.groupBy({
+      by: ['user_role', 'user_id', 'school_id'],
+      where: { ...activityWhere(f), day: { gte: dayDate(monthFrom) } },
+      having: { day: { _max: { lt: dayDate(weekFrom) } } },
+      _max: { day: true },
+    });
+    const name = await this.names(rows);
+    const list = rows
+      .map((r) => ({
+        userRole: r.user_role,
+        userId: r.user_id,
+        name: name.get(`${r.user_role}:${r.user_id}`) ?? 'Unknown person',
+        role: ROLE_LABEL[r.user_role] ?? r.user_role,
+        school: schoolName.get(r.school_id) ?? '',
+        lastDay: r._max.day!.toISOString().slice(0, 10),
+      }))
+      .sort((a, b) => b.lastDay.localeCompare(a.lastDay) || a.name.localeCompare(b.name));
+    return { total: list.length, list: list.slice(0, QUIET_SHOWN) };
+  }
+
+  /** Search people by name (students, teachers, admins) for the page's search box. */
+  async search(q: string, f: UsageFilters) {
+    const term = q.trim();
+    if (term.length < 2) return [];
+    const school = f.school ? { school_id: f.school } : {};
+    const [students, teachers, admins, schools] = await Promise.all([
+      f.role && f.role !== 'student'
+        ? []
+        : this.prisma.students.findMany({
+            where: { ...school, name: { contains: term, mode: 'insensitive' } },
+            select: { id: true, name: true, school_id: true },
+            take: SEARCH_SHOWN,
+          }),
+      f.role && f.role !== 'teacher'
+        ? []
+        : this.prisma.teachers.findMany({
+            where: { ...school, name: { contains: term, mode: 'insensitive' } },
+            select: { id: true, name: true, school_id: true },
+            take: SEARCH_SHOWN,
+          }),
+      f.role && f.role !== 'admin'
+        ? []
+        : this.prisma.admin.findMany({
+            where: { ...school, username: { contains: term, mode: 'insensitive' } },
+            select: { id: true, username: true, school_id: true },
+            take: SEARCH_SHOWN,
+          }),
+      this.prisma.school.findMany({ select: { id: true, name: true, shortName: true } }),
+    ]);
+    const schoolName = new Map(schools.map((s) => [s.id, s.shortName?.trim() || s.name]));
+    const row = (userRole: string, userId: number, name: string, schoolId: number) => ({
+      userRole,
+      userId,
+      name,
+      role: ROLE_LABEL[userRole]!,
+      school: schoolName.get(schoolId) ?? '',
+    });
+    return [
+      ...students.map((x) => row('student', x.id, x.name, x.school_id)),
+      ...teachers.map((x) => row('teacher', x.id, x.name, x.school_id)),
+      ...admins.map((x) => row('admin', x.id, x.username, x.school_id)),
+    ];
+  }
+
+  /** Every active day of every person in the range, for the CSV download. */
+  async exportRows(f: UsageFilters, now: Date = new Date()) {
+    const from = addDays(dhakaDay(now), -(f.range - 1));
+    const [rows, schools] = await Promise.all([
+      this.prisma.app_active_days.findMany({
+        where: { ...activityWhere(f), day: { gte: dayDate(from) } },
+        orderBy: [{ day: 'desc' }, { user_role: 'asc' }, { user_id: 'asc' }],
+        take: EXPORT_MAX,
+        select: { day: true, user_role: true, user_id: true, school_id: true, client: true },
+      }),
+      this.prisma.school.findMany({ select: { id: true, name: true, shortName: true } }),
+    ]);
+    const name = await this.names(rows);
+    const schoolName = new Map(schools.map((s) => [s.id, s.shortName?.trim() || s.name]));
+    return rows.map((r) => ({
+      day: r.day.toISOString().slice(0, 10),
+      name: name.get(`${r.user_role}:${r.user_id}`) ?? 'Unknown person',
+      role: ROLE_LABEL[r.user_role] ?? r.user_role,
+      school: schoolName.get(r.school_id) ?? '',
+      client: r.client === 'native' ? 'App' : 'Website',
+    }));
+  }
+
+  /** Sign one of a person's sessions out (deletes the family; the phone must sign in again). */
+  async signOut(role: string, userId: number, familyId: string) {
+    const row = await this.prisma.auth_sessions.findFirst({
+      where: { user_role: role, user_id: userId, family_id: familyId },
+      select: { school_id: true },
+    });
+    if (!row) throw new NotFoundException('Session not found');
+    const count = await new AuthSessionStore(this.prisma).revokeOne(
+      { role, userId, schoolId: row.school_id },
+      familyId,
+    );
+    return { revoked: count };
   }
 
   /** Every phone, or those in one version group, newest activity first. For "See all". */
@@ -204,15 +442,10 @@ export class AppUsageService {
     return url;
   }
 
-  /** Rows the page lists: name, role, school, phone, version, first and last use. */
-  private async people(
-    rows: DeviceRow[],
-    status: Map<number, { info: BuildInfo | null; status: VersionStatus }>,
-    schoolName: Map<number, string>,
-    today: string,
-  ) {
+  /** "role:id" -> display name for the given people. */
+  private async names(rows: { user_role: string; user_id: number }[]) {
     const ids = (role: string) => rows.filter((r) => r.user_role === role).map((r) => r.user_id);
-    const [students, teachers, admins, web] = await Promise.all([
+    const [students, teachers, admins] = await Promise.all([
       this.prisma.students.findMany({
         where: { id: { in: ids('student') } },
         select: { id: true, name: true },
@@ -225,6 +458,167 @@ export class AppUsageService {
         where: { id: { in: ids('admin') } },
         select: { id: true, username: true },
       }),
+    ]);
+    return new Map<string, string>([
+      ...students.map((s) => [`student:${s.id}`, s.name] as const),
+      ...teachers.map((t) => [`teacher:${t.id}`, t.name] as const),
+      ...admins.map((a) => [`admin:${a.id}`, a.username] as const),
+    ]);
+  }
+
+  /** One person: who they are, how they used the app and website, their phones and sign-ins. */
+  async userDetail(role: string, id: number, now: Date = new Date()) {
+    const from = dayDate(addDays(dhakaDay(now), -(DEFAULT_RANGE - 1)));
+    const who = { user_role: role, user_id: id };
+    const [days, devices, sessions, schools] = await Promise.all([
+      this.prisma.app_active_days.findMany({
+        where: { ...who, day: { gte: from } },
+        select: { day: true, client: true, school_id: true },
+      }),
+      this.prisma.app_devices.findMany({ where: who, orderBy: { last_seen_at: 'desc' } }),
+      this.prisma.auth_sessions.findMany({
+        where: { ...who, replaced_by: null, expires_at: { gt: now } },
+        orderBy: { last_used_at: 'desc' },
+        take: SESSIONS_SHOWN * 2,
+      }),
+      this.prisma.school.findMany({ select: { id: true, name: true, shortName: true } }),
+    ]);
+    const name = (await this.names([who])).get(`${role}:${id}`);
+    if (!name) throw new NotFoundException('Person not found');
+    const schoolName = new Map(schools.map((s) => [s.id, s.shortName?.trim() || s.name]));
+    const schoolId = devices[0]?.school_id ?? days[0]?.school_id ?? sessions[0]?.school_id;
+    const lastDay = (client: string) =>
+      days
+        .filter((d) => d.client === client)
+        .map((d) => d.day.toISOString().slice(0, 10))
+        .sort()
+        .at(-1) ?? null;
+    const now0 = now.getTime();
+    const seen = new Set<string>();
+    return {
+      name,
+      role: ROLE_LABEL[role] ?? role,
+      school: schoolId ? (schoolName.get(schoolId) ?? '') : '',
+      lastAppDay: lastDay('native'),
+      lastWebDay: lastDay('web'),
+      activeDays: new Set(days.map((d) => d.day.toISOString())).size,
+      phones: devices.map((d) => {
+        const dev = (d.device ?? {}) as { name?: string; os?: string };
+        return {
+          phone: dev.name ?? null,
+          os: dev.os ?? null,
+          firstSeenAt: d.first_seen_at.toISOString(),
+          lastSeenAt: d.last_seen_at.toISOString(),
+        };
+      }),
+      sessions: sessions
+        .filter((r) => !seen.has(r.family_id) && !!seen.add(r.family_id))
+        .slice(0, SESSIONS_SHOWN)
+        .map((r) => {
+          const dev = (r.device ?? {}) as { name?: string; browser?: string; os?: string };
+          return {
+            familyId: r.family_id,
+            /** A phone session from an install this person has never been seen on. */
+            unrecognised:
+              r.client === 'native' &&
+              !!r.device_id &&
+              !devices.some((d) => d.device_id === r.device_id),
+            client: r.client === 'native' ? 'App' : 'Website',
+            device: [dev.name ?? dev.browser, dev.os].filter(Boolean).join(' · ') || null,
+            location: r.location ?? null,
+            ip: r.ip ?? null,
+            signedInAt: r.created_at.toISOString(),
+            lastUsedAt: r.last_used_at.toISOString(),
+            active: r.expires_at.getTime() > now0,
+          };
+        }),
+    };
+  }
+
+  /** People who used the website in the last 7 days, most recent first. */
+  private async webUsers(from: string, schoolName: Map<number, string>, f: UsageFilters) {
+    const rows = await this.prisma.app_active_days.groupBy({
+      by: ['user_role', 'user_id', 'school_id'],
+      where: {
+        ...activityWhere({ ...f, client: undefined }),
+        client: 'web',
+        day: { gte: dayDate(from) },
+      },
+      _max: { day: true },
+      _count: { _all: true },
+    });
+    const name = await this.names(rows);
+    const list = rows
+      .map((r) => ({
+        userRole: r.user_role,
+        userId: r.user_id,
+        name: name.get(`${r.user_role}:${r.user_id}`) ?? 'Unknown person',
+        role: ROLE_LABEL[r.user_role] ?? r.user_role,
+        school: schoolName.get(r.school_id) ?? '',
+        lastDay: r._max.day!.toISOString().slice(0, 10),
+        days: r._count._all,
+      }))
+      .sort((a, b) => b.lastDay.localeCompare(a.lastDay) || a.name.localeCompare(b.name));
+    return { total: list.length, list: list.slice(0, WEB_USERS_SHOWN) };
+  }
+
+  /** Everyone active on one day and which client(s) they used. */
+  async usersOn(day: string, f: UsageFilters = { range: DEFAULT_RANGE }) {
+    const schools = await this.prisma.school.findMany({
+      select: { id: true, name: true, shortName: true },
+    });
+    return this.usersOnDay(
+      day,
+      new Map(schools.map((s) => [s.id, s.shortName?.trim() || s.name])),
+      f,
+    );
+  }
+
+  private async usersOnDay(day: string, schoolName: Map<number, string>, f: UsageFilters) {
+    const rows = await this.prisma.app_active_days.findMany({
+      where: { ...activityWhere(f), day: dayDate(day) },
+      select: { user_role: true, user_id: true, school_id: true, client: true },
+    });
+    const name = await this.names(rows);
+    const by = new Map<
+      string,
+      {
+        userRole: string;
+        userId: number;
+        name: string;
+        role: string;
+        school: string;
+        app: boolean;
+        web: boolean;
+      }
+    >();
+    for (const r of rows) {
+      const key = `${r.user_role}:${r.user_id}`;
+      const u = by.get(key) ?? {
+        userRole: r.user_role,
+        userId: r.user_id,
+        name: name.get(key) ?? 'Unknown person',
+        role: ROLE_LABEL[r.user_role] ?? r.user_role,
+        school: schoolName.get(r.school_id) ?? '',
+        app: false,
+        web: false,
+      };
+      if (r.client === 'native') u.app = true;
+      else u.web = true;
+      by.set(key, u);
+    }
+    return [...by.values()].sort((x, y) => x.name.localeCompare(y.name));
+  }
+
+  /** Rows the page lists: name, role, school, phone, version, first and last use. */
+  private async people(
+    rows: DeviceRow[],
+    status: Map<number, { info: BuildInfo | null; status: VersionStatus }>,
+    schoolName: Map<number, string>,
+    today: string,
+  ) {
+    const [name, web] = await Promise.all([
+      this.names(rows),
       rows.length
         ? this.prisma.app_active_days.findMany({
             where: {
@@ -237,11 +631,6 @@ export class AppUsageService {
           })
         : Promise.resolve([]),
     ]);
-    const name = new Map<string, string>([
-      ...students.map((s) => [`student:${s.id}`, s.name] as const),
-      ...teachers.map((t) => [`teacher:${t.id}`, t.name] as const),
-      ...admins.map((a) => [`admin:${a.id}`, a.username] as const),
-    ]);
     const webDay = new Map(
       web.map((w) => [`${w.user_role}:${w.user_id}`, w.day.toISOString().slice(0, 10)]),
     );
@@ -252,6 +641,8 @@ export class AppUsageService {
       const lastWeb = webDay.get(key) ?? null;
       return {
         id: r.id,
+        userRole: r.user_role,
+        userId: r.user_id,
         name: name.get(key) ?? 'Unknown person',
         role: ROLE_LABEL[r.user_role] ?? r.user_role,
         school: schoolName.get(r.school_id) ?? '',

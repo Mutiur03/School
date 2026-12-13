@@ -24,9 +24,9 @@ import {
 const days = Array.from({ length: 28 }, (_, i) => {
   const d = new Date(Date.UTC(2026, 10, 16 + i)).toISOString().slice(0, 10);
   const off = [5, 6].includes(new Date(`${d}T00:00:00Z`).getUTCDay());
-  return { day: d, people: off ? 60 : 260, off };
+  return { day: d, people: off ? 60 : 260, before: null, off };
 });
-days[27] = { day: '2026-12-13', people: 286, off: false };
+days[27] = { day: '2026-12-13', people: 286, before: null, off: false };
 
 const summary = (o: Partial<AppUsageSummary> = {}): AppUsageSummary =>
   parseAppUsageSummary({
@@ -49,6 +49,12 @@ const summary = (o: Partial<AppUsageSummary> = {}): AppUsageSummary =>
     newRoles: { student: 30, teacher: 6, admin: 2 },
     versions: { upToDate: 268, updateWaiting: 101, cantOpen: 10, unknown: 33 },
     downloadUrl: 'https://u.test/a.apk',
+    todayUsers: [],
+    idlePhones: { total: 0, list: [] },
+    filters: { range: 28 },
+    retention: { thisWeek: 0, lastWeek: 0, returning: 0, quiet: { total: 0, list: [] } },
+    hours: Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => 0)),
+    webUsers: { total: 0, list: [] },
     newest: [],
     cantOpen: [],
     ...o,
@@ -56,6 +62,8 @@ const summary = (o: Partial<AppUsageSummary> = {}): AppUsageSummary =>
 
 const person = (o: Partial<AppUsagePerson> = {}): AppUsagePerson => ({
   id: 1,
+  userRole: 'teacher',
+  userId: 2,
   name: 'Rahima Akter',
   role: 'Teacher',
   school: 'LBPHS',
@@ -127,7 +135,7 @@ describe('chart', () => {
     assert.equal(barLabel(fri, '2026-12-13').value, '60 people, school closed');
   });
   it('days before counting started read "not counted yet"', () => {
-    const s = summary({ days: [{ day: '2026-12-01', people: null, off: false }] });
+    const s = summary({ days: [{ day: '2026-12-01', people: null, before: null, off: false }] });
     assert.equal(barLabel(chartBars(s).bars[0]!, '2026-12-13').value, 'not counted yet');
   });
 });
