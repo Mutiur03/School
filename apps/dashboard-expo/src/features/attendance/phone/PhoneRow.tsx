@@ -91,13 +91,13 @@ export function PhoneRow({
         disabled && 'opacity-55',
       )}
     >
-      <View className={cn('h-10 w-10 items-center justify-center rounded-full', t.circle)}>
+      <View className={cn('h-[38px] w-[38px] items-center justify-center rounded-full', t.circle)}>
         <Text size="sm" weight="semibold" tabular className={t.circleText}>
           {student.roll}
         </Text>
       </View>
       <View className="min-w-0 flex-1">
-        <Text size="base" weight="medium" numberOfLines={1}>
+        <Text weight="medium" numberOfLines={1} className="text-[15px] leading-5">
           {student.name}
         </Text>
         {sub ? (
@@ -108,7 +108,7 @@ export function PhoneRow({
       </View>
       <View
         className={cn(
-          'min-w-[88px] items-center rounded-full border px-2.5 py-1.5',
+          'min-w-[84px] items-center rounded-full border px-2.5 py-1.5',
           inactive ? 'border-border bg-background' : t.pill,
         )}
       >

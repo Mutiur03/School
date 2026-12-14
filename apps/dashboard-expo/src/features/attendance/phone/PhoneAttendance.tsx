@@ -1,19 +1,19 @@
 /**
- * Taking today's attendance on a phone. One screen: class chip, List / Roll call switch,
- * today's counts, "Mark everyone present", filter chips, and a whole-row tap list. Saving goes
- * through a review sheet so the teacher sees who will be marked absent before the SMS goes out.
- * Past days and the PDF export stay on the full layout ("Past days & export").
+ * Taking today's attendance on a phone (mockup "Attendance · phone"). The class row (class chip,
+ * List / Roll call) and today's counts stay put; only the student list scrolls. ⋯ in the navbar
+ * opens the running away check, past days (the read-only month sheet) and the PDF export.
+ * The save bar appears once something changed, and saving goes through a review sheet so the
+ * teacher sees who will be marked absent before guardians are texted.
  */
-import { useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
-import { PageLayout } from '@/components/layout/PageLayout';
-import { Button } from '@/components/ui/Button';
-import { Icon } from '@/components/ui/Icon';
-import { CalendarDays, CheckCircle2, Ellipsis, FileText, Footprints } from '@/components/ui/icons';
+import { useCallback, useMemo, useState } from 'react';
+import { Pressable, RefreshControl, View } from 'react-native';
+import { ScrollView } from '@/components/ui/ScrollView';
+import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states';
 import { Text } from '@/components/ui/Text';
 import type { AttendanceStatus, AttendanceStudent } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { NavbarSlot } from '@/navigation/navbar-slot';
 import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import {
   filterRows,
@@ -22,6 +22,7 @@ import {
   offDayView,
   recordedStatus,
   reviewSummary,
+  reviewSmsLine,
   rollCallQueue,
   tapMakesPresent,
   type LocalEdits,
@@ -65,6 +66,7 @@ export function PhoneAttendance({
   canSave,
   onSave,
   smsCost,
+  smsCount,
   smsBalance,
   onRunningAway,
   onPastDays,
@@ -93,6 +95,8 @@ export function PhoneAttendance({
   canSave: boolean;
   onSave: () => void;
   smsCost: number;
+  /** Guardians that would be texted. */
+  smsCount: number;
   smsBalance: number | null;
   onRunningAway: () => void;
   onPastDays: () => void;
@@ -109,6 +113,8 @@ export function PhoneAttendance({
   const [moreOpen, setMoreOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [anyway, setAnyway] = useState(false);
+  const [rollDone, setRollDone] = useState(false);
+  const onRollDone = useCallback((d: boolean) => setRollDone(d), []);
   const offView = offDayView({ offDay, anyway, students, saved, edits, day });
 
   const { label } = useSchoolClasses();
@@ -146,6 +152,10 @@ export function PhoneAttendance({
       setMode('list');
     }
   };
+  const switchMode = (m: 'list' | 'roll') => {
+    setRollDone(false);
+    setMode(m);
+  };
 
   const tone = (s: AttendanceStudent): RowTone => {
     const st = status(s.id);
@@ -162,7 +172,7 @@ export function PhoneAttendance({
     if (!(key in edits))
       return status(s.id) === 'run-awayed' ? 'Set from the running away check' : undefined;
     const was = saved[key];
-    return was ? `Changed from ${STATUS_WORD[was]}, not saved` : 'Not saved yet';
+    return was ? `Changed from ${STATUS_WORD[was]}, not saved` : undefined;
   };
 
   const confirmSave = () => {
@@ -170,121 +180,97 @@ export function PhoneAttendance({
     setReviewOpen(false);
   };
 
-  const banner = (
-    <NoticeBanner
-      saving={saving}
-      notice={notice}
-      showRetry={unsaved > 0}
-      canSave={canSave}
-      onRetry={onSave}
-    />
-  );
-
-  const header = (
-    <View className="gap-3">
-      <View className="flex-row items-center gap-2">
-        <ClassChip
-          testID="att-class-chip"
-          level={level}
-          section={section}
-          dayLabel={dayLabel}
-          onPress={() => setClassOpen(true)}
-        />
-        <Button
-          variant="outline"
-          size="icon"
-          icon={Ellipsis}
-          className="h-12 w-12"
-          accessibilityLabel="More attendance options"
-          onPress={() => setMoreOpen(true)}
-          testID="att-more"
+  const banner =
+    saving || notice ? (
+      <View className="mx-3 mt-2.5">
+        <NoticeBanner
+          saving={saving}
+          notice={notice}
+          showRetry={unsaved > 0}
+          canSave={canSave}
+          onRetry={onSave}
         />
       </View>
-      {sel ? (
-        <View accessibilityRole="tablist" className="bg-muted flex-row rounded-xl p-1">
-          {(['list', 'roll'] as const).map((m) => (
-            <Pressable
-              key={m}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: mode === m }}
-              testID={`att-mode-${m}`}
-              onPress={() => setMode(m)}
-              className={cn(
-                'h-10 flex-1 items-center justify-center rounded-lg',
-                mode === m && 'bg-card shadow-sm',
-              )}
-            >
-              <Text size="sm" weight={mode === m ? 'semibold' : 'medium'}>
-                {m === 'list' ? 'List' : 'Roll call'}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
+    ) : null;
+
+  const ready = !!sel && students.length > 0 && !loading && offView !== 'off';
+
+  const classRow = (
+    <View className="border-border flex-row items-center gap-2 border-b px-3 py-2.5">
+      <ClassChip
+        testID="att-class-chip"
+        level={level}
+        section={section}
+        dayLabel={dayLabel}
+        onPress={() => setClassOpen(true)}
+      />
+      {ready ? (
+        <SegmentedControl<'list' | 'roll'>
+          size="lg"
+          accessibilityLabel="How to mark"
+          segments={[
+            { value: 'list', label: 'List', testID: 'att-mode-list' },
+            { value: 'roll', label: 'Roll call', testID: 'att-mode-roll' },
+          ]}
+          value={mode}
+          onChange={switchMode}
+        />
       ) : null}
-      {banner}
     </View>
   );
 
   const tiles = (
-    <View testID="att-today" className="gap-2">
-      <View className="flex-row gap-2">
-        {[
-          {
-            label: 'Present',
-            value: summary.present,
-            box: 'bg-emerald-50',
-            text: 'text-emerald-800',
-          },
-          { label: 'Absent', value: summary.absent.length, box: 'bg-red-50', text: 'text-red-700' },
-          {
-            label: 'Not marked',
-            value: summary.unmarked.length,
-            box: 'bg-muted',
-            text: 'text-foreground',
-          },
-        ].map((t) => (
-          <View key={t.label} className={cn('flex-1 rounded-xl px-3 py-2', t.box)}>
-            <Text size="xs" className={t.text}>
+    <View testID="att-today" className="flex-row gap-2">
+      {[
+        { label: 'Present', value: summary.present, dot: 'bg-emerald-600' },
+        { label: 'Absent', value: summary.absent.length, dot: 'bg-red-600' },
+        { label: 'Not marked', value: summary.unmarked.length, dot: 'bg-slate-400' },
+      ].map((t) => (
+        <View key={t.label} className="border-border bg-card flex-1 rounded-xl border px-3 py-2">
+          <View className="flex-row items-center gap-1.5">
+            <View className={cn('h-2 w-2 rounded-full', t.dot)} />
+            <Text size="xs" color="mutedForeground" numberOfLines={1}>
               {t.label}
             </Text>
-            <Text size="2xl" weight="semibold" tabular className={t.text}>
-              {t.value.toLocaleString()}
-            </Text>
           </View>
-        ))}
-      </View>
-      {summary.runAwayed ? (
-        <Text size="xs" className="text-amber-700">
-          {`${summary.runAwayed} ran away (from the running away check)`}
-        </Text>
-      ) : null}
+          <Text weight="semibold" tabular className="text-[22px] leading-7">
+            {t.value.toLocaleString()}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+
+  const bar = (
+    <View
+      accessibilityRole="progressbar"
+      accessibilityValue={{ min: 0, max: active || 1, now: marked }}
+      className="bg-muted h-1.5 flex-row overflow-hidden rounded-full"
+    >
       <View
-        accessibilityRole="progressbar"
-        accessibilityValue={{ min: 0, max: active || 1, now: marked }}
-        className="bg-muted h-1.5 overflow-hidden rounded-full"
-      >
-        <View
-          className="h-full rounded-full bg-emerald-500"
-          style={{ width: `${active ? Math.round((marked / active) * 100) : 0}%` }}
-        />
-      </View>
+        className="h-full bg-emerald-600"
+        style={{ width: `${active ? (summary.present / active) * 100 : 0}%` }}
+      />
+      <View
+        className="h-full bg-red-600"
+        style={{ width: `${active ? (summary.absent.length / active) * 100 : 0}%` }}
+      />
     </View>
   );
 
   const restCount = summary.unmarked.length;
   const markAll =
     restCount > 0 ? (
-      <Button
+      <Pressable
         testID="att-mark-all"
-        variant="outline"
-        size="lg"
-        icon={CheckCircle2}
-        className="h-12"
-        label={
-          restCount === active ? 'Mark everyone present' : `Mark the other ${restCount} present`
-        }
+        accessibilityRole="button"
         onPress={() => setEdits(markRestPresent(students, edits, saved, day))}
-      />
+        className="min-h-12 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 px-4 active:opacity-70"
+      >
+        <Text weight="semibold" className="text-emerald-800">
+          {restCount === active ? 'Mark everyone present' : `Mark the other ${restCount} present`}
+        </Text>
+      </Pressable>
     ) : null;
 
   const chips = (
@@ -320,7 +306,10 @@ export function PhoneAttendance({
     </View>
   );
 
-  const body = !sel ? (
+  const refresh = <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />;
+
+  // Whatever isn't a class list: a message, an error, skeletons or the off-day card.
+  const state = !sel ? (
     <EmptyState message="Choose a class to take attendance." />
   ) : loadError && !students.length ? (
     <ErrorState
@@ -338,6 +327,12 @@ export function PhoneAttendance({
     <EmptyState message="No students in this class." />
   ) : offView === 'off' && offDay ? (
     <OffDayCard offDay={offDay} onAnyway={() => setAnyway(true)} />
+  ) : null;
+
+  const body = state ? (
+    <ScrollView className="flex-1" contentContainerClassName="grow p-4" refreshControl={refresh}>
+      {state}
+    </ScrollView>
   ) : mode === 'roll' ? (
     <RollCall
       key={`${sel}-${day}`}
@@ -346,17 +341,30 @@ export function PhoneAttendance({
       edits={edits}
       setEdits={setEdits}
       day={day}
-      onFinish={() => setMode('list')}
+      onFinish={() => switchMode('list')}
+      onDone={onRollDone}
     />
   ) : (
-    <View className="gap-3">
-      {offView ? (
-        <MakeUpDayStrip onUndo={offView === 'makeup' ? () => setAnyway(false) : undefined} />
-      ) : null}
-      {tiles}
-      {markAll}
-      {chips}
-      <View testID="att-list" className="border-border -mx-4 border-t">
+    <>
+      <View className="gap-2.5 px-3 pb-2 pt-3">
+        {offView ? (
+          <MakeUpDayStrip onUndo={offView === 'makeup' ? () => setAnyway(false) : undefined} />
+        ) : null}
+        {tiles}
+        {summary.runAwayed ? (
+          <Text size="xs" className="text-amber-700">
+            {`${summary.runAwayed} ran away (from the running away check)`}
+          </Text>
+        ) : null}
+        {bar}
+        {markAll}
+        {chips}
+      </View>
+      <ScrollView
+        testID="att-list"
+        className="border-border flex-1 border-t"
+        refreshControl={refresh}
+      >
         {rows.length ? (
           rows.map((s) => {
             const t = tone(s);
@@ -379,38 +387,64 @@ export function PhoneAttendance({
             {filter === 'absent' ? 'Nobody is marked absent.' : 'Everyone is marked.'}
           </Text>
         )}
-      </View>
-    </View>
+        <Text size="xs" color="mutedForeground" className="px-4 py-4 text-center">
+          Tap a student to switch between present and absent.
+        </Text>
+      </ScrollView>
+    </>
   );
 
-  const saveBar =
-    sel && students.length && !loading && offView !== 'off' ? (
-      <SaveBar
-        testID="att-unsaved"
-        title={`${marked} of ${active} marked`}
-        detail={
-          summary.unmarked.length
+  const offline = notice?.offline === true;
+  const showSaveBar = ready && unsaved > 0 && !saving && (mode === 'list' || rollDone);
+  const saveBar = showSaveBar ? (
+    <SaveBar
+      docked
+      testID="att-unsaved"
+      title={`${marked} of ${active} marked`}
+      detail={
+        offline
+          ? 'Not saved yet. Kept on this phone.'
+          : summary.unmarked.length
             ? `${summary.unmarked.length} not marked will save as absent`
-            : unsaved
-              ? smsCost > 0
-                ? `About ${smsCost} SMS`
-                : `${unsaved} unsaved ${unsaved === 1 ? 'change' : 'changes'}`
-              : 'Nothing new to save'
-        }
-        warn={summary.unmarked.length > 0}
-        disabled={!canSave || unsaved === 0}
-        onPress={() => setReviewOpen(true)}
-      />
-    ) : null;
+            : smsCount > 0
+              ? `About ${smsCount} SMS to guardians`
+              : `${unsaved} unsaved ${unsaved === 1 ? 'change' : 'changes'}`
+      }
+      warn={offline || summary.unmarked.length > 0}
+      disabled={!canSave}
+      onPress={() => setReviewOpen(true)}
+    />
+  ) : null;
+
+  const moreItems = [
+    {
+      label: 'Running away check',
+      hint: 'Mark students who left after the morning',
+      onPress: onRunningAway,
+      id: 'att-more-running',
+    },
+    { label: 'Past days', hint: 'This month, read only', onPress: onPastDays, id: 'att-more-past' },
+    {
+      label: exporting ? 'Preparing PDF…' : 'Export month as PDF',
+      hint: 'Saved attendance only',
+      onPress: onExport,
+      id: 'att-more-export',
+    },
+  ];
 
   return (
-    <PageLayout title="Attendance" footer={saveBar} onRefresh={onRefresh} refreshing={refreshing}>
-      <View testID="attendance-phone" className="-mt-4 gap-4">
-        {header}
-        {body}
-        {/* Room for the save bar. */}
-        <View className="h-24" />
-      </View>
+    <View testID="attendance-phone" className="bg-background flex-1">
+      <NavbarSlot
+        more={{
+          label: 'More attendance actions',
+          onPress: () => setMoreOpen(true),
+          testID: 'att-more',
+        }}
+      />
+      {classRow}
+      {banner}
+      {body}
+      {saveBar}
       <ClassSheet
         open={classOpen}
         onClose={() => setClassOpen(false)}
@@ -420,46 +454,39 @@ export function PhoneAttendance({
         onPick={(l, s) => void pick(l, s)}
       />
       <Sheet open={moreOpen} onClose={() => setMoreOpen(false)} title="More">
-        {[
-          {
-            icon: Footprints,
-            label: 'Running away check',
-            onPress: onRunningAway,
-            id: 'att-more-running',
-          },
-          { icon: CalendarDays, label: 'Past days', onPress: onPastDays, id: 'att-more-past' },
-          {
-            icon: FileText,
-            label: exporting ? 'Preparing PDF…' : 'Export month as PDF',
-            onPress: onExport,
-            id: 'att-more-export',
-          },
-        ].map((item) => (
+        {moreItems.map((item) => (
           <Pressable
             key={item.id}
             testID={item.id}
             accessibilityRole="button"
+            accessibilityHint={item.hint}
             disabled={!sel || (item.id === 'att-more-export' && exporting)}
             onPress={() => {
               setMoreOpen(false);
               item.onPress();
             }}
             className={cn(
-              'min-h-12 flex-row items-center gap-3 rounded-xl px-2 active:opacity-70',
+              'min-h-14 justify-center rounded-xl px-2 py-2 active:opacity-70',
               !sel && 'opacity-50',
             )}
           >
-            <Icon icon={item.icon} size={20} color="mutedForeground" />
-            <Text size="base">{item.label}</Text>
+            <Text size="base" weight="medium">
+              {item.label}
+            </Text>
+            <Text size="xs" color="mutedForeground">
+              {item.hint}
+            </Text>
           </Pressable>
         ))}
       </Sheet>
       <ReviewSheet
         open={reviewOpen}
         onClose={() => setReviewOpen(false)}
-        title="Review before saving"
+        title="Save today’s attendance?"
         subtitle={
-          level !== null && section !== null ? `${label(level, section)} · ${dayLabel}` : dayLabel
+          level !== null && section !== null
+            ? `${label(level, section)} · ${dayLabel.replace(/^Today, /, '')}`
+            : dayLabel
         }
         tiles={[
           { label: 'Present', value: summary.present, tone: 'present' },
@@ -469,22 +496,18 @@ export function PhoneAttendance({
             : []),
         ]}
         namesLabel="Absent"
-        names={[...summary.absent, ...summary.unmarked].map((s) => `${s.roll} ${s.name}`)}
+        names={[...summary.absent, ...summary.unmarked].map((s) => `${s.roll} · ${s.name}`)}
         warning={
           summary.unmarked.length
-            ? `${summary.unmarked.length} not marked will be saved as absent and their guardians may get an SMS.`
+            ? `${summary.unmarked.length} not marked will be saved as absent.`
             : null
         }
-        smsLine={
-          smsCost > 0
-            ? `About ${smsCost} SMS credits${smsBalance !== null ? ` · balance ${smsBalance}` : ''}${lowBalance ? ' is not enough' : ''}`
-            : 'No SMS for this save'
-        }
+        smsLine={reviewSmsLine(smsCount, smsCost, smsBalance)}
         smsWarn={lowBalance}
         saving={saving}
         canSave={canSave && unsaved > 0}
         onConfirm={confirmSave}
       />
-    </PageLayout>
+    </View>
   );
 }

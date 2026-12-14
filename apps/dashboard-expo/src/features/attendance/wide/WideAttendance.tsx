@@ -1,8 +1,8 @@
 /**
  * Taking today's attendance on a tablet or laptop (768px and up, beside the sidebar).
  *
- * - Every class as a row of buttons, and Today / Month sheet tabs (the month sheet is the full
- *   table in AttendanceScreen).
+ * - A class picker with recent classes, and Today / Month sheet tabs in the header. The month
+ *   sheet (MonthSheet) shows saved attendance read only, in place of today's grid.
  * - A grid of student cards: one column on a tablet held upright, more as the screen widens.
  *   The name switches present / absent like a phone row; ✓ and ✕ set it directly.
  * - From 1024px a summary panel sits to the right (counts, who is absent, Review & save);
@@ -11,13 +11,13 @@
  *   Space switches, Ctrl+Enter reviews.
  * Saving goes through the same review as on phones, shown as a centred dialog.
  */
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, View, type ViewStyle } from 'react-native';
 import { PageLayout } from '@/components/layout/PageLayout';
 import { Button } from '@/components/ui/Button';
-import { CalendarCheck, CalendarDays, CheckCircle2, Footprints, Send } from '@/components/ui/icons';
+import { CheckCircle2, Send } from '@/components/ui/icons';
+import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states';
-import { Tabs } from '@/components/ui/Tabs';
 import { Text } from '@/components/ui/Text';
 import { useMinWidth } from '@/hooks/useBreakpoint';
 import type { AttendanceStatus, AttendanceStudent } from '@/lib/api';
@@ -62,9 +62,9 @@ const stickyRail = (Platform.OS === 'web'
   : null) as unknown as ViewStyle | null;
 
 export type ViewTab = 'today' | 'month';
-export const VIEW_TABS = [
-  { id: 'today', label: 'Today', icon: CalendarCheck },
-  { id: 'month', label: 'Month sheet', icon: CalendarDays },
+const VIEW_SEGMENTS = [
+  { value: 'today', label: 'Today', testID: 'att-view-today' },
+  { value: 'month', label: 'Month sheet', testID: 'att-view-month' },
 ] as const;
 
 export function WideAttendance({
@@ -87,8 +87,9 @@ export function WideAttendance({
   onSave,
   smsCost,
   smsBalance,
-  onRunningAway,
-  onMonthSheet,
+  view,
+  onView,
+  monthSheet,
   offDay,
 }: {
   level: number | null;
@@ -111,8 +112,10 @@ export function WideAttendance({
   onSave: () => void;
   smsCost: number;
   smsBalance: number | null;
-  onRunningAway: () => void;
-  onMonthSheet: () => void;
+  view: ViewTab;
+  onView: (next: ViewTab) => void;
+  /** The read-only month sheet, shown in place of today's grid on the Month sheet tab. */
+  monthSheet: ReactNode;
   /** Set when today is one of the school's weekly off days. */
   offDay: OffDay | null;
 }) {
@@ -280,25 +283,16 @@ export function WideAttendance({
   const restCount = summary.unmarked.length;
   const toolbar = (
     <View className="flex-row flex-wrap items-center gap-2">
-      <View accessibilityRole="tablist" className="bg-muted flex-row rounded-lg p-1">
-        {(['list', 'roll'] as const).map((m) => (
-          <Pressable
-            key={m}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: mode === m }}
-            testID={`att-mode-${m}`}
-            onPress={() => setMode(m)}
-            className={cn(
-              'h-9 items-center justify-center rounded-md px-3.5',
-              mode === m && 'bg-card shadow-sm',
-            )}
-          >
-            <Text size="sm" weight={mode === m ? 'semibold' : 'medium'}>
-              {m === 'list' ? 'Class view' : 'Roll call'}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
+      <SegmentedControl<'list' | 'roll'>
+        size="sm"
+        accessibilityLabel="How to mark"
+        segments={[
+          { value: 'list', label: 'Class view', testID: 'att-mode-list' },
+          { value: 'roll', label: 'Roll call', testID: 'att-mode-roll' },
+        ]}
+        value={mode}
+        onChange={setMode}
+      />
       {mode === 'list' ? (
         <>
           {(
@@ -408,9 +402,14 @@ export function WideAttendance({
   ) : !students.length ? (
     <EmptyState message="No students in this class." />
   ) : offView === 'off' && offDay ? (
-    <OffDayCard offDay={offDay} onAnyway={() => setAnyway(true)} onMonthSheet={onMonthSheet} wide />
+    <OffDayCard
+      offDay={offDay}
+      onAnyway={() => setAnyway(true)}
+      onMonthSheet={() => onView('month')}
+      wide
+    />
   ) : mode === 'roll' ? (
-    <View className="w-full max-w-xl self-center">
+    <View className="w-full max-w-[520px] self-center">
       <RollCall
         key={`${sel}-${day}`}
         queue={queue}
@@ -420,6 +419,7 @@ export function WideAttendance({
         day={day}
         onFinish={() => setMode('list')}
         keys={keys}
+        wide
       />
     </View>
   ) : (
@@ -522,8 +522,9 @@ export function WideAttendance({
     </View>
   );
 
+  const month = view === 'month';
   const saveBar =
-    !rail && ready ? (
+    !rail && ready && !month ? (
       <SaveBar
         testID="att-unsaved"
         title={`${marked} of ${active} marked`}
@@ -547,24 +548,16 @@ export function WideAttendance({
       title="Attendance"
       description={sel ? `${sel} · ${dayLabel}` : dayLabel}
       actions={
-        <Button
-          variant="outline"
-          icon={Footprints}
-          label="Running away check"
-          disabled={!sel}
-          onPress={onRunningAway}
-          testID="att-running-away"
+        <SegmentedControl<ViewTab>
+          accessibilityLabel="Attendance view"
+          segments={VIEW_SEGMENTS}
+          value={view}
+          onChange={onView}
         />
       }
       footer={saveBar}
     >
       <View testID="attendance-wide" className="-mt-4 gap-4">
-        <Tabs<ViewTab>
-          tabs={VIEW_TABS}
-          value="today"
-          onChange={(id) => id === 'month' && onMonthSheet()}
-          testID="att-view"
-        />
         <ClassPicker
           level={level}
           section={section}
@@ -572,31 +565,44 @@ export function WideAttendance({
           laptop={keys}
           onPick={(l, s) => void pick(l, s)}
         />
-        <NoticeBanner
-          saving={saving}
-          notice={notice}
-          showRetry={unsaved > 0}
-          canSave={canSave}
-          onRetry={onSave}
-        />
-        <View className="flex-row items-start gap-5">
-          <View className="min-w-0 flex-1 gap-3">
-            {!rail && ready && mode === 'list' ? (
-              <>
-                {tiles}
-                {progress}
-              </>
-            ) : null}
-            {ready && offView ? (
-              <MakeUpDayStrip onUndo={offView === 'makeup' ? () => setAnyway(false) : undefined} />
-            ) : null}
-            {ready ? toolbar : null}
-            {body}
-          </View>
-          {rail && ready ? summaryRail : null}
-        </View>
-        {/* Room for the save bar. */}
-        {!rail ? <View className="h-24" /> : null}
+        {month ? (
+          sel ? (
+            monthSheet
+          ) : (
+            <EmptyState message="Choose a class to see its month." />
+          )
+        ) : null}
+        {month ? null : (
+          <>
+            <NoticeBanner
+              saving={saving}
+              notice={notice}
+              showRetry={unsaved > 0}
+              canSave={canSave}
+              onRetry={onSave}
+            />
+            <View className="flex-row items-start gap-5">
+              <View className="min-w-0 flex-1 gap-3">
+                {!rail && ready && mode === 'list' ? (
+                  <>
+                    {tiles}
+                    {progress}
+                  </>
+                ) : null}
+                {ready && offView ? (
+                  <MakeUpDayStrip
+                    onUndo={offView === 'makeup' ? () => setAnyway(false) : undefined}
+                  />
+                ) : null}
+                {ready ? toolbar : null}
+                {body}
+              </View>
+              {rail && ready ? summaryRail : null}
+            </View>
+            {/* Room for the save bar. */}
+            {!rail ? <View className="h-24" /> : null}
+          </>
+        )}
       </View>
       <ReviewSheet
         asDialog

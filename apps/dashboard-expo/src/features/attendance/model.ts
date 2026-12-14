@@ -369,3 +369,58 @@ export function offDayView({
   if (students.some((s) => recordedStatus(edits, saved, s.id, day) !== null)) return 'recorded';
   return anyway ? 'makeup' : 'off';
 }
+
+/**
+ * Days the read-only month sheet shows: day 1 up to today in the current month, every day of a
+ * past month, none of a month still to come.
+ */
+export function sheetDays(year: number, month: number, now: Date): number[] {
+  const ym = year * 12 + month;
+  const nowYm = now.getFullYear() * 12 + now.getMonth();
+  if (ym > nowYm) return [];
+  const last = ym === nowYm ? now.getDate() : daysInMonth(year, month);
+  return Array.from({ length: last }, (_, i) => i + 1);
+}
+
+/**
+ * A student's present share over the shown days, as the month sheet's last column ("92%"):
+ * present and ran away (they came that morning) over every marked day; "–" with no marks.
+ */
+export function presentShare(
+  saved: Record<string, AttendanceStatus>,
+  studentId: number,
+  days: readonly number[],
+): string {
+  let marked = 0;
+  let present = 0;
+  for (const d of days) {
+    const s = saved[cellKey(studentId, d)];
+    if (!s) continue;
+    marked++;
+    if (s !== 'absent') present++;
+  }
+  return marked ? `${Math.round((present / marked) * 100)}%` : '–';
+}
+
+/** Roll call's done line: "28 present, 4 absent, 1 skipped". */
+export function rollCallSummary(s: { present: number; absent: number; unmarked: number }): string {
+  return `${s.present} present, ${s.absent} absent${s.unmarked ? `, ${s.unmarked} skipped` : ''}`;
+}
+
+/** "9:14 AM": the time on the saved banner (no Intl, which Hermes may not fully have). */
+export function clockTime(d: Date): string {
+  const h = d.getHours();
+  const m = String(d.getMinutes()).padStart(2, '0');
+  return `${h % 12 || 12}:${m} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
+/**
+ * The review's SMS line: "Texts about 4 guardians, about 8 credits. Balance 1,240." With a
+ * balance below the cost it ends "Not enough credits."; with no texts, "No texts for this save."
+ */
+export function reviewSmsLine(count: number, cost: number, balance: number | null): string {
+  if (cost <= 0) return 'No texts for this save.';
+  const who = `Texts about ${count} ${count === 1 ? 'guardian' : 'guardians'}, about ${cost} ${cost === 1 ? 'credit' : 'credits'}.`;
+  if (balance === null) return who;
+  return `${who} Balance ${balance.toLocaleString('en-US')}.${balance < cost ? ' Not enough credits.' : ''}`;
+}

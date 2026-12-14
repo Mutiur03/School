@@ -1,6 +1,6 @@
 /**
- * Lets a page put a back arrow, one main action and a short note into the tablet and laptop navbar, as the
- * redesign mockups do (notices: "New notice" on the right of the bar, a back arrow before the
+ * Lets a page put a back arrow, one main action and a short note into the tablet and laptop navbar (and a ⋯
+ * actions button into the phone navbar), as the redesign mockups do (notices: "New notice" on the right of the bar, a back arrow before the
  * title when a notice is open on tablet portrait). Phones keep their own navbar; pages there use
  * a floating button or a full-screen view instead.
  *
@@ -36,6 +36,11 @@ interface Slot {
   action?: NavbarAction;
   /** A short grey line on the right of the bar (App usage: "All schools · updated 2 minutes ago"). */
   note?: string;
+  /**
+   * Phones only: a ⋯ button beside the title for the page's extra actions (Attendance: running
+   * away check, past days, export). The label is read out; the icon is always ⋯.
+   */
+  more?: NavbarAction;
 }
 
 const Ctx = createContext<{ slot: Slot; setSlot: (s: Slot) => void } | null>(null);
@@ -51,11 +56,13 @@ export function useNavbarSlot(): Slot {
   return useContext(Ctx)?.slot ?? {};
 }
 
-export function NavbarSlot({ back, action, note }: Slot) {
+export function NavbarSlot({ back, action, note, more }: Slot) {
   const ctx = useContext(Ctx);
   const setSlot = ctx?.setSlot;
-  const latest = useRef({ back, action });
-  latest.current = { back, action };
+  const latest = useRef({ back, action, more });
+  latest.current = { back, action, more };
+  const moreLabel = more?.label;
+  const moreTestID = more?.testID;
   const backLabel = back?.label;
   const actionLabel = action?.label;
   const actionIcon = action?.icon;
@@ -78,8 +85,16 @@ export function NavbarSlot({ back, action, note }: Slot) {
             }
           : undefined,
       note,
+      more:
+        moreLabel !== undefined
+          ? {
+              label: moreLabel,
+              testID: moreTestID,
+              onPress: () => latest.current.more?.onPress(),
+            }
+          : undefined,
     });
-  }, [setSlot, backLabel, actionLabel, actionIcon, actionTestID, note]);
+  }, [setSlot, backLabel, actionLabel, actionIcon, actionTestID, note, moreLabel, moreTestID]);
 
   useEffect(() => (setSlot ? () => setSlot({}) : undefined), [setSlot]);
   return null;
