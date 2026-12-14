@@ -4,8 +4,6 @@ import fs from 'fs';
 import { env } from './config/env.js';
 import logger from './utils/logger.js';
 import { check } from './config/redis.js';
-import { MarksheetWorker } from './modules/marksheets/jobs/marksheet.worker.js';
-import { AttendanceSheetWorker } from './modules/attendance/attendance-sheet/attendance-sheet.worker.js';
 import generateToken from '@/utils/generateSetupToken.js';
 import { createNestApp } from './bootstrap.js';
 
@@ -37,22 +35,12 @@ logger.info(`Server started`, {
   health: `http://localhost:${PORT}/api/health`,
 });
 check();
-nest.get(MarksheetWorker).start();
-nest.get(AttendanceSheetWorker).start();
 
 let shuttingDown = false;
 const gracefulShutdown = async (signal: string) => {
   if (shuttingDown) return;
   shuttingDown = true;
-  logger.info(`Received ${signal}, draining marksheet + attendance-sheet workers…`);
-
-  try {
-    await Promise.all([nest.get(MarksheetWorker).drain(), nest.get(AttendanceSheetWorker).drain()]);
-  } catch (e) {
-    logger.warn('Queue drain error during shutdown', {
-      error: e instanceof Error ? e.message : String(e),
-    });
-  }
+  logger.info(`Received ${signal}, closing HTTP server…`);
 
   await new Promise<void>((resolve) => {
     httpServer.close(() => {
@@ -60,6 +48,8 @@ const gracefulShutdown = async (signal: string) => {
       resolve();
     });
   });
+
+  await nest.close();
 
   process.exit(0);
 };

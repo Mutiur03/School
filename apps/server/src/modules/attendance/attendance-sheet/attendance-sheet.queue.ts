@@ -1,4 +1,4 @@
-import Bull from 'bull';
+import { RabbitQueue } from '@/utils/rabbitQueue.js';
 
 export type AttendanceSheetJob = {
   schoolId: number;
@@ -8,7 +8,7 @@ export type AttendanceSheetJob = {
   section: string;
 };
 
-export type AttendanceSheetQueue = Bull.Queue<AttendanceSheetJob>;
+export type AttendanceSheetQueue = RabbitQueue<AttendanceSheetJob>;
 
 /** Inject with `@Inject(ATTENDANCE_SHEET_QUEUE) private readonly queue: AttendanceSheetQueue`. */
 export const ATTENDANCE_SHEET_QUEUE = Symbol('ATTENDANCE_SHEET_QUEUE');
@@ -16,21 +16,10 @@ export const ATTENDANCE_SHEET_QUEUE = Symbol('ATTENDANCE_SHEET_QUEUE');
 export const attendanceSheetQueueProvider = {
   provide: ATTENDANCE_SHEET_QUEUE,
   useFactory: (): AttendanceSheetQueue =>
-    new Bull<AttendanceSheetJob>('attendanceSheetQueue', {
-      redis: {
-        host: process.env.REDIS_HOST || '127.0.0.1',
-        port: 6379,
-        db: Number(process.env.REDIS_DB) || 0,
-      },
-      settings: {
-        lockDuration: 5 * 60 * 1000,
-        stalledInterval: 60 * 1000,
-        maxStalledCount: 2,
-      },
-    }),
+    new RabbitQueue<AttendanceSheetJob>('attendanceSheetQueue'),
 };
 
-/** Closes the queue when the Nest app shuts down (`app.close()`), so specs and shutdown leave no open Redis handles. */
+/** Closes the RabbitMQ connection when Nest shuts down. */
 export const attendanceSheetQueueCloser = {
   provide: Symbol('ATTENDANCE_SHEET_QUEUE_CLOSER'),
   inject: [ATTENDANCE_SHEET_QUEUE],

@@ -19,7 +19,7 @@ const loadExamSheet = jest.fn<Fn>();
 const invalidate = jest.fn<Fn>().mockResolvedValue(undefined);
 const invalidateClasses = jest.fn<Fn>().mockResolvedValue(undefined);
 const scheduleResultsRefresh = jest.fn<Fn>().mockResolvedValue(undefined);
-// Stub the provider modules so the spec never loads R2/Bull/pdfkit; fakes are passed to the constructor.
+// Stub the provider modules so the spec never loads R2/RabbitMQ/pdfkit; fakes are passed to the constructor.
 jest.unstable_mockModule('../marksheets/cache/marksheet-cache.service.js', () => ({
   MarksheetCacheService: class {},
 }));

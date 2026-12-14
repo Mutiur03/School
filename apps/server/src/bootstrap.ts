@@ -3,6 +3,7 @@ import 'reflect-metadata';
 import compression from 'compression';
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { WsAdapter } from '@nestjs/platform-ws';
 import { NodeAdapter, type NestNodeApplication } from '@nestjs/platform-node';
 import { AppModule } from './app.module.js';
 import { LegacyErrorFilter } from './common/legacy-error.filter.js';
@@ -33,6 +34,8 @@ const create = async () => {
     },
   );
 
+  // Live WebSocket routes (marksheet progress) share the node:http server.
+  nest.useWebSocketAdapter(new WsAdapter(nest));
   nest.enableCors(corsOptions);
   nest.use(compression());
   nest.useBodyParser('json', { limit: '10mb' });

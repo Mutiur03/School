@@ -1,5 +1,5 @@
-import Bull from 'bull';
-import { ensureJobQueued } from '@/utils/bullQueue.js';
+import { RabbitQueue } from '@/utils/rabbitQueue.js';
+import { ensureJobQueued } from '@/utils/queueHelpers.js';
 
 // Per-student marksheet. `kind` is optional for backward compatibility with
 // jobs enqueued before bundles existed (absent kind => student).
@@ -50,29 +50,17 @@ export type SessionResultsJob = {
 export type MarksheetJob =
   StudentJob | BundleJob | SessionStudentJob | SessionYearJob | SessionResultsJob;
 
-export type MarksheetQueue = Bull.Queue<MarksheetJob>;
+export type MarksheetQueue = RabbitQueue<MarksheetJob>;
 
 /** Inject with `@Inject(MARKSHEET_QUEUE) private readonly queue: MarksheetQueue`. */
 export const MARKSHEET_QUEUE = Symbol('MARKSHEET_QUEUE');
 
 export const marksheetQueueProvider = {
   provide: MARKSHEET_QUEUE,
-  useFactory: (): MarksheetQueue =>
-    new Bull<MarksheetJob>('marksheetQueue', {
-      redis: {
-        host: process.env.REDIS_HOST || '127.0.0.1',
-        port: 6379,
-        db: Number(process.env.REDIS_DB) || 0,
-      },
-      settings: {
-        lockDuration: 5 * 60 * 1000,
-        stalledInterval: 60 * 1000,
-        maxStalledCount: 2,
-      },
-    }),
+  useFactory: (): MarksheetQueue => new RabbitQueue<MarksheetJob>('marksheetQueue'),
 };
 
-/** Closes the queue when the Nest app shuts down (`app.close()`), so specs and shutdown leave no open Redis handles. */
+/** Closes the RabbitMQ connection when Nest shuts down. */
 export const marksheetQueueCloser = {
   provide: Symbol('MARKSHEET_QUEUE_CLOSER'),
   inject: [MARKSHEET_QUEUE],
@@ -80,9 +68,8 @@ export const marksheetQueueCloser = {
 };
 
 /**
- * Re-queue after the current handler finishes. Same jobId cannot be added while
- * the job is still `active`; retries briefly so a completed/failed orphan or a
- * race with Bull's completion bookkeeping does not leave the DB row pending.
+ * Re-queue after the current handler finishes; the Redis metadata check avoids
+ * racing a currently active job with a duplicate publication.
  */
 export async function ensureJobQueuedAfterDefer(
   queue: MarksheetQueue,
@@ -106,7 +93,7 @@ export async function ensureJobQueuedAfterDefer(
       const added = await ensureJobQueued(queue, data, id, priority);
       if (added) return true;
     } catch {
-      // Retry — Redis/Bull races during job completion are transient.
+      // Redis/RabbitMQ races during job completion are transient.
     }
   }
   return false;

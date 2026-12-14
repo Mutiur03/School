@@ -21,7 +21,7 @@ export class AttendanceSheetQueryDto {
   @IsString()
   section!: string;
 
-  /** true = render in the request, false = Bull queue + poll; omitted = server default. */
+  /** true = render in the request, false = RabbitMQ queue + poll; omitted = server default. */
   @IsOptional()
   @Transform(({ value }) =>
     value === 'true' || value === '1' ? true : value === 'false' || value === '0' ? false : value,

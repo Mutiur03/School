@@ -4,11 +4,12 @@ import { MarksheetHashService } from './cache/marksheet-hash.service.js';
 import { MarksheetJobsService } from './jobs/marksheet-jobs.service.js';
 import { marksheetQueueCloser, marksheetQueueProvider } from './jobs/marksheet.queue.js';
 import { MarksheetWorker } from './jobs/marksheet.worker.js';
+import { MarksheetProgressGateway } from './progress/marksheet-progress.gateway.js';
 import { MarksheetsController } from './marksheets.controller.js';
 import { ClassSummaryService } from './pdf/class-summary.service.js';
 import { MarksheetRenderer } from './pdf/marksheet-renderer.js';
 
-/** Marksheet PDFs: renderer, R2 cache (hash + serve/invalidate), Bull jobs + worker. */
+/** Marksheet PDFs: renderer, R2 cache (hash + serve/invalidate), RabbitMQ jobs + worker. */
 @Module({
   controllers: [MarksheetsController],
   providers: [
@@ -19,6 +20,7 @@ import { MarksheetRenderer } from './pdf/marksheet-renderer.js';
     MarksheetCacheService,
     MarksheetJobsService,
     MarksheetWorker,
+    MarksheetProgressGateway,
     ClassSummaryService,
   ],
   exports: [MarksheetRenderer, MarksheetCacheService, MarksheetJobsService],

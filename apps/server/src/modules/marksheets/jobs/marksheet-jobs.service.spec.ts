@@ -15,7 +15,7 @@ jest.unstable_mockModule('@/config/prisma.js', () => ({ prisma: {} }));
 jest.unstable_mockModule('@/utils/logger.js', () => ({
   default: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
 }));
-jest.unstable_mockModule('@/utils/bullQueue.js', () => ({
+jest.unstable_mockModule('@/utils/queueHelpers.js', () => ({
   PRIORITY_BACKFILL: 2,
   PRIORITY_USER: 1,
   defaultJobOpts: (priority: number) => ({ priority }),
@@ -182,7 +182,7 @@ describe('processJob: student', () => {
     expect(db.marksheet_files.delete).toHaveBeenCalledWith({ where: fileWhere });
   });
 
-  it('marks failed and rethrows other errors so Bull retries', async () => {
+  it('marks failed and rethrows other errors so RabbitMQ retries', async () => {
     renderer.generateMarksheetPDF.mockRejectedValue(new Error('render crashed'));
     await expect(service.processJob(studentJob)).rejects.toThrow('render crashed');
     expect(db.marksheet_files.update).toHaveBeenCalledWith({

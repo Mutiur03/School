@@ -25,7 +25,7 @@ jest.unstable_mockModule('@/utils/logger.js', () => ({
   default: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
 }));
 const enqueueUserPriority = jest.fn<Fn>().mockResolvedValue(undefined);
-jest.unstable_mockModule('@/utils/bullQueue.js', () => ({
+jest.unstable_mockModule('@/utils/queueHelpers.js', () => ({
   PRIORITY_BACKFILL: 2,
   PRIORITY_USER: 1,
   defaultJobOpts: (priority: number) => ({ priority }),

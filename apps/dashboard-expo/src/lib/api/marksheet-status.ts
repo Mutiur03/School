@@ -145,3 +145,46 @@ export function genPanelView(s: MarksheetGenStatus) {
     stale,
   };
 }
+
+/** Subprotocol of the live socket; the access token is sent as the second protocol (server marksheet-progress.gateway.ts). */
+export const LIVE_PROTOCOL = 'live.v1';
+
+/** Live topic of one exam's marksheet generation (server MARKSHEET_TOPIC). */
+export const marksheetTopic = (examId: number) => `marksheet:${examId}`;
+
+/**
+ * ws(s) URL of the live progress socket. `tenantHost` is the dev `x-tenant-host` (browsers and RN
+ * can't send that header on a WebSocket). Null when there is no origin to build it from.
+ */
+export function liveUrl(
+  baseUrl: string,
+  tenantHost?: string | null,
+  origin?: string | null,
+): string | null {
+  const base = (baseUrl || origin || '').replace(/\/+$/, '');
+  if (!base) return null;
+  const wsBase = base.replace(/^http/, 'ws');
+  const query = tenantHost ? `?tenant=${encodeURIComponent(tenantHost)}` : '';
+  return `${wsBase}/api/live${query}`;
+}
+
+/**
+ * Fold a live push into the last full status. A push carries no stale list, so keep the last one
+ * and recount `done` from it. Once generation completes the hook refetches for a fresh list.
+ */
+export function applyLivePush(
+  prev: MarksheetGenStatus | undefined,
+  next: MarksheetGenStatus,
+): MarksheetGenStatus {
+  if (!prev) return next;
+  const stale = prev.bundles.stale;
+  return {
+    ...next,
+    bundles: {
+      ...next.bundles,
+      stale,
+      staleItems: prev.bundles.staleItems,
+      done: Math.max(0, next.bundles.ready - stale),
+    },
+  };
+}

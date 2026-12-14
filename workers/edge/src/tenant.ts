@@ -10,6 +10,7 @@ import {
   withCors,
 } from './auth-proxy.js';
 import { applyClientIp } from './client-ip.js';
+import { isWebSocketUpgrade } from './websocket.js';
 import { logRequest, now, requestId } from './log.js';
 
 const trimTrailingSlash = (value: string) => value.replace(/\/+$/, '');
@@ -253,6 +254,12 @@ export const handleTenant = async (request: Request, env: TenantEnv): Promise<Re
 
       if (!requestUrl.pathname.startsWith('/api')) {
         return finish(await forwardRequest(request, targetUrl, headers), 'uploads-proxy');
+      }
+
+      // WebSocket: pass the handshake through untouched, no CORS wrap (it would drop the socket).
+      if (isWebSocketUpgrade(request)) {
+        headers.delete('host');
+        return finish(await forwardRequest(request, targetUrl, headers), 'ws-proxy');
       }
 
       headers.delete('host');

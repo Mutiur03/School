@@ -10,7 +10,7 @@ import {
   defaultJobOpts,
   enqueueUserPriority,
   ensureJobQueued,
-} from '@/utils/bullQueue.js';
+} from '@/utils/queueHelpers.js';
 import { PRISMA } from '../../../common/prisma.module.js';
 import type { AccessUser } from '../access.js';
 import {
@@ -172,6 +172,21 @@ async function captureStudentSignatoryDetail(
   };
 }
 
+const tallyStatuses = (rows: { status: string; _count: { _all: number } }[]) => {
+  const out: any = {
+    pending: 0,
+    generating: 0,
+    ready: 0,
+    failed: 0,
+    skipped: 0,
+    stale: 0,
+    total: 0,
+    done: 0,
+  };
+  for (const g of rows) out[g.status] = g._count._all;
+  return out;
+};
+
 /** Queue side of the marksheet cache: enqueueing, the worker's job processors, recovery and status. */
 @Injectable()
 export class MarksheetJobsService {
@@ -256,13 +271,13 @@ export class MarksheetJobsService {
 
   /**
    * If students have marks but no cache row (or only failed), queue generation.
-   * Also re-queues pending/failed class bundles whose Bull jobs were lost
+   * Also re-queues pending/failed class bundles whose RabbitMQ jobs were lost
    * (stall, restart, jobId orphan). Called when the progress UI polls
    * generation-status so an empty DB still starts the worker without requiring
    * a re-publish.
    *
    * Heavy gap-fill (invalidate missing rows) is throttled. Lightweight orphan
-   * re-attach for DB `pending`/`failed` rows runs on every poll so a lost Bull
+   * re-attach for DB `pending`/`failed` rows runs on every poll so a lost RabbitMQ
    * job cannot sit pending for the full cooldown with generating=0.
    */
   private async ensureQueuedForExamIfDue(schoolId: number, examId: number): Promise<number> {
@@ -284,7 +299,7 @@ export class MarksheetJobsService {
     return !!exam && (exam.visible || isExamFrozen(exam.result_date));
   }
 
-  // ponytail: "active" = pending/generating row touched in the last 10 min (no Bull lookup);
+  // ponytail: "active" = pending/generating row touched in the last 10 min (no RabbitMQ lookup);
   // a job stalled longer than that drops off the UI until it is picked up again.
   private async hasRecentActivity(where: { school_id: number; exam_id: number }) {
     const recent = {
@@ -297,6 +312,35 @@ export class MarksheetJobsService {
       this.prisma.marksheet_bundles.findFirst({ where: recent, select: { id: true } }),
     ]);
     return !!(file || bundle);
+  }
+
+  /**
+   * Live per-status counts straight from the DB: the cheap part of the status (no hashing, no
+   * pins, no re-queue), so it is safe to run on every progress push. `stale` is not included.
+   */
+  async progressCounts(schoolId: number, examId: number) {
+    const where = { school_id: schoolId, exam_id: examId };
+    const [grouped, bundleGrouped, failedBundles] = await Promise.all([
+      this.prisma.marksheet_files.groupBy({ by: ['status'], where, _count: { _all: true } }),
+      this.prisma.marksheet_bundles.groupBy({ by: ['status'], where, _count: { _all: true } }),
+      this.prisma.marksheet_bundles.findMany({
+        where: { ...where, status: 'failed' },
+        select: { class: true, section: true, error: true },
+        orderBy: [{ class: 'asc' }, { section: 'asc' }],
+      }),
+    ]);
+    const students = tallyStatuses(grouped);
+    students.total = students.ready + students.pending + students.generating + students.failed;
+    students.done = students.ready;
+    const bundles = tallyStatuses(bundleGrouped);
+    bundles.total = bundles.ready + bundles.pending + bundles.generating + bundles.failed;
+    bundles.done = bundles.ready;
+    bundles.failedItems = failedBundles.map((b) => ({
+      class: b.class,
+      section: b.section,
+      error: b.error,
+    }));
+    return { students, bundles };
   }
 
   /** Status breakdown for an exam, for admin progress UI. Published: also re-queues lost jobs. */
@@ -320,55 +364,18 @@ export class MarksheetJobsService {
     }
     // Legacy `skipped` file rows are excluded from total below; no cleanup write on this GET.
 
-    const [grouped, bundleGrouped] = await Promise.all([
-      this.prisma.marksheet_files.groupBy({ by: ['status'], where, _count: { _all: true } }),
-      this.prisma.marksheet_bundles.groupBy({ by: ['status'], where, _count: { _all: true } }),
-    ]);
-    const tally = (rows: typeof grouped) => {
-      const out: any = {
-        pending: 0,
-        generating: 0,
-        ready: 0,
-        failed: 0,
-        skipped: 0,
-        stale: 0,
-        total: 0,
-        done: 0,
-      };
-      for (const g of rows) {
-        out[g.status] = g._count._all;
-      }
-      return out;
-    };
-    const rawStudents = tally(grouped);
-    const students = {
-      ...rawStudents,
-      total: rawStudents.ready + rawStudents.pending + rawStudents.generating + rawStudents.failed,
-      done: rawStudents.ready,
-    };
-    const bundles = tally(bundleGrouped);
-    bundles.total = bundles.ready + bundles.pending + bundles.generating + bundles.failed;
+    const { students, bundles } = await this.progressCounts(schoolId, examId);
     const staleBundles = await this.listStaleBundles(schoolId, examId);
-    const failedBundles = await this.prisma.marksheet_bundles.findMany({
-      where: { ...where, status: 'failed' },
-      select: { class: true, section: true, error: true },
-      orderBy: [{ class: 'asc' }, { section: 'asc' }],
-    });
     bundles.stale = staleBundles.length;
     bundles.staleItems = staleBundles;
-    bundles.failedItems = failedBundles.map((b) => ({
-      class: b.class,
-      section: b.section,
-      error: b.error,
-    }));
     bundles.done = Math.max(0, bundles.ready - staleBundles.length);
     return { ...students, bundles };
   }
 
   /** Queue entrypoint: dispatch to the student, bundle, or session processor. */
-  async processJob(job: MarksheetJob): Promise<void> {
+  async processJob(job: MarksheetJob, redelivered = false): Promise<void> {
     if (job.kind === 'bundle') {
-      return this.processBundleJob(job);
+      return this.processBundleJob(job, redelivered);
     }
     if (job.kind === 'session-student') {
       return this.processSessionJob(job, job.studentId);
@@ -379,7 +386,7 @@ export class MarksheetJobsService {
     if (job.kind === 'session-results') {
       return this.processResultsJob(job);
     }
-    return this.processStudentJob(job);
+    return this.processStudentJob(job, redelivered);
   }
 
   /**
@@ -575,7 +582,7 @@ export class MarksheetJobsService {
     };
   }
 
-  /** Re-attach Bull jobs for DB pending/failed rows only (no gap-fill invalidate). */
+  /** Re-attach RabbitMQ jobs for DB pending/failed rows only (no gap-fill invalidate). */
   private async requeueOrphanedPendingForExam(schoolId: number, examId: number): Promise<number> {
     const queued =
       (await this.requeuePendingStudents(schoolId, examId)) +
@@ -634,7 +641,7 @@ export class MarksheetJobsService {
       });
     }
 
-    // Pending rows whose Bull job was lost (stall / restart) never leave pending
+    // Pending rows whose RabbitMQ job was lost (stall / restart) never leave pending
     // unless we re-add them — invalidate() skips status===pending.
     queued += await this.requeuePendingStudents(schoolId, examId, studentIds);
     queued += await this.ensureBundlesQueuedForExam(schoolId, examId);
@@ -670,7 +677,7 @@ export class MarksheetJobsService {
 
   /**
    * Re-queue class bundles stuck in pending/failed (or orphaned generating)
-   * when their Bull job is missing — otherwise status stays pending forever.
+   * when their RabbitMQ job is missing — otherwise status stays pending forever.
    */
   private async ensureBundlesQueuedForExam(schoolId: number, examId: number): Promise<number> {
     // Orphaned generating: worker died after claim, job gone from Redis.
@@ -857,7 +864,7 @@ export class MarksheetJobsService {
   }
 
   /**
-   * Re-enqueue after the current Bull job finishes. Uses ensureJobQueuedAfterDefer
+   * Re-enqueue after the current RabbitMQ job finishes. Uses ensureJobQueuedAfterDefer
    * so a same-jobId race or completed/failed orphan cannot leave the DB row
    * pending with nothing in Redis.
    */
@@ -943,18 +950,21 @@ export class MarksheetJobsService {
    * RLS context itself from the job's schoolId (RLS is the backup to the
    * explicit school_id filters).
    */
-  private async processStudentJob(job: StudentJob): Promise<void> {
+  private async processStudentJob(job: StudentJob, redelivered = false): Promise<void> {
     const { studentId, examId, examName, year, schoolId } = job;
     const t0 = Date.now();
     await runWithRlsContext(workerRls(schoolId), async () => {
-      // Atomic claim: only the worker that transitions pending/failed ->
-      // generating proceeds. Concurrent duplicates see count 0 and bail.
+      const claimableStatuses = redelivered
+        ? ['pending', 'failed', 'generating']
+        : ['pending', 'failed'];
+      // Atomic claim: normal deliveries only claim pending/failed rows. A
+      // redelivery may reclaim generating after RabbitMQ lost the old consumer.
       const claim = await this.prisma.marksheet_files.updateMany({
         where: {
           school_id: schoolId,
           student_id: studentId,
           exam_id: examId,
-          status: { in: ['pending', 'failed'] },
+          status: { in: claimableStatuses },
         },
         data: { status: 'generating', attempts: { increment: 1 } },
       });
@@ -1150,7 +1160,7 @@ export class MarksheetJobsService {
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         // A student with no real marks isn't a failure — it's nothing to
-        // render. Mark terminal so Bull doesn't retry it.
+        // render. Mark terminal so RabbitMQ doesn't retry it.
         if (message.includes('No marks found')) {
           await this.prisma.marksheet_files.delete({ where: whereStudent }).catch(() => {});
           logger.info('[marksheet] job(student): SKIPPED (no marks)', { studentId, examId });
@@ -1160,7 +1170,7 @@ export class MarksheetJobsService {
           .update({ where: whereStudent, data: { status: 'failed', error: message } })
           .catch(() => {});
         logger.error('[marksheet] job(student): FAILED', { studentId, examId, error: message });
-        throw err; // let Bull retry per job attempts
+        throw err; // let RabbitMQ retry per job attempts
       }
     });
   }
@@ -1348,19 +1358,22 @@ export class MarksheetJobsService {
     );
   }
 
-  private async processBundleJob(job: BundleJob): Promise<void> {
+  private async processBundleJob(job: BundleJob, redelivered = false): Promise<void> {
     const { examId, examName, year, class: cls, schoolId } = job;
     const bundleSection = bundleSectionKey(job.bundleSection);
     const t0 = Date.now();
     const logCtx = { examId, class: cls, section: bundleSection };
     await runWithRlsContext(workerRls(schoolId), async () => {
+      const claimableStatuses = redelivered
+        ? ['pending', 'failed', 'generating']
+        : ['pending', 'failed'];
       const claim = await this.prisma.marksheet_bundles.updateMany({
         where: {
           school_id: schoolId,
           exam_id: examId,
           class: cls,
           section: bundleSection,
-          status: { in: ['pending', 'failed'] },
+          status: { in: claimableStatuses },
         },
         data: { status: 'generating', attempts: { increment: 1 } },
       });
