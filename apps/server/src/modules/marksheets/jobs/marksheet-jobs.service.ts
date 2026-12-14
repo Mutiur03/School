@@ -936,13 +936,13 @@ export class MarksheetJobsService {
     bundleSection: string,
     hashAtStart: string,
   ): Promise<boolean> {
-    const [hashAtEnd, row] = await Promise.all([
-      this.hash.computeBundleHash(schoolId, examId, cls, year, bundleSection),
-      this.prisma.marksheet_bundles.findUnique({
-        where: marksheetBundleWhere(schoolId, examId, cls, bundleSection),
-        select: { status: true },
-      }),
-    ]);
+    // Sequential: the hash runs in an RLS transaction, and a query issued alongside it in the
+    // same request context would skip the RLS settings.
+    const hashAtEnd = await this.hash.computeBundleHash(schoolId, examId, cls, year, bundleSection);
+    const row = await this.prisma.marksheet_bundles.findUnique({
+      where: marksheetBundleWhere(schoolId, examId, cls, bundleSection),
+      select: { status: true },
+    });
     return hashAtEnd !== hashAtStart || row?.status !== 'generating';
   }
 

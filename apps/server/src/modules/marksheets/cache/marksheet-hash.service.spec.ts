@@ -9,7 +9,11 @@ jest.unstable_mockModule('@/config/r2.js', () => ({
   headObjectEtag: jest.fn<Fn>().mockResolvedValue('etag'),
   headObjectModified: jest.fn<Fn>().mockResolvedValue(new Date()),
 }));
-jest.unstable_mockModule('@/config/prisma.js', () => ({ prisma: {} }));
+// rlsTransaction runs the callback on the fake db (no real transaction).
+jest.unstable_mockModule('@/config/prisma.js', () => ({
+  prisma: {},
+  rlsTransaction: (fn: (tx: unknown) => Promise<unknown>) => fn(db),
+}));
 const { MarksheetHashService } = await import('./marksheet-hash.service.js');
 
 const S = 7;
