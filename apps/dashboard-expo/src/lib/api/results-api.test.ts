@@ -199,10 +199,9 @@ describe('marks client', () => {
     const api = createMarksApi(h.client);
     await api.studentPdf({ studentId: 8, year: 2026, exam: 'Final' });
     await api.summaryPdf({ cls: 9, year: 2026, exam: 'Final', section: 'B' });
-    assert.equal(
-      await api.bundleUrl({ cls: 9, year: 2026, exam: 'Final' }),
-      'https://cdn.test/b.pdf',
-    );
+    assert.deepEqual(await api.bundle({ cls: 9, year: 2026, exam: 'Final' }), {
+      url: 'https://cdn.test/b.pdf',
+    });
     assert.equal(url(h.calls[0]!).pathname, '/api/marksheets/students/8');
     assert.equal(url(h.calls[1]!).pathname, '/api/marksheets/classes/9/summary');
     assert.equal(url(h.calls[1]!).searchParams.get('section'), 'B');
@@ -212,7 +211,7 @@ describe('marks client', () => {
   it('rejects a bundle response without an http(s) URL', async () => {
     const h = harness(() => nest({ url: 'javascript:alert(1)' }));
     await assert.rejects(
-      createMarksApi(h.client).bundleUrl({ cls: 9, year: 2026, exam: 'F' }),
+      createMarksApi(h.client).bundle({ cls: 9, year: 2026, exam: 'F' }),
       ApiError,
     );
   });

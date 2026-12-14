@@ -44,6 +44,7 @@ const model = () => ({
   updateMany: jest.fn<Fn>().mockResolvedValue({ count: 0 }),
   createMany: jest.fn<Fn>().mockResolvedValue({ count: 0 }),
   deleteMany: jest.fn<Fn>().mockResolvedValue({ count: 0 }),
+  count: jest.fn<Fn>().mockResolvedValue(0),
 });
 const MODELS = [
   'exams',
@@ -84,6 +85,10 @@ beforeEach(() => {
     queue as any,
     hash as any,
     renderer as any,
+    {
+      requestBundle: jest.fn(async () => ({ id: 1, created: true })),
+      discardRequest: jest.fn(),
+    } as any,
   );
 });
 
@@ -174,6 +179,43 @@ describe('serveBundle', () => {
         },
       }),
     );
+  });
+
+  /** n students with marks in class 6 section A, none of them ready yet. */
+  const pendingStudents = (n: number) => {
+    const ids = Array.from({ length: n }, (_, i) => i + 1);
+    db.student_enrollments.findMany.mockResolvedValue(
+      ids.map((id) => ({ id, student_id: 100 + id })) as any,
+    );
+    db.marks.findMany.mockResolvedValue(ids.map((id) => ({ enrollment_id: id })) as any);
+    db.marksheet_files.count.mockResolvedValue(0);
+  };
+
+  it('more than 3 students to render: queues, returns 202 data with a notification id, no wait', async () => {
+    pendingStudents(4);
+    const out = await service.serveBundle(S, 2026, 6, 'Half Yearly', teacher('A'));
+    expect(out).toEqual({ queued: true, notificationId: 1 });
+    expect(db.marksheet_bundles.upsert).toHaveBeenCalledTimes(1);
+    expect((service as any).notifications.requestBundle).toHaveBeenCalledWith(
+      S,
+      teacher('A'),
+      expect.objectContaining({ examId: 9, cls: 6, section: 'A', year: 2026 }),
+    );
+    expect((service as any).notifications.discardRequest).not.toHaveBeenCalled();
+  });
+
+  it('3 or fewer to render: waits briefly and returns the PDF; the request is discarded', async () => {
+    pendingStudents(3);
+    hash.isBundleCacheFresh.mockResolvedValueOnce(false).mockResolvedValue(true);
+    db.marksheet_bundles.findUnique.mockResolvedValue({
+      status: 'ready',
+      error: null,
+      r2_key: 'b.pdf',
+      input_hash: 'abcdef0123456789zz',
+    });
+    const out = await service.serveBundle(S, 2026, 6, 'Half Yearly', teacher('A'));
+    expect(out).toEqual({ url: 'https://cdn.test/key.pdf?v=abcdef0123456789' });
+    expect((service as any).notifications.discardRequest).toHaveBeenCalledWith(1);
   });
 });
 

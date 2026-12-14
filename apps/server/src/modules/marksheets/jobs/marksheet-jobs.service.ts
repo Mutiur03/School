@@ -26,6 +26,7 @@ import {
 import { MarksheetCacheService } from '../cache/marksheet-cache.service.js';
 import { MarksheetHashService } from '../cache/marksheet-hash.service.js';
 import { MarksheetRenderer } from '../pdf/marksheet-renderer.js';
+import { NotificationsService } from '../../notifications/notifications.service.js';
 import { mergeMarksheetPdfs } from './marksheet-bundle-merge.js';
 import {
   MARKSHEET_QUEUE,
@@ -198,6 +199,7 @@ export class MarksheetJobsService {
     private readonly hash: MarksheetHashService,
     private readonly cache: MarksheetCacheService,
     private readonly renderer: MarksheetRenderer,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /**
@@ -1358,6 +1360,23 @@ export class MarksheetJobsService {
     );
   }
 
+  /** A notification problem must never fail the bundle job itself. */
+  private async settleBundleSafely(
+    schoolId: number,
+    examId: number,
+    cls: number,
+    section: string,
+    outcome: { status: 'ready' | 'failed'; error?: string | null },
+  ): Promise<void> {
+    await this.notifications.settleBundle(schoolId, examId, cls, section, outcome).catch((e) =>
+      logger.warn('[marksheet] notification settle failed', {
+        examId,
+        class: cls,
+        error: String(e),
+      }),
+    );
+  }
+
   private async processBundleJob(job: BundleJob, redelivered = false): Promise<void> {
     const { examId, examName, year, class: cls, schoolId } = job;
     const bundleSection = bundleSectionKey(job.bundleSection);
@@ -1693,6 +1712,7 @@ export class MarksheetJobsService {
           mergeMs,
           ms: Date.now() - t0,
         });
+        await this.settleBundleSafely(schoolId, examId, cls, bundleSection, { status: 'ready' });
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         const isEmpty = isEmptyBundleError(message);
@@ -1707,9 +1727,23 @@ export class MarksheetJobsService {
             ...logCtx,
             reason: message,
           });
+          await this.settleBundleSafely(schoolId, examId, cls, bundleSection, {
+            status: 'failed',
+            error: 'No students with marks in this class.',
+          });
           return;
         }
         logger.error('[marksheet] job(bundle): FAILED', { ...logCtx, error: message });
+        // Only the last automatic attempt settles the request; earlier ones are retried.
+        const row = await this.prisma.marksheet_bundles
+          .findUnique({ where: whereKey, select: { attempts: true } })
+          .catch(() => null);
+        if ((row?.attempts ?? 0) >= MAX_BUNDLE_ATTEMPTS) {
+          await this.settleBundleSafely(schoolId, examId, cls, bundleSection, {
+            status: 'failed',
+            error: message,
+          });
+        }
         throw err;
       }
     });

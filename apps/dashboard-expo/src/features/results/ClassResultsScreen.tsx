@@ -173,12 +173,17 @@ export function ClassResultsScreen() {
       ),
     );
   const bundle = () =>
-    run('bundle', () =>
-      openRemote(
-        () => marks.bundleUrl({ cls: cls!, year, exam, section: section || undefined }),
+    run('bundle', async () => {
+      const r = await marks.bundle({ cls: cls!, year, exam, section: section || undefined });
+      if ('queued' in r) {
+        toast.success("Preparing the marksheets. We'll notify you here when they're ready.");
+        return 'opened';
+      }
+      return openRemote(
+        async () => r.url,
         pdfFileName([`class-${cls}${section}`, 'marksheets', exam, year]),
-      ),
-    );
+      );
+    });
 
   const summary = unassigned
     ? 'You have no class assigned this year.'

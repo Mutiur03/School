@@ -271,12 +271,23 @@ export function createMarksApi(client: ApiClient) {
         await client.get<unknown>(marksheetStatusPath(examId), { signal }),
       );
     },
-    /** URL of the cached class (or section) bundle PDF. */
-    async bundleUrl(p: { cls: number; year: number; exam: string; section?: string }) {
+    /**
+     * Class (or section) bundle PDF. `{ url }` when it is ready soon (200); `{ queued }` (202) when
+     * it is still being made: the in-app notification tells the user when it is done.
+     */
+    async bundle(p: {
+      cls: number;
+      year: number;
+      exam: string;
+      section?: string;
+    }): Promise<BundleResult> {
       const data = await client.get<unknown>(MARKS_PATHS.bundle(p.cls), {
         query: { year: p.year, exam: p.exam, ...(p.section ? { section: p.section } : {}) },
         timeoutMs: 130_000,
       });
+      if (isObj(data) && data.queued === true) {
+        return { queued: true, notificationId: num(data.notificationId) };
+      }
       const url = isObj(data) && typeof data.url === 'string' ? data.url : '';
       if (!/^https?:\/\//.test(url)) {
         throw new ApiError({
@@ -285,9 +296,11 @@ export function createMarksApi(client: ApiClient) {
           path: MARKS_PATHS.bundle(p.cls),
         });
       }
-      return url;
+      return { url };
     },
   };
 }
 
 export type MarksApi = ReturnType<typeof createMarksApi>;
+
+export type BundleResult = { url: string } | { queued: true; notificationId: number };

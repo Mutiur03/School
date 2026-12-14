@@ -20,6 +20,11 @@ import { REDIS } from '../../../common/redis.module.js';
 import { TenantResolver } from '../../../common/tenant.resolver.js';
 import { MarksheetJobsService } from '../jobs/marksheet-jobs.service.js';
 import {
+  NOTIFICATIONS_CHANNEL,
+  type NotificationsChangedMessage,
+} from '../../notifications/notifications.channel.js';
+import { NotificationsService } from '../../notifications/notifications.service.js';
+import {
   MARKSHEET_PROGRESS_CHANNEL,
   type MarksheetProgressMessage,
 } from './marksheet-progress.channel.js';
@@ -38,10 +43,16 @@ const PROTOCOL = 'live.v1';
  * To add live data, add a topic pattern here and a case in `frame()`.
  */
 const MARKSHEET_TOPIC = /^marksheet:(\d+)$/;
+/** The caller's own notifications (per user, not per school). */
+const NOTIFICATIONS_TOPIC = 'notifications';
 
-const roomKey = (schoolId: number, topic: string) => `${schoolId}|${topic}`;
+type Who = { schoolId: number; role: string; id: number };
+type Session = { ready: Promise<Who | null>; who: Who | null; rooms: Set<string> };
 
-type Session = { ready: Promise<number | null>; schoolId: number | null; rooms: Set<string> };
+const schoolRoom = (schoolId: number, topic: string) => `${schoolId}|${topic}`;
+const userRoom = (who: Who) => `${who.schoolId}|${NOTIFICATIONS_TOPIC}|${who.role}:${who.id}`;
+const roomFor = (who: Who, topic: string) =>
+  topic === NOTIFICATIONS_TOPIC ? userRoom(who) : schoolRoom(who.schoolId, topic);
 
 /**
  * Live data over one socket per client. `new WebSocket(url, ['live.v1', <access JWT>])`, plus
@@ -68,14 +79,17 @@ export class MarksheetProgressGateway
     @Inject(REDIS) private readonly redis: Redis,
     private readonly tenants: TenantResolver,
     private readonly jobs: MarksheetJobsService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   onModuleInit(): void {
     // Separate connection: a subscribed ioredis client cannot run normal commands.
     this.subscriber = this.redis.duplicate();
-    this.subscriber.on('message', (_channel, raw) => this.onSignal(raw));
+    this.subscriber.on('message', (channel, raw) =>
+      channel === NOTIFICATIONS_CHANNEL ? this.onNotify(raw) : this.onSignal(raw),
+    );
     this.subscriber
-      .subscribe(MARKSHEET_PROGRESS_CHANNEL)
+      .subscribe(MARKSHEET_PROGRESS_CHANNEL, NOTIFICATIONS_CHANNEL)
       .catch((e) => logger.warn('Marksheet progress subscribe failed', { error: String(e) }));
     this.heartbeat = setInterval(() => {
       for (const c of this.clients) if (c.readyState === WebSocket.OPEN) c.send('{"event":"ping"}');
@@ -92,11 +106,11 @@ export class MarksheetProgressGateway
 
   handleConnection(client: WebSocket, req: IncomingMessage): void {
     this.clients.add(client);
-    const ready = this.authenticate(req).then((schoolId) => {
-      if (schoolId === null) client.close(UNAUTHORIZED, 'Unauthorized');
-      return schoolId;
+    const ready = this.authenticate(req).then((who) => {
+      if (who === null) client.close(UNAUTHORIZED, 'Unauthorized');
+      return who;
     });
-    this.sessions.set(client, { ready, schoolId: null, rooms: new Set() });
+    this.sessions.set(client, { ready, who: null, rooms: new Set() });
   }
 
   handleDisconnect(client: WebSocket): void {
@@ -114,8 +128,8 @@ export class MarksheetProgressGateway
   ): void {
     const session = this.sessions.get(client);
     const topic = parseTopic(body);
-    if (!session || !topic || session.schoolId === null) return;
-    const key = roomKey(session.schoolId, topic);
+    if (!session || !topic || !session.who) return;
+    const key = roomFor(session.who, topic);
     if (!session.rooms.delete(key)) return;
     this.leave(key, client);
   }
@@ -128,17 +142,37 @@ export class MarksheetProgressGateway
     const session = this.sessions.get(client);
     const topic = parseTopic(body);
     if (!session || !topic) return;
-    const schoolId = await session.ready;
-    if (schoolId === null || client.readyState !== WebSocket.OPEN) return;
+    const who = await session.ready;
+    if (who === null || client.readyState !== WebSocket.OPEN) return;
 
-    const key = roomKey(schoolId, topic);
+    const key = roomFor(who, topic);
     let set = this.rooms.get(key);
     if (!set) this.rooms.set(key, (set = new Set()));
     set.add(client);
-    session.schoolId = schoolId;
+    session.who = who;
     session.rooms.add(key);
 
-    this.sendTo(client, await this.frame(schoolId, topic));
+    this.sendTo(client, await this.frame(who, topic));
+  }
+
+  /** Redis: a notification settled. Push each affected user's open sockets a fresh snapshot. */
+  private onNotify(raw: string): void {
+    let msg: NotificationsChangedMessage;
+    try {
+      msg = JSON.parse(raw);
+    } catch {
+      return;
+    }
+    for (const u of msg.users) {
+      const who = { schoolId: msg.schoolId, role: u.role, id: u.id };
+      const sockets = this.rooms.get(userRoom(who));
+      if (!sockets?.size) continue;
+      void this.frame(who, NOTIFICATIONS_TOPIC)
+        .then((frame) => {
+          for (const s of sockets) this.sendTo(s, frame);
+        })
+        .catch((e) => logger.warn('Notification push failed', { error: String(e) }));
+    }
   }
 
   /** Redis signal: schedule one trailing re-read per topic. Nothing is read when nobody watches. */
@@ -150,7 +184,7 @@ export class MarksheetProgressGateway
       return;
     }
     const topic = `marksheet:${msg.examId}`;
-    const key = roomKey(msg.schoolId, topic);
+    const key = schoolRoom(msg.schoolId, topic);
     if (!this.rooms.get(key)?.size || this.timers.has(key)) return;
     this.timers.set(
       key,
@@ -162,10 +196,10 @@ export class MarksheetProgressGateway
   }
 
   private async push(schoolId: number, topic: string): Promise<void> {
-    const sockets = this.rooms.get(roomKey(schoolId, topic));
+    const sockets = this.rooms.get(schoolRoom(schoolId, topic));
     if (!sockets?.size) return;
     try {
-      const frame = await this.frame(schoolId, topic);
+      const frame = await this.frame({ schoolId, role: '', id: 0 }, topic);
       for (const s of sockets) this.sendTo(s, frame);
     } catch (e) {
       logger.warn('Live push failed', { topic, error: String(e) });
@@ -173,7 +207,14 @@ export class MarksheetProgressGateway
   }
 
   /** The current state of one topic, as the frame the client applies. */
-  private async frame(schoolId: number, topic: string): Promise<string> {
+  private async frame(who: Who, topic: string): Promise<string> {
+    const { schoolId } = who;
+    if (topic === NOTIFICATIONS_TOPIC) {
+      const data = await runWithRlsContext({ schoolId, isSuperAdmin: false }, () =>
+        this.notifications.snapshot(schoolId, { id: who.id, role: who.role }),
+      );
+      return JSON.stringify({ event: 'notifications', data: { topic, ...data } });
+    }
     const examId = Number(MARKSHEET_TOPIC.exec(topic)?.[1]);
     const counts = await runWithRlsContext({ schoolId, isSuperAdmin: false }, () =>
       this.jobs.progressCounts(schoolId, examId),
@@ -196,7 +237,7 @@ export class MarksheetProgressGateway
   }
 
   /** Token from the subprotocol list. Tenant from the host (or `?tenant`, dev only); must match the token's school. */
-  private async authenticate(req: IncomingMessage): Promise<number | null> {
+  private async authenticate(req: IncomingMessage): Promise<Who | null> {
     try {
       const offered = String(req.headers['sec-websocket-protocol'] ?? '')
         .split(',')
@@ -216,7 +257,7 @@ export class MarksheetProgressGateway
       const access = await runWithRlsContext({ schoolId, isSuperAdmin: false }, () =>
         BillingService.getAccessForSchool(schoolId),
       );
-      return access.is_locked ? null : schoolId;
+      return access.is_locked ? null : { schoolId, role: claims.role, id: claims.id };
     } catch {
       return null;
     }
@@ -224,5 +265,6 @@ export class MarksheetProgressGateway
 }
 
 function parseTopic(body: { topic?: unknown } | undefined): string | null {
-  return typeof body?.topic === 'string' && MARKSHEET_TOPIC.test(body.topic) ? body.topic : null;
+  const t = body?.topic;
+  return typeof t === 'string' && (t === NOTIFICATIONS_TOPIC || MARKSHEET_TOPIC.test(t)) ? t : null;
 }

@@ -23,10 +23,13 @@ function setup() {
     redis,
     {} as TenantResolver,
     jobs as unknown as MarksheetJobsService,
+    { snapshot: jest.fn(async () => ({ items: [], unread: 0 })) } as any,
   );
   gw.onModuleInit();
   // Auth is covered by its own path; here the socket is already bound to SCHOOL.
-  jest.spyOn(gw as any, 'authenticate').mockResolvedValue(SCHOOL);
+  jest
+    .spyOn(gw as any, 'authenticate')
+    .mockResolvedValue({ schoolId: SCHOOL, role: 'admin', id: 1 });
   const client = { readyState: WebSocket.OPEN, send: jest.fn(), close: jest.fn() };
   const signal = () =>
     onMessage('marksheet:progress', JSON.stringify({ schoolId: SCHOOL, examId: EXAM }));

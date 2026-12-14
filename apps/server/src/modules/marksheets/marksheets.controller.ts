@@ -1,4 +1,14 @@
-import { Controller, Get, Header, Param, ParseIntPipe, Query, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Header,
+  Param,
+  ParseIntPipe,
+  Query,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
+import type { NodeResponse as Response } from '@nestjs/platform-node';
 import { Auth } from '../../common/auth.guard.js';
 import { CurrentUser } from '../../common/current-user.decorator.js';
 import type { AuthUser } from '../../common/current-user.decorator.js';
@@ -61,16 +71,22 @@ export class MarksheetsController {
     return pdfFile(buffer, `all_marksheets_${q.year}.pdf`);
   }
 
-  /** Whole-class (or section) bundle: JSON `{ url }` of the cached PDF. */
+  /**
+   * Whole-class (or section) bundle. 200 `{ url }` of the cached PDF when it is ready soon; otherwise
+   * 202 `{ queued: true, notificationId }` and the caller is notified when it is done.
+   */
   @Get('classes/:class/bundle')
   @UseGuards(Auth('admin', 'teacher'))
-  findBundle(
+  async findBundle(
     @SchoolId() schoolId: number,
     @Param('class', ParseIntPipe) cls: number,
     @Query() q: SectionExamQueryDto,
     @CurrentUser() user: AuthUser,
+    @Res({ passthrough: true }) res: Response,
   ) {
-    return this.cache.serveBundle(schoolId, q.year, cls, q.exam, user, q.section);
+    const served = await this.cache.serveBundle(schoolId, q.year, cls, q.exam, user, q.section);
+    if ('queued' in served) res.status(202);
+    return served;
   }
 
   @Get('classes/:class/summary')

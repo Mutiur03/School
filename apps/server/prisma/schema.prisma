@@ -107,6 +107,7 @@ model School {
   access_codes             school_access_codes[]
   auth_sessions            auth_sessions[]
   app_devices              app_devices[]
+  notifications            notifications[]
   app_active_days          app_active_days[]
   app_active_hours         app_active_hours[]
 
@@ -1856,4 +1857,27 @@ model app_active_days {
 
   @@id([day, user_role, user_id, client])
   @@index([school_id, day])
+}
+
+/// In-app notifications for admins and teachers. v1: a class/section bundle request, settled by the worker.
+model notifications {
+  id          Int       @id @default(autoincrement())
+  user_role   String    @db.VarChar(16)
+  user_id     Int
+  type        String    @db.VarChar(32)
+  status      String    @default("pending") @db.VarChar(16) // pending | ready | failed
+  exam_id     Int
+  exam_name   String    @db.VarChar(100)
+  year        Int
+  class       Int
+  section     String    @default("ALL") @db.VarChar(20)
+  error       String?
+  read_at     DateTime?
+  created_at  DateTime  @default(now())
+  updated_at  DateTime  @updatedAt
+  school_id   Int       @default(dbgenerated("app.current_school_id()"))
+  school      School    @relation(fields: [school_id], references: [id], onDelete: Cascade)
+
+  @@index([school_id, user_role, user_id, read_at])
+  @@index([school_id, exam_id, class, section, status])
 }

@@ -13,6 +13,7 @@ export * from './dashboard';
 export * from './uploads';
 export * from './teachers';
 export * from './holidays';
+export * from './notifications';
 export * from './notices';
 export * from './events';
 export * from './subjects';

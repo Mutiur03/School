@@ -28,6 +28,12 @@ export interface LiveHandler {
 export interface LiveHubOptions {
   url: () => string | null;
   token: () => string | null;
+  /**
+   * Refresh the access token. Called once after a 4401 (the token expired while the socket was
+   * down; nothing refreshes it on a timer). Resolves true when a new token is ready to reconnect
+   * with, false when the session has ended.
+   */
+  refresh?: () => Promise<boolean>;
   /** Subprotocol the server expects; the access token is sent as the second one. */
   protocol: string;
   createSocket: (url: string, protocols: string[]) => LiveSocket;
@@ -55,6 +61,8 @@ export function createLiveHub(opts: LiveHubOptions) {
   let retryTimer: unknown;
   let idleTimer: unknown;
   let openedAt = 0;
+  // One refresh-and-reconnect per run of 4401s: a fresh token that is still refused is final.
+  let authRetried = false;
   // ponytail: dev-only trace to tell server close, our unmount and a Metro reload apart.
   const trace = (msg: string, data: object) => {
     if (typeof __DEV__ !== 'undefined' && __DEV__) console.log(`[live] ${msg}`, data);
@@ -108,6 +116,7 @@ export function createLiveHub(opts: LiveHubOptions) {
       if (socket !== s) return;
       open = true;
       openedAt = Date.now();
+      authRetried = false;
       trace('open', { topics: topics.size });
       for (const topic of topics.keys()) s.send(frame('subscribe', topic));
       touch();
@@ -141,9 +150,21 @@ export function createLiveHub(opts: LiveHubOptions) {
         topics: topics.size,
       });
       notify(false);
-      // Server accepts the upgrade, then refuses auth/lock with 4401: retrying that is a loop.
+      // Server accepts the upgrade, then refuses auth/lock with 4401. With a refresh hook, renew
+      // the token and reconnect once; otherwise retrying the same token is a loop.
       if (e.code === 4401) {
-        dead = true;
+        if (!opts.refresh || authRetried) {
+          dead = true;
+          return;
+        }
+        authRetried = true;
+        opts.refresh().then(
+          (ok) => {
+            if (!ok) dead = true;
+            else if (!dead && topics.size > 0 && !socket) connect();
+          },
+          () => retryLater(),
+        );
         return;
       }
       retryLater();
