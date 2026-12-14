@@ -13,7 +13,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { setPdfNoticeSink } from '@/lib/files/pdf-notice';
 import { cn } from '@/lib/utils';
@@ -24,13 +24,19 @@ import { Text } from './Text';
 import { tw } from '@/theme/tokens';
 
 type Kind = 'success' | 'error';
+/** Optional one-tap follow-up on a toast (e.g. "Download"). Tapping it also dismisses the toast. */
+export interface ToastAction {
+  label: string;
+  onPress: () => void;
+}
 interface ToastItem {
   id: number;
   kind: Kind;
   message: string;
+  action?: ToastAction;
 }
 export interface ToastApi {
-  success: (message: string) => void;
+  success: (message: string, action?: ToastAction) => void;
   error: (message: string) => void;
 }
 
@@ -43,13 +49,19 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const { shadows } = useTheme();
 
-  const push = useCallback((kind: Kind, message: string) => {
+  const push = useCallback((kind: Kind, message: string, action?: ToastAction) => {
     const id = nextId.current++;
-    setItems((prev) => [...prev.slice(-2), { id, kind, message }]);
+    setItems((prev) => [...prev.slice(-2), { id, kind, message, action }]);
     setTimeout(() => setItems((prev) => prev.filter((t) => t.id !== id)), DURATION_MS);
   }, []);
+  const dismiss = useCallback((id: number) => {
+    setItems((prev) => prev.filter((t) => t.id !== id));
+  }, []);
   const api = useMemo<ToastApi>(
-    () => ({ success: (m) => push('success', m), error: (m) => push('error', m) }),
+    () => ({
+      success: (m, action) => push('success', m, action),
+      error: (m) => push('error', m),
+    }),
     [push],
   );
   // The central PDF helper's notices (e.g. no PDF viewer installed) show as toasts.
@@ -85,6 +97,23 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             <Text size="sm" className="shrink">
               {t.message}
             </Text>
+            {t.action ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t.action.label}
+                testID={`toast-action-${t.id}`}
+                hitSlop={8}
+                onPress={() => {
+                  dismiss(t.id);
+                  t.action?.onPress();
+                }}
+                className="ml-1 active:opacity-70"
+              >
+                <Text size="sm" weight="semibold" color="primary">
+                  {t.action.label}
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
         ))}
       </View>

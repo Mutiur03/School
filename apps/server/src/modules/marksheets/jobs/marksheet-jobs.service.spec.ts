@@ -101,6 +101,11 @@ beforeEach(() => {
     hash as any,
     { invalidate: jest.fn() } as any,
     renderer as any,
+    {
+      settleBundle: jest.fn(async () => undefined),
+      requestBundle: jest.fn(),
+      discardRequest: jest.fn(),
+    } as any,
   );
 });
 

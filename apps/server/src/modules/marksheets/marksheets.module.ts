@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { NotificationsModule } from '../notifications/notifications.module.js';
 import { MarksheetCacheService } from './cache/marksheet-cache.service.js';
 import { MarksheetHashService } from './cache/marksheet-hash.service.js';
 import { MarksheetJobsService } from './jobs/marksheet-jobs.service.js';
@@ -11,6 +12,7 @@ import { MarksheetRenderer } from './pdf/marksheet-renderer.js';
 
 /** Marksheet PDFs: renderer, R2 cache (hash + serve/invalidate), RabbitMQ jobs + worker. */
 @Module({
+  imports: [NotificationsModule],
   controllers: [MarksheetsController],
   providers: [
     marksheetQueueProvider,

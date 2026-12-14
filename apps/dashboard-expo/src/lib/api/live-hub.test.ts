@@ -140,6 +140,49 @@ describe('live hub', () => {
     assert.equal(pending().length, 1, 'only the idle watchdog is pending while open');
   });
 
+  it('after 4401 with a refresh hook: renews the token and reconnects once', async () => {
+    let token = 'old';
+    const sockets: FakeSocket[] = [];
+    const hub = createLiveHub({
+      url: () => 'ws://x/api/live',
+      token: () => token,
+      refresh: async () => {
+        token = 'new';
+        return true;
+      },
+      protocol: 'live.v1',
+      createSocket: (url, protocols) => {
+        const s: FakeSocket = {
+          url,
+          protocols,
+          sent: [],
+          closed: 0,
+          send() {},
+          close() {},
+          onopen: null,
+          onmessage: null,
+          onclose: null,
+        };
+        sockets.push(s);
+        return s;
+      },
+      setTimer: (fn) => {
+        queueMicrotask(fn);
+        return 0;
+      },
+      clearTimer: () => {},
+    });
+    hub.subscribe('notifications', { onMessage() {} });
+    sockets[0]!.onclose?.({ code: 4401 });
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(sockets.length, 2, 'reconnected');
+    assert.deepEqual(sockets[1]!.protocols, ['live.v1', 'new']);
+    // A second refusal of the fresh token is final: no more attempts.
+    sockets[1]!.onclose?.({ code: 4401 });
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(sockets.length, 2, 'no loop');
+  });
+
   it('never reconnects after 4401', () => {
     const { hub, sock, drop, handler, pending } = harness();
     hub.subscribe('marksheet:1', handler().h);

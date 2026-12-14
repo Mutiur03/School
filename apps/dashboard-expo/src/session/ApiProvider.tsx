@@ -37,6 +37,8 @@ import {
   createSubjectsApi,
   createExamsApi,
   createMarksApi,
+  createNotificationsApi,
+  type NotificationsApi,
   createLevelsApi,
   createSchoolClassesApi,
   createPromotionsApi,
@@ -117,6 +119,7 @@ export interface ApiContextValue {
   subjects: SubjectsApi;
   exams: ExamsApi;
   marks: MarksApi;
+  notifications: NotificationsApi;
   levels: LevelsApi;
   schoolClasses: SchoolClassesApi;
   promotions: PromotionsApi;
@@ -200,6 +203,7 @@ export function ApiProvider({
     const live = createLiveHub({
       url: () => liveUrl(liveBase, tenantHeader ?? null),
       token: () => manager.getAccessToken(),
+      refresh: () => manager.refresh(),
       protocol: LIVE_PROTOCOL,
       createSocket: (url, protocols) => new WebSocket(url, protocols) as unknown as LiveSocket,
     });
@@ -219,6 +223,7 @@ export function ApiProvider({
       subjects: createSubjectsApi(client),
       exams: createExamsApi(client),
       marks: createMarksApi(client),
+      notifications: createNotificationsApi(client),
       levels: createLevelsApi(client),
       schoolClasses: createSchoolClassesApi(client),
       promotions: createPromotionsApi(client),

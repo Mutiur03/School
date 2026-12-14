@@ -19,6 +19,7 @@ import { useNav } from '@/navigation/nav-context';
 import { useNavbarSlot } from '@/navigation/navbar-slot';
 import { crumbForPath, titleForPath } from '@/navigation/nav-items';
 import { useTenant } from '@/tenant/TenantProvider';
+import { NotificationBell } from '@/features/notifications/NotificationBell';
 import { UserMenu } from './UserMenu';
 
 function CompactNavbar({ menuOpen, onOpenMenu }: { menuOpen: boolean; onOpenMenu: () => void }) {
@@ -53,6 +54,7 @@ function CompactNavbar({ menuOpen, onOpenMenu }: { menuOpen: boolean; onOpenMenu
           {branding.displayName}
         </Text>
       </View>
+      <NotificationBell />
       <UserMenu placement="sheet" trigger="avatar" />
     </View>
   );
@@ -121,6 +123,7 @@ function WideNavbar({ showName }: { showName: boolean }) {
           testID={action.testID}
         />
       ) : null}
+      <NotificationBell />
       <UserMenu placement="dropdown" trigger={showName ? 'pill' : 'avatar'} />
     </View>
   );

@@ -35,18 +35,27 @@ import type {
 import { MarksheetRenderer } from '../pdf/marksheet-renderer.js';
 import {
   SESSION_YEAR_STUDENT_ID,
+  MARKSHEET_DESIGN_VERSION,
   bundleSectionKey,
+  enrollmentWhereForBundleSection,
   marksheetBundleWhere,
   marksheetSessionWhere,
   marksheetStudentWhere,
 } from './marksheet-cache.helpers.js';
 import { MarksheetHashService } from './marksheet-hash.service.js';
+import { NotificationsService } from '../../notifications/notifications.service.js';
 
 /** Debounce window for the automatic results refresh after edits. */
 const RESULTS_REFRESH_DELAY_MS = 10_000;
 
 const SERVE_TIMEOUT_MS = Number(process.env.MARKSHEET_SERVE_TIMEOUT_MS || '180000');
 const SERVE_POLL_MS = Number(process.env.MARKSHEET_SERVE_POLL_MS || '500');
+
+/** A class bundle with at most this many students to render is served inline (short wait). */
+const BUNDLE_INLINE_MAX = 3;
+const BUNDLE_INLINE_WAIT_MS = 30_000;
+
+export type BundleServed = { url: string } | { queued: true; notificationId: number };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -118,6 +127,7 @@ export class MarksheetCacheService {
     @Inject(MARKSHEET_QUEUE) private readonly queue: MarksheetQueue,
     private readonly hash: MarksheetHashService,
     private readonly renderer: MarksheetRenderer,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /**
@@ -152,9 +162,10 @@ export class MarksheetCacheService {
   }
 
   /**
-   * Serve a class exam bundle via worker + hash-verified R2 cache.
-   * Bundles (admin ALL or one section, teacher section scope) generate on
-   * download only — never pre-queued on publish or mark edits.
+   * Serve a class exam bundle via worker + hash-verified R2 cache. Bundles (admin ALL or one
+   * section, teacher section scope) generate on download only, never pre-queued on publish or
+   * mark edits. Few students to render: wait briefly and return the PDF. Otherwise queue it and
+   * return `{ queued }`; the worker settles the in-app notification when it is ready.
    */
   async serveBundle(
     schoolId: number,
@@ -163,7 +174,7 @@ export class MarksheetCacheService {
     examName: string,
     user: AuthUser,
     sectionQuery?: string,
-  ): Promise<{ url: string }> {
+  ): Promise<BundleServed> {
     const t0 = Date.now();
     logger.info('[marksheet] serveBundle: request', {
       class: cls,
@@ -180,11 +191,51 @@ export class MarksheetCacheService {
       throw new InternalServerErrorException('Class marksheet cache is unavailable for this exam.');
     }
 
-    const bundleSection = resolveBundleSection(user, cls, year, sectionQuery);
-    return this.waitForFreshBundlePdf(
-      { kind: 'bundle', examId: exam.id, examName, year, class: cls, schoolId, bundleSection },
-      t0,
+    const bundleSection = bundleSectionKey(resolveBundleSection(user, cls, year, sectionQuery));
+    const job: BundleJob = {
+      kind: 'bundle',
+      examId: exam.id,
+      examName,
+      year,
+      class: cls,
+      schoolId,
+      bundleSection,
+    };
+    const fresh = await this.freshBundleUrl(job);
+    if (fresh) {
+      logger.info('[marksheet] serveBundle: worker cache fresh', {
+        examId: exam.id,
+        class: cls,
+        section: bundleSection,
+        ms: Date.now() - t0,
+      });
+      return fresh;
+    }
+
+    // Row first: the worker may finish before this request returns, and it settles only rows that exist.
+    const request = await this.notifications.requestBundle(schoolId, user, {
+      examId: exam.id,
+      examName,
+      year,
+      cls,
+      section: bundleSection,
+    });
+    await this.queueBundle(job);
+    const pending = await this.countPendingBundleMembers(
+      schoolId,
+      exam.id,
+      cls,
+      year,
+      bundleSection,
     );
+    if (pending <= BUNDLE_INLINE_MAX) {
+      const served = await this.pollBundle(job, t0, BUNDLE_INLINE_WAIT_MS);
+      if (served) {
+        if (request.created) await this.notifications.discardRequest(request.id);
+        return served;
+      }
+    }
+    return { queued: true, notificationId: request.id };
   }
 
   /** Session marksheet for one student (all exams in a year). */
@@ -680,36 +731,26 @@ export class MarksheetCacheService {
     throw new GatewayTimeoutException('Marksheet generation timed out. Please try again shortly.');
   }
 
-  /** Queue (if needed) and poll until a hash-verified class bundle exists in R2. */
-  private async waitForFreshBundlePdf(job: BundleJob, t0: number): Promise<{ url: string }> {
+  /** The bundle PDF if the worker's copy is hash-verified fresh, else null. */
+  private async freshBundleUrl(job: BundleJob): Promise<{ url: string } | null> {
+    const { examId, year, class: cls, schoolId } = job;
+    const bundleSection = bundleSectionKey(job.bundleSection);
+    const row = await this.prisma.marksheet_bundles.findUnique({
+      where: marksheetBundleWhere(schoolId, examId, cls, bundleSection),
+      select: { status: true, input_hash: true, r2_key: true, error: true, generated_at: true },
+    });
+    if (!(await this.hash.isBundleCacheFresh(schoolId, examId, cls, year, bundleSection, row))) {
+      return null;
+    }
+    return { url: withCacheBust(await getDownloadUrl(row!.r2_key!), row!.input_hash) };
+  }
+
+  /** Mark the bundle pending and queue its job. An explicit request clears the retry budget. */
+  private async queueBundle(job: BundleJob): Promise<void> {
     const { examId, examName, year, class: cls, schoolId } = job;
     const bundleSection = bundleSectionKey(job.bundleSection);
-    const whereKey = marksheetBundleWhere(schoolId, examId, cls, bundleSection);
-
-    const tryServeFresh = async (): Promise<{ url: string } | null> => {
-      const row = await this.prisma.marksheet_bundles.findUnique({
-        where: whereKey,
-        select: { status: true, input_hash: true, r2_key: true, error: true, generated_at: true },
-      });
-      if (!(await this.hash.isBundleCacheFresh(schoolId, examId, cls, year, bundleSection, row))) {
-        return null;
-      }
-      return { url: withCacheBust(await getDownloadUrl(row!.r2_key!), row!.input_hash) };
-    };
-
-    let fresh = await tryServeFresh();
-    if (fresh) {
-      logger.info('[marksheet] serveBundle: worker cache fresh', {
-        examId,
-        class: cls,
-        section: bundleSection,
-        ms: Date.now() - t0,
-      });
-      return fresh;
-    }
-
     await this.prisma.marksheet_bundles.upsert({
-      where: whereKey,
+      where: marksheetBundleWhere(schoolId, examId, cls, bundleSection),
       create: {
         exam_id: examId,
         exam_name: examName,
@@ -728,8 +769,18 @@ export class MarksheetCacheService {
       { ...job, kind: 'bundle', bundleSection },
       bundleJobId(schoolId, examId, cls, bundleSection),
     ).catch(() => {});
+  }
 
-    const deadline = Date.now() + SERVE_TIMEOUT_MS;
+  /** Poll a queued bundle for up to `budgetMs`. Null when still running; throws when it failed. */
+  private async pollBundle(
+    job: BundleJob,
+    t0: number,
+    budgetMs: number,
+  ): Promise<{ url: string } | null> {
+    const { examId, class: cls, schoolId } = job;
+    const bundleSection = bundleSectionKey(job.bundleSection);
+    const whereKey = marksheetBundleWhere(schoolId, examId, cls, bundleSection);
+    const deadline = Date.now() + budgetMs;
     while (Date.now() < deadline) {
       const row = await this.prisma.marksheet_bundles.findUnique({
         where: whereKey,
@@ -741,8 +792,7 @@ export class MarksheetCacheService {
       if (row?.status === 'skipped') {
         throw new NotFoundException('No students found for this class bundle');
       }
-
-      fresh = await tryServeFresh();
+      const fresh = await this.freshBundleUrl(job);
       if (fresh) {
         logger.info('[marksheet] serveBundle: worker ready', {
           examId,
@@ -754,8 +804,45 @@ export class MarksheetCacheService {
       }
       await sleep(SERVE_POLL_MS);
     }
+    return null;
+  }
 
-    throw new GatewayTimeoutException('Class marksheet generation timed out. Please try again.');
+  /** Students in bundle scope (with marks) whose marksheet is not ready for the current design. */
+  private async countPendingBundleMembers(
+    schoolId: number,
+    examId: number,
+    cls: number,
+    year: number,
+    bundleSection: string,
+  ): Promise<number> {
+    const enrollments = await this.prisma.student_enrollments.findMany({
+      where: enrollmentWhereForBundleSection(schoolId, cls, year, bundleSection),
+      select: { id: true, student_id: true },
+    });
+    if (enrollments.length === 0) return 0;
+    const withMarks = await this.prisma.marks.findMany({
+      where: {
+        school_id: schoolId,
+        exam_id: examId,
+        marks: { not: null },
+        enrollment_id: { in: enrollments.map((e) => e.id) },
+      },
+      distinct: ['enrollment_id'],
+      select: { enrollment_id: true },
+    });
+    const marked = new Set(withMarks.map((m) => m.enrollment_id));
+    const studentIds = enrollments.filter((e) => marked.has(e.id)).map((e) => e.student_id);
+    if (studentIds.length === 0) return 0;
+    const ready = await this.prisma.marksheet_files.count({
+      where: {
+        school_id: schoolId,
+        exam_id: examId,
+        student_id: { in: studentIds },
+        status: 'ready',
+        snapshot_design_version: MARKSHEET_DESIGN_VERSION,
+      },
+    });
+    return studentIds.length - ready;
   }
 
   /** Students with at least one non-null mark for this exam. */
