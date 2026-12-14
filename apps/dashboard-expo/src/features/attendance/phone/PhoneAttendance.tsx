@@ -14,6 +14,7 @@ import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states';
 import { Text } from '@/components/ui/Text';
 import type { AttendanceStatus, AttendanceStudent } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import {
   filterRows,
   markCell,
@@ -28,6 +29,7 @@ import {
   type RowFilter,
 } from '../model';
 import { MakeUpDayStrip, OffDayCard } from '../OffDayCard';
+import type { ClassPickerData } from '../ClassPickerParts';
 import { ClassChip, ClassSheet } from './ClassChip';
 import { NoticeBanner, type AttendanceNotice } from './NoticeBanner';
 import { PhoneRow, type RowTone } from './PhoneRow';
@@ -49,6 +51,7 @@ export function PhoneAttendance({
   section,
   dayLabel,
   onPickClass,
+  picker,
   students,
   saved,
   edits,
@@ -75,6 +78,8 @@ export function PhoneAttendance({
   section: string | null;
   dayLabel: string;
   onPickClass: (level: number, section: string) => Promise<boolean>;
+  /** Recent classes on this phone and today's done marks, for the class sheet. */
+  picker: ClassPickerData;
   students: readonly AttendanceStudent[];
   saved: Record<string, AttendanceStatus>;
   edits: LocalEdits;
@@ -106,7 +111,8 @@ export function PhoneAttendance({
   const [anyway, setAnyway] = useState(false);
   const offView = offDayView({ offDay, anyway, students, saved, edits, day });
 
-  const sel = level && section ? `${level}${section}` : null;
+  const { label } = useSchoolClasses();
+  const sel = level !== null && section !== null ? `${level}|${section}` : null;
   const status = (id: number) => recordedStatus(edits, saved, id, day);
   const summary = useMemo(
     () => reviewSummary(students, edits, saved, day),
@@ -410,6 +416,7 @@ export function PhoneAttendance({
         onClose={() => setClassOpen(false)}
         level={level}
         section={section}
+        picker={picker}
         onPick={(l, s) => void pick(l, s)}
       />
       <Sheet open={moreOpen} onClose={() => setMoreOpen(false)} title="More">
@@ -451,7 +458,9 @@ export function PhoneAttendance({
         open={reviewOpen}
         onClose={() => setReviewOpen(false)}
         title="Review before saving"
-        subtitle={`${level ? `Class ${level} · Section ${section}` : ''} · ${dayLabel}`}
+        subtitle={
+          level !== null && section !== null ? `${label(level, section)} · ${dayLabel}` : dayLabel
+        }
         tiles={[
           { label: 'Present', value: summary.present, tone: 'present' },
           { label: 'Absent', value: summary.absentAfterSave, tone: 'absent' },

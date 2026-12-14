@@ -22,6 +22,7 @@ import { Text } from '@/components/ui/Text';
 import { useMinWidth } from '@/hooks/useBreakpoint';
 import type { AttendanceStatus, AttendanceStudent } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import {
   filterRows,
   markCell,
@@ -41,7 +42,8 @@ import type { RowTone } from '../phone/PhoneRow';
 import { ReviewSheet } from '../phone/ReviewSheet';
 import { RollCall } from '../phone/RollCall';
 import { SaveBar } from '../phone/SaveBar';
-import { ClassPills } from './ClassPills';
+import type { ClassPickerData } from '../ClassPickerParts';
+import { ClassPicker } from './ClassPicker';
 import { StudentCard } from './StudentCard';
 import { useWebKeys } from './useWebKeys';
 
@@ -70,6 +72,7 @@ export function WideAttendance({
   section,
   dayLabel,
   onPickClass,
+  picker,
   students,
   saved,
   edits,
@@ -92,6 +95,8 @@ export function WideAttendance({
   section: string | null;
   dayLabel: string;
   onPickClass: (level: number, section: string) => Promise<boolean>;
+  /** Recent classes on this device and today's done marks, for the class picker. */
+  picker: ClassPickerData;
   students: readonly AttendanceStudent[];
   saved: Record<string, AttendanceStatus>;
   edits: LocalEdits;
@@ -122,7 +127,8 @@ export function WideAttendance({
   // Keyboard focus; null until an arrow or letter key is used, so mouse users see no ring.
   const [focus, setFocus] = useState<number | null>(null);
 
-  const sel = level && section ? `${level}${section}` : null;
+  const { label } = useSchoolClasses();
+  const sel = level !== null && section !== null ? label(level, section) : null;
   const status = (id: number) => recordedStatus(edits, saved, id, day);
   const summary = useMemo(
     () => reviewSummary(students, edits, saved, day),
@@ -437,7 +443,7 @@ export function WideAttendance({
       style={stickyRail}
     >
       <Text size="xs" weight="semibold" caps color="mutedForeground">
-        {sel ? `Class ${sel} today` : 'Today'}
+        {sel ? `${sel} today` : 'Today'}
       </Text>
       <View className="gap-2">
         {[
@@ -539,7 +545,7 @@ export function WideAttendance({
   return (
     <PageLayout
       title="Attendance"
-      description={sel ? `Class ${level} · Section ${section} · ${dayLabel}` : dayLabel}
+      description={sel ? `${sel} · ${dayLabel}` : dayLabel}
       actions={
         <Button
           variant="outline"
@@ -559,7 +565,13 @@ export function WideAttendance({
           onChange={(id) => id === 'month' && onMonthSheet()}
           testID="att-view"
         />
-        <ClassPills level={level} section={section} onPick={(l, s) => void pick(l, s)} />
+        <ClassPicker
+          level={level}
+          section={section}
+          picker={picker}
+          laptop={keys}
+          onPick={(l, s) => void pick(l, s)}
+        />
         <NoticeBanner
           saving={saving}
           notice={notice}
@@ -591,7 +603,7 @@ export function WideAttendance({
         open={reviewOpen}
         onClose={() => setReviewOpen(false)}
         title="Save today's attendance?"
-        subtitle={`${level ? `Class ${level} · Section ${section}` : ''} · ${dayLabel}`}
+        subtitle={sel ? `${sel} · ${dayLabel}` : dayLabel}
         tiles={[
           { label: 'Present', value: summary.present, tone: 'present' },
           { label: 'Absent', value: summary.absentAfterSave, tone: 'absent' },

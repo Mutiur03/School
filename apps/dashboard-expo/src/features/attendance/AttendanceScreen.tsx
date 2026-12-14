@@ -15,7 +15,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { calculateSMSCount } from '@school/shared-schemas';
 import { router, usePathname } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, View } from 'react-native';
 import { PageLayout } from '@/components/layout/PageLayout';
 import { StatusBadge } from '@/components/ui/Badge';
@@ -49,6 +49,7 @@ import { useBreakpoint } from '@/hooks/useBreakpoint';
 import {
   isApiError,
   type AttendanceRecordRow,
+  type AttendanceToday,
   type AttendanceStatus,
   type AttendanceStudent,
   type SaveAttendancePayload,
@@ -65,8 +66,18 @@ import {
   WEEKDAY_NAMES,
 } from '@/features/school/weekly-off';
 import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
+import type { ClassPickerData } from './ClassPickerParts';
 import { confirmDiscard } from './confirm';
 import { PhoneAttendance } from './phone/PhoneAttendance';
+import {
+  classKey,
+  doneSummary,
+  openingClass,
+  parseRecent,
+  pushRecent,
+  serializeRecent,
+  type PickedClass,
+} from './picker';
 import { VIEW_TABS, WideAttendance, type ViewTab } from './wide/WideAttendance';
 import {
   applyToggle,
@@ -88,6 +99,8 @@ import {
 } from './model';
 
 const CLASS_STORAGE = 'attendance-class';
+/** Recent classes on this device, newest first (`["8|A","6|B"]`). */
+const RECENT_STORAGE = 'attendance-recent';
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const segments = (text: string) => calculateSMSCount(text).count;
 
@@ -264,16 +277,20 @@ export function AttendanceScreen() {
   const [notice, setNotice] = useState<{ tone: 'ok' | 'warn' | 'error'; text: string } | null>(
     null,
   );
-  // Same as web: remember the last class on this device and start on its first section.
+  // Open on the last class picked on this device (shared with Marks entry and the running away
+  // check), in its most recent section here; the picker lists the recent classes.
+  const [recent, setRecent] = useState<PickedClass[]>([]);
   useEffect(() => {
     let alive = true;
-    void storage
-      .get(CLASS_STORAGE)
-      .then((raw) => {
-        const c = parseStoredClass(raw, classes);
-        if (alive && c !== null) {
-          setLevel((cur) => cur ?? c);
-          setSection((cur) => cur ?? sectionsOf(c)[0] ?? '');
+    void Promise.all([storage.get(CLASS_STORAGE), storage.get(RECENT_STORAGE)])
+      .then(([last, rawRecent]) => {
+        if (!alive) return;
+        const list = parseRecent(rawRecent, classes, sectionsOf);
+        setRecent(list);
+        const open = openingClass(list, parseStoredClass(last, classes), sectionsOf);
+        if (open) {
+          setLevel((cur) => cur ?? open.level);
+          setSection((cur) => cur ?? open.section);
         }
       })
       .catch(() => {});
@@ -281,6 +298,14 @@ export function AttendanceScreen() {
       alive = false;
     };
   }, [storage, classes, sectionsOf]);
+  const remember = (l: number, sct: string) => {
+    setRecent((prev) => {
+      const next = pushRecent(prev, { level: l, section: sct });
+      void storage.set(RECENT_STORAGE, serializeRecent(next)).catch(() => {});
+      return next;
+    });
+    void storage.set(CLASS_STORAGE, String(l)).catch(() => {});
+  };
   const saving = useRef(false);
   const dayStrip = useRef<ScrollView>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -315,6 +340,29 @@ export function AttendanceScreen() {
     staleTime: 5_000,
   });
 
+  // Which classes and sections already have attendance today, for the class picker.
+  const todayQ = useQuery({
+    queryKey: key('today', todayIso),
+    queryFn: ({ signal }) => attendance.today(signal),
+    staleTime: 30_000,
+  });
+  const doneToday = useMemo(
+    () =>
+      new Set(
+        (todayQ.data?.classes ?? []).filter((c) => c.done).map((c) => classKey(c.level, c.section)),
+      ),
+    [todayQ.data],
+  );
+  const isDone = useCallback(
+    (l: number, sct: string) => doneToday.has(classKey(l, sct)),
+    [doneToday],
+  );
+  const picker: ClassPickerData = {
+    recent,
+    isDone,
+    summary: doneSummary(classes, sectionsOf, isDone),
+  };
+
   const save = useMutation({
     mutationFn: (vars: { payload: SaveAttendancePayload; month: number }) =>
       attendance.saveAndSend(vars.payload),
@@ -336,6 +384,21 @@ export function AttendanceScreen() {
           })),
         ];
       });
+      // The class shows as done in the picker right away.
+      if (payload.date === todayIso && payload.records.length)
+        queryClient.setQueryData<AttendanceToday>(key('today', todayIso), (prev) =>
+          prev
+            ? {
+                ...prev,
+                classes: [
+                  ...prev.classes.filter(
+                    (c) => c.level !== payload.level || c.section !== payload.section,
+                  ),
+                  { level: payload.level, section: payload.section, done: true },
+                ],
+              }
+            : prev,
+        );
       setEdits({});
       setNotice(
         res.smsError
@@ -461,13 +524,16 @@ export function AttendanceScreen() {
   };
   const changeLevel = async (v: number) => {
     if (v === level || !(await okToDiscard('class'))) return;
+    const first = sectionsOf(v)[0] ?? '';
     setLevel(v);
-    setSection(sectionsOf(v)[0] ?? '');
+    setSection(first);
     setNotice(null);
-    void storage.set(CLASS_STORAGE, String(v)).catch(() => {});
+    remember(v, first);
   };
   const changeSection = async (v: string) => {
-    if (v !== section && (await okToDiscard('section'))) setSection(v);
+    if (v === section || !(await okToDiscard('section'))) return;
+    setSection(v);
+    if (level !== null) remember(level, v);
   };
   const changeYear = async (y: number) => {
     if (y !== year && (await okToDiscard('year'))) setYear(y);
@@ -558,7 +624,7 @@ export function AttendanceScreen() {
     setLevel(l);
     setSection(sct);
     setNotice(null);
-    void storage.set(CLASS_STORAGE, String(l)).catch(() => {});
+    remember(l, sct);
     return true;
   };
   const backToToday = () => {
@@ -594,6 +660,7 @@ export function AttendanceScreen() {
           section={section}
           dayLabel={dayLabel}
           onPickClass={pickClass}
+          picker={picker}
           students={students}
           saved={saved}
           edits={edits}
@@ -628,6 +695,7 @@ export function AttendanceScreen() {
           section={section}
           dayLabel={dayLabel}
           onPickClass={pickClass}
+          picker={picker}
           students={students}
           saved={saved}
           edits={edits}
