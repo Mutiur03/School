@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import type { PrismaClient } from '@/generated/prisma/client.js';
+import type { Prisma, PrismaClient } from '@/generated/prisma/client.js';
+import { rlsTransaction } from '@/config/prisma.js';
 import { headObject, headObjectEtag, headObjectModified } from '@/config/r2.js';
 import { isExamFrozen } from '@/modules/exam-type/exam-year-end.js';
 import { PRISMA } from '../../../common/prisma.module.js';
@@ -376,33 +377,46 @@ export class MarksheetHashService {
     year: number,
     bundleSection = 'ALL',
   ): Promise<string> {
+    // One transaction = one pooled connection for the whole hash. Outside one, the RLS extension
+    // opens a transaction per query, and parallel fan-out exhausted the pool.
+    return rlsTransaction((db) => this.bundleHash(db, schoolId, examId, cls, year, bundleSection), {
+      timeout: 30_000,
+    });
+  }
+
+  private async bundleHash(
+    db: Prisma.TransactionClient,
+    schoolId: number,
+    examId: number,
+    cls: number,
+    year: number,
+    bundleSection: string,
+  ): Promise<string> {
     const enrollmentWhere = enrollmentWhereForBundleSection(schoolId, cls, year, bundleSection);
     const bundleSections = parseBundleSections(bundleSection);
 
-    const [exam, snapRow] = await Promise.all([
-      this.prisma.exams.findUnique({
-        where: { id: examId, school_id: schoolId },
-        select: {
-          exam_name: true,
-          result_date: true,
-          return_date: true,
-          school_id: true,
-          visible: true,
-          is_year_end: true,
-        },
-      }),
-      this.prisma.marksheet_bundles.findUnique({
-        where: marksheetBundleWhere(schoolId, examId, cls, bundleSection),
-        select: {
-          snapshot_head_id: true,
-          snapshot_head_role: true,
-          snapshot_teachers: true,
-          snapshot_signatory_detail: true,
-          snapshot_design_version: true,
-          school_id: true,
-        },
-      }),
-    ]);
+    const exam = await db.exams.findUnique({
+      where: { id: examId, school_id: schoolId },
+      select: {
+        exam_name: true,
+        result_date: true,
+        return_date: true,
+        school_id: true,
+        visible: true,
+        is_year_end: true,
+      },
+    });
+    const snapRow = await db.marksheet_bundles.findUnique({
+      where: marksheetBundleWhere(schoolId, examId, cls, bundleSection),
+      select: {
+        snapshot_head_id: true,
+        snapshot_head_role: true,
+        snapshot_teachers: true,
+        snapshot_signatory_detail: true,
+        snapshot_design_version: true,
+        school_id: true,
+      },
+    });
     const snapTeachers = (snapRow?.snapshot_teachers ?? null) as unknown as Record<
       string,
       number
@@ -425,45 +439,46 @@ export class MarksheetHashService {
             )
         : null;
 
-    const [markAgg, stats, head, classTeachers, school, memberNames] = await Promise.all([
-      this.prisma.marks.aggregate({
-        where: exam?.is_year_end
-          ? { school_id: schoolId, enrollment: { class: cls, year } }
-          : { school_id: schoolId, exam_id: examId, enrollment: enrollmentWhere },
-        _max: { updated_at: true },
-        _count: { _all: true },
-      }),
-      this.prisma.exam_class_stats.findFirst({
-        where: { school_id: schoolId, exam_id: examId, class: cls, year },
-        select: { updated_at: true },
-      }),
-      useFrozenDetail
-        ? Promise.resolve(
-            frozenHeadFingerprint(
-              snapRow!.snapshot_head_id,
-              snapRow!.snapshot_head_role,
-              signatoryDetail,
-            ),
+    const markAgg = await db.marks.aggregate({
+      where: exam?.is_year_end
+        ? { school_id: schoolId, enrollment: { class: cls, year } }
+        : { school_id: schoolId, exam_id: examId, enrollment: enrollmentWhere },
+      _max: { updated_at: true },
+      _count: { _all: true },
+    });
+    const stats = await db.exam_class_stats.findFirst({
+      where: { school_id: schoolId, exam_id: examId, class: cls, year },
+      select: { updated_at: true },
+    });
+    const head = useFrozenDetail
+      ? frozenHeadFingerprint(
+          snapRow!.snapshot_head_id,
+          snapRow!.snapshot_head_role,
+          signatoryDetail,
+        )
+      : useSnapshot
+        ? await this.headFingerprintById(
+            schoolId,
+            snapRow!.snapshot_head_id,
+            snapRow!.snapshot_head_role,
+            db,
           )
-        : useSnapshot
-          ? this.headFingerprintById(
-              schoolId,
-              snapRow!.snapshot_head_id,
-              snapRow!.snapshot_head_role,
-            )
-          : this.headMsgFingerprint(schoolId),
-      frozenTeachersFp
-        ? Promise.resolve(frozenTeachersFp)
-        : useSnapshot
-          ? this.teacherFingerprintByIds(schoolId, snapTeachers ?? {})
-          : this.classTeacherFingerprint(schoolId, cls, year, bundleSections),
-      this.schoolFingerprintForExam(snapRow?.school_id ?? exam?.school_id ?? null, exam),
-      this.prisma.student_enrollments.findMany({
-        where: enrollmentWhere,
-        select: { ...SAVED_RESULT_SELECT, student: { select: { name: true } } },
-        orderBy: [{ section: 'asc' }, { roll: 'asc' }, { student: { name: 'asc' } }],
-      }),
-    ]);
+        : await this.headMsgFingerprint(schoolId, db);
+    const classTeachers = frozenTeachersFp
+      ? frozenTeachersFp
+      : useSnapshot
+        ? await this.teacherFingerprintByIds(schoolId, snapTeachers ?? {}, db)
+        : await this.classTeacherFingerprint(schoolId, cls, year, bundleSections, db);
+    const school = await this.schoolFingerprintForExam(
+      snapRow?.school_id ?? exam?.school_id ?? null,
+      exam,
+      db,
+    );
+    const memberNames = await db.student_enrollments.findMany({
+      where: enrollmentWhere,
+      select: { ...SAVED_RESULT_SELECT, student: { select: { name: true } } },
+      orderBy: [{ section: 'asc' }, { roll: 'asc' }, { student: { name: 'asc' } }],
+    });
     return sha256({
       sec: bundleSection,
       n: markAgg._count?._all ?? 0,
@@ -595,11 +610,12 @@ export class MarksheetHashService {
     schoolId: number,
     headId: number | null,
     headRole: string | null,
+    db: Prisma.TransactionClient = this.prisma,
   ): Promise<HeadFingerprint> {
     if (headId == null) {
       return { id: null, role: headRole ?? null, name: null, sig: null, sigv: null };
     }
-    const t = await this.prisma.teachers.findUnique({
+    const t = await db.teachers.findUnique({
       where: { id: headId, school_id: schoolId },
       select: { name: true, signature: true },
     });
@@ -617,11 +633,12 @@ export class MarksheetHashService {
   async teacherFingerprintByIds(
     schoolId: number,
     sectionToTeacherId: Record<string, number>,
+    db: Prisma.TransactionClient = this.prisma,
   ): Promise<TeacherFingerprint[]> {
     const entries = Object.entries(sectionToTeacherId).sort(([a], [b]) => a.localeCompare(b));
     return Promise.all(
       entries.map(async ([sec, id]) => {
-        const t = await this.prisma.teachers.findUnique({
+        const t = await db.teachers.findUnique({
           where: { id, school_id: schoolId },
           select: { name: true, signature: true },
         });
@@ -633,8 +650,9 @@ export class MarksheetHashService {
 
   private async headMsgFingerprint(
     schoolId: number,
+    db: Prisma.TransactionClient = this.prisma,
   ): Promise<{ u: string | null } & HeadFingerprint> {
-    const head = await this.prisma.head_msg.findFirst({
+    const head = await db.head_msg.findFirst({
       where: { school_id: schoolId },
       orderBy: [{ updated_at: 'desc' }, { id: 'desc' }],
       select: {
@@ -661,8 +679,9 @@ export class MarksheetHashService {
     cls: number,
     year: number,
     sections?: string[],
+    db: Prisma.TransactionClient = this.prisma,
   ): Promise<TeacherFingerprint[]> {
-    const rows = await this.prisma.levels.findMany({
+    const rows = await db.levels.findMany({
       where: {
         school_id: schoolId,
         class_name: cls,
@@ -720,7 +739,10 @@ export class MarksheetHashService {
   }
 
   /** Website/phone/name/logo printed on marksheet headers (unpublished exams only). */
-  private async schoolMarksheetFingerprint(schoolId: number | null | undefined): Promise<{
+  private async schoolMarksheetFingerprint(
+    schoolId: number | null | undefined,
+    db: Prisma.TransactionClient = this.prisma,
+  ): Promise<{
     n: string | null;
     loc: string | null;
     eiin: string | null;
@@ -741,7 +763,7 @@ export class MarksheetHashService {
       logov: null,
     };
     if (!schoolId) return empty;
-    const school = await this.prisma.school.findUnique({
+    const school = await db.school.findUnique({
       where: { id: schoolId },
       select: {
         name: true,
@@ -796,8 +818,9 @@ export class MarksheetHashService {
   private async schoolFingerprintForExam(
     schoolId: number | null | undefined,
     exam: { visible?: boolean | null; result_date?: string | null } | null,
+    db: Prisma.TransactionClient = this.prisma,
   ) {
     if (exam?.visible || isExamFrozen(exam?.result_date)) return null;
-    return this.schoolMarksheetFingerprint(schoolId);
+    return this.schoolMarksheetFingerprint(schoolId, db);
   }
 }
