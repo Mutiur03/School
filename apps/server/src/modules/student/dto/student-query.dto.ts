@@ -38,6 +38,10 @@ export class StudentQueryDto extends YearQueryDto {
   @IsOptional() @IsIn(['name']) searchBy?: 'name';
   /** `true` = leave out inactive (TC'd) students. */
   @IsOptional() @IsBooleanString() activeOnly?: string;
+  /** `studying` = still at school, `left` = given a TC. */
+  @IsOptional() @IsIn(['studying', 'left']) status?: 'studying' | 'left';
+  /** `true` = only students on stipend. */
+  @IsOptional() @IsBooleanString() stipendOnly?: string;
 }
 
 /** `GET /students/attendance-overview?year&level&section` */
@@ -75,4 +79,6 @@ export const toListFilters = (q: StudentQueryDto) => ({
     (s) => s === 'none' || Number.isFinite(parseInt(s, 10)),
   ),
   activeOnly: q.activeOnly === 'true',
+  status: q.status,
+  stipendOnly: q.stipendOnly === 'true',
 });
