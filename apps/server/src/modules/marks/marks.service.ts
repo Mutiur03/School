@@ -678,6 +678,30 @@ export class MarksService {
     return { updatedCount: result.count, studentIds };
   }
 
+  /**
+   * Who has which 4th subject in one class this session, per group: what the "Set 4th subject
+   * for a class" dialog shows before a change. Counts every enrollment, as the bulk update does.
+   */
+  async fourthSubjectCounts(schoolId: number, cls: number, year: number) {
+    const rows = await this.prisma.student_enrollments.groupBy({
+      by: ['group', 'fourth_subject_id'],
+      where: { school_id: schoolId, class: cls, year },
+      _count: { _all: true },
+    });
+    const groups = new Map<
+      string,
+      { group: string; total: number; subjects: { subjectId: number | null; count: number }[] }
+    >();
+    for (const r of rows) {
+      if (!r.group) continue;
+      const g = groups.get(r.group) ?? { group: r.group, total: 0, subjects: [] };
+      g.total += r._count._all;
+      g.subjects.push({ subjectId: r.fourth_subject_id ?? null, count: r._count._all });
+      groups.set(r.group, g);
+    }
+    return { groups: [...groups.values()] };
+  }
+
   /** A 4th subject must be this school's, same class, not a main subject, and match the group. */
   private async assertFourthSubject(
     schoolId: number,
