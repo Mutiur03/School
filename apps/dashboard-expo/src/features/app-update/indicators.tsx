@@ -6,7 +6,7 @@
 import { Pressable, View } from 'react-native';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
-import { Download } from '@/components/ui/icons';
+import { ArrowDownToLine } from '@/components/ui/icons';
 import { Text } from '@/components/ui/Text';
 import { cn } from '@/lib/utils';
 import { ProgressBar, progressOf } from './AppUpdateOverlay';
@@ -18,12 +18,13 @@ export function useUpdateDot(): boolean {
   return useAppUpdate().offer.kind === 'soft';
 }
 
+/** 11px blue dot with a white ring, on the avatar's top-right edge. */
 export function UpdateDot({ className }: { className?: string }) {
   return (
     <View
       pointerEvents="none"
       className={cn(
-        'border-background absolute h-2.5 w-2.5 rounded-full border-2 bg-blue-600',
+        'absolute -right-px top-px h-[11px] w-[11px] rounded-full border-2 border-white bg-blue-600',
         className,
       )}
     />
@@ -75,12 +76,16 @@ function copy(u: AppUpdate) {
   };
 }
 
-/** Top row of the account menu. `onDone` closes the menu first. */
-export function UpdateMenuRow({ onDone }: { onDone: () => void }) {
+/**
+ * Top row of the account menu. `onDone` closes the menu first. Phone sheet: a 64px bordered row
+ * with a blue icon tile; tablet/laptop dropdown (`compact`): a 56px row with a plain icon.
+ */
+export function UpdateMenuRow({ onDone, compact }: { onDone: () => void; compact?: boolean }) {
   const u = useAppUpdate();
   const c = u.offer.kind === 'soft' ? copy(u) : null;
   if (!c) return null;
   const [title, sub] = c.row;
+  const moving = u.download.phase !== 'idle' && u.download.phase !== 'ready';
   return (
     <Pressable
       testID="user-menu-app-update"
@@ -90,53 +95,74 @@ export function UpdateMenuRow({ onDone }: { onDone: () => void }) {
         onDone();
         c.act();
       }}
-      className="mb-1 flex-row items-center gap-3 rounded-md bg-blue-50 px-2 py-2 active:opacity-80"
+      className={cn(
+        'mb-1.5 flex-row items-center bg-blue-50 active:opacity-80',
+        compact
+          ? 'min-h-14 gap-2.5 rounded-[10px] px-2.5 py-2'
+          : 'min-h-16 gap-3 rounded-[12px] border border-blue-200 px-3 py-2.5',
+      )}
     >
-      <View className="h-8 w-8 items-center justify-center rounded-full bg-blue-600">
-        <Icon icon={Download} size={16} rawColor="#ffffff" />
-      </View>
+      {compact ? (
+        <Icon icon={ArrowDownToLine} size={18} rawColor="#1447e6" />
+      ) : (
+        <View className="h-9 w-9 items-center justify-center rounded-[10px] bg-blue-100">
+          <Icon icon={ArrowDownToLine} size={18} rawColor="#1447e6" />
+        </View>
+      )}
       <View className="min-w-0 flex-1 gap-1">
-        <Text size="sm" weight="semibold" color="popoverForeground" numberOfLines={1}>
+        <Text
+          weight="semibold"
+          color="popoverForeground"
+          numberOfLines={1}
+          className={compact ? 'leading-5' : 'text-[15px] leading-5'}
+        >
           {title}
         </Text>
-        <Text size="xs" color="mutedForeground" numberOfLines={1}>
+        <Text
+          numberOfLines={1}
+          className={cn(
+            'text-blue-800',
+            compact ? 'text-xs leading-4' : 'text-[13px] leading-[18px]',
+          )}
+        >
           {sub}
         </Text>
-        {u.download.phase !== 'idle' && u.download.phase !== 'ready' ? (
-          <ProgressBar download={u.download} latest={c.latest} className="h-1" />
-        ) : null}
+        {moving ? <ProgressBar thin download={u.download} latest={c.latest} /> : null}
       </View>
     </Pressable>
   );
 }
 
-/** Phone: thin strip under the navbar while a download runs, is paused, or waits to install. */
+/** Phone: strip under the navbar once a download has started, until it is installed. */
 export function UpdateStrip() {
   const u = useAppUpdate();
   const c = u.offer.kind === 'soft' ? copy(u) : null;
   if (!c?.strip) return null;
   const [text, action] = c.strip;
   return (
-    <View className="border-border bg-card border-b">
-      <Pressable
-        testID="app-update-strip"
-        accessibilityRole="button"
-        accessibilityLabel={`${text}. ${action}`}
-        onPress={c.act}
-        className="h-10 flex-row items-center gap-2 px-4"
-      >
-        <Icon icon={Download} size={16} rawColor="#155dfc" />
-        <Text size="sm" weight="medium" className="flex-1" numberOfLines={1}>
+    <Pressable
+      testID="app-update-strip"
+      accessibilityRole="button"
+      accessibilityLabel={`${text}. ${action}`}
+      onPress={c.act}
+      className="gap-1.5 border-b border-blue-200 bg-blue-50 px-3.5 pb-2.5 pt-2 active:opacity-80"
+    >
+      <View className="flex-row items-center gap-2">
+        <Text
+          weight="semibold"
+          numberOfLines={1}
+          className="flex-1 text-[13px] leading-[18px] text-slate-900"
+        >
           {text}
         </Text>
-        <Text size="sm" weight="semibold" className="text-blue-600">
+        <Text weight="semibold" className="text-[13px] leading-[18px] text-blue-800">
           {action}
         </Text>
-      </Pressable>
+      </View>
       {u.download.phase !== 'ready' ? (
-        <ProgressBar download={u.download} latest={c.latest} className="h-0.5 rounded-none" />
+        <ProgressBar thin download={u.download} latest={c.latest} />
       ) : null}
-    </View>
+    </Pressable>
   );
 }
 
@@ -147,18 +173,23 @@ export function UpdateSidebarCard() {
   if (!c) return null;
   const [title, sub, button] = c.card;
   const act = 'cardAct' in c ? c.cardAct : c.act;
+  const moving = u.download.phase !== 'idle' && u.download.phase !== 'ready';
   return (
-    <View testID="app-update-card" className="mx-1 mb-2 gap-2 rounded-lg bg-blue-50 p-3">
-      <Text size="sm" weight="semibold" numberOfLines={1}>
-        {title}
-      </Text>
-      <Text size="xs" color="mutedForeground" numberOfLines={2}>
+    <View
+      testID="app-update-card"
+      className="mx-2.5 mb-2.5 gap-2 rounded-[12px] border border-blue-200 bg-blue-50 p-3"
+    >
+      <View className="flex-row items-center gap-2">
+        <View className="h-2 w-2 rounded-full bg-blue-600" />
+        <Text weight="semibold" numberOfLines={1} className="flex-1 leading-5">
+          {title}
+        </Text>
+      </View>
+      <Text numberOfLines={2} className="text-[13px] leading-[18px] text-blue-800">
         {sub}
       </Text>
-      {u.download.phase !== 'idle' && u.download.phase !== 'ready' ? (
-        <ProgressBar download={u.download} latest={c.latest} className="h-1" />
-      ) : null}
-      <Button size="sm" label={button} onPress={act} />
+      {moving ? <ProgressBar thin download={u.download} latest={c.latest} /> : null}
+      <Button size="sm" label={button} onPress={act} className="h-[38px] rounded-[10px]" />
     </View>
   );
 }

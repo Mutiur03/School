@@ -9,7 +9,7 @@ test('sheet is pinned to the bottom edge, full width, above the home indicator',
     left: 0,
     right: 0,
     bottom: 0,
-    paddingBottom: 50,
+    paddingBottom: 54,
   });
 });
 

@@ -7,6 +7,8 @@
  * Profile opens the teacher's settings (teachers) or My Profile (students); a placeholder for
  * admins. "Switch school" (school-code installs only) signs out and drops
  * everything cached for the current school.
+ * Sized to the nav mockup: the phone sheet has a grab handle, 48px rows with 18px icons and 15px
+ * text, and a red "Log out"; popovers are 264px wide with 46px rows on touch, 38px with a mouse.
  * Platform (super-admin) mode: no Profile / Switch school; "App sign-in code" shows the platform
  * access code + QR (it only opens super-admin sign-in from the school-code screen). Logout also
  * forgets the platform choice (signs out, purges platform caches and storage) and returns to the
@@ -40,8 +42,12 @@ import { useSwitchSchool } from '@/school/useSwitchSchool';
 import { useSession } from '@/session/ApiProvider';
 import { useTenant } from '@/tenant/TenantProvider';
 import { cn } from '@/lib/utils';
-import { useTheme } from '@/theme/ThemeProvider';
+import { useCoarsePointer } from '@/hooks/useCoarsePointer';
+import { accountMenuMetrics, navMetrics } from './nav-metrics';
 import { userMenuPosition, type UserMenuPlacement } from './user-menu-position';
+
+const SHEET_SHADOW = '0 -8px 24px -6px rgba(2, 6, 23, 0.25)';
+const POPOVER_SHADOW = '0 16px 40px -8px rgba(2, 6, 23, 0.28)';
 
 const sessionsHref = (role: string | undefined, platform: boolean) =>
   platform
@@ -58,8 +64,10 @@ function MenuItem({
   destructive,
   onPress,
   testID,
+  metrics,
 }: {
   testID?: string;
+  metrics: { row: number; font: number; radius: number };
   icon: LucideIcon;
   label: string;
   hint?: string;
@@ -75,12 +83,17 @@ function MenuItem({
       disabled={disabled}
       onPress={onPress}
       className={cn(
-        'min-h-9 flex-row items-center gap-2 rounded-sm px-2 py-1.5',
-        disabled ? 'opacity-50' : 'hover:bg-accent',
+        'flex-row items-center gap-3 px-2.5',
+        disabled ? 'opacity-50' : 'hover:bg-sidebar-accent active:bg-sidebar-accent',
       )}
+      style={{ minHeight: metrics.row, borderRadius: metrics.radius }}
     >
-      <Icon icon={icon} size={16} color={destructive ? 'destructive' : 'mutedForeground'} />
-      <Text size="sm" color={destructive ? 'destructive' : 'popoverForeground'} className="flex-1">
+      <Icon icon={icon} size={18} color={destructive ? 'destructive' : 'sidebarForeground'} />
+      <Text
+        color={destructive ? 'destructive' : 'sidebarForeground'}
+        className="flex-1"
+        style={{ fontSize: metrics.font, lineHeight: 20 }}
+      >
         {label}
       </Text>
       {hint ? <Badge label={hint} variant="secondary" /> : null}
@@ -96,16 +109,19 @@ export function UserMenu({
   placement: UserMenuPlacement;
   /** power: round Power button. avatar: round account button (navbars, icon rail).
    *  pill: avatar with the user's name (laptop navbar).
-   *  row: full-width account row with name and role (drawer and sidebar footer). */
-  trigger?: 'power' | 'avatar' | 'pill' | 'row';
+   *  row: full-width account row with name and role (drawer and sidebar footer).
+   *  rail: 48px button with a 34px avatar (icon rail footer). */
+  trigger?: 'power' | 'avatar' | 'pill' | 'row' | 'rail';
   /** `dropup` only: the menu's left edge, in px from the window's left edge. */
   anchorLeft?: number;
 }) {
   const [open, setOpen] = useState(false);
   const [codeOpen, setCodeOpen] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
-  const { shadows } = useTheme();
   const insets = useSafeAreaInsets();
+  const touch = useCoarsePointer();
+  const item = accountMenuMetrics(placement, touch);
+  const sheet = placement === 'sheet';
   const session = useSession();
   const { branding, resolution } = useTenant();
   const switchSchool = useSwitchSchool();
@@ -143,21 +159,46 @@ export function UserMenu({
           accessibilityLabel={accountLabel}
           testID="user-menu-row"
           onPress={openMenu}
-          className="active:bg-sidebar-accent min-h-[52px] flex-row items-center gap-3 rounded-lg px-2.5"
+          className={cn(
+            'hover:bg-sidebar-accent active:bg-sidebar-accent flex-row items-center gap-3 rounded-[10px] px-2.5',
+            open && 'bg-sidebar-accent',
+          )}
+          style={{ minHeight: navMetrics(touch).accountRow }}
         >
-          <View className="bg-muted border-border h-9 w-9 items-center justify-center rounded-full border">
+          <View className="bg-muted border-border h-[34px] w-[34px] items-center justify-center rounded-full border">
             <Icon icon={User} size={18} />
-            {updateDot ? <UpdateDot className="-right-0.5 -top-0.5" /> : null}
+            {updateDot ? <UpdateDot /> : null}
           </View>
           <View className="min-w-0 flex-1">
-            <Text size="sm" weight="semibold" numberOfLines={1}>
+            <Text size="sm" weight="semibold" numberOfLines={1} className="leading-5">
               {name}
             </Text>
-            <Text size="xs" color="mutedForeground" numberOfLines={1} className="capitalize">
+            <Text
+              size="xs"
+              color="mutedForeground"
+              numberOfLines={1}
+              className="capitalize leading-4"
+            >
               {subtitle}
             </Text>
           </View>
           <Icon icon={ChevronUp} size={16} color="mutedForeground" />
+        </Pressable>
+      ) : trigger === 'rail' ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={accountLabel}
+          testID="user-menu-button"
+          onPress={openMenu}
+          className={cn(
+            'hover:bg-sidebar-accent active:bg-sidebar-accent h-12 w-12 items-center justify-center rounded-[10px]',
+            open && 'bg-sidebar-accent',
+          )}
+        >
+          <View className="bg-muted border-border h-[34px] w-[34px] items-center justify-center rounded-full border">
+            <Icon icon={User} size={18} />
+            {updateDot ? <UpdateDot /> : null}
+          </View>
         </Pressable>
       ) : trigger === 'pill' ? (
         <Pressable
@@ -173,7 +214,7 @@ export function UserMenu({
         >
           <View className="bg-muted border-border h-8 w-8 items-center justify-center rounded-full border">
             <Icon icon={User} size={17} />
-            {updateDot ? <UpdateDot className="-right-0.5 -top-0.5" /> : null}
+            {updateDot ? <UpdateDot /> : null}
           </View>
           <Text size="sm" weight="semibold" numberOfLines={1} className="shrink">
             {name}
@@ -189,9 +230,15 @@ export function UserMenu({
           hitSlop={6}
           className="h-11 w-11 items-center justify-center active:opacity-70"
         >
-          <View className="bg-muted border-border h-8 w-8 items-center justify-center rounded-full border">
-            <Icon icon={User} size={17} />
-            {updateDot ? <UpdateDot className="-right-0.5 -top-0.5" /> : null}
+          {/* Phone navbar: 34px avatar; wide navbar: 32px. */}
+          <View
+            className={cn(
+              'bg-muted border-border items-center justify-center rounded-full border',
+              sheet ? 'h-[34px] w-[34px]' : 'h-8 w-8',
+            )}
+          >
+            <Icon icon={User} size={sheet ? 18 : 17} />
+            {updateDot ? <UpdateDot /> : null}
           </View>
         </Pressable>
       ) : (
@@ -203,7 +250,7 @@ export function UserMenu({
           className="bg-popover h-8 w-8 items-center justify-center rounded-full active:opacity-70"
         >
           <Icon icon={Power} size={19} />
-          {updateDot ? <UpdateDot className="-right-0.5 -top-0.5" /> : null}
+          {updateDot ? <UpdateDot /> : null}
         </Pressable>
       )}
 
@@ -221,26 +268,38 @@ export function UserMenu({
         <View
           testID="user-menu"
           className={cn(
-            'border-border bg-popover absolute rounded-xl border p-1',
-            placement === 'sheet' ? 'rounded-b-none' : 'w-64',
+            'bg-sidebar absolute',
+            sheet
+              ? 'rounded-t-[16px] px-3 pt-2'
+              : 'border-border w-[264px] rounded-[14px] border p-2',
           )}
           style={{
-            boxShadow: shadows.popover,
+            boxShadow: sheet ? SHEET_SHADOW : POPOVER_SHADOW,
             ...userMenuPosition(placement, insets, anchorLeft),
           }}
         >
-          <View className="border-border mb-1 border-b p-2">
-            <Text size="sm" weight="semibold" color="popoverForeground">
-              {name}
-            </Text>
-            <Text size="xs" color="mutedForeground" numberOfLines={1}>
-              {subtitle} · {branding.shortName ?? branding.displayName}
-            </Text>
-          </View>
-          <UpdateMenuRow onDone={() => setOpen(false)} />
+          {sheet ? (
+            <View
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              className="bg-control mb-2.5 h-1 w-9 self-center rounded-full"
+            />
+          ) : null}
+          <Text
+            color="mutedForeground"
+            numberOfLines={1}
+            className={cn(
+              'text-[13px] leading-[18px]',
+              sheet ? 'px-2 pb-2' : 'border-border mb-1 border-b px-2.5 pb-2 pt-1.5',
+            )}
+          >
+            {name} · {branding.shortName ?? branding.displayName}
+          </Text>
+          <UpdateMenuRow compact={placement !== 'sheet'} onDone={() => setOpen(false)} />
           {platformMode ? null : session.user?.role === 'teacher' ||
             session.user?.role === 'student' ? (
             <MenuItem
+              metrics={item}
               icon={User}
               label="Profile"
               onPress={() => {
@@ -251,10 +310,11 @@ export function UserMenu({
               }}
             />
           ) : (
-            <MenuItem icon={User} label="Profile" hint="Soon" disabled />
+            <MenuItem metrics={item} icon={User} label="Profile" hint="Soon" disabled />
           )}
           {session.status === 'authenticated' ? (
             <MenuItem
+              metrics={item}
               testID="user-menu-sessions"
               icon={ShieldCheck}
               label="Active sessions"
@@ -266,6 +326,7 @@ export function UserMenu({
           ) : null}
           {platformMode && session.status === 'authenticated' ? (
             <MenuItem
+              metrics={item}
               testID="user-menu-platform-code"
               icon={QrCode}
               label="App sign-in code"
@@ -277,6 +338,7 @@ export function UserMenu({
           ) : null}
           {resolution.source === 'school-code' ? (
             <MenuItem
+              metrics={item}
               icon={RefreshCw}
               label="Switch school"
               onPress={() => {
@@ -286,8 +348,9 @@ export function UserMenu({
             />
           ) : null}
           <MenuItem
+            metrics={item}
             icon={LogOut}
-            label="Logout"
+            label="Log out"
             destructive
             disabled={session.status !== 'authenticated'}
             onPress={() => {
@@ -297,6 +360,7 @@ export function UserMenu({
           />
           {isUpdatePending ? (
             <MenuItem
+              metrics={item}
               icon={Download}
               label="Restart to update"
               hint="New"
@@ -304,7 +368,7 @@ export function UserMenu({
             />
           ) : null}
           {Updates.isEnabled ? (
-            <Text size="xs" color="mutedForeground" className="px-2 pt-2">
+            <Text size="xs" color="mutedForeground" className="px-2.5 pt-2">
               v{Constants.expoConfig?.version} · {build}
             </Text>
           ) : null}
@@ -314,8 +378,8 @@ export function UserMenu({
         open={logoutOpen}
         onClose={() => setLogoutOpen(false)}
         title="Log out?"
-        message="You will be logged out of your account. Tap Logout to continue."
-        confirmLabel="Logout"
+        message="You will be logged out of your account. Tap Log out to continue."
+        confirmLabel="Log out"
         onConfirm={() => {
           setLogoutOpen(false);
           guarded(() => void (platformMode ? switchSchool() : session.signOut()));

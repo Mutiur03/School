@@ -14,7 +14,12 @@ import {
   markRestPresent,
   parseDraft,
   parseStoredClass,
+  clockTime,
+  presentShare,
+  reviewSmsLine,
   reviewSummary,
+  rollCallSummary,
+  sheetDays,
   rollCallQueue,
   serializeDraft,
   setAll,
@@ -233,5 +238,61 @@ describe('attendance on a weekly off day', () => {
     assert.equal(offDayView({ ...base, edits: { '2-12': 'absent' } }), 'recorded');
     // another day's marks do not count
     assert.equal(offDayView({ ...base, saved: { '5-11': 'present' } }), 'off');
+  });
+});
+
+describe('month sheet', () => {
+  it('shows up to today in the current month, all of a past month, none of a future one', () => {
+    const now = new Date(2026, 11, 12);
+    assert.deepEqual(
+      sheetDays(2026, 11, now),
+      Array.from({ length: 12 }, (_, i) => i + 1),
+    );
+    assert.equal(sheetDays(2026, 10, now).length, 30);
+    assert.equal(sheetDays(2025, 1, now).length, 28);
+    assert.deepEqual(sheetDays(2027, 0, now), []);
+  });
+
+  it('counts ran away as present and skips unmarked days', () => {
+    const saved = {
+      '1-1': 'present',
+      '1-2': 'absent',
+      '1-3': 'run-awayed',
+      '1-5': 'present',
+    } as const;
+    assert.equal(presentShare(saved, 1, [1, 2, 3, 4, 5]), '75%');
+    assert.equal(presentShare(saved, 2, [1, 2, 3]), '–');
+  });
+});
+
+describe('rollCallSummary', () => {
+  it('names skipped students only when there are some', () => {
+    assert.equal(rollCallSummary({ present: 28, absent: 3, unmarked: 0 }), '28 present, 3 absent');
+    assert.equal(
+      rollCallSummary({ present: 20, absent: 2, unmarked: 9 }),
+      '20 present, 2 absent, 9 skipped',
+    );
+  });
+});
+
+describe('saved banner and review text', () => {
+  it('writes a 12-hour clock time', () => {
+    assert.equal(clockTime(new Date(2026, 11, 12, 9, 4)), '9:04 AM');
+    assert.equal(clockTime(new Date(2026, 11, 12, 13, 42)), '1:42 PM');
+    assert.equal(clockTime(new Date(2026, 11, 12, 0, 5)), '12:05 AM');
+    assert.equal(clockTime(new Date(2026, 11, 12, 12, 0)), '12:00 PM');
+  });
+
+  it('names guardians, credits and the balance', () => {
+    assert.equal(
+      reviewSmsLine(4, 8, 1240),
+      'Texts about 4 guardians, about 8 credits. Balance 1,240.',
+    );
+    assert.equal(
+      reviewSmsLine(1, 2, 1),
+      'Texts about 1 guardian, about 2 credits. Balance 1. Not enough credits.',
+    );
+    assert.equal(reviewSmsLine(3, 3, null), 'Texts about 3 guardians, about 3 credits.');
+    assert.equal(reviewSmsLine(0, 0, 50), 'No texts for this save.');
   });
 });

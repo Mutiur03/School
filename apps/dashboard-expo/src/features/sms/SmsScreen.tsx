@@ -16,7 +16,7 @@
 import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { calculateSMSCount, PHONE_NUMBER } from '@school/shared-schemas';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { PageLayout } from '@/components/layout/PageLayout';
@@ -117,6 +117,8 @@ import { privateQueryKey } from '@/tenant/query-keys';
 import { useTenant } from '@/tenant/TenantProvider';
 
 type Tab = 'overview' | 'sent' | 'automatic';
+const TABS: readonly Tab[] = ['overview', 'sent', 'automatic'];
+const asTab = (v: string | undefined): Tab => TABS.find((t) => t === v) ?? 'overview';
 type CategoryFilter = SmsSendCategory | 'all';
 const counter: SmsCounter = calculateSMSCount;
 const SEND_LIMIT = 20;
@@ -1872,7 +1874,12 @@ export function SmsScreen() {
   const wide = useMinWidth('md');
   const { width: cw, onLayout } = useContentWidth();
   const today = todayYmd();
-  const [tab, setTab] = useState<Tab>('overview');
+  // ?tab=automatic opens on a tab (the admin home's "Turn on attendance SMS" step links there).
+  const { tab: tabParam } = useLocalSearchParams<{ tab?: string }>();
+  const [tab, setTab] = useState<Tab>(() => asTab(tabParam));
+  useEffect(() => {
+    if (tabParam) setTab(asTab(tabParam));
+  }, [tabParam]);
   const [sentCategory, setSentCategory] = useState<CategoryFilter>('all');
   const [sentStatus, setSentStatus] = useState<'all' | 'failed'>('all');
   const [openSend, setOpenSend] = useState<number | null>(null);

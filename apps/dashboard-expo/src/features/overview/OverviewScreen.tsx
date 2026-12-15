@@ -35,7 +35,7 @@ import { ScrollView } from '@/components/ui/ScrollView';
 import { ErrorState, Skeleton } from '@/components/ui/states';
 import { Text } from '@/components/ui/Text';
 import { appConfig } from '@/config/env';
-import { useBreakpoint } from '@/hooks/useBreakpoint';
+import { useBreakpoint, useMinWidth } from '@/hooks/useBreakpoint';
 import { ATTENDANCE_RANGES, type AttendanceRange } from '@/lib/api';
 import { openFileUrl } from '@/lib/files/open-url';
 import { cn } from '@/lib/utils';
@@ -43,6 +43,7 @@ import type { NavHref } from '@/navigation/nav-items';
 import { resolveFileUrl } from '@/tenant/branding';
 import { useTheme } from '@/theme/ThemeProvider';
 import { todayYmd } from '@/features/holidays/model';
+import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import { nextSchoolDay, offDaysText, useWeeklyOffDays } from '@/features/school/weekly-off';
 import {
   useBillingSummary,
@@ -51,6 +52,7 @@ import {
   useDashboardOverview,
   useFeeSummaryToday,
   useSmsBalance,
+  useSmsSettings,
 } from './hooks';
 import {
   buildKpis,
@@ -388,7 +390,13 @@ function SetupCard({ steps, wide }: { steps: SetupStep[]; wide: boolean }) {
           <Row
             key={s.key}
             first={i === 0}
-            onPress={() => router.navigate(s.href)}
+            label={`${s.title}: ${s.done ? 'done' : 'not done'}, ${s.sub}`}
+            onPress={
+              s.href
+                ? () =>
+                    router.navigate(s.params ? { pathname: s.href!, params: s.params } : s.href!)
+                : undefined
+            }
             className="min-h-[60px] py-2.5 pl-3.5 pr-3"
           >
             <View
@@ -411,7 +419,7 @@ function SetupCard({ steps, wide }: { steps: SetupStep[]; wide: boolean }) {
                 {s.sub}
               </Text>
             </View>
-            <Icon icon={ChevronRight} size={16} color="mutedForeground" />
+            {s.href ? <Icon icon={ChevronRight} size={16} color="mutedForeground" /> : null}
           </Row>
         ))}
       </Card>
@@ -836,7 +844,8 @@ function OfflineBanner({ at, onRetry }: { at: number; onRetry: () => void }) {
   return (
     <View
       role="alert"
-      className="flex-row items-center gap-2.5 rounded-xl border border-amber-200 bg-amber-50 py-2 pl-3.5 pr-3"
+      testID="overview-offline"
+      className="flex-row items-center gap-2.5 border-b border-amber-200 bg-amber-50 py-2 pl-3.5 pr-3"
     >
       <Icon icon={WifiOff} size={18} rawColor="#973c00" />
       <Text size="sm" className="flex-1 text-[13px]" style={{ color: '#973c00' }}>
@@ -888,6 +897,8 @@ function LoadingSkeleton({ wide }: { wide: boolean }) {
 
 export function OverviewScreen() {
   const wide = useBreakpoint() === 'desktop';
+  // Window width >= 1024 (sidebar shown): roomier padding and larger KPI figures, as in the mockup.
+  const lg = useMinWidth('lg');
   const [days, setDays] = useState<AttendanceRange>(7);
   const [cw, setCw] = useState(0);
   const [today] = useState(() => todayYmd());
@@ -898,30 +909,47 @@ export function OverviewScreen() {
   const series = useDashboardAttendance(wide ? days : 7);
   const attention = useDashboardAttention();
   const sms = useSmsBalance();
+  const schoolClasses = useSchoolClasses();
+  const needsSetup = overview.data?.quickStats.students === 0;
+  const smsSettings = useSmsSettings(needsSetup);
   const billing = useBillingSummary();
   const fees = useFeeSummaryToday(today);
 
-  const queries = [overview, series, attention, sms, billing, fees];
+  const queries = [
+    overview,
+    series,
+    attention,
+    sms,
+    billing,
+    fees,
+    smsSettings,
+    schoolClasses.query,
+  ];
   const refreshing = queries.some((q) => q.isRefetching);
   const onRefresh = () => queries.forEach((q) => void q.refetch());
   const onLayout = (e: LayoutChangeEvent) => setCw(Math.round(e.nativeEvent.layout.width));
 
-  const pad = wide ? (cw >= 1024 ? 32 : 24) : 16;
-  const inner = Math.min(cw, 1280) - pad * 2;
-  const twoUp = inner >= 680;
-  const split = inner >= 1030;
+  // Columns follow the page column's width (window minus rail or sidebar), as in the mockup:
+  // 768 tablet with the rail is 696 wide, so needs and the two lists sit two across.
+  const pad = wide ? (lg ? 32 : 24) : 16;
+  const twoUp = cw >= 680;
+  const split = cw >= 1030;
 
-  const frame = (body: ReactNode) => (
-    <ScrollView
-      className="bg-background flex-1"
-      onLayout={onLayout}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-      contentContainerStyle={{ padding: pad, paddingBottom: wide ? pad : 24 }}
-    >
-      <View className="w-full max-w-7xl self-center" style={{ gap: wide ? 24 : 20 }}>
-        {body}
-      </View>
-    </ScrollView>
+  // The "couldn't refresh" strip stays pinned above the scrolling page.
+  const frame = (body: ReactNode, top?: ReactNode) => (
+    <View className="bg-background flex-1">
+      {top}
+      <ScrollView
+        className="flex-1"
+        onLayout={onLayout}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        contentContainerStyle={{ padding: pad, paddingBottom: wide ? pad : 24 }}
+      >
+        <View className="w-full max-w-7xl self-center" style={{ gap: wide ? 24 : 20 }}>
+          {body}
+        </View>
+      </ScrollView>
+    </View>
   );
 
   if (overview.isPending) return frame(<LoadingSkeleton wide={wide} />);
@@ -939,7 +967,10 @@ export function OverviewScreen() {
   const points = series.data ?? [];
   const att = attention.data ?? null;
   const needs = buildNeeds({ attention: att, sms: sms.data, billing: billing.data });
-  const setup = setupSteps(data);
+  const setup = setupSteps(data, {
+    classes: schoolClasses.query.data,
+    sms: smsSettings.data,
+  });
   const kpis = buildKpis({
     series: points,
     today,
@@ -993,7 +1024,6 @@ export function OverviewScreen() {
   if (!wide) {
     return frame(
       <>
-        {stale}
         <Greeting now={now} sub={sub} wide={false} />
         {needsBlock}
         <PhoneActions />
@@ -1039,6 +1069,7 @@ export function OverviewScreen() {
           </Card>
         </View>
       </>,
+      stale,
     );
   }
 
@@ -1103,12 +1134,11 @@ export function OverviewScreen() {
 
   return frame(
     <>
-      {stale}
       <View className="flex-row flex-wrap items-end justify-between gap-4">
         <Greeting now={now} sub={sub} wide />
         <WideActions />
       </View>
-      <WideKpis kpis={kpis} large={cw >= 1024} />
+      <WideKpis kpis={kpis} large={lg} />
       {split ? (
         <View className="flex-row items-start gap-6">
           <View className="min-w-0 gap-6" style={{ flex: 2 }}>
@@ -1127,6 +1157,7 @@ export function OverviewScreen() {
         </>
       )}
     </>,
+    stale,
   );
 }
 

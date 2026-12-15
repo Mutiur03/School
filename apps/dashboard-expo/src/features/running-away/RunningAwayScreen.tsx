@@ -4,7 +4,8 @@
  * card (Present this morning · Still here · Ran away · Absent · Not marked yet), a Roll ·
  * Student · Ran away list where students absent this morning (or inactive) can't be ticked, the
  * SMS credit estimate, an unsaved bar with Discard, and "Save & send SMS" that saves only the
- * changed rows.
+ * changed rows. Phones get `PhoneRunningAway` (mockup "Running away"): the class chip and
+ * today's counts stay put, the list scrolls, and saving goes through a review sheet.
  *
  * Live data (admin + teacher): GET /api/students/attendance-overview (Nest),
  * GET /api/attendance, /api/sms/settings/public; POST /api/attendance.
@@ -29,19 +30,21 @@ import { ErrorState, Skeleton } from '@/components/ui/states';
 import { Text } from '@/components/ui/Text';
 import { useToast } from '@/components/ui/Toast';
 import { isoDate } from '@/features/attendance/model';
-import { PhoneRow } from '@/features/attendance/phone/PhoneRow';
+import type { AttendanceNotice } from '@/features/attendance/phone/NoticeBanner';
+import { clockTime, MONTHS } from '@/features/attendance/model';
+import { useClassPicker } from '@/features/attendance/useClassPicker';
+import { router, usePathname } from 'expo-router';
 import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
-import type { AttendanceStatus, AttendanceStudent } from '@/lib/api';
+import { isApiError } from '@/lib/api';
 import { mutationErrorMessage } from '@/features/admin/errors';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { cn } from '@/lib/utils';
 import { useApi } from '@/session/ApiProvider';
 import { privateQueryKey } from '@/tenant/query-keys';
 import { useTenant } from '@/tenant/TenantProvider';
-import { useTenantStorage } from '@/tenant/useTenantStorage';
 import { useLeaveGuard } from '@/navigation/LeaveGuard';
-import { parseStoredClass } from '@/features/attendance/model';
 import { tw } from '@/theme/tokens';
+import { PhoneRunningAway } from './PhoneRunningAway';
 import {
   isLocked,
   morningTaken,
@@ -56,6 +59,7 @@ import {
 
 const AMBER = '#fe9a00';
 const segments = (text: string) => calculateSMSCount(text).count;
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 function TickBox({
   checked,
@@ -96,71 +100,11 @@ function TickBox({
   );
 }
 
-/**
- * Phone list: whole-row taps (Here / Ran away), present-this-morning students first, then the
- * locked "Absent this morning" group.
- */
-function PhoneRunningAwayList({
-  students,
-  edits,
-  saved,
-  onToggle,
-}: {
-  students: readonly AttendanceStudent[];
-  edits: RunAwayEdits;
-  saved: Record<number, AttendanceStatus>;
-  onToggle: (s: AttendanceStudent, ranAway: boolean) => void;
-}) {
-  const absentMorning = (s: AttendanceStudent) => (saved[s.id] ?? 'absent') === 'absent';
-  const here = students.filter((s) => !absentMorning(s));
-  const away = students.filter(absentMorning);
-  const heading = (text: string) => (
-    <View className="bg-muted border-border border-b px-4 py-2">
-      <Text size="xs" weight="semibold" caps color="mutedForeground">
-        {text}
-      </Text>
-    </View>
-  );
-  return (
-    <View testID="ra-phone-list">
-      {here.length ? heading('Present this morning · tap who left') : null}
-      {here.map((s) => {
-        const ranAway = statusOf(edits, saved, s.id) === 'run-awayed';
-        return (
-          <PhoneRow
-            key={s.id}
-            testID={`ra-row-${s.id}`}
-            student={s}
-            tone={ranAway ? 'ran' : 'here'}
-            changed={s.id in edits}
-            note={s.id in edits ? 'Not saved yet' : undefined}
-            locked={isLocked(s, saved)}
-            hint={ranAway ? 'Marks as here' : 'Marks as ran away'}
-            onPress={() => onToggle(s, !ranAway)}
-          />
-        );
-      })}
-      {away.length ? heading('Absent this morning') : null}
-      {away.map((s) => (
-        <PhoneRow
-          key={s.id}
-          testID={`ra-row-${s.id}`}
-          student={s}
-          tone="absent"
-          note="Absent this morning"
-          locked
-          onPress={() => {}}
-        />
-      ))}
-    </View>
-  );
-}
-
 export function RunningAwayScreen() {
   const { attendance } = useApi();
   const { resolution } = useTenant();
-  const storage = useTenantStorage();
   const toast = useToast();
+  const pathname = usePathname();
   const queryClient = useQueryClient();
   const mobile = useBreakpoint() === 'mobile';
 
@@ -169,28 +113,18 @@ export function RunningAwayScreen() {
   const month = now.getMonth();
   const todayIso = isoDate(year, month, now.getDate());
   const todayLabel = now.toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
+  const dayLabel = `Today, ${WEEKDAYS[now.getDay()]} ${now.getDate()} ${(MONTHS[month] ?? '').slice(0, 3)}`;
 
-  const { classes, classOptions, sectionsOf, realSections, label } = useSchoolClasses();
+  const { classOptions, sectionsOf, realSections, label } = useSchoolClasses();
   const [level, setLevel] = useState<number | null>(null);
   const [section, setSection] = useState<string | null>(null);
   const [edits, setEdits] = useState<RunAwayEdits>({});
-  // Same as web: start on the class last used here or in Attendance (first section).
-  useEffect(() => {
-    let alive = true;
-    void storage
-      .get('attendance-class')
-      .then((raw) => {
-        const c = parseStoredClass(raw, classes);
-        if (alive && c !== null) {
-          setLevel((cur) => cur ?? c);
-          setSection((cur) => cur ?? sectionsOf(c)[0] ?? '');
-        }
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [storage, classes, sectionsOf]);
+  const [notice, setNotice] = useState<AttendanceNotice | null>(null);
+  // Start on the class last picked here or in Attendance; the phone class sheet lists recent ones.
+  const { picker, remember } = useClassPicker((open) => {
+    setLevel((cur) => cur ?? open.level);
+    setSection((cur) => cur ?? open.section);
+  });
   const [pending, setPending] = useState<{ what: string; apply: () => void } | null>(null);
 
   // Same cache keys as the Attendance screen, so both stay in step.
@@ -224,6 +158,16 @@ export function RunningAwayScreen() {
   const unsaved = Object.keys(edits).length;
   const credits = smsEstimate(students, edits, maps, smsQ.data, todayIso, segments);
   const lowBalance = credits > 0 && (smsQ.data?.sms_balance ?? 0) < credits;
+  const smsCount =
+    credits > 0
+      ? students.filter(
+          (s) =>
+            s.available &&
+            s.has_phone &&
+            !maps.sent[s.id] &&
+            statusOf(edits, maps.saved, s.id) === 'run-awayed',
+        ).length
+      : 0;
 
   // In-app guard: the sidebar, tab bar, menus and Android back ask before dropping ticks.
   useLeaveGuard(unsaved > 0, {
@@ -249,16 +193,36 @@ export function RunningAwayScreen() {
     },
     onSuccess: async (res) => {
       setEdits({});
-      if (res.smsError) toast.error(`Attendance saved, but SMS failed: ${res.smsError}`);
-      else toast.success('Attendance saved and SMS process completed');
+      setNotice(
+        res.smsError
+          ? { tone: 'warn', text: `Saved, but SMS failed: ${res.smsError}` }
+          : {
+              tone: 'ok',
+              text: `Saved at ${clockTime(new Date())}.${credits > 0 ? ' Guardians of students who left are being texted.' : ''}`,
+            },
+      );
+      if (!mobile) {
+        if (res.smsError) toast.error(`Attendance saved, but SMS failed: ${res.smsError}`);
+        else toast.success('Attendance saved and SMS process completed');
+      }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: key('records') }),
         queryClient.invalidateQueries({ queryKey: key('stats') }),
         queryClient.invalidateQueries({ queryKey: key('sms-public') }),
       ]);
     },
-    onError: (e) =>
-      toast.error(`${mutationErrorMessage(e, 'Failed to save')}. Your ticks are kept.`),
+    onError: (e) => {
+      const offline = isApiError(e) && (e.kind === 'network' || e.kind === 'timeout');
+      setNotice({
+        tone: 'error',
+        offline,
+        text: offline
+          ? 'Not saved: no connection. Your marks are kept on this phone.'
+          : `${mutationErrorMessage(e, 'Failed to save')}. Your marks are kept.`,
+      });
+      if (!mobile)
+        toast.error(`${mutationErrorMessage(e, 'Failed to save')}. Your ticks are kept.`);
+    },
   });
 
   const guarded = (what: string, apply: () => void) => {
@@ -290,6 +254,72 @@ export function RunningAwayScreen() {
         {lowBalance ? ` · balance ${smsQ.data?.sms_balance ?? 0} is not enough` : ''}
       </Text>
     ) : null;
+
+  const pickClass = (l: number, sct: string) => {
+    if (l === level && sct === section) return;
+    guarded('class', () => {
+      setLevel(l);
+      setSection(sct);
+      setEdits({});
+      setNotice(null);
+      remember(l, sct);
+    });
+  };
+  const openAttendance = () =>
+    router.push(pathname.startsWith('/teacher') ? '/teacher/attendance' : '/attendance');
+
+  if (mobile) {
+    return (
+      <View className="flex-1" testID="running-away-screen">
+        <PhoneRunningAway
+          level={level}
+          section={section}
+          dayLabel={dayLabel}
+          onPickClass={pickClass}
+          picker={picker}
+          students={students}
+          saved={maps.saved}
+          edits={edits}
+          onToggle={(s, next) => setEdits((e) => toggleRunAway(e, maps.saved, s, next))}
+          stats={stats}
+          taken={taken}
+          loading={loading}
+          error={error}
+          onRetry={() => {
+            void studentsQ.refetch();
+            void recordsQ.refetch();
+          }}
+          notice={notice}
+          saving={save.isPending}
+          onSave={() => {
+            setNotice(null);
+            save.mutate();
+          }}
+          credits={credits}
+          smsCount={smsCount}
+          smsBalance={smsQ.data?.sms_balance ?? null}
+          onTakeAttendance={openAttendance}
+          onRefresh={() => {
+            void studentsQ.refetch();
+            void recordsQ.refetch();
+          }}
+          refreshing={studentsQ.isRefetching || recordsQ.isRefetching}
+        />
+        <ConfirmDialog
+          open={pending !== null}
+          title="Discard unsaved changes?"
+          message={`You have unsaved changes. Changing the ${pending?.what ?? 'class'} will discard them.`}
+          confirmLabel="Discard & continue"
+          onClose={() => setPending(null)}
+          onConfirm={() => {
+            pending?.apply();
+            setEdits({});
+            setPending(null);
+          }}
+        />
+      </View>
+    );
+  }
 
   const emptyText = !sel
     ? 'Pick a class and section.'
@@ -334,10 +364,11 @@ export function RunningAwayScreen() {
           options={classOptions}
           onChange={(c) =>
             guarded('class', () => {
+              const first = sectionsOf(c)[0] ?? '';
               setLevel(c);
-              setSection(sectionsOf(c)[0] ?? '');
+              setSection(first);
               setEdits({});
-              void storage.set('attendance-class', String(c)).catch(() => {});
+              remember(c, first);
             })
           }
           testID="ra-class"
@@ -352,6 +383,7 @@ export function RunningAwayScreen() {
               guarded('section', () => {
                 setSection(s);
                 setEdits({});
+                if (level !== null) remember(level, s);
               })
             }
             testID="ra-section"
@@ -383,28 +415,22 @@ export function RunningAwayScreen() {
               {sel ? label(sel.level, sel.section) : 'No class selected'}
             </Text>
             <Text size="sm" color="mutedForeground">
-              {mobile
-                ? 'Tap students who left without permission. Students absent this morning stay absent.'
-                : "Tick students who left without permission. Students absent this morning can't be ticked."}
+              {
+                "Tick students who left without permission. Students absent this morning can't be ticked."
+              }
             </Text>
           </View>
-          {mobile ? null : (
-            <View className="bg-muted border-border flex-row items-center border-b px-4 py-2.5">
-              <Text size="xs" weight="semibold" className="w-14 uppercase text-gray-700">
-                Roll
-              </Text>
-              <Text size="xs" weight="semibold" className="min-w-0 flex-1 uppercase text-gray-700">
-                Student
-              </Text>
-              <Text
-                size="xs"
-                weight="semibold"
-                className={cn('text-center uppercase text-gray-700', mobile ? 'w-20' : 'w-28')}
-              >
-                Ran away
-              </Text>
-            </View>
-          )}
+          <View className="bg-muted border-border flex-row items-center border-b px-4 py-2.5">
+            <Text size="xs" weight="semibold" className="w-14 uppercase text-gray-700">
+              Roll
+            </Text>
+            <Text size="xs" weight="semibold" className="min-w-0 flex-1 uppercase text-gray-700">
+              Student
+            </Text>
+            <Text size="xs" weight="semibold" className="w-28 text-center uppercase text-gray-700">
+              Ran away
+            </Text>
+          </View>
           {loading ? (
             <View className="gap-2 p-3">
               {Array.from({ length: 8 }, (_, i) => (
@@ -415,13 +441,6 @@ export function RunningAwayScreen() {
             <Text size="sm" color="mutedForeground" className="px-4 py-12 text-center">
               {emptyText}
             </Text>
-          ) : mobile ? (
-            <PhoneRunningAwayList
-              students={students}
-              edits={edits}
-              saved={maps.saved}
-              onToggle={(s, next) => setEdits((e) => toggleRunAway(e, maps.saved, s, next))}
-            />
           ) : (
             students.map((s) => {
               const ranAway = statusOf(edits, maps.saved, s.id) === 'run-awayed';
@@ -463,7 +482,7 @@ export function RunningAwayScreen() {
                       <StatusBadge status="rejected" label="Absent this morning" />
                     ) : null}
                   </Pressable>
-                  <View className={cn('items-center', mobile ? 'w-20' : 'w-28')}>
+                  <View className="w-28 items-center">
                     <TickBox
                       checked={ranAway}
                       disabled={locked}

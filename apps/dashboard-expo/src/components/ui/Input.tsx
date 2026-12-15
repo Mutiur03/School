@@ -28,6 +28,9 @@ import { cn } from '@/lib/utils';
 import { useTheme } from '@/theme/ThemeProvider';
 import {
   CONTROL_PLACEHOLDER,
+  MENU_FIELD_SLOT,
+  menuFieldFrameStyle,
+  menuFieldTextStyle,
   WEB_NO_OUTLINE,
   controlBorderInset,
   controlCaretProps,
@@ -53,8 +56,9 @@ export interface InputProps extends TextInputProps {
   size?: ControlSize;
   /** What the field holds: sets keyboard type, inputMode, autofill, capitalisation, autocorrect. */
   kind?: InputKind;
-  /** `code`: the school-code / OTP look (lg height, 18px mono, wide tracking, centred). */
-  variant?: 'default' | 'code';
+  /** `code`: the school-code / OTP look (lg height, 18px mono, wide tracking, centred).
+   *  `menu`: the filled menu search of the sidebar and drawer (control-spec menuFieldFrameStyle). */
+  variant?: 'default' | 'code' | 'menu';
   invalid?: boolean;
   /** Multiline only: visible lines before it scrolls (default 4). */
   rows?: number;
@@ -135,14 +139,15 @@ export function Input({
       ) : null
     ) : null;
   const trail = trailing ?? stateIcon;
-  const slot = controlIconSlot(state);
+  const menu = variant === 'menu';
+  const slot = menu ? MENU_FIELD_SLOT : controlIconSlot(state);
   // The focused touch border is wider; take it out of the padding so text and caret stay put.
-  const inset = controlBorderInset(state);
+  const inset = menu ? 0 : controlBorderInset(state);
 
   const input = (
     <TextInput
       ref={inner}
-      placeholderTextColor={CONTROL_PLACEHOLDER}
+      placeholderTextColor={menu ? colors.mutedForeground : CONTROL_PLACEHOLDER}
       underlineColorAndroid="transparent"
       {...controlCaretProps(colors)}
       {...kindProps}
@@ -166,9 +171,10 @@ export function Input({
       className={cn(code ? 'font-mono' : 'font-normal', controlClassName(state), className)}
       style={[
         controlTextStyle(state),
+        menu ? menuFieldTextStyle(colors, size) : null,
         code ? { fontSize: 18, letterSpacing: 4, textAlign: 'center' as const } : null,
         code && Platform.OS !== 'ios' ? { lineHeight: 28 } : null,
-        controlFrameStyle(colors, state),
+        menu ? menuFieldFrameStyle(colors, size, focused) : controlFrameStyle(colors, state),
         multiline ? { minHeight: multilineMinHeight(state, rows) } : null,
         leading ? { paddingLeft: slot - inset } : null,
         trail ? { paddingRight: slot + 4 - inset } : null,

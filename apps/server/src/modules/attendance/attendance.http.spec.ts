@@ -22,6 +22,7 @@ describeHttp('attendance (http)', () => {
   test('roles: admin and teacher only, own school only', async () => {
     await run(w, [
       ...denied('get', '/api/attendance', roles),
+      ...denied('get', '/api/attendance/today', roles),
       ...denied('post', '/api/attendance', roles),
       ...denied('get', '/api/attendance/stats', roles),
       ...denied('post', '/api/attendance/sms', roles),
@@ -177,6 +178,26 @@ describeHttp('attendance (http)', () => {
             smsError: null,
             sms: expect.any(Object),
           }),
+      },
+      // the class picker sees class 6 A as done today (the fixture enrolls in FIXTURE_YEAR only)
+      {
+        method: 'get',
+        path: '/api/attendance/today',
+        as: 'teacherA',
+        expect: 200,
+        check: (b) => {
+          expect(b.data.date).toBe(today);
+          if (today.startsWith(`${FIXTURE_YEAR}-`))
+            expect(b.data.classes).toContainEqual({ level: CLASS, section: 'A', done: true });
+        },
+      },
+      {
+        method: 'get',
+        path: '/api/attendance/today',
+        as: 'adminB',
+        host: 'b',
+        expect: 200,
+        check: (b) => expect(b.data.classes.some((c: any) => c.done)).toBe(false),
       },
       // school B sees none of it, and cannot touch school A's students
       {

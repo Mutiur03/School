@@ -25,7 +25,7 @@ export function NoticeBanner({
     return (
       <View className="flex-row items-center gap-2.5 rounded-xl bg-slate-100 px-3.5 py-3">
         <Icon icon={Loader2} size={18} color="mutedForeground" />
-        <Text size="sm">Saving and sending SMS…</Text>
+        <Text size="sm">Saving and texting guardians…</Text>
       </View>
     );
   if (!notice) return null;
