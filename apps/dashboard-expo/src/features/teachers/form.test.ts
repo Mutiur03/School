@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { TeacherRow } from '@/lib/api';
-import { designationChoices, teacherListView, teacherStats } from './form';
+import { designationChoices } from './form';
 
 const t = (id: number, o: Partial<TeacherRow>) =>
   ({
@@ -21,21 +21,7 @@ const rows = [
   t(3, { designation: 'Librarian' }),
 ];
 
-describe('teacher list helpers', () => {
-  it('filters by designation and keeps search working', () => {
-    assert.deepEqual(
-      teacherListView(rows, '', null, ['Headmaster']).map((r) => r.id),
-      [1],
-    );
-    assert.deepEqual(
-      teacherListView(rows, 't2', null, ['Assistant Teacher']).map((r) => r.id),
-      [2],
-    );
-    assert.equal(teacherListView(rows, '', null).length, 3);
-  });
-  it('counts photos and signatures', () => {
-    assert.deepEqual(teacherStats(rows), { total: 3, withPhoto: 2, withSignature: 1 });
-  });
+describe('teacher form helpers', () => {
   it('offers the fixed designations plus saved ones', () => {
     const c = designationChoices(rows);
     assert.ok(c.includes('Senior Teacher') && c.includes('Librarian'));

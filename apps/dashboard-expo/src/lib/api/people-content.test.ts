@@ -166,6 +166,58 @@ describe('teachers: rotation and head message', () => {
     assert.equal(path(h.calls[0]!), '/api/teachers/password-rotations');
     assert.deepEqual(h.calls[0]?.body, { teacherIds: [1, 2] });
   });
+  it('rotates as json: passwords plus the sheet as bytes', async () => {
+    const h = harness(() =>
+      ok({
+        teachers: [{ id: 1, name: 'Rina', email: 'r@x.com', designation: null, password: 'p-1' }],
+        excelBuffer: 'UEs=',
+      }),
+    );
+    const r = await createTeachersApi(h.client).rotatePasswordsJson([1, 1]);
+    assert.equal(path(h.calls[0]!), '/api/teachers/password-rotations');
+    assert.deepEqual(query(h.calls[0]!), { format: 'json' });
+    assert.deepEqual(h.calls[0]?.body, { teacherIds: [1] });
+    assert.equal(r.credentials[0]?.password, 'p-1');
+    assert.deepEqual([...new Uint8Array(r.sheet!)], [0x50, 0x4b]);
+  });
+  it('lists every teacher without paging and keeps created_at', async () => {
+    const h = harness(() =>
+      ok([
+        { id: 2, name: 'Rina', email: 'r@x.com', phone: '1', created_at: '2026-01-02T00:00:00Z' },
+      ]),
+    );
+    const rows = await createTeachersApi(h.client).listAll();
+    assert.equal(path(h.calls[0]!), '/api/teachers');
+    assert.deepEqual(query(h.calls[0]!), {});
+    assert.equal(rows[0]?.created_at, '2026-01-02T00:00:00Z');
+  });
+  it('adds many and returns the passwords', async () => {
+    const h = harness(() =>
+      ok(
+        {
+          teachers: [{ id: 3, name: 'Rina', email: 'r@x.com', phone: '1' }],
+          credentials: [{ id: 3, name: 'Rina', email: 'r@x.com', password: 'river-1' }],
+        },
+        201,
+      ),
+    );
+    const input = { name: 'Rina', email: 'r@x.com', phone: '1', designation: 'X', address: 'Y' };
+    const r = await createTeachersApi(h.client).createMany([input]);
+    assert.deepEqual(h.calls[0]?.body, { teachers: [input] });
+    assert.equal(r.rows[0]?.id, 3);
+    assert.equal(r.credentials[0]?.password, 'river-1');
+  });
+  it('checks emails lower-cased and deduped, and skips the call for none', async () => {
+    const h = harness(() => ok({ taken: [{ email: 'R@X.com', name: 'Rina', removed: true }] }));
+    const api = createTeachersApi(h.client);
+    const taken = await api.checkEmails([' R@x.com', 'r@x.com', '']);
+    assert.equal(path(h.calls[0]!), '/api/teachers/email-check');
+    assert.deepEqual(h.calls[0]?.body, { emails: ['r@x.com'] });
+    assert.deepEqual(taken, [{ email: 'r@x.com', name: 'Rina', removed: true }]);
+    assert.deepEqual(await api.checkEmails(['  ']), []);
+    assert.equal(h.calls.length, 1);
+    noSchoolId(h.calls);
+  });
   it('reads and saves the head message', async () => {
     const h = harness((c) =>
       c.method === 'GET'
