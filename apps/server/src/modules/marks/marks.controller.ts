@@ -14,7 +14,11 @@ import { CurrentUser } from '../../common/current-user.decorator.js';
 import type { AuthUser } from '../../common/current-user.decorator.js';
 import { ExamQueryDto, YearQueryDto } from '../../common/query.dto.js';
 import { SchoolId } from '../../common/school-id.decorator.js';
-import { BulkUpdateFourthSubjectDto, UpdateFourthSubjectDto } from './dto/fourth-subject.dto.js';
+import {
+  BulkUpdateFourthSubjectDto,
+  FourthSubjectCountsQueryDto,
+  UpdateFourthSubjectDto,
+} from './dto/fourth-subject.dto.js';
 import { ClassMarksQueryDto, RosterQueryDto } from './dto/marks-query.dto.js';
 import { SaveMarksDto } from './dto/save-marks.dto.js';
 import { MarksService } from './marks.service.js';
@@ -97,6 +101,13 @@ export class MarksController {
       dto.subjectId ?? null,
       user,
     );
+  }
+
+  /** Students per group and 4th subject in one class this session (admin "Set 4th subject"). */
+  @Get('fourth-subjects/counts')
+  @UseGuards(Auth('admin'))
+  fourthSubjectCounts(@SchoolId() schoolId: number, @Query() q: FourthSubjectCountsQueryDto) {
+    return this.marks.fourthSubjectCounts(schoolId, q.class, q.year);
   }
 
   @Patch('fourth-subjects')

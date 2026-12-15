@@ -133,6 +133,7 @@ test.each([
   ['GET', '/api/marks/students/1/session?year=2097'],
   ['PATCH', '/api/marks/students/1/fourth-subject'],
   ['PATCH', '/api/marks/fourth-subjects'],
+  ['GET', '/api/marks/fourth-subjects/counts?class=9&year=2097'],
 ])('%s %s without token → 401', async (method, path) => {
   const { status, body } = await call(method, path, {
     body: ['GET'].includes(method) ? undefined : {},
@@ -152,6 +153,7 @@ test.each([
   ['GET', '/api/marks?class=x&year=2097&exam=a', undefined, 'Invalid class'],
   ['GET', '/api/marks/roster?class=6', undefined, 'year must be an integer number'],
   ['GET', '/api/marks/students/abc?year=2097&exam=a', undefined, 'numeric string is expected'],
+  ['GET', '/api/marks/fourth-subjects/counts?class=8&year=2097', undefined, 'class must be 9-12'],
   [
     'PATCH',
     '/api/marks/fourth-subjects',

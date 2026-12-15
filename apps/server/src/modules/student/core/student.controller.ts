@@ -47,7 +47,10 @@ export class StudentController {
     const filters = toListFilters(query);
     const paginated =
       [query.page, query.limit, query.roll, query.sort].some((v) => v !== undefined) ||
-      [query.search, query.section, query.religion, query.group].some((v) => v?.trim()) ||
+      [query.search, query.section, query.religion, query.group, query.status].some((v) =>
+        v?.trim(),
+      ) ||
+      filters.stipendOnly ||
       [filters.levels, filters.sections, filters.groups, filters.fourthSubjects].some(
         (l) => l?.length,
       );

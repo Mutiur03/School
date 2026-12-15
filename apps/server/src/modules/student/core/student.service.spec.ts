@@ -8,7 +8,7 @@ jest.unstable_mockModule('@/config/env.js', () => ({ env: {} }));
 jest.unstable_mockModule('@/utils/email.service.js', () => ({ default: {} }));
 const { StudentService } = await import('./student.service.js');
 
-const enrollments = { count: jest.fn<Fn>(), findMany: jest.fn<Fn>() };
+const enrollments = { count: jest.fn<Fn>(), findMany: jest.fn<Fn>(), groupBy: jest.fn<Fn>() };
 const students = {
   findMany: jest.fn<Fn>(),
   findFirstOrThrow: jest.fn<Fn>(),
@@ -35,6 +35,7 @@ describe('StudentService.getStudentsPaginated', () => {
   beforeEach(() => {
     enrollments.count.mockResolvedValue(45);
     enrollments.findMany.mockResolvedValue([]);
+    enrollments.groupBy.mockResolvedValue([]);
   });
 
   it.each([
@@ -54,15 +55,53 @@ describe('StudentService.getStudentsPaginated', () => {
       expect(call[0].where.school_id ?? call[0].where.AND?.[0].school_id).toBe(7);
     }
     const where = enrollments.findMany.mock.calls[0][0].where;
-    expect(where.student.AND).toEqual([
-      { religion: { equals: 'islam', mode: 'insensitive' } },
+    expect(where.student).toEqual({ religion: { equals: 'islam', mode: 'insensitive' } });
+    expect(where.AND).toEqual([
       {
         OR: [
-          { name: { contains: 'rahim', mode: 'insensitive' } },
-          { father_phone: { contains: 'rahim', mode: 'insensitive' } },
-          { mother_phone: { contains: 'rahim', mode: 'insensitive' } },
+          {
+            student: {
+              OR: [
+                { name: { contains: 'rahim', mode: 'insensitive' } },
+                { father_name: { contains: 'rahim', mode: 'insensitive' } },
+                { father_phone: { contains: 'rahim', mode: 'insensitive' } },
+                { mother_phone: { contains: 'rahim', mode: 'insensitive' } },
+              ],
+            },
+          },
         ],
       },
+    ]);
+  });
+
+  it('a short number also matches the roll; status and stipend filters', async () => {
+    await service.getStudentsPaginated(7, {
+      year: 2026,
+      search: '12',
+      status: 'left',
+      stipendOnly: true,
+    });
+    const where = enrollments.findMany.mock.calls[0][0].where;
+    expect(where.AND).toEqual([
+      { student: { available: false } },
+      { student: { has_stipend: true } },
+      { OR: [{ student: expect.any(Object) }, { roll: 12 }] },
+    ]);
+  });
+
+  it('classCounts counts students per class and section this session', async () => {
+    enrollments.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([
+      { class: 9, section: 'B', roll: 1, fourth_subject: null },
+      { class: 6, section: 'A', roll: 1, fourth_subject: null },
+      { class: 9, section: 'B', roll: 2, fourth_subject: null },
+    ]);
+    const out = await service.getStudentsPaginated(7, { year: 2026 });
+    enrollments.groupBy.mockResolvedValue([{ class: 9, section: 'B', _count: { _all: 2 } }]);
+    const again = await service.getStudentsPaginated(7, { year: 2026 });
+    expect(again.meta.groupCounts).toEqual([{ class: 9, section: 'B', count: 2 }]);
+    expect(out.meta.classCounts).toEqual([
+      { class: 6, section: 'A', count: 1 },
+      { class: 9, section: 'B', count: 2 },
     ]);
   });
 
@@ -78,13 +117,15 @@ describe('StudentService.getStudentsPaginated', () => {
       activeOnly: true,
     });
     const where = enrollments.findMany.mock.calls[0][0].where;
-    expect(where.student.AND[0].OR).toHaveLength(1);
+    expect(where.AND[1].OR).toEqual([
+      { student: { OR: [{ name: { contains: 'ra', mode: 'insensitive' } }] } },
+    ]);
     expect(where).toMatchObject({
       class: { in: [6, 7] },
       section: { in: ['B'] },
       OR: [{ fourth_subject_id: { in: [3] } }, { fourth_subject_id: null }],
-      AND: [{ student: { available: true } }],
     });
+    expect(where.AND[0]).toEqual({ student: { available: true } });
   });
 
   it('rows merge enrollment + student without the password; login_id is a string', async () => {

@@ -28,6 +28,10 @@ export interface StudentListParams {
   searchBy?: 'name';
   /** Only active students (promotion/result pages never show TC'd students). */
   activeOnly?: boolean;
+  /** 'studying' = still at school, 'left' = given a TC (inactive). */
+  status?: 'studying' | 'left';
+  /** Only students who receive a stipend. */
+  stipendOnly?: boolean;
 }
 
 const orderBy = (
@@ -107,6 +111,7 @@ export class StudentService {
             ...(params.searchBy === 'name'
               ? []
               : [
+                  { father_name: { contains: normalizedSearch, mode: 'insensitive' as const } },
                   { father_phone: { contains: normalizedSearch, mode: 'insensitive' as const } },
                   { mother_phone: { contains: normalizedSearch, mode: 'insensitive' as const } },
                 ]),
@@ -114,6 +119,25 @@ export class StudentService {
         }
       : undefined;
 
+    // Student-level filters that sit beside `student` (search/religion) without overwriting it.
+    const studentAnd: Prisma.student_enrollmentsWhereInput[] = [
+      ...(params.activeOnly ? [{ student: { available: true } }] : []),
+      ...(params.status ? [{ student: { available: params.status === 'studying' } }] : []),
+      ...(params.stipendOnly ? [{ student: { has_stipend: true } }] : []),
+      // A short number in the search box also matches the roll.
+      ...(searchWhere
+        ? [
+            {
+              OR: [
+                { student: searchWhere },
+                ...(params.searchBy !== 'name' && /^\d{1,4}$/.test(normalizedSearch ?? '')
+                  ? [{ roll: parseInt(normalizedSearch as string, 10) }]
+                  : []),
+              ],
+            },
+          ]
+        : []),
+    ];
     const baseWhere: Prisma.student_enrollmentsWhereInput = {
       school_id: schoolId,
       year,
@@ -134,16 +158,12 @@ export class StudentService {
             ],
           }
         : {}),
-      ...(params.activeOnly && { AND: [{ student: { available: true } }] }),
-      ...(searchWhere
-        ? { student: { AND: [...(religionWhere ? [religionWhere] : []), searchWhere] } }
-        : religionWhere
-          ? { student: religionWhere }
-          : {}),
+      ...(studentAnd.length && { AND: studentAnd }),
+      ...(religionWhere ? { student: religionWhere } : {}),
     };
 
-    const [total, filtered, stipendCount, enrollments, allOptions] = await this.prisma.$transaction(
-      [
+    const [total, filtered, stipendCount, enrollments, allOptions, grouped] =
+      await this.prisma.$transaction([
         this.prisma.student_enrollments.count({ where: baseWhere }),
         this.prisma.student_enrollments.count({ where: enrollmentWhere }),
         this.prisma.student_enrollments.count({
@@ -165,8 +185,14 @@ export class StudentService {
             fourth_subject: { select: { id: true, name: true } },
           },
         }),
-      ],
-    );
+        // Matching students per class and section (the list's class headings).
+        this.prisma.student_enrollments.groupBy({
+          by: ['class', 'section'],
+          where: enrollmentWhere,
+          orderBy: [{ class: 'asc' }, { section: 'asc' }],
+          _count: { _all: true },
+        }),
+      ]);
 
     const inClasses = (c: number) => !classList.length || classList.includes(c);
     const availableClasses = [...new Set(allOptions.map((o) => o.class))].sort((a, b) => a - b);
@@ -181,6 +207,17 @@ export class StudentService {
         ),
       ).values(),
     ].sort((a, b) => a.name.localeCompare(b.name));
+    // Students per class and section this session (the class and section chip counts).
+    const countBy = new Map<string, { class: number; section: string; count: number }>();
+    for (const o of allOptions) {
+      const key = `${o.class}|${o.section}`;
+      const row = countBy.get(key) ?? { class: o.class, section: o.section, count: 0 };
+      row.count += 1;
+      countBy.set(key, row);
+    }
+    const classCounts = [...countBy.values()].sort(
+      (a, b) => a.class - b.class || a.section.localeCompare(b.section),
+    );
     const availableRolls = [
       ...new Set(
         allOptions
@@ -206,6 +243,12 @@ export class StudentService {
         availableSections,
         availableRolls,
         availableFourthSubjects,
+        classCounts,
+        groupCounts: grouped.map((g) => ({
+          class: g.class,
+          section: g.section,
+          count: (g._count as { _all?: number } | undefined)?._all ?? 0,
+        })),
       },
     };
   }

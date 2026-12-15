@@ -2,7 +2,12 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { createApiClient } from './client';
 import { ApiError } from './errors';
-import { createStudentsApi, parseStudentList, STUDENT_PATHS } from './students';
+import {
+  createStudentsApi,
+  parseFourthSubjectCounts,
+  parseStudentList,
+  STUDENT_PATHS,
+} from './students';
 
 const serverBody = {
   statusCode: 200,
@@ -135,5 +140,51 @@ describe('students api', () => {
     assert.equal(n, 12);
     assert.equal(new URL(calls[3]!.url).pathname, '/api/marks/fourth-subjects');
     assert.deepEqual(calls[3]!.body, { class: 9, year: 2026, group: 'Science', subjectId: 7 });
+  });
+});
+
+describe('4th subject counts', () => {
+  it('parses groups and keeps null for "none"', () => {
+    const r = parseFourthSubjectCounts({
+      groups: [
+        {
+          group: 'Science',
+          total: 48,
+          subjects: [
+            { subjectId: 31, count: 31 },
+            { subjectId: null, count: 17 },
+          ],
+        },
+        'x',
+      ],
+    });
+    assert.deepEqual(r, [
+      {
+        group: 'Science',
+        total: 48,
+        subjects: [
+          { subjectId: 31, count: 31 },
+          { subjectId: null, count: 17 },
+        ],
+      },
+    ]);
+    assert.deepEqual(parseFourthSubjectCounts(null), []);
+  });
+  it('asks for one class and year', async () => {
+    const urls: string[] = [];
+    const api = createStudentsApi(
+      createApiClient({
+        baseUrl: 'https://s.test',
+        fetch: (async (url: RequestInfo | URL) => {
+          urls.push(String(url));
+          return new Response(
+            JSON.stringify({ statusCode: 200, success: true, data: { groups: [] } }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          );
+        }) as typeof fetch,
+      }),
+    );
+    assert.deepEqual(await api.fourthSubjectCounts(9, 2026), []);
+    assert.equal(urls[0], `https://s.test${STUDENT_PATHS.fourthSubjectCounts}?class=9&year=2026`);
   });
 });

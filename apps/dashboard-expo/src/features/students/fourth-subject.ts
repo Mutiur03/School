@@ -5,7 +5,7 @@
  * or matches. The web lists every year's subjects; the app keeps to the session year so a name
  * never shows twice. The server re-checks school, class, type and group.
  */
-import { classLabel, hasGroups } from '@school/shared-schemas';
+import { hasGroups } from '@school/shared-schemas';
 import type { Subject } from '@/lib/api';
 
 type SubjectLike = Pick<Subject, 'id' | 'name' | 'class' | 'year' | 'group' | 'subject_type'>;
@@ -47,19 +47,8 @@ export function fourthFilterOptions(
 export const fourthFilterParam = (ticked: readonly string[]) =>
   ticked.flatMap((v) => v.split(',')).filter(Boolean);
 
-export const BULK_CLEAR = '__clear__';
-
-/** The web's confirmation wording. */
-export function bulkFourthMessage(
-  cls: number,
-  group: string,
-  year: number,
-  subjectName: string | null,
-): string {
-  const who = `${classLabel(cls)} ${group}`;
-  return subjectName === null
-    ? `Clear 4th subject for all ${who} students (${year})?`
-    : `Set 4th subject to "${subjectName}" for all ${who} students (${year})? This overwrites existing 4th subjects.`;
-}
-
-export const bulkFourthDone = (count: number) => `4th subject updated for ${count} student(s)`;
+/** Toast after "Set 4th subject for a class". */
+export const bulkFourthDone = (count: number) =>
+  count === 1
+    ? '4th subject set for 1 student.'
+    : `4th subject set for ${count.toLocaleString('en-US')} students.`;

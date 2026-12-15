@@ -33,6 +33,7 @@ const model = () => ({
   findMany: jest.fn<Fn>().mockResolvedValue([]),
   update: jest.fn<Fn>().mockResolvedValue({}),
   updateMany: jest.fn<Fn>().mockResolvedValue({ count: 0 }),
+  groupBy: jest.fn<Fn>().mockResolvedValue([]),
 });
 let db: Record<
   'exams' | 'student_enrollments' | 'subjects' | 'marks' | 'students',
@@ -429,6 +430,33 @@ describe('fourth subject', () => {
     expect(db.student_enrollments.updateMany).toHaveBeenCalledWith({
       where: { school_id: S, id: { in: [50] } },
       data: { fourth_subject_id: 12 },
+    });
+  });
+
+  it('counts: students per group and 4th subject in one class', async () => {
+    db.student_enrollments.groupBy.mockResolvedValue([
+      { group: 'Science', fourth_subject_id: 31, _count: { _all: 31 } },
+      { group: 'Science', fourth_subject_id: null, _count: { _all: 17 } },
+      { group: 'Commerce', fourth_subject_id: 40, _count: { _all: 12 } },
+      { group: null, fourth_subject_id: null, _count: { _all: 2 } },
+    ]);
+    const res = await service.fourthSubjectCounts(S, 9, YEAR);
+    expect(db.student_enrollments.groupBy.mock.calls[0][0]).toMatchObject({
+      by: ['group', 'fourth_subject_id'],
+      where: { school_id: S, class: 9, year: YEAR },
+    });
+    expect(res).toEqual({
+      groups: [
+        {
+          group: 'Science',
+          total: 48,
+          subjects: [
+            { subjectId: 31, count: 31 },
+            { subjectId: null, count: 17 },
+          ],
+        },
+        { group: 'Commerce', total: 12, subjects: [{ subjectId: 40, count: 12 }] },
+      ],
     });
   });
 
