@@ -4,6 +4,7 @@ import type {
   AttendancePoint,
   DashboardAttention,
   DashboardOverview,
+  SmsSettings,
   Subscription,
 } from '@/lib/api';
 import { toPaisa } from '@/lib/money/money';
@@ -270,13 +271,36 @@ describe('overview model', () => {
 
   it('offers setup steps only for a school with no students', () => {
     assert.equal(setupSteps(overview()), null);
-    const steps = setupSteps(overview({ quickStats: { students: 0, teachers: 2, events: 0 } }))!;
+    const empty = overview({ quickStats: { students: 0, teachers: 2, events: 0 } });
+    const steps = setupSteps(empty, {
+      classes: [
+        { class: 6, sections: ['A', 'B'] },
+        { class: 7, sections: [] },
+      ],
+      sms: { is_active: true, send_to_absent: false } as SmsSettings,
+    })!;
     assert.deepEqual(
       steps.map((s) => [s.key, s.done]),
       [
+        ['classes', true],
         ['teachers', true],
         ['students', false],
+        ['sms', false],
       ],
     );
+    assert.equal(steps[0]!.sub, 'Done: 2 classes, 2 sections');
+    assert.equal(steps[0]!.href, null);
+    assert.deepEqual(steps[3]!.params, { tab: 'automatic' });
+
+    // Loading or failed calls leave those steps open.
+    const bare = setupSteps(empty)!;
+    assert.deepEqual(
+      bare.map((s) => s.done),
+      [false, true, false, false],
+    );
+    const on = setupSteps(empty, {
+      sms: { is_active: true, send_to_absent: true } as SmsSettings,
+    })!;
+    assert.equal(on[3]!.done, true);
   });
 });

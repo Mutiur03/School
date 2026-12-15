@@ -43,6 +43,7 @@ export function useDashboardAttention() {
 }
 
 // The next three share their cache with the SMS, Billing and Fee overview pages (same keys).
+// useSmsSettings shares it with the SMS page's Automatic tab.
 
 export function useSmsBalance() {
   const { sms } = useApi();
@@ -71,5 +72,17 @@ export function useFeeSummaryToday(today: string) {
     queryKey: privateQueryKey(resolution.tenantKey, 'fee-summary', today),
     queryFn: () => fees.summary(today),
     staleTime: 30_000,
+  });
+}
+
+/** Automatic text settings, for the "Turn on attendance SMS" setup step. */
+export function useSmsSettings(enabled: boolean) {
+  const { sms } = useApi();
+  const { resolution } = useTenant();
+  return useQuery({
+    queryKey: privateQueryKey(resolution.tenantKey, 'sms-settings'),
+    queryFn: ({ signal }) => sms.settings(signal),
+    enabled,
+    staleTime: 60_000,
   });
 }

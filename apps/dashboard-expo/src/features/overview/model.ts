@@ -8,8 +8,10 @@ import type {
   DashboardAttention,
   DashboardOverview,
   SmsBalance,
+  SmsSettings,
   Subscription,
 } from '@/lib/api';
+import type { SchoolClass } from '@school/shared-schemas';
 import { examStatus } from '@/lib/api/dashboard';
 import { formatMoney, type Paisa } from '@/lib/money/money';
 import type { NavHref } from '@/navigation/nav-items';
@@ -302,31 +304,65 @@ export function upcoming(overview: DashboardOverview, now: Date, limit: number):
 }
 
 export interface SetupStep {
-  key: 'teachers' | 'students';
+  key: 'classes' | 'teachers' | 'students' | 'sms';
   title: string;
   sub: string;
   done: boolean;
-  href: NavHref;
+  /** Where the step is done; null when the school can't do it here (the platform admin sets classes). */
+  href: NavHref | null;
+  /** Query params for href, e.g. the SMS page's Automatic tab. */
+  params?: Record<string, string>;
 }
 
-/** Shown instead of "Needs you today" while the school has no students yet. */
-export function setupSteps(overview: DashboardOverview): SetupStep[] | null {
+/**
+ * "Set up your school", shown instead of "Needs you today" while the school has no students yet.
+ * `classes` is GET /api/school-classes and `sms` GET /api/sms/settings; either is undefined while
+ * loading or when the call failed, and its step then shows as not done.
+ */
+export function setupSteps(
+  overview: DashboardOverview,
+  { classes, sms }: { classes?: SchoolClass[] | null; sms?: SmsSettings | null } = {},
+): SetupStep[] | null {
   const { students, teachers } = overview.quickStats;
   if (students > 0) return null;
+  const classCount = classes?.length ?? 0;
+  const sectionCount = (classes ?? []).reduce((n, c) => n + c.sections.length, 0);
+  const smsOn = !!sms && sms.is_active && sms.send_to_absent;
   return [
+    {
+      key: 'classes',
+      title: 'Add classes and sections',
+      sub:
+        classCount > 0
+          ? `Done: ${plural(classCount, 'class', 'classes')}${
+              sectionCount > 0 ? `, ${plural(sectionCount, 'section')}` : ''
+            }`
+          : 'Your platform admin sets these up',
+      done: classCount > 0,
+      href: null,
+    },
     {
       key: 'teachers',
       title: 'Add teachers',
-      sub: teachers > 0 ? `Done: ${plural(teachers, 'teacher')}` : 'Add them one by one',
+      sub:
+        teachers > 0 ? `Done: ${plural(teachers, 'teacher')}` : 'Import a list or add one by one',
       done: teachers > 0,
       href: '/teachers',
     },
     {
       key: 'students',
       title: 'Add students',
-      sub: 'Import a list or add one by one',
+      sub: 'Import from Excel by class',
       done: false,
       href: '/students',
+    },
+    {
+      key: 'sms',
+      title: 'Turn on attendance SMS',
+      sub: smsOn ? 'Done: guardians get a text' : 'Text guardians when a child is absent',
+      done: smsOn,
+      href: '/sms',
+      params: { tab: 'automatic' },
     },
   ];
 }
