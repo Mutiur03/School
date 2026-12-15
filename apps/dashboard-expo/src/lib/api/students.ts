@@ -78,6 +78,10 @@ export interface StudentListMeta {
   availableFourthSubjects: { id: number; name: string }[];
   /** Students on stipend among all of this year's students (null when the server omits it). */
   stipendCount: number | null;
+  /** Students per class and section this session, whatever the other filters say. */
+  classCounts: { class: number; section: string; count: number }[];
+  /** Matching students per class and section (the list's class headings). */
+  groupCounts: { class: number; section: string; count: number }[];
 }
 
 export const STUDENT_SORT_KEYS = [
@@ -108,6 +112,10 @@ export interface StudentListParams {
   roll?: number;
   /** Leave out inactive (TC'd) students, as results and promotion do. */
   activeOnly?: boolean;
+  /** 'studying' = still at school, 'left' = given a TC. */
+  status?: 'studying' | 'left';
+  /** Only students on stipend. */
+  stipendOnly?: boolean;
   /** Subject ids as strings, plus 'none' for students without a 4th subject. */
   fourthSubjects?: string[];
   sort?: StudentSortKey;
@@ -275,6 +283,16 @@ export function parseStudentList(value: unknown, params: StudentListParams): Stu
             .map((x) => ({ id: num(x.id), name: str(x.name) }))
             .filter((x) => x.id > 0)
         : [],
+      classCounts: Array.isArray(meta.classCounts)
+        ? meta.classCounts
+            .filter(isObj)
+            .map((x) => ({ class: num(x.class), section: str(x.section), count: num(x.count) }))
+        : [],
+      groupCounts: Array.isArray(meta.groupCounts)
+        ? meta.groupCounts
+            .filter(isObj)
+            .map((x) => ({ class: num(x.class), section: str(x.section), count: num(x.count) }))
+        : [],
     },
   };
 }
@@ -322,6 +340,8 @@ export function createStudentsApi(client: ApiClient) {
           ...(params.sections?.length ? { sections: params.sections.join(',') } : {}),
           ...(params.groups?.length ? { groups: params.groups.join(',') } : {}),
           ...(params.activeOnly ? { activeOnly: 'true' } : {}),
+          ...(params.status ? { status: params.status } : {}),
+          ...(params.stipendOnly ? { stipendOnly: 'true' } : {}),
           ...(params.roll ? { roll: params.roll } : {}),
           ...(params.fourthSubjects?.length
             ? { fourthSubjects: params.fourthSubjects.join(',') }

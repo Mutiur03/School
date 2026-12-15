@@ -1,81 +1,47 @@
 /**
- * Student List, replicating dashboard/src/pages/Admin/StudentList.tsx: title with Session
- * selector, "N students" summary, Add student, search + Class / Section filters, the table
- * (photo, name + father's name, Roll, Class, Section, actions), a details view and the add/edit
- * dialog (Personal / Academic / Address sections, Receives stipend) validated with the shared
- * studentFormSchema. Phones get stacked rows.
- * Live data: GET /api/students; add = POST /api/students (one row; the returned login sheet
- * is saved/shared), edit = PATCH /api/students/:id + PATCH /api/enrollments/:id, delete = DELETE.
- * Bulk select (page, or "all N matching") with Rotate passwords (POST /api/students/
- * password-rotations, the .xlsx is saved / shared) and Delete (DELETE /api/students). The details
- * dialog adds Generate certificate (POST /:id/testimonials, a PDF) and Give TC / Reactivate
- * (PATCH /:id { available: false | true }).
- * Classes 9–12 (hasGroups) add Group and 4th subject columns: a per-row 4th-subject select (PATCH
- * /api/marks/students/:id/fourth-subject), a 4th-subject filter, and "Bulk 4th subject" for a
- * whole class + group (PATCH /api/marks/fourth-subjects, behind a confirm). Column headers sort on
- * the server (sort / order), like the web's ColumnHeaderMenu.
+ * Student list (mockup "Student list"). Phones (`PhoneStudents`): search, class and section
+ * chips, sticky class headings, rows that load as you scroll, an Add student button, select mode
+ * and bottom sheets for the student, its actions, the session and the filters. Tablets and laptops
+ * (`WideStudents`): the same list as cards (768–1023px, loading as you scroll) or a table (1024px
+ * and up, 50 per page), filters inline from 1280px, and the student in a side panel (1280px and
+ * up) or a dialog.
+ * Live data: GET /api/students (search covers name, father's name, guardians' phones and, for a
+ * short number, the roll; `status` and `stipendOnly` narrow it; meta has class and heading
+ * counts). Add = POST /api/students (the login sheet is saved), edit = PATCH. New passwords
+ * (POST /api/students/password-rotations, an .xlsx), delete (one or many), Give TC / Bring back,
+ * certificate PDF, and the 4th subject (one student, or a whole class and group) work as before.
  *
- * `readOnly` is the teacher's "Students' Info" (web: <StudentList readOnly />): same list,
- * filters and details, no add / edit / delete. GET /api/students returns the whole year's
- * roster to teachers (server design), so nothing here narrows it.
+ * `readOnly` is the teacher's "Students' Info": same list and details, no add / edit / delete.
  */
 import { zodResolver } from '@hookform/resolvers/zod';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import * as shared from '@school/shared-schemas';
 import {
   RELIGION,
   VALID_GROUPS,
+  classLabel,
   hasGroups,
   sentenceCaseAddressInput,
   studentFormSchema,
 } from '@school/shared-schemas';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
-import { Image, View } from 'react-native';
-import { PageLayout } from '@/components/layout/PageLayout';
-import { ActionBar } from '@/components/ui/ActionBar';
-import { ActionButton } from '@/components/ui/ActionButton';
-import { Badge, StatusBadge } from '@/components/ui/Badge';
+import { View } from 'react-native';
 import { Button } from '@/components/ui/Button';
 import { Checkbox } from '@/components/ui/Checkbox';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { DataTable, type Column } from '@/components/ui/DataTable';
-import { Input } from '@/components/ui/Input';
-import { MultiSelect } from '@/components/ui/MultiSelect';
-import type { TableSort } from '@/components/ui/table-sort';
 import { DateInput } from '@/components/ui/DateInput';
 import { Dialog } from '@/components/ui/Dialog';
 import { Field, FieldRow, FormSection } from '@/components/ui/Field';
-import {
-  Award,
-  CalendarDays,
-  Eye,
-  FileSpreadsheet,
-  KeyRound,
-  Layers,
-  Pencil,
-  Plus,
-  RotateCw,
-  Trash2,
-  User,
-  UserMinus,
-  XIcon,
-} from '@/components/ui/icons';
 import { PhotoField } from '@/components/ui/PhotoField';
-import { Pagination } from '@/components/ui/Pagination';
-import { PageSizeSelect } from '@/components/ui/PageSizeSelect';
-import { SearchInput } from '@/components/ui/SearchInput';
 import { Select } from '@/components/ui/Select';
-import { ErrorState } from '@/components/ui/states';
-import { Tabs } from '@/components/ui/Tabs';
 import { Text } from '@/components/ui/Text';
 import { useToast } from '@/components/ui/Toast';
 import { mutationErrorMessage, plural } from '@/features/admin/errors';
-import { pageState, retainIds, sameIds, toggleId, togglePage } from '@/features/admin/selection';
+import { toggleId } from '@/features/admin/selection';
 import { TextField } from '@/features/admin/TextField';
 import { useAdminMutation } from '@/features/admin/useAdminMutation';
 import { fileUrl } from '@/features/student/components';
-import { StudentAttendancePanel } from './StudentAttendancePanel';
 import {
   addedMessage,
   importedMessage,
@@ -86,9 +52,11 @@ import {
   type StudentFormValues,
 } from '@/features/students/form';
 import { useDebounced } from '@/hooks/useDebounced';
+import { useBreakpoint, useMinWidth } from '@/hooks/useBreakpoint';
 import { openPdf } from '@/lib/files/open-pdf';
 import { pdfFileName } from '@/lib/files/pdf-name';
 import { saveFile, XLSX_MIME } from '@/lib/files/save-file';
+import { buildXlsx } from '@/lib/files/xlsx';
 import { ImportDialog } from '@/features/import/ImportDialog';
 import {
   parseStudentSheet,
@@ -102,60 +70,48 @@ import {
   bulkFourthDone,
   bulkFourthMessage,
   fourthFilterOptions,
-  fourthFilterParam,
   fourthSubjectChoices,
 } from '@/features/students/fourth-subject';
-import type { PickedFile, StudentRow, StudentSortKey, Subject } from '@/lib/api';
+import { classSectionLabel } from '@/features/school-classes/model';
+import type { PickedFile, StudentListParams, StudentRow, Subject } from '@/lib/api';
 import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import { useApi } from '@/session/ApiProvider';
 import { privateQueryKey } from '@/tenant/query-keys';
 import { useTenant } from '@/tenant/TenantProvider';
+import {
+  NO_FILTERS,
+  classTotals,
+  countLine,
+  filterCount,
+  listFoot,
+  listParams,
+  narrowsList,
+  pageText,
+  sessionYears,
+  shortClass,
+  subtitle,
+  type ListFilters,
+} from './list/model';
+import { PhoneStudents } from './list/PhoneStudents';
+import type { DetailTab, StudentAction } from './list/StudentDetails';
+import type { ListState, StudentsView } from './list/view';
+import { WideStudents } from './list/WideStudents';
 
 const THIS_YEAR = new Date().getFullYear();
-const YEARS = [THIS_YEAR + 1, THIS_YEAR, THIS_YEAR - 1, THIS_YEAR - 2, THIS_YEAR - 3];
+const YEARS = sessionYears(THIS_YEAR);
+const TEMPLATE = {
+  fileName: 'student_upload_demo.xlsx',
+  sheet: 'Students',
+  rows: [[...STUDENT_TEMPLATE_COLUMNS], ...STUDENT_TEMPLATE_ROWS],
+};
 
-function Avatar({ s }: { s: StudentRow }) {
-  const url = fileUrl(s.image);
-  return url ? (
-    <Image source={{ uri: url }} accessibilityLabel="" className="bg-muted h-9 w-7 rounded" />
-  ) : (
-    <View className="bg-muted h-9 w-7 items-center justify-center rounded">
-      <Text size="xs" weight="semibold" color="mutedForeground">
-        {s.name.charAt(0).toUpperCase()}
-      </Text>
-    </View>
-  );
-}
-
-function StudentCell({ s }: { s: StudentRow }) {
-  return (
-    <View className="flex-row items-center gap-3">
-      <Avatar s={s} />
-      <View className="min-w-0 flex-1">
-        <View className="flex-row items-center gap-2">
-          <Text size="sm" weight="medium" numberOfLines={1} className="shrink">
-            {s.name}
-          </Text>
-          {s.available ? null : <StatusBadge status="inactive" />}
-        </View>
-        <Text size="xs" color="mutedForeground" numberOfLines={1}>
-          {s.father_name}
-        </Text>
-      </View>
-    </View>
-  );
-}
-
-function Detail({ label, value }: { label: string; value: string | null | undefined }) {
-  return (
-    <View className="min-w-[45%] flex-1 gap-0.5">
-      <Text size="xs" color="mutedForeground">
-        {label}
-      </Text>
-      <Text size="sm">{value || '—'}</Text>
-    </View>
-  );
-}
+/** "Classes Nine and Ten" / "Classes Nine, Ten and Eleven". */
+const seniorHint = (classes: readonly number[]) => {
+  const names = classes.map(shortClass);
+  if (!names.length) return '';
+  if (names.length === 1) return `Class ${names[0]}`;
+  return `Classes ${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+};
 
 function StudentForm({
   open,
@@ -421,62 +377,96 @@ function StudentForm({
 
 export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
   const { students, subjects } = useApi();
-  const { classOptions: schoolClassOptions, label } = useSchoolClasses();
+  const {
+    classOptions: schoolClassOptions,
+    classes: schoolClasses,
+    realSections,
+    label,
+  } = useSchoolClasses();
   const { resolution } = useTenant();
   const toast = useToast();
-  const [year, setYear] = useState(THIS_YEAR);
-  const [levels, setLevels] = useState<number[]>([]);
-  const [sections, setSections] = useState<string[]>([]);
-  const [groups, setGroups] = useState<string[]>([]);
-  const [limit, setLimit] = useState(50);
-  const [newPhoto, setNewPhoto] = useState<PickedFile | null>(null);
-  const [roll, setRoll] = useState('');
+  const mobile = useBreakpoint() === 'mobile';
+  const wideTable = useMinWidth('lg');
+  const paged = !mobile && wideTable;
+
+  const [year, setYearState] = useState(THIS_YEAR);
+  const [cls, setCls] = useState<number | null>(null);
+  const [section, setSection] = useState<string | null>(null);
+  const [filters, setFilters] = useState<ListFilters>(NO_FILTERS);
   const [query, setQuery] = useState('');
-  const [page, setPage] = useState(1);
   const search = useDebounced(query.trim(), 300);
+  const [limit, setLimit] = useState(50);
+  const [page, setPage] = useState(1);
+  const [newPhoto, setNewPhoto] = useState<PickedFile | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<StudentRow | null>(null);
   const [viewing, setViewing] = useState<StudentRow | null>(null);
-  const [viewTab, setViewTab] = useState<'profile' | 'attendance'>('profile');
-  const openView = (s: StudentRow) => {
-    setViewTab('profile');
-    setViewing(s);
-  };
+  const [tab, setTab] = useState<DetailTab>('profile');
   const [deleteTarget, setDeleteTarget] = useState<StudentRow | null>(null);
+  const [pwTarget, setPwTarget] = useState<StudentRow | null>(null);
   const [selected, setSelected] = useState<Set<number>>(() => new Set());
   const [allMatching, setAllMatching] = useState(false);
   const [bulk, setBulk] = useState<'delete' | 'rotate' | null>(null);
   const [tcTarget, setTcTarget] = useState<StudentRow | null>(null);
-  const [sort, setSort] = useState<TableSort<StudentSortKey> | null>(null);
-  const [fourth, setFourth] = useState<string[]>([]);
   const [bulkFourth, setBulkFourth] = useState<{
     cls: number | null;
     group: string;
     subject: string;
   } | null>(null);
   const [bulkFourthConfirm, setBulkFourthConfirm] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
 
-  useEffect(() => setPage(1), [search, year, levels, sections, groups, roll, limit, sort, fourth]);
+  const base: StudentListParams = useMemo(
+    () => listParams({ year, search, cls, section, filters }),
+    [year, search, cls, section, filters],
+  );
+  const baseKey = JSON.stringify(base);
+  const clearSelection = useCallback(() => {
+    setSelected(new Set());
+    setAllMatching(false);
+  }, []);
+  // A new view starts on page 1 with nothing selected.
+  useEffect(() => {
+    setPage(1);
+    clearSelection();
+  }, [baseKey, limit, clearSelection]);
 
-  const params = {
-    year,
-    page,
-    limit,
-    search: search || undefined,
-    levels: levels.length ? levels : undefined,
-    sections: sections.length ? sections : undefined,
-    groups: groups.length ? groups : undefined,
-    roll: Number(roll) > 0 ? Number(roll) : undefined,
-    fourthSubjects: fourth.length ? fourthFilterParam(fourth) : undefined,
-    sort: sort?.key,
-    order: sort?.order,
-  };
-  const list = useQuery({
-    queryKey: privateQueryKey(resolution.tenantKey, 'students', params),
-    queryFn: ({ signal }) => students.list(params, signal),
+  const pagedParams = { ...base, page, limit };
+  const pagedQ = useQuery({
+    queryKey: privateQueryKey(resolution.tenantKey, 'students', pagedParams),
+    queryFn: ({ signal }) => students.list(pagedParams, signal),
     placeholderData: keepPreviousData,
     staleTime: 30_000,
+    enabled: paged,
   });
+  const infQ = useInfiniteQuery({
+    queryKey: privateQueryKey(resolution.tenantKey, 'students', 'scroll', base),
+    queryFn: ({ pageParam, signal }) =>
+      students.list({ ...base, page: pageParam, limit: 50 }, signal),
+    initialPageParam: 1,
+    getNextPageParam: (last) =>
+      last.meta.page < last.meta.totalPages ? last.meta.page + 1 : undefined,
+    placeholderData: keepPreviousData,
+    staleTime: 30_000,
+    enabled: !paged,
+  });
+
+  const rows = useMemo(
+    () => (paged ? (pagedQ.data?.rows ?? []) : (infQ.data?.pages.flatMap((p) => p.rows) ?? [])),
+    [paged, pagedQ.data, infQ.data],
+  );
+  const meta = paged ? pagedQ.data?.meta : infQ.data?.pages[infQ.data.pages.length - 1]?.meta;
+  const active = paged ? pagedQ : infQ;
+  const refetch = useCallback(() => void active.refetch(), [active]);
+
+  // Keep the open student in step with the list (after an edit, TC or new photo).
+  useEffect(() => {
+    setViewing((cur) => {
+      if (!cur) return cur;
+      const fresh = rows.find((r) => r.id === cur.id);
+      return fresh && fresh !== cur ? fresh : cur;
+    });
+  }, [rows]);
 
   const close = () => {
     setFormOpen(false);
@@ -513,7 +503,9 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
       }
       if (created.created > 0) {
         await saveFile(created.credentials, credentialsFileName(), XLSX_MIME).catch(() =>
-          toast.error("Couldn't save the login sheet. Rotate the password from the web dashboard."),
+          toast.error(
+            "Couldn't save the login sheet. Make a new password from the student's details.",
+          ),
         );
       }
       return created;
@@ -523,13 +515,12 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
     failure: 'An error occurred',
     onSuccess: close,
   });
-  const [importOpen, setImportOpen] = useState(false);
   const importRows = useAdminMutation({
     mutationFn: async (rows: StudentImportRow[]) => {
       const created = await students.createMany(rows);
       if (created.created > 0) {
         await saveFile(created.credentials, credentialsFileName(), XLSX_MIME).catch(() =>
-          toast.error("Couldn't save the login sheet. Rotate the passwords to get new ones."),
+          toast.error("Couldn't save the login sheet. Make new passwords to get new ones."),
         );
       }
       return created;
@@ -558,9 +549,11 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
     queryFn: ({ signal }) => subjects.list(signal),
     staleTime: 5 * 60_000,
   });
-  const allSubjects: Subject[] = subjectsQ.data ?? [];
-  const subjectName = (id: number | null) =>
-    id ? (allSubjects.find((x) => x.id === id)?.name ?? `Subject #${id}`) : '—';
+  const allSubjects: Subject[] = useMemo(() => subjectsQ.data ?? [], [subjectsQ.data]);
+  const subjectName = useCallback(
+    (id: number) => allSubjects.find((x) => x.id === id)?.name ?? null,
+    [allSubjects],
+  );
   const setFourthSubject = useAdminMutation({
     mutationFn: async (v: { id: number; subjectId: number | null }) => {
       await students.setFourthSubject(v.id, year, v.subjectId);
@@ -605,29 +598,13 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
     onSuccess: () => setDeleteTarget(null),
   });
 
-  const rows = useMemo(() => list.data?.rows ?? [], [list.data]);
-  const meta = list.data?.meta;
-  const visibleIds = useMemo(() => rows.map((r) => r.id), [rows]);
-  // Like the web page: selections that left the list are dropped; "all matching" resets.
-  useEffect(() => {
-    setAllMatching(false);
-    setSelected((prev) => {
-      const next = retainIds(prev, visibleIds);
-      return sameIds(prev, next) ? prev : next;
-    });
-  }, [visibleIds]);
-  const head = pageState(selected, visibleIds);
   const selectedCount = allMatching ? (meta?.filtered ?? 0) : selected.size;
-  const clearSelection = () => {
-    setSelected(new Set());
-    setAllMatching(false);
-  };
-  /** Every id matching the current filters (pages of 200), or the explicit selection. */
+  /** Every id matching the current view (pages of 200), or the ticked ones. */
   const bulkIds = async (): Promise<number[]> => {
     if (!allMatching) return [...selected];
     const ids: number[] = [];
     for (let p = 1; ; p++) {
-      const r = await students.list({ ...params, page: p, limit: 200 });
+      const r = await students.list({ ...base, page: p, limit: 200 });
       ids.push(...r.rows.map((x) => x.id));
       if (p >= r.meta.totalPages) return ids;
     }
@@ -642,22 +619,35 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
       clearSelection();
     },
   });
+  const rotateSaved = (r: string) =>
+    r === 'saved'
+      ? 'New passwords made. The Excel sheet is saved.'
+      : 'New passwords made, but this device could not save the sheet.';
   const bulkRotate = useAdminMutation({
     mutationFn: async () => {
       const sheet = await students.rotatePasswords(await bulkIds());
-      const saved = await saveFile(sheet, 'rotated_passwords.xlsx', XLSX_MIME);
-      return saved;
+      return saveFile(sheet, 'rotated_passwords.xlsx', XLSX_MIME);
     },
     invalidate: [['students']],
-    success: (r) =>
-      r === 'saved'
-        ? 'Passwords rotated successfully. Excel downloaded.'
-        : 'Passwords rotated, but this device could not save the sheet.',
-    failure: 'Failed to rotate passwords. Please try again.',
+    success: rotateSaved,
+    failure: 'Failed to make new passwords. Please try again.',
     onSuccess: () => {
       setBulk(null);
       clearSelection();
     },
+  });
+  const oneRotate = useAdminMutation({
+    mutationFn: async (s: StudentRow) => {
+      const sheet = await students.rotatePasswords([s.id]);
+      return saveFile(sheet, `new_password_${s.login_id || s.id}.xlsx`, XLSX_MIME);
+    },
+    invalidate: [['students']],
+    success: (r) =>
+      r === 'saved'
+        ? 'New password made. The Excel sheet is saved.'
+        : 'New password made, but this device could not save the sheet.',
+    failure: 'Failed to make a new password. Please try again.',
+    onSuccess: () => setPwTarget(null),
   });
   const tc = useAdminMutation({
     mutationFn: (id: number) => students.issueTc(id),
@@ -669,9 +659,8 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
   const reactivate = useAdminMutation({
     mutationFn: (id: number) => students.reactivate(id),
     invalidate: [['students'], ['alumni'], ['dashboard']],
-    success: 'Student reactivated successfully.',
-    failure: 'Failed to reactivate student',
-    onSuccess: () => setViewing(null),
+    success: 'Student is back in the class.',
+    failure: 'Failed to bring the student back',
   });
   const [certBusy, setCertBusy] = useState(false);
   const certificate = async (s: StudentRow) => {
@@ -689,36 +678,15 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
       setCertBusy(false);
     }
   };
-  const filtered =
-    Boolean(search) ||
-    levels.length > 0 ||
-    sections.length > 0 ||
-    groups.length > 0 ||
-    roll !== '' ||
-    fourth.length > 0;
-  const clearFilters = () => {
-    setQuery('');
-    setLevels([]);
-    setSections([]);
-    setGroups([]);
-    setRoll('');
-    setFourth([]);
+  const getTemplate = async () => {
+    const bytes = buildXlsx(TEMPLATE.sheet, TEMPLATE.rows);
+    const r = await saveFile(bytes.slice().buffer, TEMPLATE.fileName, XLSX_MIME).catch(() => null);
+    if (r === 'saved') toast.success('Excel template saved.');
+    else toast.error('This device could not save the template.');
   };
-  const showSenior = rows.some((r) => hasGroups(r.class));
-  const fourthCell = (s: StudentRow) => {
-    if (!hasGroups(s.class))
-      return (
-        <Text size="sm" color="mutedForeground">
-          —
-        </Text>
-      );
-    if (readOnly)
-      return (
-        <Text size="sm" numberOfLines={1}>
-          {subjectName(s.fourth_subject_id)}
-        </Text>
-      );
-    return (
+
+  const fourthEditor = (s: StudentRow) =>
+    hasGroups(s.class) ? (
       <Select
         label={`4th subject for ${s.name}`}
         size="sm"
@@ -726,7 +694,7 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
         disabled={setFourthSubject.isPending && setFourthSubject.variables?.id === s.id}
         onChange={(v) => setFourthSubject.mutate({ id: s.id, subjectId: v || null })}
         options={[
-          { value: 0, label: 'None' },
+          { value: 0, label: 'Not set' },
           ...fourthSubjectChoices(allSubjects, s.class, s.group, year).map((x) => ({
             value: x.id,
             label: x.name,
@@ -734,514 +702,198 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
         ]}
         testID={`fourth-${s.id}`}
       />
-    );
-  };
-  const count = !meta
-    ? 'Loading…'
-    : filtered
-      ? `${meta.filtered.toLocaleString()} of ${plural(meta.total, 'student')}`
-      : plural(meta.total, 'student');
-  const summary = [
-    count,
-    meta?.stipendCount != null ? `${meta.stipendCount.toLocaleString()} on stipend` : null,
-    readOnly && meta ? 'read only' : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
+    ) : null;
 
-  const openAdd = () => {
-    setEditing(null);
-    setFormOpen(true);
-  };
   const openEdit = (s: StudentRow) => {
     setViewing(null);
     setEditing(s);
     setFormOpen(true);
   };
-  const viewAction = (s: StudentRow) => (
-    <ActionButton icon={Eye} label={`View ${s.name}`} tone="blue" onPress={() => openView(s)} />
-  );
-  const actions = (s: StudentRow) => (
-    <View className="flex-row gap-0.5">
-      <ActionButton
-        icon={Pencil}
-        label={`Edit ${s.name}`}
-        tone="emerald"
-        onPress={() => openEdit(s)}
-      />
-      <ActionButton icon={Eye} label={`View ${s.name}`} tone="blue" onPress={() => openView(s)} />
-      <ActionButton
-        icon={Trash2}
-        label={`Delete ${s.name}`}
-        tone="red"
-        onPress={() => setDeleteTarget(s)}
-      />
-    </View>
-  );
-  const selectColumn: Column<StudentRow> = {
-    key: 'select',
-    label: ' ',
-    className: 'w-12',
-    header: (
-      <Checkbox
-        checked={allMatching || head.all}
-        onChange={() => {
-          if (allMatching) clearSelection();
-          else setSelected(togglePage(selected, visibleIds));
-        }}
-        label=""
-        accessibilityLabel="Select all students on this page"
-        disabled={visibleIds.length === 0}
-        testID="select-page"
-      />
-    ),
-    render: (s) => (
-      <Checkbox
-        checked={allMatching || selected.has(s.id)}
-        onChange={() => {
-          setAllMatching(false);
-          setSelected(toggleId(selected, s.id));
-        }}
-        label=""
-        testID={`select-student-${s.id}`}
-      />
-    ),
+  const onAction = (id: StudentAction['id'], s: StudentRow) => {
+    if (id === 'certificate') void certificate(s);
+    else if (id === 'password') setPwTarget(s);
+    else if (id === 'tc') setTcTarget(s);
+    else if (id === 'back') reactivate.mutate(s.id);
+    else {
+      setViewing(null);
+      setDeleteTarget(s);
+    }
   };
-  const columns: Column<StudentRow>[] = [
-    ...(readOnly ? [] : [selectColumn]),
-    {
-      key: 'student',
-      label: 'Student',
-      sortKey: 'name',
-      className: 'min-w-0 flex-1',
-      render: (s) => <StudentCell s={s} />,
-    },
-    {
-      key: 'roll',
-      label: 'Roll',
-      sortKey: 'roll',
-      className: 'w-24',
-      render: (s) => (
-        <Text size="sm" tabular>
-          {s.roll}
-        </Text>
-      ),
-    },
-    {
-      key: 'class',
-      label: 'Class',
-      sortKey: 'class',
-      className: 'w-28',
-      render: (s) => (
-        <Text size="sm" tabular>
-          {label(s.class)}
-        </Text>
-      ),
-    },
-    {
-      key: 'section',
-      label: 'Section',
-      sortKey: 'section',
-      className: 'w-24',
-      render: (s) => <Text size="sm">{s.section || '—'}</Text>,
-    },
-    ...(showSenior
-      ? [
-          {
-            key: 'group',
-            label: 'Group',
-            sortKey: 'group',
-            className: 'w-32',
-            render: (s: StudentRow) => <Text size="sm">{s.group ?? '—'}</Text>,
-          },
-          {
-            key: 'fourth',
-            label: '4th subject',
-            sortKey: 'fourth',
-            className: 'w-48',
-            render: fourthCell,
-          },
-        ]
-      : []),
-    {
-      key: 'actions',
-      label: ' ',
-      className: readOnly ? 'w-[64px]' : 'w-[120px]',
-      align: 'right' as const,
-      render: readOnly ? viewAction : actions,
-    },
-  ];
 
-  const classOptions = (meta?.availableClasses ?? []).map((c) => ({
-    value: c,
-    label: label(c),
-  }));
-  const sectionOptions = (meta?.availableSections ?? []).filter(Boolean).map((s) => ({
-    value: s,
-    label: `Section ${s}`,
-  }));
+  // Chips, counts and text.
+  const totals = classTotals(meta?.classCounts ?? []);
+  const where = cls !== null ? classSectionLabel(cls, section) : null;
+  const narrowed = cls !== null || !!search || narrowsList(filters);
+  const line = countLine({ meta, narrowed, where: search ? null : where });
+  const seniors = schoolClasses.filter(hasGroups);
+  const state: ListState =
+    active.isError && !active.data
+      ? 'error'
+      : active.isPending
+        ? 'loading'
+        : meta && meta.total === 0
+          ? 'empty'
+          : rows.length === 0
+            ? 'nomatch'
+            : 'list';
+  const noMatch = search
+    ? {
+        title: `No students match “${search}”`,
+        text:
+          cls !== null
+            ? `You’re searching ${where} only. Try all classes, or check the spelling.`
+            : 'Try part of the name, the roll number or a guardian’s phone number.',
+        hasQuery: true,
+        canWiden: cls !== null,
+      }
+    : narrowsList(filters)
+      ? {
+          title: 'No students match these filters',
+          text: 'Clear a filter to see more students.',
+          hasQuery: false,
+          canWiden: false,
+        }
+      : {
+          title: `No students in ${where ?? 'this list'} yet`,
+          text: 'Pick another class, or add students to this one.',
+          hasQuery: false,
+          canWiden: false,
+        };
+
+  const lastPage = paged ? (meta?.page ?? 1) : 1;
+  const v: StudentsView = {
+    readOnly,
+    year,
+    setYear: (y) => {
+      setYearState(y);
+      setViewing(null);
+    },
+    years: YEARS,
+    query,
+    setQuery,
+    cls,
+    section,
+    pickClass: (c) => {
+      setCls(c);
+      setSection(null);
+      // Group and 4th subject only mean something for Nine to Twelve.
+      if (c !== null && !hasGroups(c)) setFilters((f) => ({ ...f, group: null, fourth: null }));
+    },
+    pickSection: setSection,
+    classes: schoolClasses.map((c) => ({
+      value: c,
+      label: shortClass(c),
+      count: totals.ofClass(c),
+    })),
+    sections:
+      cls === null
+        ? []
+        : realSections(cls).map((x) => ({ value: x, count: totals.ofSection(cls, x) })),
+    allCount: totals.all,
+    where,
+    fourthTool: !readOnly && cls !== null && hasGroups(cls) ? classLabel(cls) : null,
+    onFourthTool: () => setBulkFourth({ cls, group: filters.group ?? '', subject: '' }),
+    filters,
+    setFilters,
+    clearFilters: () => setFilters(NO_FILTERS),
+    nFilters: filterCount(filters),
+    choices: {
+      seniors: cls === null ? seniors.length > 0 : hasGroups(cls),
+      seniorHint: seniorHint(cls !== null && hasGroups(cls) ? [cls] : seniors),
+      groups: VALID_GROUPS,
+      fourth: fourthFilterOptions(meta?.availableFourthSubjects ?? []),
+      stipendCount: meta?.stipendCount ?? null,
+    },
+    matching: meta?.filtered ?? null,
+    line,
+    subtitle:
+      state === 'loading'
+        ? `Session ${year} · Loading students`
+        : state === 'empty'
+          ? `Session ${year} · No students yet`
+          : subtitle(year, line),
+    state,
+    retry: refetch,
+    refreshing: active.isRefetching && !infQ.isFetchingNextPage,
+    refresh: refetch,
+    noMatch,
+    clearSearch: () => setQuery(''),
+    searchAllClasses: () => {
+      setCls(null);
+      setSection(null);
+    },
+    rows,
+    grouped: filters.sort === 'class' && !search,
+    groupCounts: meta?.groupCounts ?? [],
+    paging: paged
+      ? {
+          kind: 'paged',
+          page: lastPage,
+          totalPages: meta?.totalPages ?? 1,
+          limit,
+          setLimit,
+          setPage,
+          pageText: pageText(lastPage, limit, meta?.filtered ?? 0),
+          busy: pagedQ.isFetching,
+        }
+      : {
+          kind: 'infinite',
+          loadMore: () => void infQ.fetchNextPage(),
+          hasMore: !!infQ.hasNextPage,
+          loadingMore: infQ.isFetchingNextPage,
+          foot: listFoot(rows.length, meta?.filtered ?? 0),
+          pageText: `Showing ${rows.length.toLocaleString('en-US')} of ${plural(meta?.filtered ?? 0, 'student')}`,
+        },
+    subjectName,
+    selection: {
+      ids: selected,
+      all: allMatching,
+      count: selectedCount,
+      total: meta?.filtered ?? 0,
+      toggle: (id) => {
+        if (allMatching) {
+          // Untick one out of "all": fall back to the loaded rows minus that one.
+          setAllMatching(false);
+          setSelected(new Set(rows.map((r) => r.id).filter((x) => x !== id)));
+        } else setSelected((prev) => toggleId(prev, id));
+      },
+      selectAll: () => setAllMatching(true),
+      clear: clearSelection,
+      busy: bulkDelete.isPending || bulkRotate.isPending,
+      onPasswords: () => setBulk('rotate'),
+      onDelete: () => setBulk('delete'),
+    },
+    viewing,
+    openStudent: (s) => {
+      setTab('profile');
+      setViewing(s);
+    },
+    closeStudent: () => setViewing(null),
+    tab,
+    setTab,
+    fourthEditor,
+    onEdit: openEdit,
+    onAction,
+    actionBusy: certBusy || reactivate.isPending,
+    onAdd: () => {
+      setEditing(null);
+      setFormOpen(true);
+    },
+    onImport: () => setImportOpen(true),
+    onTemplate: () => void getTemplate(),
+    onBulkFourth: () => setBulkFourth({ cls: null, group: '', subject: '' }),
+  };
 
   return (
-    <PageLayout
-      title="Student List"
-      titleAccessory={
-        <Select
-          label="Session year"
-          value={year}
-          onChange={setYear}
-          options={YEARS.map((y) => ({ value: y, label: `Session ${y}` }))}
-        />
-      }
-      description={summary}
-      actions={
-        readOnly ? undefined : (
-          <>
-            <Button
-              variant="outline"
-              label="Import Excel"
-              icon={FileSpreadsheet}
-              onPress={() => setImportOpen(true)}
-              testID="import-students"
-            />
-            <Button
-              variant="outline"
-              label="Bulk 4th subject"
-              icon={Layers}
-              onPress={() => setBulkFourth({ cls: null, group: '', subject: '' })}
-              testID="bulk-fourth"
-            />
-            <Button label="Add student" icon={Plus} onPress={openAdd} testID="add-student" />
-          </>
-        )
-      }
-      onRefresh={() => void list.refetch()}
-      refreshing={list.isRefetching}
-      footer={
-        readOnly ? undefined : selectedCount > 0 ? (
-          <ActionBar
-            label={`${plural(selectedCount, 'student')} selected`}
-            onClear={clearSelection}
-            detail={
-              head.all && !allMatching && meta && meta.filtered > rows.length ? (
-                <Button
-                  variant="link"
-                  size="sm"
-                  label={`Select all ${meta.filtered.toLocaleString()} matching`}
-                  onPress={() => setAllMatching(true)}
-                  className="h-auto px-0"
-                  testID="select-all-matching"
-                />
-              ) : null
-            }
-            testID="students-bulk-bar"
-          >
-            <Button
-              variant="outline"
-              size="sm"
-              icon={KeyRound}
-              label={bulkRotate.isPending ? 'Rotating…' : 'Rotate passwords'}
-              disabled={bulkRotate.isPending}
-              onPress={() => setBulk('rotate')}
-              testID="bulk-rotate"
-            />
-            <Button
-              variant="outline"
-              size="sm"
-              icon={Trash2}
-              label={bulkDelete.isPending ? 'Deleting…' : 'Delete'}
-              disabled={bulkDelete.isPending}
-              onPress={() => setBulk('delete')}
-              testID="bulk-delete"
-            />
-          </ActionBar>
-        ) : null
-      }
-    >
-      {list.isError && !list.data ? (
-        <ErrorState
-          title="Couldn't load students"
-          message={list.error.message}
-          onRetry={() => void list.refetch()}
-        />
-      ) : (
-        <>
-          <View className="flex-row flex-wrap items-center gap-2">
-            <View className="min-w-[240px] flex-1">
-              <SearchInput
-                value={query}
-                onChangeText={setQuery}
-                placeholder="Search by name, father's name or roll"
-                label="Search students"
-                testID="student-search"
-              />
-            </View>
-            <MultiSelect
-              label="Class"
-              allLabel="All classes"
-              value={levels}
-              onChange={setLevels}
-              options={classOptions}
-              className="w-36"
-              testID="student-class-filter"
-            />
-            <MultiSelect
-              label="Section"
-              allLabel="All sections"
-              value={sections}
-              onChange={setSections}
-              options={sectionOptions}
-              className="w-36"
-              testID="student-section-filter"
-            />
-            <MultiSelect
-              label="Group"
-              allLabel="All groups"
-              value={groups}
-              onChange={setGroups}
-              options={VALID_GROUPS.map((g) => ({ value: g as string, label: g }))}
-              className="w-36"
-              testID="student-group-filter"
-            />
-            <Input
-              value={roll}
-              onChangeText={(t) => setRoll(t.replace(/\D/g, '').slice(0, 6))}
-              placeholder="Roll"
-              keyboardType="number-pad"
-              accessibilityLabel="Filter by roll"
-              className="w-24"
-              testID="student-roll-filter"
-            />
-            {filtered ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                icon={XIcon}
-                label="Clear filters"
-                onPress={clearFilters}
-                testID="student-clear-filters"
-              />
-            ) : null}
-            <MultiSelect
-              label="4th subject"
-              allLabel="Any 4th subject"
-              value={fourth}
-              onChange={setFourth}
-              options={fourthFilterOptions(meta?.availableFourthSubjects ?? [])}
-              className="w-44"
-              testID="student-fourth-filter"
-            />
-          </View>
-          <DataTable
-            testID="students"
-            rows={rows}
-            columns={columns}
-            rowKey={(s) => s.enrollment_id ?? s.id}
-            loading={list.isPending}
-            sort={sort}
-            onSort={(next) => setSort(next as TableSort<StudentSortKey> | null)}
-            empty={
-              search
-                ? `No students match “${search}”.`
-                : filtered
-                  ? 'No students match these filters.'
-                  : `No students in session ${year} yet.`
-            }
-            onRowPress={openView}
-            renderMobile={(s) => (
-              <View className="flex-row items-center gap-3">
-                {readOnly ? null : (
-                  <Checkbox
-                    checked={allMatching || selected.has(s.id)}
-                    onChange={() => {
-                      setAllMatching(false);
-                      setSelected(toggleId(selected, s.id));
-                    }}
-                    label=""
-                  />
-                )}
-                <View className="min-w-0 flex-1">
-                  <StudentCell s={s} />
-                </View>
-                <View className="items-end">
-                  <Text size="xs" color="mutedForeground" tabular>
-                    {label(s.class, s.section)}
-                  </Text>
-                  <Text size="sm" weight="medium" tabular>
-                    Roll {s.roll}
-                  </Text>
-                </View>
-              </View>
-            )}
-          />
-          {meta ? (
-            <View className="flex-row flex-wrap items-center justify-between gap-2">
-              <PageSizeSelect value={limit} onChange={setLimit} sizes={[25, 50, 100, 200]} />
-              <Pagination
-                page={meta.page}
-                totalPages={meta.totalPages}
-                onPage={setPage}
-                busy={list.isFetching}
-              />
-            </View>
-          ) : null}
-        </>
-      )}
-
-      <Dialog
-        open={viewing !== null}
-        onClose={() => setViewing(null)}
-        title={viewing?.name ?? ''}
-        description={
-          viewing ? `${label(viewing.class, viewing.section)} · Roll ${viewing.roll}` : undefined
-        }
-        testID="student-details"
-        footer={
-          viewing && readOnly ? (
-            <Button variant="outline" label="Close" onPress={() => setViewing(null)} />
-          ) : viewing ? (
-            <>
-              <Button
-                variant="outline"
-                label="Delete"
-                icon={Trash2}
-                onPress={() => {
-                  setDeleteTarget(viewing);
-                  setViewing(null);
-                }}
-              />
-              <Button
-                variant="outline"
-                icon={Award}
-                label={certBusy ? 'Generating…' : 'Generate certificate'}
-                disabled={certBusy}
-                onPress={() => void certificate(viewing)}
-                testID="student-certificate"
-              />
-              {viewing.available ? (
-                <Button
-                  variant="outline"
-                  icon={UserMinus}
-                  label="Give TC"
-                  disabled={tc.isPending}
-                  onPress={() => {
-                    setTcTarget(viewing);
-                    setViewing(null);
-                  }}
-                  testID="student-tc"
-                />
-              ) : (
-                <Button
-                  variant="outline"
-                  icon={RotateCw}
-                  label={reactivate.isPending ? 'Reactivating…' : 'Reactivate'}
-                  disabled={reactivate.isPending}
-                  onPress={() => reactivate.mutate(viewing.id)}
-                  testID="student-reactivate"
-                />
-              )}
-              <Button label="Edit" icon={Pencil} onPress={() => openEdit(viewing)} />
-            </>
-          ) : null
-        }
-      >
-        {viewing ? (
-          <View className="mb-4">
-            <Tabs
-              testID="student-details-tab"
-              value={viewTab}
-              onChange={setViewTab}
-              tabs={[
-                { id: 'profile', label: 'Profile', icon: User },
-                { id: 'attendance', label: 'Attendance', icon: CalendarDays },
-              ]}
-            />
-          </View>
-        ) : null}
-        {viewing && viewTab === 'attendance' ? (
-          <StudentAttendancePanel key={viewing.id} studentId={viewing.id} initialYear={year} />
-        ) : null}
-        {viewing && viewTab === 'profile' && !readOnly ? (
-          <View className="mb-4">
-            <PhotoField
-              url={fileUrl(viewing.image)}
-              onPick={(file) => photo.mutate({ id: viewing.id, file })}
-              onRemove={() => photo.mutate({ id: viewing.id, file: null })}
-              busy={photo.isPending}
-              hint="JPG or PNG. Uploads and removals apply right away."
-              testID="student-photo"
-            />
-          </View>
-        ) : null}
-        {viewing && viewTab === 'profile' ? (
-          <View className="mb-4 flex-row items-center gap-3">
-            {readOnly && fileUrl(viewing.image) ? (
-              <Image
-                source={{ uri: fileUrl(viewing.image)! }}
-                accessibilityLabel={`Photo of ${viewing.name}`}
-                resizeMode="cover"
-                className="bg-muted aspect-[7/9] w-24 rounded-lg"
-              />
-            ) : null}
-            <View className="min-w-0 flex-1 flex-row flex-wrap gap-1.5">
-              {[
-                label(viewing.class),
-                viewing.section ? `Section ${viewing.section}` : null,
-                `Roll ${viewing.roll}`,
-                viewing.group,
-                viewing.has_stipend ? 'Stipend' : null,
-                viewing.available ? 'Active' : 'Inactive',
-              ]
-                .filter((x): x is string => !!x)
-                .map((label) => (
-                  <Badge
-                    key={label}
-                    label={label}
-                    variant={label === 'Inactive' ? 'destructive' : 'secondary'}
-                  />
-                ))}
-            </View>
-          </View>
-        ) : null}
-        {viewing && viewTab === 'profile' ? (
-          <View className="flex-row flex-wrap gap-4">
-            <Detail label="Login ID" value={viewing.login_id} />
-            <Detail label="Date of birth" value={viewing.dob} />
-            <Detail label="Father's name" value={viewing.father_name} />
-            <Detail label="Father's phone" value={viewing.father_phone} />
-            <Detail label="Mother's name" value={viewing.mother_name} />
-            <Detail label="Mother's phone" value={viewing.mother_phone} />
-            <Detail label="Religion" value={viewing.religion} />
-            <Detail label="Group" value={viewing.group} />
-            {hasGroups(viewing.class) ? (
-              readOnly ? (
-                <Detail label="4th subject" value={subjectName(viewing.fourth_subject_id)} />
-              ) : (
-                <View className="min-w-[45%] flex-1 gap-0.5">
-                  <Text size="xs" color="mutedForeground">
-                    4th subject
-                  </Text>
-                  {fourthCell(viewing)}
-                </View>
-              )
-            ) : null}
-            <Detail
-              label="Address"
-              value={[viewing.village, viewing.post_office, viewing.upazila, viewing.district]
-                .filter(Boolean)
-                .join(', ')}
-            />
-            <Detail label="Stipend" value={viewing.has_stipend ? 'Yes' : 'No'} />
-            <Detail label="Status" value={viewing.available ? 'Active' : 'Inactive'} />
-          </View>
-        ) : null}
-      </Dialog>
+    <View className="flex-1">
+      {mobile ? <PhoneStudents v={v} /> : <WideStudents v={v} />}
 
       <StudentForm
         open={formOpen && !readOnly}
         editing={editing}
         busy={save.isPending}
         onClose={close}
-        onSubmit={(v) => save.mutate(v)}
+        onSubmit={(values) => save.mutate(values)}
         onPhoto={(file) => editing && photo.mutate({ id: editing.id, file })}
         photoBusy={photo.isPending}
         newPhoto={newPhoto}
@@ -1254,7 +906,16 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
         busy={remove.isPending}
         onConfirm={() => deleteTarget && remove.mutate(deleteTarget.id)}
         confirmLabel="Delete student"
-        message={`Delete ${deleteTarget?.name ?? 'this student'}? This cannot be undone.`}
+        message={`Delete ${deleteTarget?.name ?? 'this student'} and their records? This can’t be undone.`}
+      />
+      <ConfirmDialog
+        open={pwTarget !== null && !readOnly}
+        onClose={() => setPwTarget(null)}
+        busy={oneRotate.isPending}
+        tone="default"
+        onConfirm={() => pwTarget && oneRotate.mutate(pwTarget)}
+        confirmLabel="Make new password"
+        message={`Make a new password for ${pwTarget?.name ?? 'this student'}? The old one stops working, and an Excel sheet with the new one is saved.`}
       />
       <ConfirmDialog
         open={bulk === 'delete' && !readOnly}
@@ -1262,7 +923,7 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
         busy={bulkDelete.isPending}
         onConfirm={() => bulkDelete.mutate(undefined)}
         confirmLabel="Delete students"
-        message={`This will permanently delete ${plural(selectedCount, 'student')}. This cannot be undone.`}
+        message={`Delete ${plural(selectedCount, 'student')} and their records? This can’t be undone.`}
       />
       <ConfirmDialog
         open={bulk === 'rotate' && !readOnly}
@@ -1270,21 +931,21 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
         busy={bulkRotate.isPending}
         tone="default"
         onConfirm={() => bulkRotate.mutate(undefined)}
-        confirmLabel="Rotate passwords"
-        message={`This will generate new passwords for ${plural(selectedCount, 'student')} and download an Excel file with the new credentials. Old passwords stop working.`}
+        confirmLabel="Make new passwords"
+        message={`Make new passwords for ${plural(selectedCount, 'student')}? Old passwords stop working, and an Excel sheet with the new ones is saved.`}
       />
       <ConfirmDialog
         open={tcTarget !== null && !readOnly}
         onClose={() => setTcTarget(null)}
         busy={tc.isPending}
         onConfirm={() => tcTarget && tc.mutate(tcTarget.id)}
-        confirmLabel="Issue TC"
-        message={`Issue a Transfer Certificate to ${tcTarget?.name ?? 'this student'}? They will be marked inactive and removed from active student lists.`}
+        confirmLabel="Give TC"
+        message={`Give ${tcTarget?.name ?? 'this student'} a Transfer Certificate? They’ll be listed as left and their attendance stops.`}
       />
       <Dialog
         open={bulkFourth !== null && !readOnly && !bulkFourthConfirm}
         onClose={() => setBulkFourth(null)}
-        title="Bulk update 4th subject"
+        title="Set 4th subject for a class"
         description={`Applies to every student in one class and group for session ${year}.`}
         testID="bulk-fourth-dialog"
         footer={
@@ -1307,7 +968,7 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
                   label="Class"
                   placeholder="Select class"
                   value={bulkFourth.cls}
-                  onChange={(cls) => setBulkFourth({ ...bulkFourth, cls, subject: '' })}
+                  onChange={(c) => setBulkFourth({ ...bulkFourth, cls: c, subject: '' })}
                   options={schoolClassOptions.filter((c) => hasGroups(c.value))}
                   testID="bulk-fourth-class"
                 />
@@ -1382,16 +1043,12 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
             'group is Science, Commerce or Humanities (classes 9–12 only).',
           ],
         }}
-        template={{
-          fileName: 'student_upload_demo.xlsx',
-          sheet: 'Students',
-          rows: [[...STUDENT_TEMPLATE_COLUMNS], ...STUDENT_TEMPLATE_ROWS],
-        }}
-        parse={(rows) => parseStudentSheet(rows, shared)}
-        onUpload={(rows) => importRows.mutate(rows)}
+        template={TEMPLATE}
+        parse={(sheetRows) => parseStudentSheet(sheetRows, shared)}
+        onUpload={(r) => importRows.mutate(r)}
         busy={importRows.isPending}
         testID="student-import"
       />
-    </PageLayout>
+    </View>
   );
 }
