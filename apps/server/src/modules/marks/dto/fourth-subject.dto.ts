@@ -35,6 +35,18 @@ export class BulkUpdateFourthSubjectDto {
   subjectId?: number | null;
 }
 
+/** GET /marks/fourth-subjects/counts?class&year */
+export class FourthSubjectCountsQueryDto {
+  @Type(() => Number)
+  @IsIn([9, 10, 11, 12], { message: 'class must be 9-12' })
+  class!: number;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(2000, { message: 'Valid year is required' })
+  year!: number;
+}
+
 /**
  * Payload formats:
  *
