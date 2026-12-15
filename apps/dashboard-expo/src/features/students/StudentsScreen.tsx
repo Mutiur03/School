@@ -199,12 +199,12 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
         await students.update(editing, personal, academic);
         return null;
       }
-      const created = await students.create({ ...personal, ...academic });
+      const created = await students.create({ ...personal, ...academic, year });
       if (newPhoto && created.created > 0) {
         // The create call returns no id: find the new student by class, section and roll.
         try {
           const found = await students.list({
-            year: new Date().getFullYear(),
+            year,
             levels: [Number(academic.class)],
             sections: [academic.section],
             roll: Number(academic.roll),
@@ -236,7 +236,7 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
   });
   const importRows = useAdminMutation({
     mutationFn: async (rows: StudentImportRow[]) => {
-      const created = await students.createMany(rows);
+      const created = await students.createMany(rows.map((r) => ({ ...r, year })));
       if (created.created > 0) {
         await saveFile(created.credentials, credentialsFileName(), XLSX_MIME).catch(() =>
           toast.error("Couldn't save the login sheet. Make new passwords to get new ones."),
@@ -612,7 +612,7 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
         editing={editing}
         defaultClass={cls}
         defaultSection={section}
-        year={THIS_YEAR}
+        year={year}
         busy={save.isPending}
         onClose={close}
         onSubmit={(values) => save.mutate(values)}
@@ -693,7 +693,7 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
         onTemplate={() => void getTemplate()}
         onUpload={(r) => importRows.mutate(r)}
         busy={importRows.isPending}
-        year={THIS_YEAR}
+        year={year}
       />
     </View>
   );

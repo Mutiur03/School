@@ -61,7 +61,7 @@ describe('4th subject', () => {
   });
 
   it('says how many were set', () => {
-    assert.equal(bulkFourthDone(1), '4th subject set for 1 student.');
-    assert.equal(bulkFourthDone(1200), '4th subject set for 1,200 students.');
+    assert.equal(bulkFourthDone(1), '4th subject updated for 1 student.');
+    assert.equal(bulkFourthDone(1200), '4th subject updated for 1,200 students.');
   });
 });

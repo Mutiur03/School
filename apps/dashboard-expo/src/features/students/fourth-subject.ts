@@ -50,5 +50,5 @@ export const fourthFilterParam = (ticked: readonly string[]) =>
 /** Toast after "Set 4th subject for a class". */
 export const bulkFourthDone = (count: number) =>
   count === 1
-    ? '4th subject set for 1 student.'
-    : `4th subject set for ${count.toLocaleString('en-US')} students.`;
+    ? '4th subject updated for 1 student.'
+    : `4th subject updated for ${count.toLocaleString('en-US')} students.`;

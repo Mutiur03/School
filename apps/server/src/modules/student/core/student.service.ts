@@ -130,7 +130,7 @@ export class StudentService {
             {
               OR: [
                 { student: searchWhere },
-                ...(params.searchBy !== 'name' && /^\d{1,4}$/.test(normalizedSearch ?? '')
+                ...(params.searchBy !== 'name' && /^\d{1,6}$/.test(normalizedSearch ?? '')
                   ? [{ roll: parseInt(normalizedSearch as string, 10) }]
                   : []),
               ],

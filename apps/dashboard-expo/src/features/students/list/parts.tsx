@@ -208,6 +208,7 @@ export function CardStudentRow({
   open,
   selected,
   onPress,
+  onLongPress,
   testID,
 }: {
   s: StudentRow;
@@ -215,6 +216,7 @@ export function CardStudentRow({
   open: boolean;
   selected: boolean;
   onPress: () => void;
+  onLongPress?: () => void;
   testID?: string;
 }) {
   const faded = !s.available;
@@ -224,6 +226,7 @@ export function CardStudentRow({
       accessibilityRole="button"
       accessibilityLabel={ariaFor(s)}
       onPress={onPress}
+      onLongPress={onLongPress}
       className={cn(
         'min-h-16 flex-row items-center gap-3.5 border-b border-slate-100 px-4 py-2 hover:bg-slate-50',
         open ? 'bg-blue-50' : selected ? 'bg-slate-100' : 'bg-card',
