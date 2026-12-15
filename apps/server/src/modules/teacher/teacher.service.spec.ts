@@ -13,13 +13,17 @@ const db = {
     createMany: fn(),
     update: fn(),
   },
+  levels: { findMany: fn(), deleteMany: fn() },
+  head_msg: { findFirst: fn() },
   $transaction: fn(),
 };
 const prisma = db as unknown as PrismaClient;
 const redis = { del: fn() };
 const email = { sendEmailWithAttachment: jest.fn<Fn>().mockResolvedValue(undefined) };
 const deleteFromR2IfPresent = fn();
-const cache = { invalidateForTeacherProfile: fn() };
+const cache = { invalidateForTeacherProfile: fn(), invalidateForClassSection: fn() };
+/** The credentials email is sent after the call returns (head lookup first). */
+const flush = () => new Promise((r) => setImmediate(r));
 
 jest.unstable_mockModule('@/config/prisma.js', () => ({
   prisma,
@@ -66,6 +70,10 @@ beforeEach(() => {
     password: 'h',
     ...data,
   }));
+  db.levels.findMany.mockResolvedValue([]);
+  db.head_msg.findFirst.mockResolvedValue({
+    teacher: { email: 'head@school.test', available: true },
+  });
 });
 
 describe('reads', () => {
@@ -133,7 +141,67 @@ describe('create', () => {
     expect(out.data).toEqual([{ id: 9, email: 'r@x.test' }]);
     expect(out.inserted_count).toBe(1);
     expect(out.excelBuffer.length).toBeGreaterThan(0);
+    // the plain password comes back once, for the app to show; the stored one is the hash
+    expect(out.credentials).toEqual([
+      expect.objectContaining({
+        id: 9,
+        name: 'Rahim',
+        email: 'r@x.test',
+        password: expect.any(String),
+      }),
+    ]);
+    expect(await bcrypt.compare(out.credentials[0]!.password, data[0].password)).toBe(true);
+    await flush();
     expect(email.sendEmailWithAttachment).toHaveBeenCalledTimes(1);
+    expect(email.sendEmailWithAttachment.mock.calls[0]![0]).toMatchObject({
+      to: 'head@school.test',
+    });
+  });
+});
+
+describe('credentials email', () => {
+  it('goes to the head set on the head message', async () => {
+    expect(await service.headEmail(7)).toBe('head@school.test');
+    expect(db.head_msg.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { school_id: 7 } }),
+    );
+  });
+
+  it('falls back to the first Headmaster, then Headmaster (Incharge), of this school', async () => {
+    db.head_msg.findFirst.mockResolvedValue({
+      teacher: { email: 'gone@x.test', available: false },
+    });
+    db.teachers.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({ email: 'hi@x.test' });
+    expect(await service.headEmail(7)).toBe('hi@x.test');
+    expect(db.teachers.findFirst.mock.calls.map((c) => c[0].where)).toEqual([
+      { school_id: 7, available: true, designation: 'Headmaster' },
+      { school_id: 7, available: true, designation: 'Headmaster (Incharge)' },
+    ]);
+  });
+
+  it('is skipped when the school has no head teacher (never a fixed address)', async () => {
+    db.head_msg.findFirst.mockResolvedValue(null);
+    db.teachers.findFirst.mockResolvedValue(null);
+    db.teachers.findMany.mockResolvedValue([
+      { id: 1, name: 'A', email: 'a@x.test', designation: null },
+    ]);
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await service.rotatePasswords(7, [1]);
+    await flush();
+    expect(email.sendEmailWithAttachment).not.toHaveBeenCalled();
+  });
+});
+
+describe('checkEmails', () => {
+  it('lists the emails already taken in this school, removed teachers included', async () => {
+    db.teachers.findMany.mockResolvedValue([{ email: 'a@x.test', name: 'A', available: false }]);
+    expect(await service.checkEmails(7, [' A@x.test', 'b@x.test', 'a@x.test'])).toEqual({
+      taken: [{ email: 'a@x.test', name: 'A', removed: true }],
+    });
+    expect(db.teachers.findMany).toHaveBeenCalledWith({
+      where: { school_id: 7, email: { in: ['a@x.test', 'b@x.test'], mode: 'insensitive' } },
+      select: { email: true, name: true, available: true },
+    });
   });
 });
 
@@ -172,6 +240,22 @@ describe('update / remove', () => {
       data: { available: false },
     });
     expect(redis.del).toHaveBeenCalledWith('head_msg_cache_7');
+    expect(db.levels.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('remove clears their class teacher posts from this year on, and those marksheets', async () => {
+    const year = new Date().getFullYear();
+    db.levels.findMany.mockResolvedValue([{ id: 31, class_name: 10, section: 'A', year }]);
+    const out = await service.remove(7, 5);
+    expect(db.levels.findMany).toHaveBeenCalledWith({
+      where: { teacher_id: 5, school_id: 7, year: { gte: year } },
+      select: { id: true, class_name: true, section: true, year: true },
+    });
+    expect(db.levels.deleteMany).toHaveBeenCalledWith({
+      where: { id: { in: [31] }, school_id: 7 },
+    });
+    expect(cache.invalidateForClassSection).toHaveBeenCalledWith(7, 10, 'A', year);
+    expect(out.cleared_classes).toEqual([{ class_name: 10, section: 'A', year }]);
   });
 });
 
@@ -240,12 +324,19 @@ describe('passwords', () => {
       { id: 1, name: 'A', email: 'a@x.test', designation: null },
       { id: 2, name: 'B', email: 'b@x.test', designation: 'T' },
     ]);
-    const buf = await service.rotatePasswords(7, [1, 2]);
+    const { excelBuffer: buf, credentials } = await service.rotatePasswords(7, [1, 2]);
     expect(db.teachers.update.mock.calls.map((c) => c[0].where)).toEqual([
       { id: 1, school_id: 7 },
       { id: 2, school_id: 7 },
     ]);
     expect(buf.length).toBeGreaterThan(0);
+    expect(credentials.map((c) => [c.id, c.email])).toEqual([
+      [1, 'a@x.test'],
+      [2, 'b@x.test'],
+    ]);
+    const hash = db.teachers.update.mock.calls[0]![0].data.password;
+    expect(await bcrypt.compare(credentials[0]!.password, hash)).toBe(true);
+    await flush();
     expect(email.sendEmailWithAttachment).toHaveBeenCalledTimes(1);
   });
 });
