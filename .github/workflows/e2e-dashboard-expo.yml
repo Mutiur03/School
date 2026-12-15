@@ -1,0 +1,118 @@
+# E2E: dashboard-expo (Expo web) + the Nest API, driven by Playwright.
+#
+# Separate from the deploy workflows on purpose: a flaky browser test should block a PR (required
+# check), never a release. The stack (test DB + seed, API, web export) is booted by
+# apps/dashboard-expo/e2e/support/stack.mjs; see apps/dashboard-expo/e2e/README.md.
+
+name: E2E dashboard-expo
+
+on:
+  pull_request:
+    paths:
+      - 'apps/dashboard-expo/**'
+      - 'apps/server/**'
+      - 'packages/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/e2e-dashboard-expo.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/dashboard-expo/**'
+      - 'apps/server/**'
+      - 'packages/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/e2e-dashboard-expo.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: e2e-dashboard-expo-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    # Throwaway Postgres + Redis (job-local). http-global-setup creates and migrates school_ci_test.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: ci_owner
+          POSTGRES_PASSWORD: ci_owner
+          POSTGRES_DB: school_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci_owner -d school_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install workspace dependencies
+        run: HUSKY=0 pnpm install --frozen-lockfile
+
+      # The API imports shared-schemas/dist and the generated Prisma client.
+      - name: Build shared packages and generate Prisma client
+        run: |
+          pnpm run build:packages
+          pnpm run db:generate
+
+      - name: Typecheck e2e
+        run: pnpm --filter dashboard-expo exec tsc --noEmit -p e2e/tsconfig.json
+
+      - name: Get Playwright version
+        id: pw
+        run: echo "version=$(pnpm --filter dashboard-expo exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright browsers
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
+
+      - name: Install Chromium (with system deps)
+        if: steps.pw-cache.outputs.cache-hit != 'true'
+        run: pnpm --filter dashboard-expo exec playwright install --with-deps chromium
+
+      - name: Install system deps only (browser cached)
+        if: steps.pw-cache.outputs.cache-hit == 'true'
+        run: pnpm --filter dashboard-expo exec playwright install-deps chromium
+
+      - name: E2E
+        working-directory: apps/dashboard-expo
+        env:
+          CI: 'true'
+          DATABASE_URL: postgresql://ci_owner:ci_owner@127.0.0.1:5432/school_ci
+          REDIS_HOST: 127.0.0.1
+        run: pnpm test:e2e
+
+      - name: Upload Playwright traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces
+          path: apps/dashboard-expo/test-results/
+          retention-days: 7
