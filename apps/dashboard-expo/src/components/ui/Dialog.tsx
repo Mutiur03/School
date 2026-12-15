@@ -44,6 +44,7 @@ export function Dialog({
   footer,
   size = 'lg',
   footerLayout = 'stack',
+  leading,
   testID,
 }: {
   open: boolean;
@@ -55,6 +56,8 @@ export function Dialog({
   size?: keyof typeof WIDTH;
   /** Phones stack footer actions full width; `row` keeps them in one line (photo viewer). */
   footerLayout?: 'stack' | 'row';
+  /** Beside the title, e.g. the update prompt's icon tile. */
+  leading?: ReactNode;
   testID?: string;
 }) {
   const { shadows } = useTheme();
@@ -103,6 +106,7 @@ export function Dialog({
               mobile ? 'px-5 pb-1 pt-3' : 'px-6 pb-1 pt-6',
             )}
           >
+            {leading ? <View className="mr-0.5 shrink-0">{leading}</View> : null}
             <View className="min-w-0 flex-1 gap-1">
               <Text size="xl" weight="semibold" accessibilityRole="header" numberOfLines={2}>
                 {title}
