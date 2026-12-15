@@ -37,10 +37,18 @@ export function serveWeb() {
       req.pipe(up);
       return;
     }
-    const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-    let file = path.join(webDir, rel);
-    if (!file.startsWith(webDir) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
-      file = path.join(webDir, 'index.html'); // SPA fallback (expo-router single output)
+    let file = path.join(webDir, 'index.html'); // SPA fallback (expo-router single output)
+    try {
+      const candidate = path.resolve(
+        webDir,
+        `.${decodeURIComponent(new URL(req.url, 'http://x').pathname)}`,
+      );
+      const rel = path.relative(webDir, candidate);
+      // Boundary-aware containment: a sibling like `e2e-web-evil` must not pass.
+      const inside = rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+      if (inside && fs.existsSync(candidate) && fs.statSync(candidate).isFile()) file = candidate;
+    } catch {
+      /* malformed URI: fall back to index.html */
     }
     res.setHeader('content-type', MIME[path.extname(file)] ?? 'application/octet-stream');
     fs.createReadStream(file).pipe(res);
