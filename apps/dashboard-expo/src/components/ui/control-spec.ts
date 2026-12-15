@@ -126,6 +126,29 @@ export function controlFrameStyle(colors: ThemeColors, s: ControlState) {
   };
 }
 
+/**
+ * `variant="menu"`: the menu search in the sidebar and drawer (nav mockup). A filled field on the
+ * muted colour with no resting border (a ring-coloured border only while focused), 10px corners,
+ * sidebar text. Heights by size: sm 36 (mouse), md 40 (phone drawer), lg 42 (tablet); text 14px
+ * at sm, 15px otherwise. The leading icon sits in a 36px slot (12px padding + 16px icon + 8px).
+ */
+export const MENU_FIELD_HEIGHT: Record<ControlSize, number> = { sm: 36, md: 40, lg: 42 };
+export const MENU_FIELD_SLOT = 36;
+
+export function menuFieldFrameStyle(colors: ThemeColors, size: ControlSize, focused: boolean) {
+  return {
+    height: MENU_FIELD_HEIGHT[size],
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: focused ? colors.ring : 'transparent',
+    backgroundColor: colors.muted,
+  };
+}
+
+export function menuFieldTextStyle(colors: ThemeColors, size: ControlSize): TextStyle {
+  return { fontSize: size === 'sm' ? 14 : 15, color: colors.sidebarForeground };
+}
+
 /** Text style of a TextInput inside a control (see the centring note above). */
 export function controlTextStyle(s: ControlState, os: ControlOS): TextStyle {
   const fontSize = controlFontSize(s);

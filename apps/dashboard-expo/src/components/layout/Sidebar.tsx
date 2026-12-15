@@ -1,15 +1,15 @@
 /**
- * Port of dashboard/src/components/Sidebar.tsx (expanded state, >= 1024px; 768-1023px uses the
- * icon rail, NavRail.tsx):
- *   aside  bg-sidebar border-r w-[250px] shadow-[4px_0_8px_-4px_rgba(0,0,0,0.08)], full height
- *   nav    py-4, list px-2 space-y-1
- *   item   rounded-sm px-3 py-2 font-medium gap-3, 16px icon; active bg-primary text-primary-foreground
- *          shadow-sm; hover bg-sidebar-accent
- *   section text-xs font-semibold uppercase tracking-wider text-muted-foreground px-3 pt-3 pb-1
- *   group  toggle with ChevronDown (rotates), children ml-4 border-l pl-7, items px-3 py-1.5
- * Also used inside the phone drawer (MobileDrawer): `onNavigate` closes it, `touch` raises rows to
- * 44px touch targets, `query` swaps the tree for flat search results (link + its dropdown name).
- * A closed dropdown that holds the current page shows a dot next to its chevron.
+ * Menu shared by the wide sidebar (>= 1024px) and the phone/tablet drawer (MobileDrawer), sized to
+ * the nav mockup (nav-metrics.ts). `touch` picks the density:
+ *   row      44px touch / 38px mouse, padding 0 12, 8px corners, 18px icon, 15/14px text,
+ *            weight 600 when current and 500 otherwise; current: primary fill, white text
+ *   list     padding 6 8 12, 2px between rows
+ *   section  11px/16 semibold caps, 0.06em tracking, padding 14 12 4, muted
+ *   group    accent fill while open, chevron rotates; a dot marks a closed dropdown holding the
+ *            current page, whose label turns semibold
+ *   children 42px touch / 34px mouse, 14.5/13.5px text, indented 21px plus 12px behind a line
+ * `query` swaps the tree for search results in menu order: a dropdown link appears as a child
+ * row with its dropdown's name under it, a top-level link as a top row with its icon.
  */
 import { usePathname } from 'expo-router';
 import { useGuardedNavigate } from '@/navigation/LeaveGuard';
@@ -17,7 +17,6 @@ import { ChevronDown, ChevronsLeft } from '@/components/ui/icons';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Animated, Easing, Pressable, View } from 'react-native';
 import { ScrollView } from '@/components/ui/ScrollView';
-import { SearchInput } from '@/components/ui/SearchInput';
 import { Icon } from '@/components/ui/Icon';
 import { Text } from '@/components/ui/Text';
 import { useNav } from '@/navigation/nav-context';
@@ -31,15 +30,19 @@ import {
 } from '@/navigation/nav-items';
 import { cn } from '@/lib/utils';
 import { useTheme } from '@/theme/ThemeProvider';
+import { navMetrics, navSearchSize } from './nav-metrics';
+import { NavSearchField } from './NavSearchField';
 import { SchoolHeader } from './SchoolHeader';
 import { UpdateSidebarCard } from '@/features/app-update/indicators';
 import { UserMenu } from './UserMenu';
+
+type RowFg = 'primaryForeground' | 'sidebarAccentForeground' | 'sidebarForeground';
 
 function NavRow({
   active,
   open,
   child,
-  touch,
+  touch = false,
   onPress,
   testID,
   children,
@@ -50,14 +53,12 @@ function NavRow({
   touch?: boolean;
   onPress: () => void;
   testID?: string;
-  children: (
-    fg: 'primaryForeground' | 'sidebarAccentForeground' | 'sidebarForeground',
-  ) => React.ReactNode;
+  children: (fg: RowFg) => React.ReactNode;
 }) {
-  const { shadows } = useTheme();
+  const m = navMetrics(touch);
   // Icon colours are lucide props, so hover is tracked in JS and shared by bg, text and icon.
   const [hovered, setHovered] = useState(false);
-  const fg = active
+  const fg: RowFg = active
     ? 'primaryForeground'
     : hovered || open
       ? 'sidebarAccentForeground'
@@ -71,23 +72,94 @@ function NavRow({
       onHoverOut={() => setHovered(false)}
       testID={testID}
       className={cn(
-        'flex-row items-center gap-3 rounded-sm px-3',
-        child ? 'py-1.5' : 'py-2',
-        touch && (child ? 'min-h-10' : 'min-h-11'),
+        'rounded-[8px] px-3',
+        child ? 'justify-center' : 'flex-row items-center gap-3',
         active ? 'bg-primary' : (hovered || open) && 'bg-sidebar-accent',
       )}
-      style={active ? { boxShadow: shadows.sm } : undefined}
+      style={
+        child
+          ? { minHeight: m.child, paddingVertical: m.childPadY }
+          : { minHeight: m.row, paddingVertical: 0 }
+      }
     >
       {children(fg)}
     </Pressable>
   );
 }
 
+/** Label of a top-level row or dropdown: 15px touch / 14px mouse. */
+function RowLabel({
+  label,
+  fg,
+  strong,
+  touch,
+}: {
+  label: string;
+  fg: RowFg;
+  strong: boolean;
+  touch: boolean;
+}) {
+  return (
+    <Text
+      weight={strong ? 'semibold' : 'medium'}
+      color={fg}
+      numberOfLines={1}
+      className="flex-1"
+      style={{ fontSize: navMetrics(touch).font, lineHeight: 20 }}
+    >
+      {label}
+    </Text>
+  );
+}
+
+/** Label of a dropdown link (and of a search hit), with an optional hint line under it. */
+function ChildLabel({
+  label,
+  hint,
+  fg,
+  active,
+  touch,
+}: {
+  label: string;
+  hint?: string | null;
+  fg: RowFg;
+  active: boolean;
+  touch: boolean;
+}) {
+  return (
+    <>
+      <Text
+        weight={active ? 'semibold' : 'medium'}
+        color={fg}
+        numberOfLines={1}
+        style={{ fontSize: navMetrics(touch).childFont, lineHeight: 20 }}
+      >
+        {label}
+      </Text>
+      {hint ? (
+        <Text
+          size="xs"
+          numberOfLines={1}
+          color={active ? fg : 'mutedForeground'}
+          className={cn('leading-4', active && 'opacity-75')}
+        >
+          {hint}
+        </Text>
+      ) : null}
+    </>
+  );
+}
+
+/** The 21px indent and the line on its left, shared by a dropdown's links and search hits. */
+function ChildIndent({ children }: { children: ReactNode }) {
+  return <View className="border-border ml-[21px] gap-0.5 border-l py-px pl-3">{children}</View>;
+}
+
 function ChildLinks({
   items,
   pathname,
   go,
-  touch,
+  touch = false,
 }: {
   items: NavLink[];
   pathname: string;
@@ -95,32 +167,24 @@ function ChildLinks({
   touch?: boolean;
 }) {
   return (
-    <View className="border-border ml-4 mt-1 gap-1 border-l pl-7">
-      {items.map((item) => {
-        const active = isActive(pathname, item.href);
-        return (
-          <NavRow
-            key={item.id}
-            child
-            touch={touch}
-            active={active}
-            onPress={() => go(item.href)}
-            testID={`nav-${item.id}`}
-          >
-            {(fg) => (
-              <Text
-                size="base"
-                weight={active ? 'medium' : 'regular'}
-                color={fg}
-                numberOfLines={1}
-                className="flex-1"
-              >
-                {item.label}
-              </Text>
-            )}
-          </NavRow>
-        );
-      })}
+    <View className="pt-0.5">
+      <ChildIndent>
+        {items.map((item) => {
+          const active = isActive(pathname, item.href);
+          return (
+            <NavRow
+              key={item.id}
+              child
+              touch={touch}
+              active={active}
+              onPress={() => go(item.href)}
+              testID={`nav-${item.id}`}
+            >
+              {(fg) => <ChildLabel label={item.label} fg={fg} active={active} touch={touch} />}
+            </NavRow>
+          );
+        })}
+      </ChildIndent>
     </View>
   );
 }
@@ -191,7 +255,7 @@ function NavGroup({
   onToggle,
   pathname,
   go,
-  touch,
+  touch = false,
 }: {
   entry: NavEntry;
   items: NavLink[];
@@ -209,10 +273,8 @@ function NavGroup({
       <NavRow open={open} touch={touch} onPress={onToggle} testID={`nav-group-${entry.id}`}>
         {(fg) => (
           <>
-            <Icon icon={entry.icon} size={16} color={fg} />
-            <Text size="base" weight="medium" color={fg} numberOfLines={1} className="flex-1">
-              {entry.label}
-            </Text>
+            <Icon icon={entry.icon} size={18} color={fg} />
+            <RowLabel label={entry.label} fg={fg} strong={holdsActive} touch={touch} />
             {holdsActive && !open ? (
               <View
                 testID={`nav-group-${entry.id}-current`}
@@ -235,7 +297,7 @@ function NavGroup({
 
 export function SidebarNav({
   onNavigate,
-  touch,
+  touch = false,
   query = '',
   openGroupId,
 }: {
@@ -270,51 +332,62 @@ export function SidebarNav({
   if (query.trim()) {
     const hits = searchNav(entries, query);
     return (
-      <View className="gap-1 px-2" testID="nav-search-results">
+      <View className="gap-0.5 px-2" testID="nav-search-results">
         {hits.length === 0 ? (
-          <Text size="sm" color="mutedForeground" className="px-3 py-6 text-center">
+          <Text color="mutedForeground" className="px-3 py-6 text-center">
             Nothing in the menu matches that.
           </Text>
         ) : null}
-        {hits.map((hit) => (
-          <NavRow
-            key={hit.id}
-            touch={touch}
-            active={isActive(pathname, hit.href, hit.href === homeHref)}
-            onPress={() => go(hit.href)}
-            testID={`nav-hit-${hit.id}`}
-          >
-            {(fg) => (
-              <>
-                <Icon icon={hit.icon} size={16} color={fg} />
-                <View className="min-w-0 flex-1">
-                  <Text size="base" weight="medium" color={fg} numberOfLines={1}>
-                    {hit.label}
-                  </Text>
-                  {hit.group ? (
-                    <Text
-                      size="xs"
-                      color={fg === 'primaryForeground' ? fg : 'mutedForeground'}
-                      numberOfLines={1}
-                    >
-                      {hit.group}
-                    </Text>
-                  ) : null}
-                </View>
-              </>
-            )}
-          </NavRow>
-        ))}
+        {hits.map((hit) => {
+          const active = isActive(pathname, hit.href, hit.href === homeHref);
+          return hit.group ? (
+            <ChildIndent key={hit.id}>
+              <NavRow
+                child
+                touch={touch}
+                active={active}
+                onPress={() => go(hit.href)}
+                testID={`nav-hit-${hit.id}`}
+              >
+                {(fg) => (
+                  <ChildLabel
+                    label={hit.label}
+                    hint={hit.group}
+                    fg={fg}
+                    active={active}
+                    touch={touch}
+                  />
+                )}
+              </NavRow>
+            </ChildIndent>
+          ) : (
+            <NavRow
+              key={hit.id}
+              touch={touch}
+              active={active}
+              onPress={() => go(hit.href)}
+              testID={`nav-hit-${hit.id}`}
+            >
+              {(fg) => (
+                <>
+                  <Icon icon={hit.icon} size={18} color={fg} />
+                  <RowLabel label={hit.label} fg={fg} strong={active} touch={touch} />
+                </>
+              )}
+            </NavRow>
+          );
+        })}
       </View>
     );
   }
 
   return (
-    <View className="gap-1 px-2">
+    <View className="gap-0.5 px-2">
       {entries.map((entry: NavEntry, i) => {
         const prev = entries[i - 1];
         const showSection = entry.section && entry.section !== prev?.section;
         const open = openId === entry.id;
+        const active = !entry.items && isActive(pathname, entry.href, entry.href === homeHref);
         return (
           <View key={entry.id}>
             {showSection ? <SectionLabel label={entry.section!} /> : null}
@@ -331,22 +404,14 @@ export function SidebarNav({
             ) : (
               <NavRow
                 touch={touch}
-                active={isActive(pathname, entry.href, entry.href === homeHref)}
+                active={active}
                 onPress={() => go(entry.href)}
                 testID={`nav-${entry.id}`}
               >
                 {(fg) => (
                   <>
-                    <Icon icon={entry.icon} size={16} color={fg} />
-                    <Text
-                      size="base"
-                      weight="medium"
-                      color={fg}
-                      numberOfLines={1}
-                      className="flex-1"
-                    >
-                      {entry.label}
-                    </Text>
+                    <Icon icon={entry.icon} size={18} color={fg} />
+                    <RowLabel label={entry.label} fg={fg} strong={active} touch={touch} />
                   </>
                 )}
               </NavRow>
@@ -360,7 +425,12 @@ export function SidebarNav({
 
 function SectionLabel({ label }: { label: string }) {
   return (
-    <Text size="xs" weight="semibold" color="mutedForeground" caps className="px-3 pb-1 pt-3">
+    <Text
+      weight="semibold"
+      color="mutedForeground"
+      className="px-3 pb-1 pt-3.5 uppercase"
+      style={{ fontSize: 11, lineHeight: 16, letterSpacing: 0.66 }}
+    >
       {label}
     </Text>
   );
@@ -397,7 +467,7 @@ export function Sidebar({
             accessibilityLabel="Collapse menu"
             testID="sidebar-collapse"
             onPress={onCollapse}
-            className="hover:bg-sidebar-accent active:bg-sidebar-accent h-10 w-10 items-center justify-center rounded-lg"
+            className="hover:bg-sidebar-accent active:bg-sidebar-accent h-10 w-10 items-center justify-center rounded-[10px]"
           >
             <Icon icon={ChevronsLeft} size={18} color="mutedForeground" />
           </Pressable>
@@ -405,24 +475,23 @@ export function Sidebar({
       />
       {search ? (
         <View className="px-3 pb-1 pt-3">
-          <SearchInput
+          <NavSearchField
             value={query}
             onChangeText={setQuery}
-            placeholder="Search menu"
-            label="Search menu"
+            size={navSearchSize(touch, false)}
             testID="sidebar-search"
           />
         </View>
       ) : null}
       <ScrollView
         className="flex-1"
-        contentContainerClassName="py-2"
+        contentContainerClassName="pb-3 pt-1.5"
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
         <SidebarNav touch={touch} query={query} openGroupId={openGroupId} />
       </ScrollView>
-      <View className="border-border border-t p-2">
+      <View className="border-border border-t px-2 pb-3 pt-2">
         <UpdateSidebarCard />
         <UserMenu placement="dropup" trigger="row" anchorLeft={12} />
       </View>

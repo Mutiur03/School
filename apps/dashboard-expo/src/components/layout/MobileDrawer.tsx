@@ -5,7 +5,8 @@
  * sidebar) slides in from the left, 85% of the screen at most 308px wide, over a dimmed page.
  *
  *   header  school logo (or initials tile), school name, role badge, close button
- *   search  admin only (NavConfig.search): ~45 links, so typing beats scrolling
+ *   search  admin only (NavConfig.search): ~45 links, so typing beats scrolling; filled field,
+ *           40px on phones, 42px on tablets
  *   menu    SidebarNav with 44px rows; picking a link closes the drawer
  *   footer  account row (name, role) opening the same account sheet as the navbar avatar
  *
@@ -19,8 +20,9 @@ import { AnimatedModal } from '@/components/ui/AnimatedModal';
 import { Icon } from '@/components/ui/Icon';
 import { XIcon } from '@/components/ui/icons';
 import { ScrollView } from '@/components/ui/ScrollView';
-import { SearchInput } from '@/components/ui/SearchInput';
 import { useNav } from '@/navigation/nav-context';
+import { navSearchSize } from './nav-metrics';
+import { NavSearchField } from './NavSearchField';
 import { SchoolHeader } from './SchoolHeader';
 import { SidebarNav } from './Sidebar';
 import { UserMenu } from './UserMenu';
@@ -84,24 +86,23 @@ export function MobileDrawer({
         <SchoolHeader action={<CloseButton onClose={onClose} />} />
         {search ? (
           <View className="px-3 pb-1 pt-3">
-            <SearchInput
+            <NavSearchField
               value={query}
               onChangeText={setQuery}
-              placeholder="Search menu"
-              label="Search menu"
+              size={navSearchSize(true, accountPlacement === 'sheet')}
               testID="drawer-search"
             />
           </View>
         ) : null}
         <ScrollView
           className="flex-1"
-          contentContainerClassName="py-2"
+          contentContainerClassName="pb-3 pt-1.5"
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
           <SidebarNav touch query={query} onNavigate={onClose} openGroupId={openGroupId} />
         </ScrollView>
-        <View className="border-border border-t p-2">
+        <View className="border-border border-t px-2 pb-3 pt-2">
           <UserMenu placement={accountPlacement} trigger="row" />
         </View>
       </View>

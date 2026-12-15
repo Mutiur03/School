@@ -6,7 +6,8 @@
  *   top     school tile, then the expand button (opens the drawer on tablets, the sidebar wider)
  *   links   tap to go; the current page is filled with the primary colour
  *   groups  tap to expand the menu with that dropdown open; a dot marks the one holding the page
- *   footer  account avatar, menu opens above it
+ *   footer  34px account avatar in a 48px button, menu opens above it
+ * Buttons are 48px wide, 44px tall on touch and 38px with a mouse (nav-metrics.ts).
  */
 import { usePathname } from 'expo-router';
 import { useState } from 'react';
@@ -19,6 +20,7 @@ import { useNav } from '@/navigation/nav-context';
 import { isActive, railItems, type NavEntry } from '@/navigation/nav-items';
 import { cn } from '@/lib/utils';
 import { useTheme } from '@/theme/ThemeProvider';
+import { navMetrics } from './nav-metrics';
 import { SchoolTile } from './SchoolHeader';
 import { UserMenu } from './UserMenu';
 
@@ -47,10 +49,10 @@ function RailButton({
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}
       className={cn(
-        'w-12 items-center justify-center rounded-lg',
-        touch ? 'h-11' : 'h-10',
+        'w-12 items-center justify-center rounded-[10px]',
         active ? 'bg-primary' : (hovered || holdsActive) && 'bg-sidebar-accent',
       )}
+      style={{ height: navMetrics(touch).railButton }}
     >
       <Icon
         icon={entry.icon}
@@ -63,7 +65,7 @@ function RailButton({
         <View
           testID={`rail-${entry.id}-current`}
           accessibilityLabel="Current page is in this group"
-          className="bg-primary absolute right-2.5 top-2 h-1.5 w-1.5 rounded-full"
+          className="bg-primary absolute right-[9px] top-2 h-1.5 w-1.5 rounded-full"
         />
       ) : null}
     </Pressable>
@@ -101,7 +103,7 @@ export function NavRail({
         accessibilityState={{ expanded: false }}
         testID="rail-expand"
         onPress={() => onExpand(null)}
-        className="hover:bg-sidebar-accent active:bg-sidebar-accent mt-2 h-11 w-12 items-center justify-center rounded-lg"
+        className="hover:bg-sidebar-accent active:bg-sidebar-accent h-11 w-12 items-center justify-center rounded-[10px]"
       >
         <Icon icon={PanelLeft} size={20} color="mutedForeground" />
       </Pressable>
@@ -130,8 +132,8 @@ export function NavRail({
           );
         })}
       </ScrollView>
-      <View className="border-border w-full items-center border-t py-2">
-        <UserMenu placement="dropup" trigger="avatar" anchorLeft={80} />
+      <View className="border-border w-full items-center border-t pb-3.5 pt-2">
+        <UserMenu placement="dropup" trigger="rail" anchorLeft={80} />
       </View>
     </View>
   );
