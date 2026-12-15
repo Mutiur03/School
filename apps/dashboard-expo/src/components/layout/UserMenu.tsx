@@ -147,7 +147,7 @@ export function UserMenu({
         >
           <View className="bg-muted border-border h-9 w-9 items-center justify-center rounded-full border">
             <Icon icon={User} size={18} />
-            {updateDot ? <UpdateDot className="-right-0.5 -top-0.5" /> : null}
+            {updateDot ? <UpdateDot /> : null}
           </View>
           <View className="min-w-0 flex-1">
             <Text size="sm" weight="semibold" numberOfLines={1}>
@@ -173,7 +173,7 @@ export function UserMenu({
         >
           <View className="bg-muted border-border h-8 w-8 items-center justify-center rounded-full border">
             <Icon icon={User} size={17} />
-            {updateDot ? <UpdateDot className="-right-0.5 -top-0.5" /> : null}
+            {updateDot ? <UpdateDot /> : null}
           </View>
           <Text size="sm" weight="semibold" numberOfLines={1} className="shrink">
             {name}
@@ -191,7 +191,7 @@ export function UserMenu({
         >
           <View className="bg-muted border-border h-8 w-8 items-center justify-center rounded-full border">
             <Icon icon={User} size={17} />
-            {updateDot ? <UpdateDot className="-right-0.5 -top-0.5" /> : null}
+            {updateDot ? <UpdateDot /> : null}
           </View>
         </Pressable>
       ) : (
@@ -203,7 +203,7 @@ export function UserMenu({
           className="bg-popover h-8 w-8 items-center justify-center rounded-full active:opacity-70"
         >
           <Icon icon={Power} size={19} />
-          {updateDot ? <UpdateDot className="-right-0.5 -top-0.5" /> : null}
+          {updateDot ? <UpdateDot /> : null}
         </Pressable>
       )}
 
@@ -237,7 +237,7 @@ export function UserMenu({
               {subtitle} · {branding.shortName ?? branding.displayName}
             </Text>
           </View>
-          <UpdateMenuRow onDone={() => setOpen(false)} />
+          <UpdateMenuRow compact={placement !== 'sheet'} onDone={() => setOpen(false)} />
           {platformMode ? null : session.user?.role === 'teacher' ||
             session.user?.role === 'student' ? (
             <MenuItem

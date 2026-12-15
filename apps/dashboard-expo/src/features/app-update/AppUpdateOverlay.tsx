@@ -1,19 +1,27 @@
 /**
- * The "new version" dialogs and the blocked screen (state lives in AppUpdateProvider). Mounted once
- * inside the theme, above every screen. Copy and states follow the approved mockup ("School app new
- * build prompt"): prompt → download with progress (pause / resume / retry) → one-time permission
- * explainer → Android's installer; browser help for copies that can't install updates themselves;
- * a full-screen block for builds below the minimum.
+ * The "new version" sheets and the blocked screen (state lives in AppUpdateProvider). Mounted once
+ * inside the theme, above every screen. Layout, copy and colours follow the approved mockup
+ * ("School app new build prompt"):
+ *   phone  bottom sheets (shared Dialog): main action 48px full width on top, the other one plain
+ *   wider  440px cards, actions right-aligned (outline + main)
+ * prompt (blue icon tile, what's new box, facts) → download with progress (pause / resume / retry)
+ * → one-time permission explainer with a picture of Android's switch → Android's installer;
+ * browser steps for copies that can't install updates themselves; a full-screen block (amber tile,
+ * action at the bottom on phones, a centred card on wider screens) for builds below the minimum.
  */
-import { View } from 'react-native';
+import Constants from 'expo-constants';
+import { Image, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
-import { Icon } from '@/components/ui/Icon';
+import { Icon, type LucideIcon } from '@/components/ui/Icon';
+import { ArrowDownToLine } from '@/components/ui/icons';
 import { ScrollView } from '@/components/ui/ScrollView';
-import { Download, ExternalLink, ShieldCheck, Smartphone } from '@/components/ui/icons';
 import { Text } from '@/components/ui/Text';
+import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { cn } from '@/lib/utils';
+import { useSession } from '@/session/ApiProvider';
+import { useTenant } from '@/tenant/TenantProvider';
 import { useAppUpdate, type AppUpdate } from './AppUpdateProvider';
 import { formatMb, percent, type DownloadState, type LatestApk } from './model';
 
@@ -24,6 +32,9 @@ const BAR = {
   failed: 'bg-amber-600',
   ready: 'bg-emerald-600',
 } as const;
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- Metro asset require
+const APP_ICON = require('../../../assets/icon.png');
 
 export function progressOf(d: DownloadState, latest: LatestApk) {
   const total = d.phase === 'ready' || d.phase === 'idle' ? (latest.sizeBytes ?? 0) : d.total;
@@ -40,13 +51,16 @@ export function progressOf(d: DownloadState, latest: LatestApk) {
   return { pct, mb, written };
 }
 
+/** `thin`: the 4px bar in the strip, menu row and sidebar card; otherwise the 10px sheet bar. */
 export function ProgressBar({
   download,
   latest,
+  thin,
   className,
 }: {
   download: DownloadState;
   latest: LatestApk;
+  thin?: boolean;
   className?: string;
 }) {
   const { pct } = progressOf(download, latest);
@@ -55,7 +69,11 @@ export function ProgressBar({
     <View
       accessibilityRole="progressbar"
       accessibilityValue={{ min: 0, max: 100, now: pct }}
-      className={cn('h-2 overflow-hidden rounded-full bg-slate-200', className)}
+      className={cn(
+        'overflow-hidden rounded-full',
+        thin ? 'h-1 bg-blue-100' : 'h-2.5 bg-slate-200',
+        className,
+      )}
     >
       <View className={cn('h-full rounded-full', color)} style={{ width: `${pct}%` }} />
     </View>
@@ -75,23 +93,23 @@ function statusText(d: DownloadState, pct: number) {
   }
 }
 
-function Progress({ u, latest }: { u: AppUpdate; latest: LatestApk }) {
-  const { pct, mb } = progressOf(u.download, latest);
+function Progress({ download, latest }: { download: DownloadState; latest: LatestApk }) {
+  const { pct, mb } = progressOf(download, latest);
   return (
     <View className="gap-2">
-      <ProgressBar download={u.download} latest={latest} />
+      <ProgressBar download={download} latest={latest} />
       <View className="flex-row justify-between">
         <Text
-          size="sm"
-          weight="medium"
+          weight="semibold"
           className={cn(
-            u.download.phase === 'failed' && 'text-amber-700',
-            u.download.phase === 'ready' && 'text-emerald-700',
+            'leading-5',
+            download.phase === 'failed' && 'text-amber-700',
+            download.phase === 'ready' && 'text-emerald-700',
           )}
         >
-          {statusText(u.download, pct)}
+          {statusText(download, pct)}
         </Text>
-        <Text size="sm" color="mutedForeground">
+        <Text color="mutedForeground" className="leading-5">
           {mb}
         </Text>
       </View>
@@ -99,13 +117,37 @@ function Progress({ u, latest }: { u: AppUpdate; latest: LatestApk }) {
   );
 }
 
-function Fact({ text }: { text: string }) {
+type Action = { label: string; onPress: () => void; icon?: LucideIcon };
+
+/**
+ * Sheet actions. Phones: the main action 48px full width on top, the other a plain text button
+ * under it (the Dialog stacks its footer bottom-up). Wider: outline + main, right-aligned.
+ */
+function Actions({ primary, secondary }: { primary: Action; secondary: Action }) {
+  const mobile = useBreakpoint() === 'mobile';
   return (
-    <View className="flex-row items-center gap-2">
-      <View className="h-1.5 w-1.5 rounded-full bg-slate-400" />
-      <Text size="sm" color="mutedForeground">
-        {text}
-      </Text>
+    <>
+      <Button
+        variant={mobile ? 'ghost' : 'outline'}
+        label={secondary.label}
+        onPress={secondary.onPress}
+        className={mobile ? 'w-full' : 'h-11'}
+      />
+      <Button
+        size={mobile ? 'lg' : 'default'}
+        icon={mobile ? primary.icon : undefined}
+        label={primary.label}
+        onPress={primary.onPress}
+        className={mobile ? 'w-full' : 'h-11'}
+      />
+    </>
+  );
+}
+
+function IconTile() {
+  return (
+    <View className="h-12 w-12 items-center justify-center rounded-[14px] bg-blue-100">
+      <Icon icon={ArrowDownToLine} size={24} rawColor="#1447e6" />
     </View>
   );
 }
@@ -113,19 +155,26 @@ function Fact({ text }: { text: string }) {
 function Notes({ latest }: { latest: LatestApk }) {
   if (latest.notes.length === 0) return null;
   return (
-    <View className="gap-2">
-      <Text size="sm" weight="semibold">
+    <View className="border-border gap-2 rounded-[12px] border px-3.5 py-3">
+      <Text weight="semibold" className="text-[13px] leading-[18px]">
         What&apos;s new in build {latest.build}
       </Text>
       {latest.notes.map((n) => (
-        <View key={n} className="flex-row gap-2">
-          <Text size="sm" color="primary">
-            •
-          </Text>
-          <Text size="sm" className="flex-1">
-            {n}
-          </Text>
-        </View>
+        <Text key={n} className="leading-5 text-slate-600">
+          {n}
+        </Text>
+      ))}
+    </View>
+  );
+}
+
+function Facts({ items }: { items: string[] }) {
+  return (
+    <View className="flex-row flex-wrap gap-x-3.5 gap-y-1.5">
+      {items.map((t) => (
+        <Text key={t} color="mutedForeground" className="text-[13px] leading-[18px]">
+          {t}
+        </Text>
       ))}
     </View>
   );
@@ -142,16 +191,43 @@ function BrowserSteps({ build }: { build: number }) {
     <View className="gap-3">
       {BROWSER_STEPS(build).map((text, i) => (
         <View key={text} className="flex-row items-start gap-3">
-          <View className="bg-foreground h-6 w-6 items-center justify-center rounded-full">
-            <Text size="xs" weight="semibold" color="background">
+          <View className="h-[26px] w-[26px] items-center justify-center rounded-full bg-slate-900">
+            <Text weight="semibold" className="text-[13px] leading-4 text-white">
               {i + 1}
             </Text>
           </View>
-          <Text size="sm" className="flex-1 pt-0.5">
-            {text}
-          </Text>
+          <Text className="flex-1 pt-0.5 text-[15px] leading-[22px]">{text}</Text>
         </View>
       ))}
+    </View>
+  );
+}
+
+/** What Android's "Install unknown apps" screen shows: this app with its switch turned on. */
+function PermissionPicture() {
+  const appName = Constants.expoConfig?.name ?? 'School Dashboard';
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      className="border-border flex-row items-center gap-3 rounded-[12px] border bg-slate-50 px-3.5 py-3"
+    >
+      <Image
+        source={APP_ICON}
+        accessibilityIgnoresInvertColors
+        style={{ width: 36, height: 36, borderRadius: 10 }}
+      />
+      <View className="flex-1">
+        <Text weight="semibold" className="leading-5">
+          Allow from this source
+        </Text>
+        <Text size="xs" color="mutedForeground" className="leading-4" numberOfLines={1}>
+          {appName}
+        </Text>
+      </View>
+      <View className="h-6 w-10 items-end justify-center rounded-full bg-blue-600 px-[3px]">
+        <View className="h-[18px] w-[18px] rounded-full bg-white" />
+      </View>
     </View>
   );
 }
@@ -178,6 +254,24 @@ export function AppUpdateOverlay() {
     phase === 'failed'
       ? `The internet connection dropped. Try again and it carries on from ${formatMb(progressOf(d, latest).written)}.`
       : dlBodyFixed;
+  const dlActions: Record<typeof phase, { primary: Action; secondary: Action }> = {
+    downloading: {
+      primary: { label: 'Keep using the app', onPress: u.close },
+      secondary: { label: 'Pause', onPress: u.pause },
+    },
+    paused: {
+      primary: { label: 'Resume', onPress: u.start },
+      secondary: { label: 'Cancel download', onPress: u.cancel },
+    },
+    failed: {
+      primary: { label: 'Try again', onPress: u.start },
+      secondary: { label: 'Close', onPress: u.close },
+    },
+    ready: {
+      primary: { label: 'Install now', onPress: u.install },
+      secondary: { label: 'Later', onPress: u.close },
+    },
+  };
 
   return (
     <>
@@ -187,32 +281,24 @@ export function AppUpdateOverlay() {
         open={u.view === 'prompt'}
         onClose={u.later}
         size="md"
+        leading={<IconTile />}
         title="A new version of the app is ready"
+        description="This copy no longer gets automatic updates. Install the new version to keep getting fixes and new features."
         footer={
-          <>
-            <Button variant="outline" label="Later" onPress={u.later} />
-            <Button
-              icon={u.offer.selfInstall ? Download : ExternalLink}
-              label="Download new version"
-              onPress={u.start}
-            />
-          </>
+          <Actions
+            primary={{ label: 'Download new version', onPress: u.start, icon: ArrowDownToLine }}
+            secondary={{ label: 'Later', onPress: u.later }}
+          />
         }
       >
-        <Text size="sm" color="mutedForeground">
-          This copy no longer gets automatic updates. Install the new version to keep getting fixes
-          and new features.
-        </Text>
         <Notes latest={latest} />
-        <View className="gap-1.5">
-          <Fact
-            text={
-              u.offer.yourBuild ? `You have build ${u.offer.yourBuild}` : 'You have an older build'
-            }
-          />
-          {size ? <Fact text={`Download ${size}`} /> : null}
-          <Fact text="You stay signed in" />
-        </View>
+        <Facts
+          items={[
+            u.offer.yourBuild ? `You have build ${u.offer.yourBuild}` : 'You have an older build',
+            ...(size ? [`Download ${size}`] : []),
+            'You stay signed in',
+          ]}
+        />
       </Dialog>
 
       <Dialog
@@ -220,34 +306,10 @@ export function AppUpdateOverlay() {
         onClose={u.close}
         size="md"
         title={dlTitle}
-        footer={
-          phase === 'downloading' ? (
-            <>
-              <Button variant="outline" label="Pause" onPress={u.pause} />
-              <Button label="Keep using the app" onPress={u.close} />
-            </>
-          ) : phase === 'paused' ? (
-            <>
-              <Button variant="outline" label="Cancel download" onPress={u.cancel} />
-              <Button label="Resume" onPress={u.start} />
-            </>
-          ) : phase === 'failed' ? (
-            <>
-              <Button variant="outline" label="Close" onPress={u.close} />
-              <Button label="Try again" onPress={u.start} />
-            </>
-          ) : (
-            <>
-              <Button variant="outline" label="Later" onPress={u.close} />
-              <Button label="Install now" onPress={u.install} />
-            </>
-          )
-        }
+        description={dlBody}
+        footer={<Actions {...dlActions[phase]} />}
       >
-        <Text size="sm" color="mutedForeground">
-          {dlBody}
-        </Text>
-        <Progress u={u} latest={latest} />
+        <Progress download={d} latest={latest} />
       </Dialog>
 
       <Dialog
@@ -255,20 +317,15 @@ export function AppUpdateOverlay() {
         onClose={u.close}
         size="md"
         title="Allow this app to install updates"
+        description="Android asks once. On the next screen, turn on Allow from this source, then go back. The update starts on its own."
         footer={
-          <>
-            <Button variant="outline" label="Not now" onPress={u.close} />
-            <Button label="Continue" onPress={u.confirmInstall} />
-          </>
+          <Actions
+            primary={{ label: 'Continue', onPress: u.confirmInstall }}
+            secondary={{ label: 'Not now', onPress: u.close }}
+          />
         }
       >
-        <View className="flex-row items-start gap-3">
-          <Icon icon={ShieldCheck} size={20} color="primary" />
-          <Text size="sm" className="flex-1">
-            Android asks once. On the next screen, turn on Allow from this source, then go back. The
-            update starts on its own.
-          </Text>
-        </View>
+        <PermissionPicture />
       </Dialog>
 
       <Dialog
@@ -276,89 +333,122 @@ export function AppUpdateOverlay() {
         onClose={u.close}
         size="md"
         title="Downloading in your browser"
+        description="This copy can't install updates itself. When the download finishes, install it over this one. Your sign-in and school stay as they are."
         footer={
-          <>
-            <Button variant="outline" label="Download again" onPress={u.openInBrowser} />
-            <Button label="Got it" onPress={u.close} />
-          </>
+          <Actions
+            primary={{ label: 'Got it', onPress: u.close }}
+            secondary={{ label: 'Download again', onPress: u.openInBrowser }}
+          />
         }
       >
-        <Text size="sm" color="mutedForeground">
-          This copy can&apos;t install updates itself. When the download finishes, install it over
-          this one. Your sign-in and school stay as they are.
-        </Text>
         <BrowserSteps build={latest.build} />
       </Dialog>
     </>
   );
 }
 
-/** Covers the app when this build is below the minimum: nothing else works until it is updated. */
+/**
+ * Covers the app when this build is below the minimum: nothing else works until it is updated.
+ * Phones: full screen, the message centred in the space above, the action and who is signed in
+ * at the bottom. Wider: a 460px card in the middle of a light grey page.
+ */
 function BlockedScreen({ u, latest }: { u: AppUpdate; latest: LatestApk }) {
   const insets = useSafeAreaInsets();
+  const mobile = useBreakpoint() === 'mobile';
+  const session = useSession();
+  const { branding } = useTenant();
   const size = latest.sizeBytes ? formatMb(latest.sizeBytes) : null;
   const self = u.offer.kind !== 'none' && u.offer.selfInstall;
   const d = u.download;
   const yourBuild = u.offer.kind !== 'none' ? u.offer.yourBuild : null;
+
   let label = size ? `Download build ${latest.build} · ${size}` : `Download build ${latest.build}`;
-  let onPress = u.start;
-  if (self && d.phase === 'downloading') {
-    label = 'Pause';
-    onPress = u.pause;
-  } else if (self && (d.phase === 'paused' || d.phase === 'failed')) {
-    label = d.phase === 'paused' ? 'Resume' : 'Try again';
-  } else if (self && d.phase === 'ready') {
+  let onPress = self ? u.start : u.openInBrowser;
+  const busy = self && d.phase === 'downloading';
+  if (busy) label = 'Downloading…';
+  else if (self && d.phase === 'paused') label = 'Resume';
+  else if (self && d.phase === 'failed') label = 'Try again';
+  else if (self && d.phase === 'ready') {
     label = 'Install now';
     onPress = u.install;
-  } else if (!self) {
-    onPress = u.openInBrowser;
   }
+
+  const name = session.user?.name ?? session.user?.username ?? session.user?.email;
+  const school = branding.shortName ?? branding.displayName;
+  const who = name ? `Signed in as ${name}${school ? ` at ${school}` : ''}` : null;
+
+  const tile = (
+    <View
+      className={cn(
+        'items-center justify-center rounded-[18px] bg-amber-100',
+        mobile ? 'h-16 w-16' : 'h-[60px] w-[60px]',
+      )}
+    >
+      <Icon icon={ArrowDownToLine} size={mobile ? 30 : 28} rawColor="#973c00" />
+    </View>
+  );
+  const message = (
+    <>
+      {tile}
+      <View className="gap-2">
+        <Text weight="semibold" accessibilityRole="header" className="text-[26px] leading-8">
+          Update the app to keep using it
+        </Text>
+        <Text className="text-base leading-6 text-slate-600">
+          {yourBuild ? `Build ${yourBuild}` : 'This build'} no longer works with your school&apos;s
+          server. Install build {latest.build} to carry on. Your sign-in and school stay as they
+          are.
+        </Text>
+      </View>
+      {self && d.phase !== 'idle' ? <Progress download={d} latest={latest} /> : null}
+      {!self ? (
+        <View className="border-border rounded-[12px] border p-4">
+          <BrowserSteps build={latest.build} />
+        </View>
+      ) : null}
+    </>
+  );
+  const action = (
+    <View className="gap-2.5">
+      <Button
+        size="lg"
+        label={label}
+        onPress={onPress}
+        disabled={busy}
+        className={cn('h-[52px] w-full', busy && 'bg-slate-500 opacity-100')}
+      />
+      {self && d.phase === 'paused' ? (
+        <Button variant="ghost" label="Cancel download" onPress={u.cancel} className="w-full" />
+      ) : null}
+      {who ? (
+        <Text color="mutedForeground" className="text-center text-[13px] leading-[18px]">
+          {who}
+        </Text>
+      ) : null}
+    </View>
+  );
 
   return (
     <View
       accessibilityViewIsModal
-      className="bg-background absolute inset-0 z-50"
+      className={cn('absolute inset-0 z-50', mobile ? 'bg-background' : 'bg-slate-50')}
       style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}
     >
-      <ScrollView contentContainerClassName="flex-grow items-center justify-center px-6 py-10">
-        <View className="w-full max-w-md items-center gap-5">
-          <View className="h-14 w-14 items-center justify-center rounded-2xl bg-blue-50">
-            <Icon icon={Smartphone} size={26} rawColor="#155dfc" />
-          </View>
-          <View className="items-center gap-2">
-            <Text size="xl" weight="semibold" accessibilityRole="header" className="text-center">
-              Update the app to keep using it
-            </Text>
-            <Text size="sm" color="mutedForeground" className="text-center">
-              {yourBuild ? `Build ${yourBuild}` : 'This build'} no longer works with your
-              school&apos;s server. Install build {latest.build} to carry on. Your sign-in and
-              school stay as they are.
-            </Text>
-          </View>
-          {self && d.phase !== 'idle' ? (
-            <View className="w-full">
-              <Progress u={u} latest={latest} />
-            </View>
-          ) : null}
-          <View className="w-full gap-2">
-            <Button
-              size="lg"
-              icon={d.phase === 'ready' || !self ? undefined : Download}
-              label={label}
-              onPress={onPress}
-            />
-            {self && d.phase === 'paused' ? (
-              <Button variant="ghost" label="Cancel download" onPress={u.cancel} />
-            ) : null}
-          </View>
-          {!self ? (
-            <View className="border-border w-full gap-3 rounded-xl border p-4">
-              <BrowserSteps build={latest.build} />
-            </View>
-          ) : null}
-          <Notes latest={latest} />
+      {mobile ? (
+        <View className="flex-1 px-6 pb-7">
+          <ScrollView className="flex-1" contentContainerClassName="flex-grow justify-center py-6">
+            <View className="gap-[18px]">{message}</View>
+          </ScrollView>
+          {action}
         </View>
-      </ScrollView>
+      ) : (
+        <ScrollView contentContainerClassName="flex-grow items-center justify-center p-6">
+          <View className="border-border bg-card w-full max-w-[460px] gap-[18px] rounded-[20px] border p-8">
+            {message}
+            {action}
+          </View>
+        </ScrollView>
+      )}
     </View>
   );
 }
