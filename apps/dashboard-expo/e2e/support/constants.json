@@ -1,0 +1,8 @@
+{
+  "apiPort": 3912,
+  "webPort": 8913,
+  "schoolHost": "e2e.localhost",
+  "schoolSubdomain": "e2e",
+  "admin": { "username": "e2e-admin", "password": "E2e-pass-1" },
+  "students": ["E2E Alice", "E2E Bob"]
+}
