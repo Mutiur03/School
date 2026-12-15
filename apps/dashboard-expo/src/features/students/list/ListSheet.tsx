@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AnimatedModal } from '@/components/ui/AnimatedModal';
 import { ScrollView } from '@/components/ui/ScrollView';
 import { Text } from '@/components/ui/Text';
+import { cn } from '@/lib/utils';
 
 export function ListSheet({
   open,
@@ -108,16 +109,16 @@ export function SheetButton({
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
-      className={
-        'min-h-[52px] items-center justify-center rounded-[12px] px-4 active:opacity-80 ' +
-        (grow ? 'flex-1' : '') +
-        (primary
+      className={cn(
+        'min-h-[52px] items-center justify-center rounded-[12px] px-4 active:opacity-80',
+        grow && 'flex-1',
+        primary
           ? 'bg-slate-900'
           : danger
             ? 'border border-[#ffc9c9] bg-white'
-            : 'border border-slate-300 bg-white') +
-        (disabled ? ' opacity-50' : '')
-      }
+            : 'border border-slate-300 bg-white',
+        disabled && 'opacity-50',
+      )}
     >
       <Text
         weight="semibold"
