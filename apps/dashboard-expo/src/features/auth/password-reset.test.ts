@@ -16,7 +16,7 @@ import {
   stepNumber,
 } from './password-reset';
 
-const f = { identifier: ' 123456 ', code: '654321', newPassword: 'abcdefgh', confirm: 'abcdefgh' };
+const f = { identifier: ' 123456 ', code: '654321', newPassword: 'Abcdefg1', confirm: 'Abcdefg1' };
 const http = (status: number, message = 'x') => new ApiError({ kind: 'http', status, message });
 
 describe('password reset', () => {
@@ -39,7 +39,7 @@ describe('password reset', () => {
     });
     assert.deepEqual(buildResetBody('student', 'verify', f), {
       ok: true,
-      body: { login_id: '123456', code: '654321', newPassword: 'abcdefgh' },
+      body: { login_id: '123456', code: '654321', newPassword: 'Abcdefg1' },
     });
   });
 
@@ -50,7 +50,18 @@ describe('password reset', () => {
       buildResetBody('student', 'verify', { ...f, newPassword: 'abc', confirm: 'abc' }).ok,
       false,
     );
-    assert.equal(passwordProblem('abcdefgh', 'abcdefgh'), null);
+    assert.equal(passwordProblem('Abcdefg1', 'Abcdefg1'), null);
+  });
+
+  it('applies the server password rules before submitting', () => {
+    const rule = /uppercase letter, one lowercase letter, and one number/;
+    assert.match(passwordProblem('1a!2b@3c#4d$?', '1a!2b@3c#4d$?')!, rule);
+    assert.match(passwordProblem('ABCDEFG1', 'ABCDEFG1')!, rule);
+    assert.match(passwordProblem('Abcdefgh', 'Abcdefgh')!, rule);
+    assert.equal(passwordProblem('Abcdefg1', 'Abcdefg2'), 'The two passwords do not match.');
+    assert.match(passwordProblem('Abc1', 'Abc1')!, /at least 8/);
+    assert.equal(passwordProblem('A'.repeat(101) + '1a', 'x'), 'Use at most 100 characters.');
+    assert.equal(passwordScore('1a!2b@3c#4d$?'), 1);
   });
 
   it('cleans pasted codes', () => {
@@ -79,6 +90,17 @@ describe('password reset', () => {
     assert.equal(
       resetErrorMessage(http(400, 'Invalid or expired code')),
       'Invalid or expired code',
+    );
+    assert.equal(
+      resetErrorMessage(
+        new ApiError({
+          kind: 'http',
+          status: 400,
+          message: 'Validation failed',
+          details: [{ message: 'Password must contain at least one uppercase letter' }],
+        }),
+      ),
+      'Password must contain at least one uppercase letter',
     );
     assert.equal(isCodeRejected(http(400)), true);
     assert.equal(isCodeRejected(http(500)), false);

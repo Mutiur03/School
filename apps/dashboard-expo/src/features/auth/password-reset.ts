@@ -24,6 +24,7 @@ export const RESET_IDENTIFIER: Record<
 };
 
 export const MIN_NEW_PASSWORD = 8;
+export const MAX_NEW_PASSWORD = 100;
 export const CODE_LENGTH = 6;
 /** Seconds before "Resend code" works again (the server also rate-limits requests). */
 export const RESEND_SECONDS = 60;
@@ -84,12 +85,23 @@ export const isCodeComplete = (code: string) => code.length === CODE_LENGTH && /
 
 /** What stops the password from being saved, or null. Matches the server: 8+ characters. */
 export function passwordProblem(newPassword: string, confirm: string): string | null {
-  if (newPassword.length < MIN_NEW_PASSWORD) {
-    return `Use at least ${MIN_NEW_PASSWORD} characters.`;
-  }
+  const rules = passwordRulesProblem(newPassword);
+  if (rules) return rules;
   if (newPassword !== confirm) return 'The two passwords do not match.';
   return null;
 }
+
+/** Same rules as the server (`studentPasswordUpdateSchema`, `teacherPasswordUpdateSchema`). */
+export function passwordRulesProblem(pw: string): string | null {
+  if (pw.length < MIN_NEW_PASSWORD) return `Use at least ${MIN_NEW_PASSWORD} characters.`;
+  if (pw.length > MAX_NEW_PASSWORD) return `Use at most ${MAX_NEW_PASSWORD} characters.`;
+  if (!hasRequiredVariety(pw)) return RULES_MESSAGE;
+  return null;
+}
+
+const hasRequiredVariety = (pw: string) => /[A-Z]/.test(pw) && /[a-z]/.test(pw) && /\d/.test(pw);
+const RULES_MESSAGE =
+  'Password must contain at least one uppercase letter, one lowercase letter, and one number.';
 
 /** "ab•••@school.edu" so the screen can say where the code went without printing it all. */
 export function maskIdentifier(role: ResetRole, value: string): string {
@@ -116,6 +128,15 @@ export function resetErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.isTransport) return "Can't reach the server. Check your connection and try again.";
     if (error.status === 429) return 'Too many attempts. Wait a few minutes and try again.';
+    // Validation errors come as `errors: [{ message, path }]` (zod issues): show the reason.
+    const first = error.details[0];
+    if (
+      first &&
+      typeof first === 'object' &&
+      'message' in first &&
+      typeof first.message === 'string'
+    )
+      return first.message;
     if (error.message) return error.message;
   }
   return 'Something went wrong. Please try again.';
@@ -133,6 +154,8 @@ export function passwordScore(pw: string): number {
   if (pw.length >= 12) score++;
   if (/[A-Z]/.test(pw) && /[a-z]/.test(pw)) score++;
   if (/\d/.test(pw) && /[^A-Za-z0-9]/.test(pw)) score++;
+  // A password the server would reject is never "Good": cap it at Weak.
+  if (!hasRequiredVariety(pw)) return Math.min(score, 1);
   return Math.min(score, 4);
 }
 export const SCORE_LABEL = ['', 'Weak', 'Fair', 'Good', 'Strong'] as const;

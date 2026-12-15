@@ -32,8 +32,8 @@ import {
   FLOW_STEPS,
   isCodeRejected,
   maskIdentifier,
-  MIN_NEW_PASSWORD,
   passwordProblem,
+  passwordRulesProblem,
   passwordScore,
   RESEND_SECONDS,
   RESET_IDENTIFIER,
@@ -75,6 +75,7 @@ const METER = ['bg-muted', 'bg-red-500', 'bg-amber-500', 'bg-blue-500', 'bg-emer
 
 function StrengthMeter({ password }: { password: string }) {
   const score = passwordScore(password);
+  const rulesProblem = passwordRulesProblem(password);
   if (!password) return null;
   return (
     <View className="gap-1" testID="strength-meter">
@@ -86,10 +87,8 @@ function StrengthMeter({ password }: { password: string }) {
           />
         ))}
       </View>
-      <Text size="xs" color="mutedForeground">
-        {score === 0
-          ? `Use at least ${MIN_NEW_PASSWORD} characters`
-          : `Strength: ${SCORE_LABEL[score]}`}
+      <Text size="xs" color={rulesProblem ? 'destructive' : 'mutedForeground'}>
+        {rulesProblem ?? `Strength: ${SCORE_LABEL[score]}`}
       </Text>
     </View>
   );
