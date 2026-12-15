@@ -239,7 +239,7 @@ export function WideStudents({ v }: { v: StudentsView }) {
 
       <View
         className="min-h-0 flex-1 flex-row gap-4 pt-1"
-        style={{ paddingHorizontal: pad, paddingBottom: showBulk ? 84 : 20 }}
+        style={{ paddingHorizontal: pad, paddingBottom: 20 }}
       >
         <View className="min-h-0 min-w-0 flex-1">{body}</View>
         {laptop && v.viewing ? <SidePanel v={v} s={v.viewing} /> : null}
