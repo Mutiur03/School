@@ -10,6 +10,8 @@
  *          the server checks the subject is this school's, same class, not a main subject, group)
  *   PATCH  /api/marks/fourth-subjects { class: 9|10, year, group, subjectId|null }   admin; the
  *          whole class + group for that year → { updatedCount, studentIds }
+ *   GET    /api/marks/fourth-subjects/counts?class&year   admin; per group: total and students
+ *          per 4th subject (null = none) → { groups: [{ group, total, subjects }] }
  *   POST   /api/students { students: [...] }   admin; 201 with an .xlsx of the new logins
  *          (X-Students-Created / X-Students-Requested headers)
  *   PATCH  /api/students/:id          admin; personal fields (updateStudentSchema); also
@@ -165,7 +167,29 @@ export const STUDENT_PATHS = {
   alumni: '/api/students/alumni',
   fourthSubject: (id: number) => `/api/marks/students/${id}/fourth-subject`,
   fourthSubjects: '/api/marks/fourth-subjects',
+  fourthSubjectCounts: '/api/marks/fourth-subjects/counts',
 } as const;
+
+/** One group of a class: its students, and how many have each 4th subject (null = none). */
+export interface FourthSubjectGroupCount {
+  group: string;
+  total: number;
+  subjects: { subjectId: number | null; count: number }[];
+}
+
+export function parseFourthSubjectCounts(value: unknown): FourthSubjectGroupCount[] {
+  const groups = isObj(value) && Array.isArray(value.groups) ? value.groups : [];
+  return groups.filter(isObj).map((g) => ({
+    group: str(g.group),
+    total: num(g.total),
+    subjects: Array.isArray(g.subjects)
+      ? g.subjects.filter(isObj).map((x) => ({
+          subjectId: typeof x.subjectId === 'number' && x.subjectId > 0 ? x.subjectId : null,
+          count: num(x.count),
+        }))
+      : [],
+  }));
+}
 
 export interface AlumnusRow {
   id: number;
@@ -412,6 +436,19 @@ export function createStudentsApi(client: ApiClient) {
     }): Promise<number> {
       const data = await client.patch<unknown>(STUDENT_PATHS.fourthSubjects, input);
       return isObj(data) ? num(data.updatedCount, 0) : 0;
+    },
+
+    /** Students per group and 4th subject in one class 9-12 for `year`. */
+    async fourthSubjectCounts(
+      cls: number,
+      year: number,
+      signal?: AbortSignal,
+    ): Promise<FourthSubjectGroupCount[]> {
+      const data = await client.get<unknown>(STUDENT_PATHS.fourthSubjectCounts, {
+        query: { class: cls, year },
+        signal,
+      });
+      return parseFourthSubjectCounts(data);
     },
 
     async removeMany(ids: Iterable<number>): Promise<number> {

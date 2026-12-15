@@ -13,41 +13,19 @@
  *
  * `readOnly` is the teacher's "Students' Info": same list and details, no add / edit / delete.
  */
-import { zodResolver } from '@hookform/resolvers/zod';
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import * as shared from '@school/shared-schemas';
-import {
-  RELIGION,
-  VALID_GROUPS,
-  classLabel,
-  hasGroups,
-  sentenceCaseAddressInput,
-  studentFormSchema,
-} from '@school/shared-schemas';
+import { VALID_GROUPS, classLabel, hasGroups } from '@school/shared-schemas';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Controller, useForm, useWatch } from 'react-hook-form';
 import { View } from 'react-native';
-import { Button } from '@/components/ui/Button';
-import { Checkbox } from '@/components/ui/Checkbox';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { DateInput } from '@/components/ui/DateInput';
-import { Dialog } from '@/components/ui/Dialog';
-import { Field, FieldRow, FormSection } from '@/components/ui/Field';
-import { PhotoField } from '@/components/ui/PhotoField';
 import { Select } from '@/components/ui/Select';
-import { Text } from '@/components/ui/Text';
 import { useToast } from '@/components/ui/Toast';
 import { mutationErrorMessage, plural } from '@/features/admin/errors';
 import { toggleId } from '@/features/admin/selection';
-import { TextField } from '@/features/admin/TextField';
 import { useAdminMutation } from '@/features/admin/useAdminMutation';
-import { fileUrl } from '@/features/student/components';
 import {
   addedMessage,
   importedMessage,
   credentialsFileName,
-  needsGroup,
-  studentDefaults,
   toStudentPayload,
   type StudentFormValues,
 } from '@/features/students/form';
@@ -56,19 +34,14 @@ import { useBreakpoint, useMinWidth } from '@/hooks/useBreakpoint';
 import { openPdf } from '@/lib/files/open-pdf';
 import { pdfFileName } from '@/lib/files/pdf-name';
 import { saveFile, XLSX_MIME } from '@/lib/files/save-file';
-import { buildXlsx } from '@/lib/files/xlsx';
-import { ImportDialog } from '@/features/import/ImportDialog';
+import { buildXlsx, readXlsxRows } from '@/lib/files/xlsx';
 import {
-  parseStudentSheet,
-  STUDENT_REQUIRED_COLUMNS,
   STUDENT_TEMPLATE_COLUMNS,
   STUDENT_TEMPLATE_ROWS,
   type StudentImportRow,
 } from '@/features/import/models';
 import {
-  BULK_CLEAR,
   bulkFourthDone,
-  bulkFourthMessage,
   fourthFilterOptions,
   fourthSubjectChoices,
 } from '@/features/students/fourth-subject';
@@ -89,6 +62,7 @@ import {
   pageText,
   sessionYears,
   shortClass,
+  shortPlace,
   subtitle,
   type ListFilters,
 } from './list/model';
@@ -96,6 +70,19 @@ import { PhoneStudents } from './list/PhoneStudents';
 import type { DetailTab, StudentAction } from './list/StudentDetails';
 import type { ListState, StudentsView } from './list/view';
 import { WideStudents } from './list/WideStudents';
+import {
+  DeleteManyPopup,
+  DeleteStudentPopup,
+  GiveTcPopup,
+  PasswordPopup,
+  PasswordsManyPopup,
+  type PasswordResult,
+} from './popups/ConfirmPopups';
+import { FourthSubjectDialog } from './popups/FourthSubjectDialog';
+import { passwordFromSheet, passwordsFileName } from './popups/model';
+import type { NameLine } from './popups/parts';
+import { StudentFormDialog } from './popups/StudentFormDialog';
+import { StudentImportDialog } from './popups/StudentImportDialog';
 
 const THIS_YEAR = new Date().getFullYear();
 const YEARS = sessionYears(THIS_YEAR);
@@ -113,276 +100,9 @@ const seniorHint = (classes: readonly number[]) => {
   return `Classes ${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 };
 
-function StudentForm({
-  open,
-  editing,
-  busy,
-  onClose,
-  onSubmit,
-  onPhoto,
-  photoBusy,
-  newPhoto,
-  onNewPhoto,
-}: {
-  open: boolean;
-  editing: StudentRow | null;
-  /** Edit only: upload or remove the photo at once (a new student has no id yet). */
-  onPhoto?: (file: PickedFile | null) => void;
-  photoBusy?: boolean;
-  /** Add only: the photo saved right after the student is created. */
-  newPhoto?: PickedFile | null;
-  onNewPhoto?: (file: PickedFile | null) => void;
-  busy: boolean;
-  onClose: () => void;
-  onSubmit: (values: StudentFormValues) => void;
-}) {
-  const { control, handleSubmit, reset, setValue, getValues } = useForm<StudentFormValues>({
-    resolver: zodResolver(studentFormSchema),
-    defaultValues: studentDefaults(editing),
-    mode: 'onBlur',
-  });
-  useEffect(() => {
-    if (open) reset(studentDefaults(editing));
-  }, [open, editing, reset]);
-  const { classOptions, realSections } = useSchoolClasses();
-  const cls = useWatch({ control, name: 'class' });
-  const classSections = realSections(cls === '' ? null : Number(cls));
-  useEffect(() => {
-    if (!needsGroup(cls)) setValue('group', '');
-  }, [cls, setValue]);
-
-  return (
-    <Dialog
-      open={open}
-      onClose={() => (busy ? undefined : onClose())}
-      title={editing ? `Edit ${editing.name}` : 'Add student'}
-      size="xl"
-      testID="student-form"
-      footer={
-        <>
-          <Text size="xs" color="mutedForeground" className="mr-auto">
-            <Text color="destructive">*</Text> required
-          </Text>
-          <Button variant="outline" label="Cancel" onPress={onClose} disabled={busy} />
-          <Button
-            label={busy ? 'Saving…' : editing ? 'Save changes' : 'Add student'}
-            onPress={() => void handleSubmit(onSubmit)()}
-            disabled={busy}
-            testID="student-submit"
-          />
-        </>
-      }
-    >
-      <FormSection title="Personal">
-        {!editing && onNewPhoto ? (
-          <PhotoField
-            picked={newPhoto}
-            onPick={onNewPhoto}
-            onRemove={() => onNewPhoto(null)}
-            busy={busy}
-            hint="Optional. Saved right after the student is added."
-            testID="student-form-new-photo"
-          />
-        ) : null}
-        {editing && onPhoto ? (
-          <PhotoField
-            url={fileUrl(editing.image)}
-            onPick={onPhoto}
-            onRemove={() => onPhoto(null)}
-            busy={photoBusy}
-            hint="Uploads and removals apply right away."
-            testID="student-form-photo"
-          />
-        ) : null}
-        <FieldRow>
-          <TextField
-            control={control}
-            name="name"
-            label="Name"
-            required
-            placeholder="Full name"
-            autoCapitalize="words"
-          />
-          <Controller
-            control={control}
-            name="dob"
-            render={({ field, fieldState }) => (
-              <Field label="Date of birth" required error={fieldState.error?.message}>
-                <DateInput
-                  label="Date of birth"
-                  value={field.value}
-                  onChange={field.onChange}
-                  invalid={!!fieldState.error}
-                />
-              </Field>
-            )}
-          />
-          <TextField
-            control={control}
-            name="father_name"
-            label="Father's name"
-            required
-            autoCapitalize="words"
-          />
-          <TextField
-            control={control}
-            name="father_phone"
-            label="Father's phone"
-            required
-            keyboardType="phone-pad"
-            placeholder="01XXXXXXXXX"
-            maxLength={11}
-          />
-          <TextField
-            control={control}
-            name="mother_name"
-            label="Mother's name"
-            required
-            autoCapitalize="words"
-          />
-          <TextField
-            control={control}
-            name="mother_phone"
-            label="Mother's phone"
-            keyboardType="phone-pad"
-            placeholder="01XXXXXXXXX"
-            maxLength={11}
-          />
-          <Controller
-            control={control}
-            name="religion"
-            render={({ field, fieldState }) => (
-              <Field label="Religion" required error={fieldState.error?.message}>
-                <Select
-                  label="Religion"
-                  value={field.value}
-                  invalid={!!fieldState.error}
-                  onChange={field.onChange}
-                  options={RELIGION.map((r) => ({ value: r, label: r }))}
-                />
-              </Field>
-            )}
-          />
-        </FieldRow>
-      </FormSection>
-
-      <FormSection title="Academic">
-        <FieldRow cols={4}>
-          <Controller
-            control={control}
-            name="class"
-            render={({ field, fieldState }) => (
-              <Field label="Class" required error={fieldState.error?.message}>
-                <Select
-                  label="Class"
-                  value={field.value}
-                  invalid={!!fieldState.error}
-                  onChange={(v) => {
-                    field.onChange(v);
-                    // Keep the section only if the new class has it ('' when it has none).
-                    const next = realSections(Number(v));
-                    if (!next.includes(getValues('section')))
-                      setValue('section', next.length === 1 ? (next[0] ?? '') : '');
-                  }}
-                  options={classOptions.map((c) => ({ value: String(c.value), label: c.label }))}
-                />
-              </Field>
-            )}
-          />
-          {classSections.length ? (
-            <Controller
-              control={control}
-              name="section"
-              render={({ field, fieldState }) => (
-                <Field label="Section" required error={fieldState.error?.message}>
-                  <Select
-                    label="Section"
-                    value={field.value || null}
-                    placeholder="Select section"
-                    invalid={!!fieldState.error}
-                    onChange={field.onChange}
-                    options={classSections.map((x) => ({ value: x, label: `Section ${x}` }))}
-                  />
-                </Field>
-              )}
-            />
-          ) : null}
-          <TextField
-            control={control}
-            name="roll"
-            label="Roll"
-            required
-            keyboardType="number-pad"
-            maxLength={6}
-          />
-          {needsGroup(cls) ? (
-            <Controller
-              control={control}
-              name="group"
-              render={({ field, fieldState }) => (
-                <Field label="Group" required error={fieldState.error?.message}>
-                  <Select
-                    label="Group"
-                    value={field.value}
-                    invalid={!!fieldState.error}
-                    onChange={field.onChange}
-                    options={VALID_GROUPS.map((g) => ({ value: g, label: g }))}
-                  />
-                </Field>
-              )}
-            />
-          ) : null}
-        </FieldRow>
-      </FormSection>
-
-      <FormSection title="Address">
-        <FieldRow>
-          <TextField
-            control={control}
-            name="village"
-            label="Village"
-            transform={(t) => sentenceCaseAddressInput(t, false)}
-          />
-          <TextField
-            control={control}
-            name="post_office"
-            label="Post office"
-            transform={(t) => sentenceCaseAddressInput(t, false)}
-          />
-          <TextField
-            control={control}
-            name="upazila"
-            label="Upazila"
-            transform={(t) => sentenceCaseAddressInput(t, false)}
-          />
-          <TextField
-            control={control}
-            name="district"
-            label="District"
-            transform={(t) => sentenceCaseAddressInput(t, false)}
-          />
-        </FieldRow>
-      </FormSection>
-
-      <Controller
-        control={control}
-        name="has_stipend"
-        render={({ field }) => (
-          <Checkbox checked={field.value} onChange={field.onChange} label="Receives stipend" />
-        )}
-      />
-    </Dialog>
-  );
-}
-
 export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
   const { students, subjects } = useApi();
-  const {
-    classOptions: schoolClassOptions,
-    classes: schoolClasses,
-    realSections,
-    label,
-  } = useSchoolClasses();
+  const { classes: schoolClasses, realSections } = useSchoolClasses();
   const { resolution } = useTenant();
   const toast = useToast();
   const mobile = useBreakpoint() === 'mobile';
@@ -408,12 +128,11 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
   const [allMatching, setAllMatching] = useState(false);
   const [bulk, setBulk] = useState<'delete' | 'rotate' | null>(null);
   const [tcTarget, setTcTarget] = useState<StudentRow | null>(null);
-  const [bulkFourth, setBulkFourth] = useState<{
-    cls: number | null;
-    group: string;
-    subject: string;
-  } | null>(null);
-  const [bulkFourthConfirm, setBulkFourthConfirm] = useState(false);
+  const [bulkFourth, setBulkFourth] = useState<{ cls: number | null; group: string | null } | null>(
+    null,
+  );
+  const [pwDone, setPwDone] = useState<PasswordResult | null>(null);
+  const [bulkDone, setBulkDone] = useState<{ count: number; saved: string | null } | null>(null);
   const [importOpen, setImportOpen] = useState(false);
 
   const base: StudentListParams = useMemo(
@@ -565,30 +284,18 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
     onSuccess: (v) =>
       setViewing((s) => (s && s.id === v.id ? { ...s, fourth_subject_id: v.subjectId } : s)),
   });
-  const bulkFourthChoices = bulkFourth?.cls
-    ? fourthSubjectChoices(allSubjects, bulkFourth.cls, bulkFourth.group || null, year)
-    : [];
-  const bulkFourthName =
-    bulkFourth?.subject === BULK_CLEAR
-      ? null
-      : (bulkFourthChoices.find((x) => String(x.id) === bulkFourth?.subject)?.name ?? 'selected');
   const applyBulkFourth = useAdminMutation({
-    mutationFn: async () => {
-      if (!bulkFourth?.cls || !bulkFourth.group || !bulkFourth.subject) return 0;
-      return students.setFourthSubjectForGroup({
-        class: bulkFourth.cls,
+    mutationFn: (v: { cls: number; group: string; subjectId: number | null }) =>
+      students.setFourthSubjectForGroup({
+        class: v.cls,
         year,
-        group: bulkFourth.group,
-        subjectId: bulkFourth.subject === BULK_CLEAR ? null : Number(bulkFourth.subject),
-      });
-    },
+        group: v.group,
+        subjectId: v.subjectId,
+      }),
     invalidate: [['students'], ['marks'], ['results']],
     success: (n) => bulkFourthDone(n),
-    failure: 'Failed to bulk-update 4th subject',
-    onSuccess: () => {
-      setBulkFourthConfirm(false);
-      setBulkFourth(null);
-    },
+    failure: 'Couldn’t set the 4th subject. Please try again.',
+    onSuccess: () => setBulkFourth(null),
   });
   const remove = useAdminMutation({
     mutationFn: (id: number) => students.remove(id),
@@ -599,6 +306,13 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
   });
 
   const selectedCount = allMatching ? (meta?.filtered ?? 0) : selected.size;
+  const bulkNames: NameLine[] = (allMatching ? rows : rows.filter((r) => selected.has(r.id)))
+    .slice(0, 5)
+    .map((r) => ({
+      id: r.id,
+      name: r.name,
+      place: `${shortPlace(r.class, r.section)} · Roll ${r.roll}`,
+    }));
   /** Every id matching the current view (pages of 200), or the ticked ones. */
   const bulkIds = async (): Promise<number[]> => {
     if (!allMatching) return [...selected];
@@ -619,35 +333,40 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
       clearSelection();
     },
   });
-  const rotateSaved = (r: string) =>
-    r === 'saved'
-      ? 'New passwords made. The Excel sheet is saved.'
-      : 'New passwords made, but this device could not save the sheet.';
+  const sheetName = passwordsFileName(cls !== null ? shortPlace(cls, section) : null);
   const bulkRotate = useAdminMutation({
     mutationFn: async () => {
-      const sheet = await students.rotatePasswords(await bulkIds());
-      return saveFile(sheet, 'rotated_passwords.xlsx', XLSX_MIME);
+      const ids = await bulkIds();
+      const sheet = await students.rotatePasswords(ids);
+      const r = await saveFile(sheet, sheetName, XLSX_MIME).catch(() => 'unavailable' as const);
+      return { count: ids.length, saved: r === 'saved' ? sheetName : null };
     },
     invalidate: [['students']],
-    success: rotateSaved,
-    failure: 'Failed to make new passwords. Please try again.',
-    onSuccess: () => {
-      setBulk(null);
-      clearSelection();
-    },
+    success: () => null,
+    failure: 'Couldn’t make new passwords. Please try again.',
+    onSuccess: (r) => setBulkDone(r),
   });
   const oneRotate = useAdminMutation({
-    mutationFn: async (s: StudentRow) => {
+    mutationFn: async (s: StudentRow): Promise<PasswordResult> => {
       const sheet = await students.rotatePasswords([s.id]);
-      return saveFile(sheet, `new_password_${s.login_id || s.id}.xlsx`, XLSX_MIME);
+      let found: ReturnType<typeof passwordFromSheet> = null;
+      try {
+        found = passwordFromSheet(readXlsxRows(sheet.slice(0)));
+      } catch {
+        found = null;
+      }
+      const name = `new_password_${s.login_id || s.id}.xlsx`;
+      const r = await saveFile(sheet, name, XLSX_MIME).catch(() => 'unavailable' as const);
+      return {
+        loginId: found?.loginId ?? String(s.login_id ?? ''),
+        password: found?.password ?? null,
+        saved: r === 'saved' ? name : null,
+      };
     },
     invalidate: [['students']],
-    success: (r) =>
-      r === 'saved'
-        ? 'New password made. The Excel sheet is saved.'
-        : 'New password made, but this device could not save the sheet.',
-    failure: 'Failed to make a new password. Please try again.',
-    onSuccess: () => setPwTarget(null),
+    success: () => null,
+    failure: 'Couldn’t make a new password. Please try again.',
+    onSuccess: (r) => setPwDone(r),
   });
   const tc = useAdminMutation({
     mutationFn: (id: number) => students.issueTc(id),
@@ -792,7 +511,7 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
     allCount: totals.all,
     where,
     fourthTool: !readOnly && cls !== null && hasGroups(cls) ? classLabel(cls) : null,
-    onFourthTool: () => setBulkFourth({ cls, group: filters.group ?? '', subject: '' }),
+    onFourthTool: () => setBulkFourth({ cls, group: filters.group ?? null }),
     filters,
     setFilters,
     clearFilters: () => setFilters(NO_FILTERS),
@@ -881,16 +600,19 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
     },
     onImport: () => setImportOpen(true),
     onTemplate: () => void getTemplate(),
-    onBulkFourth: () => setBulkFourth({ cls: null, group: '', subject: '' }),
+    onBulkFourth: () => setBulkFourth({ cls, group: filters.group ?? null }),
   };
 
   return (
     <View className="flex-1">
       {mobile ? <PhoneStudents v={v} /> : <WideStudents v={v} />}
 
-      <StudentForm
+      <StudentFormDialog
         open={formOpen && !readOnly}
         editing={editing}
+        defaultClass={cls}
+        defaultSection={section}
+        year={THIS_YEAR}
         busy={save.isPending}
         onClose={close}
         onSubmit={(values) => save.mutate(values)}
@@ -900,154 +622,78 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
         onNewPhoto={setNewPhoto}
       />
 
-      <ConfirmDialog
+      <DeleteStudentPopup
         open={deleteTarget !== null && !readOnly}
-        onClose={() => setDeleteTarget(null)}
+        name={deleteTarget?.name ?? 'this student'}
         busy={remove.isPending}
+        onClose={() => setDeleteTarget(null)}
         onConfirm={() => deleteTarget && remove.mutate(deleteTarget.id)}
-        confirmLabel="Delete student"
-        message={`Delete ${deleteTarget?.name ?? 'this student'} and their records? This can’t be undone.`}
-      />
-      <ConfirmDialog
-        open={pwTarget !== null && !readOnly}
-        onClose={() => setPwTarget(null)}
-        busy={oneRotate.isPending}
-        tone="default"
-        onConfirm={() => pwTarget && oneRotate.mutate(pwTarget)}
-        confirmLabel="Make new password"
-        message={`Make a new password for ${pwTarget?.name ?? 'this student'}? The old one stops working, and an Excel sheet with the new one is saved.`}
-      />
-      <ConfirmDialog
-        open={bulk === 'delete' && !readOnly}
-        onClose={() => setBulk(null)}
-        busy={bulkDelete.isPending}
-        onConfirm={() => bulkDelete.mutate(undefined)}
-        confirmLabel="Delete students"
-        message={`Delete ${plural(selectedCount, 'student')} and their records? This can’t be undone.`}
-      />
-      <ConfirmDialog
-        open={bulk === 'rotate' && !readOnly}
-        onClose={() => setBulk(null)}
-        busy={bulkRotate.isPending}
-        tone="default"
-        onConfirm={() => bulkRotate.mutate(undefined)}
-        confirmLabel="Make new passwords"
-        message={`Make new passwords for ${plural(selectedCount, 'student')}? Old passwords stop working, and an Excel sheet with the new ones is saved.`}
-      />
-      <ConfirmDialog
-        open={tcTarget !== null && !readOnly}
-        onClose={() => setTcTarget(null)}
-        busy={tc.isPending}
-        onConfirm={() => tcTarget && tc.mutate(tcTarget.id)}
-        confirmLabel="Give TC"
-        message={`Give ${tcTarget?.name ?? 'this student'} a Transfer Certificate? They’ll be listed as left and their attendance stops.`}
-      />
-      <Dialog
-        open={bulkFourth !== null && !readOnly && !bulkFourthConfirm}
-        onClose={() => setBulkFourth(null)}
-        title="Set 4th subject for a class"
-        description={`Applies to every student in one class and group for session ${year}.`}
-        testID="bulk-fourth-dialog"
-        footer={
-          <>
-            <Button variant="outline" label="Cancel" onPress={() => setBulkFourth(null)} />
-            <Button
-              label="Apply to all"
-              disabled={!bulkFourth?.cls || !bulkFourth.group || !bulkFourth.subject}
-              onPress={() => setBulkFourthConfirm(true)}
-              testID="bulk-fourth-apply"
-            />
-          </>
-        }
-      >
-        {bulkFourth ? (
-          <View className="gap-4">
-            <FieldRow>
-              <Field label="Class" required>
-                <Select
-                  label="Class"
-                  placeholder="Select class"
-                  value={bulkFourth.cls}
-                  onChange={(c) => setBulkFourth({ ...bulkFourth, cls: c, subject: '' })}
-                  options={schoolClassOptions.filter((c) => hasGroups(c.value))}
-                  testID="bulk-fourth-class"
-                />
-              </Field>
-              <Field label="Group" required>
-                <Select
-                  label="Group"
-                  placeholder="Select group"
-                  value={bulkFourth.group || null}
-                  onChange={(group) => setBulkFourth({ ...bulkFourth, group, subject: '' })}
-                  options={VALID_GROUPS.map((g) => ({ value: g, label: g }))}
-                  testID="bulk-fourth-group"
-                />
-              </Field>
-            </FieldRow>
-            <Field
-              label="4th subject"
-              required
-              hint={
-                bulkFourth.cls && bulkFourth.group && bulkFourthChoices.length === 0
-                  ? `No optional subjects for ${label(bulkFourth.cls)} ${bulkFourth.group} in ${year}.`
-                  : undefined
+        onTc={
+          deleteTarget?.available
+            ? () => {
+                setTcTarget(deleteTarget);
+                setDeleteTarget(null);
               }
-            >
-              <Select
-                label="4th subject"
-                placeholder={
-                  bulkFourth.cls && bulkFourth.group
-                    ? 'Select subject'
-                    : 'Pick class and group first'
-                }
-                disabled={!bulkFourth.cls || !bulkFourth.group}
-                value={bulkFourth.subject || null}
-                onChange={(subject) => setBulkFourth({ ...bulkFourth, subject })}
-                options={[
-                  { value: BULK_CLEAR, label: 'None (clear)' },
-                  ...bulkFourthChoices.map((x) => ({
-                    value: String(x.id),
-                    label: x.group ? `${x.name} (${x.group})` : x.name,
-                  })),
-                ]}
-                testID="bulk-fourth-subject"
-              />
-            </Field>
-          </View>
-        ) : null}
-      </Dialog>
-      <ConfirmDialog
-        open={bulkFourthConfirm && bulkFourth !== null && !readOnly}
-        onClose={() => setBulkFourthConfirm(false)}
-        busy={applyBulkFourth.isPending}
-        tone="default"
-        onConfirm={() => applyBulkFourth.mutate(undefined)}
-        confirmLabel="Apply to all"
-        message={
-          bulkFourth?.cls
-            ? bulkFourthMessage(bulkFourth.cls, bulkFourth.group, year, bulkFourthName)
-            : ''
+            : undefined
         }
       />
-      <ImportDialog
-        open={importOpen}
-        onClose={() => setImportOpen(false)}
-        title="Import students from Excel"
-        noun="student"
-        requiredColumns={STUDENT_REQUIRED_COLUMNS}
-        guide={{
-          notes: [
-            'dob uses DD/MM/YYYY.',
-            'Phone numbers are 11 digits starting with 01.',
-            'has_stipend is Yes or No.',
-            'group is Science, Commerce or Humanities (classes 9–12 only).',
-          ],
+      <PasswordPopup
+        open={pwTarget !== null && !readOnly}
+        name={pwTarget?.name ?? 'this student'}
+        busy={oneRotate.isPending}
+        done={pwDone}
+        onClose={() => {
+          setPwTarget(null);
+          setPwDone(null);
         }}
-        template={TEMPLATE}
-        parse={(sheetRows) => parseStudentSheet(sheetRows, shared)}
+        onConfirm={() => pwTarget && oneRotate.mutate(pwTarget)}
+      />
+      <DeleteManyPopup
+        open={bulk === 'delete' && !readOnly}
+        busy={bulkDelete.isPending}
+        count={selectedCount}
+        names={bulkNames}
+        onClose={() => setBulk(null)}
+        onConfirm={() => bulkDelete.mutate(undefined)}
+      />
+      <PasswordsManyPopup
+        open={bulk === 'rotate' && !readOnly}
+        busy={bulkRotate.isPending}
+        count={selectedCount}
+        names={bulkNames}
+        done={bulkDone}
+        onClose={() => {
+          setBulk(null);
+          if (bulkDone) clearSelection();
+          setBulkDone(null);
+        }}
+        onConfirm={() => bulkRotate.mutate(undefined)}
+      />
+      <GiveTcPopup
+        open={tcTarget !== null && !readOnly}
+        name={tcTarget?.name ?? 'this student'}
+        busy={tc.isPending}
+        onClose={() => setTcTarget(null)}
+        onConfirm={() => tcTarget && tc.mutate(tcTarget.id)}
+      />
+      <FourthSubjectDialog
+        open={bulkFourth !== null && !readOnly}
+        onClose={() => setBulkFourth(null)}
+        year={year}
+        classes={seniors}
+        initialClass={bulkFourth?.cls ?? null}
+        initialGroup={bulkFourth?.group ?? null}
+        subjects={allSubjects}
+        busy={applyBulkFourth.isPending}
+        onApply={(v) => applyBulkFourth.mutate(v)}
+      />
+      <StudentImportDialog
+        open={importOpen && !readOnly}
+        onClose={() => setImportOpen(false)}
+        onTemplate={() => void getTemplate()}
         onUpload={(r) => importRows.mutate(r)}
         busy={importRows.isPending}
-        testID="student-import"
+        year={THIS_YEAR}
       />
     </View>
   );

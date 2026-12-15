@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   bulkFourthDone,
-  bulkFourthMessage,
   fourthFilterOptions,
   fourthFilterParam,
   fourthSubjectChoices,
@@ -61,15 +60,8 @@ describe('4th subject', () => {
     assert.deepEqual(fourthFilterParam(['none', '1,5']), ['none', '1', '5']);
   });
 
-  it('uses the web’s wording', () => {
-    assert.equal(
-      bulkFourthMessage(9, 'Science', 2026, 'Higher Math'),
-      'Set 4th subject to "Higher Math" for all Class Nine Science students (2026)? This overwrites existing 4th subjects.',
-    );
-    assert.equal(
-      bulkFourthMessage(10, 'Commerce', 2026, null),
-      'Clear 4th subject for all Class Ten Commerce students (2026)?',
-    );
-    assert.equal(bulkFourthDone(3), '4th subject updated for 3 student(s)');
+  it('says how many were set', () => {
+    assert.equal(bulkFourthDone(1), '4th subject set for 1 student.');
+    assert.equal(bulkFourthDone(1200), '4th subject set for 1,200 students.');
   });
 });
