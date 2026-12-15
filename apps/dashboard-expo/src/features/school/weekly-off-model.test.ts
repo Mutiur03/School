@@ -6,6 +6,7 @@ import {
   joinDays,
   nextSchoolDay,
   offDaysText,
+  sameDays,
   toggleDay,
   WEEKDAY_SHORT,
 } from './weekly-off-model';
@@ -44,5 +45,11 @@ describe('weekly off days', () => {
     assert.deepEqual(toggleDay([5, 6], 0), [0, 5, 6]);
     assert.deepEqual(toggleDay([0, 5, 6], 5), [0, 6]);
     assert.deepEqual(toggleDay([], 3), [3]);
+  });
+
+  it('compares off day lists in any order', () => {
+    assert.equal(sameDays([5, 6], [6, 5]), true);
+    assert.equal(sameDays([5, 6], [5]), false);
+    assert.equal(sameDays([5, 6], [5, 0]), false);
   });
 });

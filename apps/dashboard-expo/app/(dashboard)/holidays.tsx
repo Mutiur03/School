@@ -2,9 +2,12 @@
  * Holidays, replicating dashboard/src/pages/Admin/Holidays.tsx: title + Year selector, "N
  * holidays · N days off in YYYY", Add holiday, a 4-up stats strip, the holiday table (Holiday /
  * Dates / Days / Type / actions) and the add/edit dialog (title, dates, description, Optional).
- * Beside the table (below it on narrow screens), the month calendar (holiday days in red; press a
- * date for its holidays; weekly off days in grey). The school's weekly off
- * days with a Change sheet, under the stats.
+ * Under the stats, laid out as in the weekly off day mockup:
+ * - phone and tablet: the weekly off days card (Change sheet), then the month calendar, then the
+ *   holiday list;
+ * - laptop: a large calendar under the inline weekly off day editor on the left, and the month's
+ *   holidays and school days on the right; the full holiday table follows.
+ * The calendar's month drives "This month" and School days.
  * Live data: GET/POST/PATCH/DELETE /api/holidays, GET/PATCH /api/school (weekly off days).
  */
 import { useQuery } from '@tanstack/react-query';
@@ -29,7 +32,8 @@ import { Text } from '@/components/ui/Text';
 import { plural } from '@/features/admin/errors';
 import { useAdminMutation } from '@/features/admin/useAdminMutation';
 import { HolidayCalendar } from '@/features/holidays/HolidayCalendar';
-import { WeeklyOffDaysCard } from '@/features/holidays/WeeklyOffDays';
+import { MonthHolidays, SchoolDays } from '@/features/holidays/MonthPanel';
+import { WeeklyOffDaysCard, WeeklyOffDaysEditor } from '@/features/holidays/WeeklyOffDays';
 import { useWeeklyOffDays } from '@/features/school/weekly-off';
 import {
   dayCount,
@@ -40,6 +44,7 @@ import {
   validateHoliday,
   yearOptions,
 } from '@/features/holidays/model';
+import { useMinWidth } from '@/hooks/useBreakpoint';
 import type { Holiday, HolidayInput } from '@/lib/api';
 import { useApi } from '@/session/ApiProvider';
 import { privateQueryKey } from '@/tenant/query-keys';
@@ -69,7 +74,9 @@ export default function HolidaysScreen() {
   const { resolution } = useTenant();
   const { days: offDays } = useWeeklyOffDays();
   const today = todayYmd();
+  const laptop = useMinWidth('lg');
   const [year, setYear] = useState(new Date().getFullYear());
+  const [month, setMonth] = useState(new Date().getMonth());
   const [form, setForm] = useState<HolidayInput | null>(null);
   const [editing, setEditing] = useState<Holiday | null>(null);
   const [errors, setErrors] = useState<Partial<Record<keyof HolidayInput, string>>>({});
@@ -200,6 +207,22 @@ export default function HolidaysScreen() {
     { key: 'actions', label: ' ', className: 'w-16', align: 'right', render: actions },
   ];
 
+  const calendar = (
+    <HolidayCalendar
+      holidays={all}
+      year={year}
+      month={month}
+      today={today}
+      offDays={offDays}
+      large={laptop}
+      onMonth={(y, m) => {
+        setYear(y);
+        setMonth(m);
+      }}
+      onEdit={openEdit}
+    />
+  );
+
   return (
     <PageLayout
       title="Holidays"
@@ -237,45 +260,58 @@ export default function HolidaysScreen() {
             <Stat label="Upcoming" value={stats.upcoming} dot="bg-emerald-500" />
             <Stat label="Optional" value={stats.optional} dot="bg-amber-500" />
           </StatStrip>
-          <WeeklyOffDaysCard />
-          <View className="gap-6 xl:flex-row xl:items-start">
-            <View className="min-w-0 xl:flex-1">
-              <DataTable
-                testID="holidays"
-                sort={sort}
-                onSort={setSort}
-                rows={rows}
-                columns={columns}
-                rowKey={(h) => h.id}
-                loading={q.isPending}
-                empty={`No holidays in ${year} yet.`}
-                onRowPress={openEdit}
-                renderMobile={(h) => (
-                  <View className="flex-row items-center gap-3">
-                    <View className="min-w-0 flex-1">
-                      <Text size="sm" weight="medium" numberOfLines={1}>
-                        {h.title}
-                      </Text>
-                      <Text size="xs" color="mutedForeground" tabular>
-                        {formatRange(h)} · {plural(dayCount(h), 'day')}
-                      </Text>
-                    </View>
-                    <TypeCell h={h} />
-                  </View>
-                )}
-              />
+          {laptop ? (
+            <View className="flex-row items-start gap-6">
+              <View className="min-w-0 gap-5" style={{ flex: 2 }}>
+                <WeeklyOffDaysEditor />
+                {calendar}
+              </View>
+              <View className="min-w-0 flex-1 gap-4">
+                <MonthHolidays
+                  holidays={all}
+                  year={year}
+                  month={month}
+                  current={today.startsWith(`${year}-${String(month + 1).padStart(2, '0')}`)}
+                  onEdit={openEdit}
+                />
+                <SchoolDays holidays={all} year={year} month={month} offDays={offDays} />
+              </View>
             </View>
-            <View className="xl:w-[22rem]">
-              <HolidayCalendar
-                holidays={all}
-                year={year}
-                today={today}
-                offDays={offDays}
-                onYear={setYear}
-                onEdit={openEdit}
-              />
-            </View>
-          </View>
+          ) : (
+            <>
+              <WeeklyOffDaysCard />
+              {calendar}
+            </>
+          )}
+          {laptop ? (
+            <Text size="base" weight="semibold" accessibilityRole="header">
+              All holidays in {year}
+            </Text>
+          ) : null}
+          <DataTable
+            testID="holidays"
+            sort={sort}
+            onSort={setSort}
+            rows={rows}
+            columns={columns}
+            rowKey={(h) => h.id}
+            loading={q.isPending}
+            empty={`No holidays in ${year} yet.`}
+            onRowPress={openEdit}
+            renderMobile={(h) => (
+              <View className="flex-row items-center gap-3">
+                <View className="min-w-0 flex-1">
+                  <Text size="sm" weight="medium" numberOfLines={1}>
+                    {h.title}
+                  </Text>
+                  <Text size="xs" color="mutedForeground" tabular>
+                    {formatRange(h)} · {plural(dayCount(h), 'day')}
+                  </Text>
+                </View>
+                <TypeCell h={h} />
+              </View>
+            )}
+          />
         </>
       )}
 

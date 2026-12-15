@@ -86,3 +86,8 @@ export function nextSchoolDay(ymd: string, days: readonly number[]): string | nu
 export function toggleDay(days: readonly number[], day: number): number[] {
   return days.includes(day) ? days.filter((d) => d !== day) : [...days, day].sort((a, b) => a - b);
 }
+
+/** True when both lists hold the same days, in any order. */
+export function sameDays(a: readonly number[], b: readonly number[]): boolean {
+  return a.length === b.length && a.every((d) => b.includes(d));
+}

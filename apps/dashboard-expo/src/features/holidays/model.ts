@@ -120,3 +120,34 @@ export function holidayDaysInMonth(list: readonly Holiday[], year: number, month
   }
   return days;
 }
+
+/** Holidays that touch `month` (0-based) of `year`, earliest first: the "This month" list. */
+export function holidaysInMonth(list: readonly Holiday[], year: number, month: number) {
+  const pre = `${year}-${String(month + 1).padStart(2, '0')}`;
+  const first = `${pre}-01`;
+  const last = `${pre}-${String(new Date(year, month + 1, 0).getDate()).padStart(2, '0')}`;
+  return list
+    .filter((h) => h.start_date <= last && h.end_date >= first)
+    .sort((a, b) => a.start_date.localeCompare(b.start_date) || a.title.localeCompare(b.title));
+}
+
+/**
+ * School days in `month` (0-based) of `year`: every date that is neither a weekly off day
+ * (0 = Sunday … 6 = Saturday) nor inside a holiday.
+ */
+export function schoolDaysInMonth(
+  list: readonly Holiday[],
+  year: number,
+  month: number,
+  offDays: readonly number[],
+): number {
+  const holidays = holidayDaysInMonth(list, year, month);
+  const last = new Date(year, month + 1, 0).getDate();
+  const pre = `${year}-${String(month + 1).padStart(2, '0')}-`;
+  let count = 0;
+  for (let d = 1; d <= last; d++) {
+    const ymd = `${pre}${String(d).padStart(2, '0')}`;
+    if (!holidays.has(ymd) && !offDays.includes(new Date(year, month, d).getDay())) count++;
+  }
+  return count;
+}

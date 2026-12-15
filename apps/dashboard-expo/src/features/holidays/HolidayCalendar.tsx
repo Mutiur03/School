@@ -1,7 +1,8 @@
 /**
- * The web Holidays page's month calendar: month stepper, a 7-column grid with holiday days in
- * red (optional ones amber), the school's weekly off days in grey, today outlined, and a date
- * press listing that day's holidays.
+ * The Holidays page's month calendar, as in the weekly off day mockup: bordered month stepper,
+ * a full-width 7-column grid with holiday days in red, the school's weekly off days in grey
+ * (their weekday headings darker), today outlined, a legend, and a date press listing that
+ * day's holidays. `large` is the laptop size, with the holiday name or "Off" in each cell.
  */
 import { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
@@ -9,11 +10,9 @@ import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { Icon, type LucideIcon } from '@/components/ui/Icon';
 import { ChevronLeft, ChevronRight, Pencil } from '@/components/ui/icons';
-import { SectionCard } from '@/components/ui/SectionCard';
 import { Text } from '@/components/ui/Text';
-import { WEEKDAY_NAMES } from '@/features/school/weekly-off';
+import { WEEKDAY_NAMES, WEEKDAY_SHORT } from '@/features/school/weekly-off';
 import { formatDate, MONTHS } from '@/features/student/format';
-import { useTheme } from '@/theme/ThemeProvider';
 import type { Holiday } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { formatRange, holidayDaysInMonth, holidaysOn } from './model';
@@ -21,118 +20,148 @@ import { formatRange, holidayDaysInMonth, holidaysOn } from './model';
 export function HolidayCalendar({
   holidays,
   year,
+  month,
   today,
   offDays,
-  onYear,
+  large = false,
+  onMonth,
   onEdit,
 }: {
   holidays: readonly Holiday[];
   year: number;
+  /** 0-based month shown; the page owns it so "This month" and School days follow the grid. */
+  month: number;
   today: string;
   /** The school's weekly off days (0 = Sunday … 6 = Saturday), drawn grey. */
   offDays: readonly number[];
-  /** Stepping past Dec / Jan moves the page's year selector too. */
-  onYear: (year: number) => void;
+  /** Laptop size: 52px cells with the holiday name or "Off" under the date. */
+  large?: boolean;
+  /** Stepping past Dec / Jan passes the new year too, so the page's year selector follows. */
+  onMonth: (year: number, month: number) => void;
   /** Edit button on each holiday in the date popup. */
   onEdit?: (holiday: Holiday) => void;
 }) {
-  const now = new Date();
-  const [month, setMonth] = useState(now.getFullYear() === year ? now.getMonth() : 0);
   const [picked, setPicked] = useState<string | null>(null);
   const days = useMemo(() => holidayDaysInMonth(holidays, year, month), [holidays, year, month]);
-  const { shadows } = useTheme();
   const cells = gridCells(year, month);
   const pickedList = picked ? holidaysOn(holidays, picked) : [];
   const pickedOff = picked ? offDays.includes(new Date(`${picked}T00:00:00Z`).getUTCDay()) : false;
 
   const step = (delta: number) => {
     const m = month + delta;
-    if (m < 0) {
-      setMonth(11);
-      onYear(year - 1);
-    } else if (m > 11) {
-      setMonth(0);
-      onYear(year + 1);
-    } else setMonth(m);
+    if (m < 0) onMonth(year - 1, 11);
+    else if (m > 11) onMonth(year + 1, 0);
+    else onMonth(year, m);
   };
 
   return (
-    <SectionCard
-      title="Calendar"
-      description="Pick a date to see its holidays."
+    <View
+      accessibilityLabel={`${MONTHS[month]} ${year} calendar`}
+      className={cn(
+        'border-border bg-card rounded-[14px] border',
+        large ? 'px-5 pb-[18px] pt-4' : 'px-2.5 pb-3.5 pt-3',
+      )}
       testID="holiday-calendar"
     >
-      {/* The web's Calendar: bordered arrows, centred month, 7-column grid, red holiday days. */}
-      <View
-        className="bg-card mx-auto w-full max-w-xs rounded-lg p-5"
-        style={{ boxShadow: shadows.popover }}
-      >
-        <View className="flex-row items-center justify-between p-4">
-          <StepButton icon={ChevronLeft} label="Previous month" onPress={() => step(-1)} />
-          <Text weight="medium" testID="month-label">
-            {MONTHS[month]} {year}
-          </Text>
-          <StepButton icon={ChevronRight} label="Next month" onPress={() => step(1)} />
-        </View>
-        <View className="flex-row">
-          {SHORT_DAYS.map((d) => (
-            <View key={d} className="flex-1 items-center py-2">
-              <Text size="sm" weight="medium" className="text-gray-400">
-                {d}
-              </Text>
-            </View>
-          ))}
-        </View>
-        <View className="flex-row flex-wrap p-2">
-          {cells.map((cell, i) => {
-            const off = offDays.includes(i % 7);
-            if (!cell.date) {
-              return (
-                <View key={`o${i}`} className="w-[14.2857%] p-0.5">
-                  <View className="h-9 items-center justify-center">
-                    <Text size="sm" className="text-gray-400">
-                      {cell.day}
-                    </Text>
-                  </View>
-                </View>
-              );
-            }
-            const on = days.has(cell.date);
+      <View className={cn('flex-row items-center justify-between', large ? 'pb-2.5' : 'px-1 pb-2')}>
+        <StepButton
+          icon={ChevronLeft}
+          label="Previous month"
+          large={large}
+          onPress={() => step(-1)}
+        />
+        <Text size="base" weight="semibold" testID="month-label">
+          {MONTHS[month]} {year}
+        </Text>
+        <StepButton icon={ChevronRight} label="Next month" large={large} onPress={() => step(1)} />
+      </View>
+      <View className="flex-row">
+        {WEEKDAY_SHORT.map((d, i) => (
+          <View key={d} className={cn('h-6 flex-1 items-center justify-center', gap(large))}>
+            <Text
+              size="xs"
+              weight="medium"
+              color={offDays.includes(i) ? 'foreground' : 'mutedForeground'}
+            >
+              {large ? d : d.slice(0, 2)}
+            </Text>
+          </View>
+        ))}
+      </View>
+      <View className="flex-row flex-wrap">
+        {cells.map((cell, i) => {
+          const off = offDays.includes(i % 7);
+          if (!cell.date) {
             return (
-              <View key={cell.date} className="w-[14.2857%] p-0.5">
-                <Pressable
-                  onPress={() => setPicked(cell.date)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${cell.day} ${MONTHS[month]}${on ? ': holiday' : off ? ': weekly off' : ''}`}
-                  testID={`holiday-cal-${cell.day}`}
+              <View key={`o${i}`} className={cn('w-[14.2857%]', gap(large))}>
+                <View
                   className={cn(
-                    'h-9 items-center justify-center rounded-lg',
-                    on
-                      ? 'bg-red-500 hover:bg-red-600'
-                      : off
-                        ? 'bg-gray-100 hover:bg-gray-200'
-                        : 'hover:bg-gray-200',
-                    cell.date === today && 'border-foreground border-2',
+                    large ? 'h-[52px] px-2 py-1.5' : 'h-10 items-center justify-center',
                   )}
                 >
-                  <Text
-                    size="sm"
-                    tabular
-                    weight={on || cell.date === today ? 'semibold' : 'regular'}
-                    className={on ? 'text-white' : off ? 'text-gray-700' : undefined}
-                  >
+                  <Text size="sm" tabular className="text-slate-300 dark:text-slate-600">
                     {cell.day}
                   </Text>
-                </Pressable>
+                </View>
               </View>
             );
-          })}
-        </View>
-        <View className="flex-row flex-wrap items-center justify-center gap-x-4 gap-y-1 pt-1">
-          <Legend swatch="bg-red-500" label="Holiday" />
-          <Legend swatch="bg-gray-100 border border-gray-200" label="Weekly off" />
-          <Legend swatch="border-foreground border-2" label="Today" />
-        </View>
+          }
+          const name = days.has(cell.date) ? holidaysOn(holidays, cell.date)[0]?.title : undefined;
+          const on = name !== undefined;
+          const isToday = cell.date === today;
+          return (
+            <View key={cell.date} className={cn('w-[14.2857%]', gap(large))}>
+              <Pressable
+                onPress={() => setPicked(cell.date)}
+                accessibilityRole="button"
+                accessibilityLabel={`${cell.day} ${MONTHS[month]}${on ? `, holiday: ${name}` : off ? ', weekly off' : ''}${isToday ? ', today' : ''}`}
+                testID={`holiday-cal-${cell.day}`}
+                className={cn(
+                  'rounded-[10px]',
+                  large
+                    ? 'h-[52px] justify-between px-2 py-1.5'
+                    : 'h-10 items-center justify-center',
+                  on
+                    ? 'bg-red-600 hover:bg-red-700'
+                    : off
+                      ? 'bg-slate-200 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600'
+                      : 'hover:bg-accent',
+                  large && !on && !off && 'border border-slate-100 dark:border-slate-800',
+                  isToday && 'border-foreground border-2',
+                )}
+              >
+                <Text
+                  size="sm"
+                  tabular
+                  weight={on || isToday ? 'semibold' : 'regular'}
+                  className={
+                    on ? 'text-white' : off ? 'text-slate-700 dark:text-slate-200' : undefined
+                  }
+                >
+                  {cell.day}
+                </Text>
+                {large && (on || off) ? (
+                  <Text
+                    size="xs"
+                    weight="medium"
+                    numberOfLines={1}
+                    className={cn(
+                      'text-[10px] leading-3',
+                      on ? 'text-white' : 'text-slate-700 dark:text-slate-200',
+                    )}
+                  >
+                    {on ? name : 'Off'}
+                  </Text>
+                ) : null}
+              </Pressable>
+            </View>
+          );
+        })}
+      </View>
+      <View className={cn('flex-row flex-wrap gap-x-3.5 gap-y-1 pt-3', !large && 'px-1')}>
+        <Legend swatch="bg-red-600" label="Holiday" />
+        <Legend swatch="bg-slate-200 dark:bg-slate-700" label="Weekly off" />
+        <Legend swatch="border-foreground border-2" label="Today" />
       </View>
 
       <Dialog
@@ -181,11 +210,12 @@ export function HolidayCalendar({
           </View>
         )}
       </Dialog>
-    </SectionCard>
+    </View>
   );
 }
 
-const SHORT_DAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'] as const;
+/** The mockup's grid gap: 4px between cells on phones, 6px on laptops. */
+const gap = (large: boolean) => (large ? 'p-[3px]' : 'p-0.5');
 
 /** Whole weeks (Sunday first); days outside the month carry no date so they are not pressable. */
 function gridCells(year: number, month: number) {
@@ -218,10 +248,12 @@ function Legend({ swatch, label }: { swatch: string; label: string }) {
 function StepButton({
   icon,
   label,
+  large,
   onPress,
 }: {
   icon: LucideIcon;
   label: string;
+  large: boolean;
   onPress: () => void;
 }) {
   return (
@@ -229,9 +261,12 @@ function StepButton({
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      className="border-border rounded-lg border p-1.5 hover:bg-gray-300"
+      className={cn(
+        'border-border bg-card hover:bg-accent items-center justify-center rounded-[10px] border',
+        large ? 'h-9 w-9' : 'h-10 w-10',
+      )}
     >
-      <Icon icon={icon} size={16} color="mutedForeground" />
+      <Icon icon={icon} size={16} />
     </Pressable>
   );
 }
