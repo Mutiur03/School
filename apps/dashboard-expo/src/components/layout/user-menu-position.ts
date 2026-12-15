@@ -21,7 +21,7 @@ export function userMenuPosition(
   switch (placement) {
     case 'sheet':
       // Pinned to the bottom edge, full width, clear of the home indicator.
-      return { left: 0, right: 0, bottom: 0, paddingBottom: 16 + insets.bottom };
+      return { left: 0, right: 0, bottom: 0, paddingBottom: 20 + insets.bottom };
     case 'dropdown':
       // Just under the 64px wide navbar, clear of the status bar.
       return { top: 60 + insets.top, right: 16 };
