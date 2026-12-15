@@ -2,7 +2,9 @@
  * Segmented control from the redesign mockups (attendance Today / Month sheet, notices When):
  * a grey track with 3-4px padding and 12px corners; the chosen segment is a white 9px-corner
  * pill with a light shadow, the others muted text. `fill` stretches the segments to equal
- * widths (form fields); otherwise it hugs its labels (page headers).
+ * widths (form fields); otherwise it hugs its labels (page headers). `size`: md is the 38px
+ * header control, sm the 36px toolbar one (attendance Class view / Roll call, 10px track), lg the
+ * 42px phone one (attendance List / Roll call).
  */
 import { Pressable, View } from 'react-native';
 import { cn } from '@/lib/utils';
@@ -19,6 +21,7 @@ export function SegmentedControl<T extends string>({
   value,
   onChange,
   fill,
+  size = 'md',
   accessibilityLabel,
   className,
 }: {
@@ -26,6 +29,7 @@ export function SegmentedControl<T extends string>({
   value: T;
   onChange: (next: T) => void;
   fill?: boolean;
+  size?: 'sm' | 'md' | 'lg';
   accessibilityLabel?: string;
   className?: string;
 }) {
@@ -34,7 +38,8 @@ export function SegmentedControl<T extends string>({
       accessibilityRole="radiogroup"
       accessibilityLabel={accessibilityLabel}
       className={cn(
-        'bg-muted flex-row gap-1 rounded-[12px] p-1',
+        'bg-muted flex-row gap-1 p-1',
+        size === 'sm' ? 'rounded-[10px]' : 'rounded-[12px]',
         fill ? 'self-stretch' : 'self-start',
         className,
       )}
@@ -49,7 +54,12 @@ export function SegmentedControl<T extends string>({
             accessibilityState={{ selected: on, checked: on }}
             onPress={() => onChange(s.value)}
             className={cn(
-              'min-h-[38px] items-center justify-center rounded-[9px] px-4',
+              'items-center justify-center',
+              size === 'sm'
+                ? 'min-h-[36px] rounded-[8px] px-3.5'
+                : size === 'lg'
+                  ? 'min-h-[42px] rounded-[9px] px-3'
+                  : 'min-h-[38px] rounded-[9px] px-4',
               fill && 'flex-1',
               on ? 'bg-card' : 'hover:bg-card/60',
             )}

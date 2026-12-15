@@ -7,6 +7,7 @@
  *   GET  /api/attendance/stats              ?date&level&section&year -> today's counts + SMS
  *   POST /api/attendance                    { records, sms?: { date, level, section, year } }
  *   GET  /api/attendance/sheets             ?year&month(1-12)&level&section -> monthly sheet PDF
+ *   GET  /api/attendance/today              -> each class/section, done today or not (picker)
  *   GET  /api/sms/settings/public            -> SMS on/off, templates, balance (Running away)
  *
  * The school is never sent: the server takes it from the session/host (RLS).
@@ -77,6 +78,13 @@ export interface SaveAttendanceResult {
   smsError: string | null;
 }
 
+/** GET /api/attendance/today: classes and sections with students this year, done today or not. */
+export interface AttendanceToday {
+  /** YYYY-MM-DD, the school's day. */
+  date: string;
+  classes: { level: number; section: string; done: boolean }[];
+}
+
 export const ATTENDANCE_PATHS = {
   overview: '/api/students/attendance-overview',
   records: '/api/attendance',
@@ -84,6 +92,7 @@ export const ATTENDANCE_PATHS = {
   save: '/api/attendance',
   smsPublic: '/api/sms/settings/public',
   sheetPdf: '/api/attendance/sheets',
+  today: '/api/attendance/today',
 } as const;
 
 const num = (v: unknown, fallback = 0) => {
@@ -137,6 +146,19 @@ export function parseStats(value: unknown): AttendanceDayStats {
   };
 }
 
+export function parseToday(value: unknown): AttendanceToday {
+  const v = isObj(value) ? value : {};
+  const classes = Array.isArray(v.classes) ? v.classes.filter(isObj) : [];
+  return {
+    date: typeof v.date === 'string' ? v.date : '',
+    classes: classes.map((c) => ({
+      level: num(c.level),
+      section: String(c.section ?? '').trim(),
+      done: c.done === true,
+    })),
+  };
+}
+
 export function parseSmsPublic(value: unknown): PublicSmsSettings {
   const v = isObj(value) ? value : {};
   const str = (x: unknown) => (typeof x === 'string' ? x : '');
@@ -184,6 +206,10 @@ export function createAttendanceApi(client: ApiClient) {
         responseType: 'arrayBuffer',
         timeoutMs: 130_000,
       }),
+    /** Which classes and sections already have attendance saved today. */
+    async today(signal?: AbortSignal) {
+      return parseToday(await client.get<unknown>(ATTENDANCE_PATHS.today, { signal }));
+    },
     async smsSettings(signal?: AbortSignal) {
       return parseSmsPublic(await client.get<unknown>(ATTENDANCE_PATHS.smsPublic, { signal }));
     },

@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { createApiClient } from './client';
-import { ATTENDANCE_PATHS, createAttendanceApi, parseRecords, parseStats } from './attendance';
+import {
+  ATTENDANCE_PATHS,
+  createAttendanceApi,
+  parseRecords,
+  parseStats,
+  parseToday,
+} from './attendance';
 
 describe('attendance api', () => {
   it('normalises records and drops unknown statuses', () => {
@@ -27,6 +33,26 @@ describe('attendance api', () => {
       runAwayed: 0,
       sms: { successful: 0, failed: 0, pending: 0 },
     });
+  });
+  it("reads today's done marks and tolerates a bad body", () => {
+    assert.deepEqual(
+      parseToday({
+        date: '2026-12-14',
+        classes: [
+          { level: '6', section: 'A ', done: true },
+          { level: -2, section: null, done: 'yes' },
+          'x',
+        ],
+      }),
+      {
+        date: '2026-12-14',
+        classes: [
+          { level: 6, section: 'A', done: true },
+          { level: -2, section: '', done: false },
+        ],
+      },
+    );
+    assert.deepEqual(parseToday(null), { date: '', classes: [] });
   });
   it('calls the existing endpoints without a school id', async () => {
     const calls: { url: string; body?: string }[] = [];

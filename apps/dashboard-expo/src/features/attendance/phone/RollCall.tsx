@@ -1,16 +1,18 @@
 /**
  * Roll call: one student at a time with two large buttons. Each tap marks and moves on; Undo
  * steps back and restores the previous mark. Starts at the first student with no mark yet.
+ * A progress line ("Student 12 of 32", "21 left") sits on top, the next three names under the
+ * buttons, and the done state counts present, absent and skipped (mockup "Roll call").
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
-import { Check, CheckCircle2, Undo2, XIcon } from '@/components/ui/icons';
+import { Check, Undo2 } from '@/components/ui/icons';
 import { Text } from '@/components/ui/Text';
 import type { AttendanceStatus, AttendanceStudent } from '@/lib/api';
 import { cn } from '@/lib/utils';
-import { markCell, recordedStatus, type LocalEdits } from '../model';
+import { markCell, recordedStatus, rollCallSummary, type LocalEdits } from '../model';
 import { useWebKeys } from '../wide/useWebKeys';
 
 export function RollCall({
@@ -21,6 +23,8 @@ export function RollCall({
   day,
   onFinish,
   keys = false,
+  wide = false,
+  onDone,
 }: {
   /** Markable students in list order (see `rollCallQueue`). */
   queue: readonly AttendanceStudent[];
@@ -32,6 +36,10 @@ export function RollCall({
   onFinish: () => void;
   /** Laptops: P marks present, A absent, U undoes (web only). */
   keys?: boolean;
+  /** Tablet / laptop size: a capped card, a bigger roll number, no tick circle when done. */
+  wide?: boolean;
+  /** Told when the last student is marked or skipped (and again when Undo goes back). */
+  onDone?: (done: boolean) => void;
 }) {
   const firstOpen = useMemo(() => {
     const i = queue.findIndex((s) => recordedStatus(edits, saved, s.id, day) === null);
@@ -44,8 +52,19 @@ export function RollCall({
 
   const current = queue[index];
   const done = !current;
+  useEffect(() => onDone?.(done), [done, onDone]);
   const status = current ? recordedStatus(edits, saved, current.id, day) : null;
-  const next = queue.slice(index + 1, index + 3);
+  const next = queue.slice(index + 1, index + 4);
+  const tally = useMemo(() => {
+    const t = { present: 0, absent: 0, unmarked: 0 };
+    for (const s of queue) {
+      const st = recordedStatus(edits, saved, s.id, day);
+      if (st === 'present') t.present++;
+      else if (st === 'absent') t.absent++;
+      else t.unmarked++;
+    }
+    return t;
+  }, [queue, edits, saved, day]);
   const last = history[history.length - 1];
   const lastName = last ? queue[last.index]?.name : undefined;
 
@@ -81,36 +100,90 @@ export function RollCall({
   if (done) {
     return (
       <View testID="att-rollcall-done" className="items-center gap-3 px-6 py-12">
-        <Icon icon={CheckCircle2} size={48} rawColor="#009966" />
-        <Text size="xl" weight="semibold" className="text-center">
+        {wide ? null : (
+          <View className="h-16 w-16 items-center justify-center rounded-full bg-emerald-100">
+            <Icon icon={Check} size={32} rawColor="#007a55" />
+          </View>
+        )}
+        <Text
+          weight="semibold"
+          className={cn('text-center', wide ? 'text-[22px] leading-7' : 'text-xl')}
+        >
           Everyone is marked
         </Text>
-        <Text size="sm" color="mutedForeground" className="text-center">
-          Review the list, then save to send the SMS.
+        <Text size="sm" color="mutedForeground" tabular className="text-center">
+          {rollCallSummary(tally)}
         </Text>
-        <View className="flex-row gap-2.5 pt-2">
-          {history.length ? (
-            <Button variant="outline" size="lg" icon={Undo2} label="Undo" onPress={undo} />
-          ) : null}
-          <Button size="lg" label="Back to list" onPress={onFinish} testID="att-rollcall-list" />
-        </View>
+        <Button
+          variant="outline"
+          size="lg"
+          className="mt-1"
+          label={wide ? 'Check the class view' : 'Check the list'}
+          onPress={onFinish}
+          testID="att-rollcall-list"
+        />
       </View>
     );
   }
 
+  const firstName = (name?: string) => name?.split(' ')[0] ?? name;
+  const kbd = (k: string, light = false) =>
+    keys ? (
+      <View
+        className={cn(
+          'rounded-md border px-1.5 py-px',
+          light ? 'border-white/40' : 'border-red-300',
+        )}
+      >
+        <Text size="xs" weight="semibold" className={light ? 'text-white' : 'text-red-700'}>
+          {k}
+        </Text>
+      </View>
+    ) : null;
+
   return (
-    <View testID="att-rollcall" className="gap-4 px-4 py-2">
-      <Text size="sm" color="mutedForeground" tabular className="text-center">
-        {`Student ${index + 1} of ${queue.length}`}
-      </Text>
-      <View className="border-border bg-card items-center gap-1 rounded-2xl border px-5 py-6">
-        <Text size="xs" caps weight="semibold" color="mutedForeground">
+    <View testID="att-rollcall" className={cn('gap-3', wide ? 'py-2' : 'flex-1 px-3 pb-3 pt-3')}>
+      <View className="gap-2">
+        <View className="flex-row items-center justify-between">
+          <Text size="sm" color="mutedForeground" tabular>
+            {`Student ${index + 1} of ${queue.length}`}
+          </Text>
+          <Text size="sm" color="mutedForeground" tabular>
+            {`${queue.length - index} left`}
+          </Text>
+        </View>
+        <View
+          accessibilityRole="progressbar"
+          accessibilityValue={{ min: 0, max: queue.length, now: index }}
+          className="bg-muted h-1.5 overflow-hidden rounded-full"
+        >
+          <View
+            className="h-full rounded-full bg-slate-900"
+            style={{ width: `${queue.length ? (index / queue.length) * 100 : 0}%` }}
+          />
+        </View>
+      </View>
+      <View
+        className={cn(
+          'border-border bg-card items-center justify-center gap-1 rounded-[20px] border px-5 py-6',
+          wide ? 'max-h-[300px] min-h-[180px]' : 'flex-1',
+        )}
+      >
+        <Text size="sm" color="mutedForeground">
           Roll
         </Text>
-        <Text tabular weight="semibold" className="text-6xl leading-[64px]">
+        <Text
+          tabular
+          weight="bold"
+          className={wide ? 'text-[72px] leading-[80px]' : 'text-[64px] leading-[72px]'}
+        >
           {current.roll}
         </Text>
-        <Text size="xl" weight="semibold" className="text-center" accessibilityRole="header">
+        <Text
+          weight="semibold"
+          className={cn('text-center', wide ? 'text-2xl' : 'text-[22px] leading-7')}
+          accessibilityRole="header"
+        >
           {current.name}
         </Text>
         {status ? (
@@ -126,60 +199,48 @@ export function RollCall({
           accessibilityLabel={`${current.name} absent`}
           onPress={() => mark('absent')}
           className={cn(
-            'h-[72px] flex-1 flex-row items-center justify-center gap-2 rounded-2xl border-2 border-red-300 bg-red-50 active:opacity-70',
+            'min-h-[72px] flex-1 flex-row items-center justify-center gap-2 rounded-2xl border-2 border-red-300 bg-red-50 active:opacity-70',
             status === 'absent' && 'border-red-500',
           )}
         >
-          <Icon icon={XIcon} size={24} rawColor="#c10007" />
-          <Text size="lg" weight="semibold" className="text-red-700">
+          <Text weight="bold" className="text-lg text-red-700">
             Absent
           </Text>
+          {kbd('A')}
         </Pressable>
         <Pressable
           testID="att-rc-present"
           accessibilityRole="button"
           accessibilityLabel={`${current.name} present`}
           onPress={() => mark('present')}
-          className="h-[72px] flex-1 flex-row items-center justify-center gap-2 rounded-2xl bg-emerald-600 active:opacity-80"
+          className="min-h-[72px] flex-1 flex-row items-center justify-center gap-2 rounded-2xl bg-emerald-700 active:opacity-80"
         >
-          <Icon icon={Check} size={24} rawColor="#ffffff" />
-          <Text size="lg" weight="semibold" className="text-white">
+          <Text weight="bold" className="text-lg text-white">
             Present
           </Text>
+          {kbd('P', true)}
         </Pressable>
       </View>
       <View className="flex-row items-center justify-between">
         <Button
           variant="ghost"
           icon={Undo2}
-          label={lastName ? `Undo ${lastName}` : 'Undo'}
+          label={lastName ? `Undo ${firstName(lastName)}` : 'Undo'}
           disabled={!history.length}
           onPress={undo}
           testID="att-rc-undo"
         />
         <Button variant="ghost" label="Skip" onPress={skip} testID="att-rc-skip" />
       </View>
+      <Text size="sm" color="mutedForeground" numberOfLines={1} testID="att-rc-next">
+        {next.length
+          ? `Up next: ${next.map((s) => `${s.roll} ${s.name}`).join(', ')}`
+          : 'Up next: nobody, this is the last one'}
+      </Text>
       {keys ? (
         <Text size="xs" color="mutedForeground" className="text-center">
           Keys: P present · A absent · U undo
         </Text>
-      ) : null}
-      {next.length ? (
-        <View className="gap-1.5">
-          <Text size="xs" caps weight="semibold" color="mutedForeground">
-            Up next
-          </Text>
-          {next.map((s) => (
-            <View key={s.id} className="flex-row items-center gap-3 py-1">
-              <Text size="sm" tabular color="mutedForeground" className="w-8">
-                {s.roll}
-              </Text>
-              <Text size="sm" numberOfLines={1} className="flex-1">
-                {s.name}
-              </Text>
-            </View>
-          ))}
-        </View>
       ) : null}
     </View>
   );

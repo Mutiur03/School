@@ -4,7 +4,7 @@
  * sidebar and rail headers (tenant branding requirement).
  *
  *  - phones (`compact`, < 768px): menu button that opens the drawer (MobileDrawer), the current
- *    page's title with the school name under it, and an account avatar.
+ *    page's title with the school name under it, a ⋯ button when the page puts one in the slot, and an account avatar.
  *  - tablets and laptops: 64px bar beside the sidebar or rail (its border lines up with their
  *    headers): the menu section / dropdown above the page title, and the account button, with
  *    the user's name from 1024px.
@@ -13,7 +13,7 @@ import { usePathname } from 'expo-router';
 import { Pressable, View } from 'react-native';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
-import { ChevronLeft, Menu } from '@/components/ui/icons';
+import { ChevronLeft, Ellipsis, Menu } from '@/components/ui/icons';
 import { Text } from '@/components/ui/Text';
 import { useNav } from '@/navigation/nav-context';
 import { useNavbarSlot } from '@/navigation/navbar-slot';
@@ -27,6 +27,7 @@ function CompactNavbar({ menuOpen, onOpenMenu }: { menuOpen: boolean; onOpenMenu
   const { branding } = useTenant();
   const pathname = usePathname();
   const pageTitle = titleForPath(pathname, entries, homeHref) ?? title;
+  const { more } = useNavbarSlot();
   return (
     <View
       testID="navbar"
@@ -54,6 +55,17 @@ function CompactNavbar({ menuOpen, onOpenMenu }: { menuOpen: boolean; onOpenMenu
           {branding.displayName}
         </Text>
       </View>
+      {more ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={more.label}
+          testID={more.testID ?? 'navbar-more'}
+          onPress={more.onPress}
+          className="active:bg-sidebar-accent h-11 w-11 items-center justify-center rounded-lg"
+        >
+          <Icon icon={Ellipsis} size={22} />
+        </Pressable>
+      ) : null}
       <NotificationBell />
       <UserMenu placement="sheet" trigger="avatar" />
     </View>
