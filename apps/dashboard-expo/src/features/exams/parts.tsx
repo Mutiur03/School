@@ -134,7 +134,7 @@ export function SmallButton({
 }
 
 /** Dark or outlined 44–48px button (sheet and dialog footers, empty state). */
-/** Floating "Add exam" button, pinned to the bottom-right corner of the exams list. */
+/** Floating "Add exam" button at the bottom right of the phone exams list (tablet and laptop keep it in the top bar). */
 export function AddFab({
   onPress,
   bottom = 16,
