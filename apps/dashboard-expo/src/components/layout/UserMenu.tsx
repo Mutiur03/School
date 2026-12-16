@@ -29,13 +29,14 @@ import { useGuardedAction, useGuardedNavigate } from '@/navigation/LeaveGuard';
 import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
 import { AnimatedModal } from '@/components/ui/AnimatedModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Badge } from '@/components/ui/Badge';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Icon, type LucideIcon } from '@/components/ui/Icon';
 import { Text } from '@/components/ui/Text';
+import { useAppUpdate } from '@/features/app-update/AppUpdateProvider';
 import { UpdateDot, UpdateMenuRow, useUpdateDot } from '@/features/app-update/indicators';
 import { PlatformCodeDialog } from '@/features/platform/PlatformCodeDialog';
 import { useSwitchSchool } from '@/school/useSwitchSchool';
@@ -131,6 +132,7 @@ export function UserMenu({
   // OTA build stamp: "built-in" = the JS shipped in the binary; otherwise the update's short id
   // and publish date (same id/createdAt the publish script prints).
   const { currentlyRunning, isUpdatePending } = Updates.useUpdates();
+  const updateStatus = useAppUpdate().status;
   const build = currentlyRunning.isEmbeddedLaunch
     ? 'built-in'
     : `${currentlyRunning.updateId?.slice(0, 8)} · ${currentlyRunning.createdAt?.toLocaleString() ?? ''}`;
@@ -370,6 +372,11 @@ export function UserMenu({
           {Updates.isEnabled ? (
             <Text size="xs" color="mutedForeground" className="px-2.5 pt-2">
               v{Constants.expoConfig?.version} · {build}
+            </Text>
+          ) : null}
+          {Platform.OS === 'android' ? (
+            <Text size="xs" color="mutedForeground" className="px-2.5 pt-1">
+              {updateStatus}
             </Text>
           ) : null}
         </View>
