@@ -7,7 +7,7 @@
  * with pages that pad outside it (PageLayout).
  *
  * `full` drops the limit, for wide tables that would scroll sideways at 1280px
- * (marks entry, the results Marks by subject grid).
+ * (marks entry, results).
  */
 import type { ReactNode } from 'react';
 import { View, type StyleProp, type ViewStyle } from 'react-native';
