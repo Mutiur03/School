@@ -50,8 +50,15 @@ export interface ExamInput {
   return_date?: string;
 }
 
+/** GET /api/marksheets/exams/:id/progress: students with every mark in, per class. */
+export interface ExamProgress {
+  marks: number;
+  classes: { class: number; students: number; complete: number }[];
+}
+
 export const EXAM_PATHS = {
   list: '/api/exams',
+  progress: (id: number) => `/api/marksheets/exams/${id}/progress`,
   types: '/api/exam-types',
   add: '/api/exams',
   update: (id: number) => `/api/exams/${id}`,
@@ -150,6 +157,22 @@ export function createExamsApi(client: ApiClient) {
     },
     async create(input: ExamInput): Promise<void> {
       await client.post<unknown>(EXAM_PATHS.add, { exams: [examBody(input)] });
+    },
+    /** Several exams in one go (copy last year's): the server takes the whole list at once. */
+    async createMany(inputs: ExamInput[]): Promise<void> {
+      await client.post<unknown>(EXAM_PATHS.add, { exams: inputs.map(examBody) });
+    },
+    async progress(id: number, signal?: AbortSignal): Promise<ExamProgress> {
+      const body = await client.get(EXAM_PATHS.progress(id), { signal });
+      const o = isObj(body) ? body : {};
+      return {
+        marks: num(o.marks),
+        classes: objArray(o.classes ?? [], EXAM_PATHS.progress(id)).map((r) => ({
+          class: num(r.class),
+          students: num(r.students),
+          complete: num(r.complete),
+        })),
+      };
     },
     async update(id: number, input: ExamInput): Promise<void> {
       await client.patch<unknown>(EXAM_PATHS.update(id), examBody(input));
