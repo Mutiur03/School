@@ -18,8 +18,21 @@ export interface PopupButton {
   onPress: () => void;
   primary?: boolean;
   danger?: boolean;
+  /** With `danger`: a filled red button (Results' "Hide results"). */
+  solid?: boolean;
   testID?: string;
 }
+
+const buttonBox = (b: PopupButton) =>
+  b.primary
+    ? 'bg-slate-900'
+    : b.danger && b.solid
+      ? 'bg-[#c10007]'
+      : b.danger
+        ? 'border border-[#ffc9c9] bg-white'
+        : 'border border-slate-300 bg-white';
+const buttonFg = (b: PopupButton) =>
+  b.primary || (b.danger && b.solid) ? '#ffffff' : b.danger ? '#c10007' : '#0f172a';
 
 const TONE = {
   red: { bg: '#fef2f2', fg: '#c10007' },
@@ -36,18 +49,10 @@ function WideButton({ b }: { b: PopupButton }) {
       onPress={b.onPress}
       className={cn(
         'min-h-11 items-center justify-center rounded-[12px] px-4 active:opacity-80',
-        b.primary
-          ? 'bg-slate-900'
-          : b.danger
-            ? 'border border-[#ffc9c9] bg-white'
-            : 'border border-slate-300 bg-white',
+        buttonBox(b),
       )}
     >
-      <Text
-        weight="semibold"
-        className="text-sm"
-        style={{ color: b.primary ? '#ffffff' : b.danger ? '#c10007' : '#0f172a' }}
-      >
+      <Text weight="semibold" className="text-sm" style={{ color: buttonFg(b) }}>
         {b.label}
       </Text>
     </Pressable>
@@ -137,6 +142,7 @@ export function MarksDialog({
   title,
   text,
   buttons,
+  children,
   testID,
 }: {
   wide: boolean;
@@ -145,6 +151,8 @@ export function MarksDialog({
   title: string;
   text: string;
   buttons: PopupButton[];
+  /** Drawn under the text (Results' list of missing marks). */
+  children?: React.ReactNode;
   testID?: string;
 }) {
   return (
@@ -153,6 +161,7 @@ export function MarksDialog({
         {title}
       </Text>
       <Text className="mt-1.5 text-[15px] leading-[21px] text-slate-600">{text}</Text>
+      {children}
       {wide ? (
         <View className="mt-5 flex-row flex-wrap justify-end gap-2">
           {[...buttons].reverse().map((b) => (
@@ -169,18 +178,10 @@ export function MarksDialog({
               onPress={b.onPress}
               className={cn(
                 'min-h-12 items-center justify-center rounded-[12px] px-4 active:opacity-80',
-                b.primary
-                  ? 'bg-slate-900'
-                  : b.danger
-                    ? 'border border-[#ffc9c9] bg-white'
-                    : 'border border-slate-300 bg-white',
+                buttonBox(b),
               )}
             >
-              <Text
-                weight="semibold"
-                className="text-[15px]"
-                style={{ color: b.primary ? '#ffffff' : b.danger ? '#c10007' : '#0f172a' }}
-              >
+              <Text weight="semibold" className="text-[15px]" style={{ color: buttonFg(b) }}>
                 {b.label}
               </Text>
             </Pressable>

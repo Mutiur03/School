@@ -108,6 +108,19 @@ export class MarksheetsController {
     return pdfFile(buffer, filename, 'attachment');
   }
 
+  /** The results page: every student's grades, GPA, what failed or is missing, and exam rank. */
+  @Get('classes/:class/results')
+  @UseGuards(Auth('admin', 'teacher'))
+  @Header('Cache-Control', 'no-store')
+  async findResults(
+    @SchoolId() schoolId: number,
+    @Param('class', ParseIntPipe) cls: number,
+    @Query() q: SectionExamQueryDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.summary.classResults(schoolId, cls, q.year, q.exam, user, q.section);
+  }
+
   /** Progress must not be cached (CDN/browser 304s freeze the UI mid-queue). */
   @Get('exams/:examId/status')
   @UseGuards(Auth('admin', 'teacher'))

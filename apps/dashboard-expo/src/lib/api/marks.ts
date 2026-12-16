@@ -17,12 +17,14 @@
  *   GET /api/marksheets/students/:id?year&exam    PDF
  *   GET /api/marksheets/classes/:class/summary?year&exam[&section]   PDF
  *   GET /api/marksheets/classes/:class/bundle?year&exam[&section]    JSON { url } of the PDF
+ *   GET /api/marksheets/classes/:class/results?year&exam[&section]   JSON (see class-results.ts)
  *   GET /api/marksheets/exams/:examId/status     generation progress (see marksheet-status.ts)
  *
  * null = not entered (never 0). The server has no "absent" marker.
  */
 import type { ApiClient } from './client';
 import { ApiError } from './errors';
+import { classResultsPath, parseClassResults } from './class-results';
 import { marksheetStatusPath, parseMarksheetStatus } from './marksheet-status';
 import { isObj, num, numOrNull, objArray, parseError, str, strOrNull } from './parse';
 
@@ -267,6 +269,20 @@ export function createMarksApi(client: ApiClient) {
         responseType: 'arrayBuffer',
         timeoutMs: 130_000,
       });
+    },
+    /** The results page: every student's grades, GPA, failed / missing subjects and place. */
+    async classResults(
+      p: { cls: number; year: number; exam: string; section?: string },
+      signal?: AbortSignal,
+    ) {
+      const path = classResultsPath(p.cls);
+      return parseClassResults(
+        await client.get<unknown>(path, {
+          query: { year: p.year, exam: p.exam, ...(p.section ? { section: p.section } : {}) },
+          signal,
+        }),
+        path,
+      );
     },
     /** Background marksheet / class-bundle generation for one exam (this school only). */
     async marksheetStatus(examId: number, signal?: AbortSignal) {
