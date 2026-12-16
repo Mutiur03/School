@@ -6,6 +6,7 @@
  * and in a dialog below that. Selected rows get a floating bar.
  */
 import { useMemo, useState, type ReactNode } from 'react';
+import { PageWidth } from '@/components/layout/PageWidth';
 import { FlatList, Image, Pressable, useWindowDimensions, View } from 'react-native';
 import { AnimatedModal } from '@/components/ui/AnimatedModal';
 import { Icon } from '@/components/ui/Icon';
@@ -83,131 +84,133 @@ export function WideTeachers({ v }: { v: TeachersView }) {
 
   return (
     <View testID="teachers-wide" className="flex-1 bg-slate-50">
-      <View
-        className="z-40 flex-row flex-wrap items-end gap-x-4 gap-y-3 pb-3 pt-5"
-        style={{ paddingHorizontal: pad }}
-      >
-        <View className="min-w-[280px] flex-1">
-          <Text weight="bold" accessibilityRole="header" className="text-[26px] leading-8">
-            Teachers
-          </Text>
-          <Text
-            accessibilityLiveRegion="polite"
-            tabular
-            className="text-sm leading-5 text-slate-500"
-          >
-            {v.subtitle}
-          </Text>
-        </View>
-        <View className="flex-row items-center gap-2">
-          <PageMenu v={v} />
-          <Pressable
-            testID="add-teacher"
-            accessibilityRole="button"
-            onPress={v.onAdd}
-            className="min-h-11 flex-row items-center gap-2 rounded-[12px] bg-slate-900 px-4 hover:bg-slate-800"
-          >
-            <Icon icon={Plus} size={16} rawColor="#ffffff" />
-            <Text weight="semibold" className="text-sm text-white">
-              Add teacher
+      <PageWidth inset={pad} className="flex-1">
+        <View
+          className="z-40 flex-row flex-wrap items-end gap-x-4 gap-y-3 pb-3 pt-5"
+          style={{ paddingHorizontal: pad }}
+        >
+          <View className="min-w-[280px] flex-1">
+            <Text weight="bold" accessibilityRole="header" className="text-[26px] leading-8">
+              Teachers
             </Text>
-          </Pressable>
-        </View>
-      </View>
-
-      {showTools ? (
-        <>
-          <View
-            className="z-30 flex-row flex-wrap items-center gap-2 pb-2.5"
-            style={{ paddingHorizontal: pad }}
-          >
-            <View className="min-w-[260px] max-w-[360px] flex-1 justify-center">
-              <StudentSearch
-                value={v.query}
-                onChange={v.setQuery}
-                onClear={v.clearSearch}
-                placeholder="Name, phone or email"
-                label="Search teachers"
-                testID="teacher-search"
-              />
-            </View>
-            {laptop ? (
-              <InlineTeacherFilters
-                filters={v.filters}
-                onChange={v.setFilters}
-                designations={v.designations}
-              />
-            ) : (
-              <Pressable
-                testID="teacher-filters"
-                accessibilityRole="button"
-                onPress={() => setFiltersOpen(true)}
-                className={cn(
-                  'min-h-11 flex-row items-center gap-2 rounded-[12px] border bg-white px-3.5 hover:bg-slate-50',
-                  v.nFilters ? 'border-slate-900' : 'border-slate-300',
-                )}
-              >
-                <Icon icon={SlidersHorizontal} size={18} rawColor="#0f172a" />
-                <Text weight="semibold" className="text-sm">
-                  Filter and sort
-                </Text>
-                <CountBadge n={v.nFilters} />
-              </Pressable>
-            )}
-            {v.nFilters ? (
-              <Pressable
-                testID="teacher-clear-filters"
-                accessibilityRole="button"
-                onPress={v.clearFilters}
-                className="min-h-11 justify-center rounded-[10px] px-2.5 hover:bg-slate-100"
-              >
-                <Text weight="semibold" className="text-sm text-slate-600">
-                  Clear filters
-                </Text>
-              </Pressable>
-            ) : null}
+            <Text
+              accessibilityLiveRegion="polite"
+              tabular
+              className="text-sm leading-5 text-slate-500"
+            >
+              {v.subtitle}
+            </Text>
           </View>
-          <View
-            accessibilityLabel="Show"
-            className="flex-row flex-wrap items-center gap-1.5 pb-2.5"
-            style={{ paddingHorizontal: pad }}
-          >
-            {SHOW_CHIPS.map((c) => (
-              <Chip
-                key={c.value}
-                label={c.label}
-                count={v.counts[c.value]}
-                on={v.show === c.value}
-                onPress={() => v.setShow(c.value)}
-                testID={`show-${c.value}`}
-              />
-            ))}
-            {v.attention.visible && !sel.count ? (
-              <View className="ml-auto">
-                <AttentionButton
-                  text={attentionText(v.attention.count, true)}
-                  onShow={() => v.setShow('nosig')}
+          <View className="flex-row items-center gap-2">
+            <PageMenu v={v} />
+            <Pressable
+              testID="add-teacher"
+              accessibilityRole="button"
+              onPress={v.onAdd}
+              className="min-h-11 flex-row items-center gap-2 rounded-[12px] bg-slate-900 px-4 hover:bg-slate-800"
+            >
+              <Icon icon={Plus} size={16} rawColor="#ffffff" />
+              <Text weight="semibold" className="text-sm text-white">
+                Add teacher
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+
+        {showTools ? (
+          <>
+            <View
+              className="z-30 flex-row flex-wrap items-center gap-2 pb-2.5"
+              style={{ paddingHorizontal: pad }}
+            >
+              <View className="min-w-[260px] max-w-[360px] flex-1 justify-center">
+                <StudentSearch
+                  value={v.query}
+                  onChange={v.setQuery}
+                  onClear={v.clearSearch}
+                  placeholder="Name, phone or email"
+                  label="Search teachers"
+                  testID="teacher-search"
                 />
               </View>
-            ) : null}
-          </View>
-        </>
-      ) : null}
+              {laptop ? (
+                <InlineTeacherFilters
+                  filters={v.filters}
+                  onChange={v.setFilters}
+                  designations={v.designations}
+                />
+              ) : (
+                <Pressable
+                  testID="teacher-filters"
+                  accessibilityRole="button"
+                  onPress={() => setFiltersOpen(true)}
+                  className={cn(
+                    'min-h-11 flex-row items-center gap-2 rounded-[12px] border bg-white px-3.5 hover:bg-slate-50',
+                    v.nFilters ? 'border-slate-900' : 'border-slate-300',
+                  )}
+                >
+                  <Icon icon={SlidersHorizontal} size={18} rawColor="#0f172a" />
+                  <Text weight="semibold" className="text-sm">
+                    Filter and sort
+                  </Text>
+                  <CountBadge n={v.nFilters} />
+                </Pressable>
+              )}
+              {v.nFilters ? (
+                <Pressable
+                  testID="teacher-clear-filters"
+                  accessibilityRole="button"
+                  onPress={v.clearFilters}
+                  className="min-h-11 justify-center rounded-[10px] px-2.5 hover:bg-slate-100"
+                >
+                  <Text weight="semibold" className="text-sm text-slate-600">
+                    Clear filters
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
+            <View
+              accessibilityLabel="Show"
+              className="flex-row flex-wrap items-center gap-1.5 pb-2.5"
+              style={{ paddingHorizontal: pad }}
+            >
+              {SHOW_CHIPS.map((c) => (
+                <Chip
+                  key={c.value}
+                  label={c.label}
+                  count={v.counts[c.value]}
+                  on={v.show === c.value}
+                  onPress={() => v.setShow(c.value)}
+                  testID={`show-${c.value}`}
+                />
+              ))}
+              {v.attention.visible && !sel.count ? (
+                <View className="ml-auto">
+                  <AttentionButton
+                    text={attentionText(v.attention.count, true)}
+                    onShow={() => v.setShow('nosig')}
+                  />
+                </View>
+              ) : null}
+            </View>
+          </>
+        ) : null}
 
-      <View
-        className="min-h-0 flex-1 flex-row gap-4 pt-1"
-        style={{ paddingHorizontal: pad, paddingBottom: 20 }}
-      >
-        <View className="min-h-0 min-w-0 flex-1">{body}</View>
-        {panel ? <SidePanel v={v} i={panel} /> : null}
-      </View>
+        <View
+          className="min-h-0 flex-1 flex-row gap-4 pt-1"
+          style={{ paddingHorizontal: pad, paddingBottom: 20 }}
+        >
+          <View className="min-h-0 min-w-0 flex-1">{body}</View>
+          {panel ? <SidePanel v={v} i={panel} /> : null}
+        </View>
 
-      {showBulk ? <BulkBar v={v} /> : null}
+        {showBulk ? <BulkBar v={v} /> : null}
 
-      {!laptop ? <TeacherDialog v={v} /> : null}
-      {!laptop ? (
-        <FiltersDialog v={v} open={filtersOpen} onClose={() => setFiltersOpen(false)} />
-      ) : null}
+        {!laptop ? <TeacherDialog v={v} /> : null}
+        {!laptop ? (
+          <FiltersDialog v={v} open={filtersOpen} onClose={() => setFiltersOpen(false)} />
+        ) : null}
+      </PageWidth>
     </View>
   );
 }
