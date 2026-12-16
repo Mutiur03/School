@@ -446,7 +446,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "count(sum by (school_id) (count_over_time({app=\"school-server\"} | json type, status, route, duration_ms, school_id, school_name, user_id=\"user.id\", user_name=\"user.name\", user_role=\"user.role\", ip, location, device_os=\"device.os\", device_browser=\"device.browser\", device_type=\"device.type\" | type=\"request\" | school_id != \"\" [$__range])))",
+          "expr": "count(sum by (school_id) (count_over_time({app=\"school-server\"} | json type, status, route, duration_ms, school_id, school_name, user_id=\"user.id\", user_name=\"user.name\", user_role=\"user.role\", client, ip, location, device_os=\"device.os\", device_browser=\"device.browser\", device_type=\"device.type\" | type=\"request\" | school_id != \"\" [$__range])))",
           "instant": true,
           "queryType": "instant"
         }
@@ -1139,7 +1139,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "topk(10, sum by (school_name) (count_over_time({app=\"school-server\"} | json type, status, route, duration_ms, school_id, school_name, user_id=\"user.id\", user_name=\"user.name\", user_role=\"user.role\", ip, location, device_os=\"device.os\", device_browser=\"device.browser\", device_type=\"device.type\" | type=\"request\" | school_name != \"\" [$__interval])))",
+          "expr": "topk(10, sum by (school_name) (count_over_time({app=\"school-server\"} | json type, status, route, duration_ms, school_id, school_name, user_id=\"user.id\", user_name=\"user.name\", user_role=\"user.role\", client, ip, location, device_os=\"device.os\", device_browser=\"device.browser\", device_type=\"device.type\" | type=\"request\" | school_name != \"\" [$__interval])))",
           "legendFormat": "{{school_name}}"
         }
       ],
@@ -1196,7 +1196,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "topk(15, sum by (school_id, school_name) (count_over_time({app=\"school-server\"} | json type, status, route, duration_ms, school_id, school_name, user_id=\"user.id\", user_name=\"user.name\", user_role=\"user.role\", ip, location, device_os=\"device.os\", device_browser=\"device.browser\", device_type=\"device.type\" | type=\"request\" | school_id != \"\" [$__range])))",
+          "expr": "topk(15, sum by (school_id, school_name) (count_over_time({app=\"school-server\"} | json type, status, route, duration_ms, school_id, school_name, user_id=\"user.id\", user_name=\"user.name\", user_role=\"user.role\", client, ip, location, device_os=\"device.os\", device_browser=\"device.browser\", device_type=\"device.type\" | type=\"request\" | school_id != \"\" [$__range])))",
           "instant": true,
           "queryType": "instant"
         }
@@ -1249,7 +1249,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (user_role) (count_over_time({app=\"school-server\"} | json type, status, route, duration_ms, school_id, school_name, user_id=\"user.id\", user_name=\"user.name\", user_role=\"user.role\", ip, location, device_os=\"device.os\", device_browser=\"device.browser\", device_type=\"device.type\" | type=\"request\" | user_role != \"\" [$__range]))",
+          "expr": "sum by (user_role) (count_over_time({app=\"school-server\"} | json type, status, route, duration_ms, school_id, school_name, user_id=\"user.id\", user_name=\"user.name\", user_role=\"user.role\", client, ip, location, device_os=\"device.os\", device_browser=\"device.browser\", device_type=\"device.type\" | type=\"request\" | user_role != \"\" [$__range]))",
           "legendFormat": "{{user_role}}",
           "instant": true,
           "queryType": "instant"
@@ -1312,7 +1312,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "topk(15, sum by (user_id, user_name, user_role) (count_over_time({app=\"school-server\"} | json type, status, route, duration_ms, school_id, school_name, user_id=\"user.id\", user_name=\"user.name\", user_role=\"user.role\", ip, location, device_os=\"device.os\", device_browser=\"device.browser\", device_type=\"device.type\" | type=\"request\" | user_id != \"\" [$__range])))",
+          "expr": "topk(15, sum by (user_id, user_name, user_role) (count_over_time({app=\"school-server\"} | json type, status, route, duration_ms, school_id, school_name, user_id=\"user.id\", user_name=\"user.name\", user_role=\"user.role\", client, ip, location, device_os=\"device.os\", device_browser=\"device.browser\", device_type=\"device.type\" | type=\"request\" | user_id != \"\" [$__range])))",
           "instant": true,
           "queryType": "instant"
         }
@@ -1360,14 +1360,96 @@
     },
     {
       "id": 32,
-      "type": "timeseries",
-      "title": "Requests by location (top 10)",
+      "type": "piechart",
+      "title": "Requests: app vs web",
       "datasource": {
         "type": "loki",
         "uid": "loki"
       },
       "gridPos": {
         "x": 0,
+        "y": 82,
+        "w": 6,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (client) (count_over_time({app=\"school-server\"} | json type, status, route, duration_ms, school_id, school_name, user_id=\"user.id\", user_name=\"user.name\", user_role=\"user.role\", client, ip, location, device_os=\"device.os\", device_browser=\"device.browser\", device_type=\"device.type\" | type=\"request\"  [$__range]))",
+          "legendFormat": "{{client}}",
+          "instant": true,
+          "queryType": "instant"
+        }
+      ],
+      "description": "native = mobile app (X-Client: native), web = browser",
+      "options": {
+        "pieType": "donut",
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "values": ["value", "percent"]
+        },
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "values": true
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      }
+    },
+    {
+      "id": 33,
+      "type": "stat",
+      "title": "Users: app vs web (range)",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 82,
+        "w": 6,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "count by (client) (sum by (client, user_role, user_id) (count_over_time({app=\"school-server\"} | json type, status, route, duration_ms, school_id, school_name, user_id=\"user.id\", user_name=\"user.name\", user_role=\"user.role\", client, ip, location, device_os=\"device.os\", device_browser=\"device.browser\", device_type=\"device.type\" | type=\"request\" | user_id != \"\" [$__range])))",
+          "legendFormat": "{{client}} users",
+          "instant": true,
+          "queryType": "instant"
+        }
+      ],
+      "description": "Distinct logged-in users per client in the range. A user on both is counted in both.",
+      "options": {
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name"
+      }
+    },
+    {
+      "id": 34,
+      "type": "timeseries",
+      "title": "Requests / min: app vs web",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 12,
         "y": 82,
         "w": 12,
         "h": 8
@@ -1390,7 +1472,55 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "topk(10, sum by (location) (count_over_time({app=\"school-server\"} | json type, status, route, duration_ms, school_id, school_name, user_id=\"user.id\", user_name=\"user.name\", user_role=\"user.role\", ip, location, device_os=\"device.os\", device_browser=\"device.browser\", device_type=\"device.type\" | type=\"request\" | location != \"\" [$__interval])))",
+          "expr": "sum by (client) (count_over_time({app=\"school-server\"} | json type, status, route, duration_ms, school_id, school_name, user_id=\"user.id\", user_name=\"user.name\", user_role=\"user.role\", client, ip, location, device_os=\"device.os\", device_browser=\"device.browser\", device_type=\"device.type\" | type=\"request\" [$__interval]))",
+          "legendFormat": "{{client}}"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": ["mean", "max"]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 35,
+      "type": "timeseries",
+      "title": "Requests by location (top 10)",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 90,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 40,
+            "lineWidth": 1,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "normal"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "topk(10, sum by (location) (count_over_time({app=\"school-server\"} | json type, status, route, duration_ms, school_id, school_name, user_id=\"user.id\", user_name=\"user.name\", user_role=\"user.role\", client, ip, location, device_os=\"device.os\", device_browser=\"device.browser\", device_type=\"device.type\" | type=\"request\" | location != \"\" [$__interval])))",
           "legendFormat": "{{location}}"
         }
       ],
@@ -1407,7 +1537,7 @@
       }
     },
     {
-      "id": 33,
+      "id": 36,
       "type": "table",
       "title": "Top locations (range)",
       "datasource": {
@@ -1416,7 +1546,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 82,
+        "y": 90,
         "w": 12,
         "h": 8
       },
@@ -1447,7 +1577,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "topk(15, sum by (location) (count_over_time({app=\"school-server\"} | json type, status, route, duration_ms, school_id, school_name, user_id=\"user.id\", user_name=\"user.name\", user_role=\"user.role\", ip, location, device_os=\"device.os\", device_browser=\"device.browser\", device_type=\"device.type\" | type=\"request\" | location != \"\" [$__range])))",
+          "expr": "topk(15, sum by (location) (count_over_time({app=\"school-server\"} | json type, status, route, duration_ms, school_id, school_name, user_id=\"user.id\", user_name=\"user.name\", user_role=\"user.role\", client, ip, location, device_os=\"device.os\", device_browser=\"device.browser\", device_type=\"device.type\" | type=\"request\" | location != \"\" [$__range])))",
           "instant": true,
           "queryType": "instant"
         }
@@ -1478,7 +1608,7 @@
       ]
     },
     {
-      "id": 34,
+      "id": 37,
       "type": "piechart",
       "title": "Device OS",
       "datasource": {
@@ -1487,7 +1617,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 90,
+        "y": 98,
         "w": 6,
         "h": 8
       },
@@ -1498,7 +1628,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (device_os) (count_over_time({app=\"school-server\"} | json type, status, route, duration_ms, school_id, school_name, user_id=\"user.id\", user_name=\"user.name\", user_role=\"user.role\", ip, location, device_os=\"device.os\", device_browser=\"device.browser\", device_type=\"device.type\" | type=\"request\" | device_os != \"\" [$__range]))",
+          "expr": "label_replace(sum by (device_os) (count_over_time({app=\"school-server\"} | json type, status, route, duration_ms, school_id, school_name, user_id=\"user.id\", user_name=\"user.name\", user_role=\"user.role\", client, ip, location, device_os=\"device.os\", device_browser=\"device.browser\", device_type=\"device.type\" | type=\"request\"  [$__range])), \"device_os\", \"unknown\", \"device_os\", \"^$\")",
           "legendFormat": "{{device_os}}",
           "instant": true,
           "queryType": "instant"
@@ -1521,7 +1651,7 @@
       }
     },
     {
-      "id": 35,
+      "id": 38,
       "type": "piechart",
       "title": "Browser",
       "datasource": {
@@ -1530,7 +1660,7 @@
       },
       "gridPos": {
         "x": 6,
-        "y": 90,
+        "y": 98,
         "w": 6,
         "h": 8
       },
@@ -1541,7 +1671,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (device_browser) (count_over_time({app=\"school-server\"} | json type, status, route, duration_ms, school_id, school_name, user_id=\"user.id\", user_name=\"user.name\", user_role=\"user.role\", ip, location, device_os=\"device.os\", device_browser=\"device.browser\", device_type=\"device.type\" | type=\"request\" | device_browser != \"\" [$__range]))",
+          "expr": "label_replace(sum by (device_browser) (count_over_time({app=\"school-server\"} | json type, status, route, duration_ms, school_id, school_name, user_id=\"user.id\", user_name=\"user.name\", user_role=\"user.role\", client, ip, location, device_os=\"device.os\", device_browser=\"device.browser\", device_type=\"device.type\" | type=\"request\"  [$__range])), \"device_browser\", \"unknown\", \"device_browser\", \"^$\")",
           "legendFormat": "{{device_browser}}",
           "instant": true,
           "queryType": "instant"
@@ -1564,7 +1694,7 @@
       }
     },
     {
-      "id": 36,
+      "id": 39,
       "type": "piechart",
       "title": "Device type",
       "datasource": {
@@ -1573,7 +1703,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 90,
+        "y": 98,
         "w": 6,
         "h": 8
       },
@@ -1584,13 +1714,13 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (device_type) (count_over_time({app=\"school-server\"} | json type, status, route, duration_ms, school_id, school_name, user_id=\"user.id\", user_name=\"user.name\", user_role=\"user.role\", ip, location, device_os=\"device.os\", device_browser=\"device.browser\", device_type=\"device.type\" | type=\"request\" | device_type != \"\" [$__range]))",
+          "expr": "label_replace(sum by (device_type) (count_over_time({app=\"school-server\"} | json type, status, route, duration_ms, school_id, school_name, user_id=\"user.id\", user_name=\"user.name\", user_role=\"user.role\", client, ip, location, device_os=\"device.os\", device_browser=\"device.browser\", device_type=\"device.type\" | type=\"request\"  [$__range])), \"device_type\", \"desktop / other\", \"device_type\", \"^$\")",
           "legendFormat": "{{device_type}}",
           "instant": true,
           "queryType": "instant"
         }
       ],
-      "description": "Empty type = desktop",
+      "description": "Browsers report a type only for mobile/tablet; no type = desktop (or a non-browser client)",
       "options": {
         "pieType": "donut",
         "legend": {
@@ -1608,7 +1738,7 @@
       }
     },
     {
-      "id": 37,
+      "id": 40,
       "type": "table",
       "title": "Top IPs (range)",
       "datasource": {
@@ -1617,7 +1747,7 @@
       },
       "gridPos": {
         "x": 18,
-        "y": 90,
+        "y": 98,
         "w": 6,
         "h": 8
       },
@@ -1648,7 +1778,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "topk(15, sum by (ip) (count_over_time({app=\"school-server\"} | json type, status, route, duration_ms, school_id, school_name, user_id=\"user.id\", user_name=\"user.name\", user_role=\"user.role\", ip, location, device_os=\"device.os\", device_browser=\"device.browser\", device_type=\"device.type\" | type=\"request\" | ip != \"\" [$__range])))",
+          "expr": "topk(15, sum by (ip) (count_over_time({app=\"school-server\"} | json type, status, route, duration_ms, school_id, school_name, user_id=\"user.id\", user_name=\"user.name\", user_role=\"user.role\", client, ip, location, device_os=\"device.os\", device_browser=\"device.browser\", device_type=\"device.type\" | type=\"request\" | ip != \"\" [$__range])))",
           "instant": true,
           "queryType": "instant"
         }
@@ -1679,20 +1809,20 @@
       ]
     },
     {
-      "id": 38,
+      "id": 41,
       "type": "row",
       "title": "Runtime (Node.js process)",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 98,
+        "y": 106,
         "w": 24,
         "h": 1
       },
       "panels": []
     },
     {
-      "id": 39,
+      "id": 42,
       "type": "timeseries",
       "title": "Memory",
       "datasource": {
@@ -1701,7 +1831,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 99,
+        "y": 107,
         "w": 12,
         "h": 8
       },
@@ -1752,7 +1882,7 @@
       }
     },
     {
-      "id": 40,
+      "id": 43,
       "type": "timeseries",
       "title": "CPU usage",
       "datasource": {
@@ -1761,7 +1891,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 99,
+        "y": 107,
         "w": 12,
         "h": 8
       },
@@ -1798,7 +1928,7 @@
       }
     },
     {
-      "id": 41,
+      "id": 44,
       "type": "timeseries",
       "title": "Event-loop lag",
       "datasource": {
@@ -1807,7 +1937,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 107,
+        "y": 115,
         "w": 12,
         "h": 8
       },
@@ -1854,7 +1984,7 @@
       }
     },
     {
-      "id": 42,
+      "id": 45,
       "type": "timeseries",
       "title": "GC time (per second)",
       "datasource": {
@@ -1863,7 +1993,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 107,
+        "y": 115,
         "w": 12,
         "h": 8
       },
@@ -1899,7 +2029,7 @@
       }
     },
     {
-      "id": 43,
+      "id": 46,
       "type": "timeseries",
       "title": "Open handles / file descriptors",
       "datasource": {
@@ -1908,7 +2038,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 115,
+        "y": 123,
         "w": 12,
         "h": 8
       },
@@ -1954,7 +2084,7 @@
       }
     },
     {
-      "id": 44,
+      "id": 47,
       "type": "timeseries",
       "title": "Process uptime",
       "datasource": {
@@ -1963,7 +2093,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 115,
+        "y": 123,
         "w": 12,
         "h": 8
       },
@@ -2000,20 +2130,20 @@
       }
     },
     {
-      "id": 45,
+      "id": 48,
       "type": "row",
       "title": "Logs",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 123,
+        "y": 131,
         "w": 24,
         "h": 1
       },
       "panels": []
     },
     {
-      "id": 46,
+      "id": 49,
       "type": "logs",
       "title": "All requests - click a row for details (filter with the variables above)",
       "datasource": {
@@ -2022,7 +2152,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 124,
+        "y": 132,
         "w": 24,
         "h": 14
       },
@@ -2033,7 +2163,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "{app=\"school-server\"} | json type, method, url, route, status, duration_ms, school_id, school_name, user_id=\"user.id\", user_name=\"user.name\", user_role=\"user.role\", request_id, trace_id, ip, location, device_os=\"device.os\", device_browser=\"device.browser\", device_type=\"device.type\", query, body, response | type=\"request\" | school_id=~\"$school\" | user_id=~\"$user\" |~ \"$search\" | line_format \"{{.status}} {{.method}} {{.url}} {{.duration_ms}}ms school={{.school_name}} user={{.user_name}} {{.location}} {{.device_os}}/{{.device_browser}}\""
+          "expr": "{app=\"school-server\"} | json type, method, url, route, status, duration_ms, school_id, school_name, user_id=\"user.id\", user_name=\"user.name\", user_role=\"user.role\", client, request_id, trace_id, ip, location, device_os=\"device.os\", device_browser=\"device.browser\", device_type=\"device.type\", query, body, response | type=\"request\" | school_id=~\"$school\" | user_id=~\"$user\" |~ \"$search\" | line_format \"{{.status}} {{.method}} {{.url}} {{.duration_ms}}ms school={{.school_name}} user={{.user_name}} {{.location}} {{.device_os}}/{{.device_browser}}\""
         }
       ],
       "options": {
@@ -2048,7 +2178,7 @@
       }
     },
     {
-      "id": 47,
+      "id": 50,
       "type": "logs",
       "title": "Server errors (5xx)",
       "datasource": {
@@ -2057,7 +2187,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 138,
+        "y": 146,
         "w": 24,
         "h": 12
       },
@@ -2068,7 +2198,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "{app=\"school-server\"} | json type, method, url, route, status, duration_ms, school_id, school_name, user_id=\"user.id\", user_name=\"user.name\", user_role=\"user.role\", request_id, trace_id, ip, location, device_os=\"device.os\", device_browser=\"device.browser\", device_type=\"device.type\", query, body, response | type=\"request\" | status >= 500 | line_format \"{{.status}} {{.method}} {{.url}} {{.duration_ms}}ms school={{.school_name}} user={{.user_name}} {{.location}} {{.device_os}}/{{.device_browser}}\""
+          "expr": "{app=\"school-server\"} | json type, method, url, route, status, duration_ms, school_id, school_name, user_id=\"user.id\", user_name=\"user.name\", user_role=\"user.role\", client, request_id, trace_id, ip, location, device_os=\"device.os\", device_browser=\"device.browser\", device_type=\"device.type\", query, body, response | type=\"request\" | status >= 500 | line_format \"{{.status}} {{.method}} {{.url}} {{.duration_ms}}ms school={{.school_name}} user={{.user_name}} {{.location}} {{.device_os}}/{{.device_browser}}\""
         }
       ],
       "options": {
@@ -2083,7 +2213,7 @@
       }
     },
     {
-      "id": 48,
+      "id": 51,
       "type": "logs",
       "title": "Client errors (4xx)",
       "datasource": {
@@ -2092,7 +2222,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 150,
+        "y": 158,
         "w": 24,
         "h": 12
       },
@@ -2103,7 +2233,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "{app=\"school-server\"} | json type, method, url, route, status, duration_ms, school_id, school_name, user_id=\"user.id\", user_name=\"user.name\", user_role=\"user.role\", request_id, trace_id, ip, location, device_os=\"device.os\", device_browser=\"device.browser\", device_type=\"device.type\", query, body, response | type=\"request\" | status >= 400 | status < 500 | school_id=~\"$school\" | user_id=~\"$user\" |~ \"$search\" | line_format \"{{.status}} {{.method}} {{.url}} {{.duration_ms}}ms school={{.school_name}} user={{.user_name}} {{.location}} {{.device_os}}/{{.device_browser}}\""
+          "expr": "{app=\"school-server\"} | json type, method, url, route, status, duration_ms, school_id, school_name, user_id=\"user.id\", user_name=\"user.name\", user_role=\"user.role\", client, request_id, trace_id, ip, location, device_os=\"device.os\", device_browser=\"device.browser\", device_type=\"device.type\", query, body, response | type=\"request\" | status >= 400 | status < 500 | school_id=~\"$school\" | user_id=~\"$user\" |~ \"$search\" | line_format \"{{.status}} {{.method}} {{.url}} {{.duration_ms}}ms school={{.school_name}} user={{.user_name}} {{.location}} {{.device_os}}/{{.device_browser}}\""
         }
       ],
       "options": {
@@ -2118,7 +2248,7 @@
       }
     },
     {
-      "id": 49,
+      "id": 52,
       "type": "logs",
       "title": "Slow requests (duration > $slow_ms ms)",
       "datasource": {
@@ -2127,7 +2257,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 162,
+        "y": 170,
         "w": 24,
         "h": 12
       },
@@ -2138,7 +2268,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "{app=\"school-server\"} | json type, method, url, route, status, duration_ms, school_id, school_name, user_id=\"user.id\", user_name=\"user.name\", user_role=\"user.role\", request_id, trace_id, ip, location, device_os=\"device.os\", device_browser=\"device.browser\", device_type=\"device.type\", query, body, response | type=\"request\" | duration_ms > $slow_ms | school_id=~\"$school\" | user_id=~\"$user\" |~ \"$search\" | line_format \"{{.status}} {{.method}} {{.url}} {{.duration_ms}}ms school={{.school_name}} user={{.user_name}} {{.location}} {{.device_os}}/{{.device_browser}}\""
+          "expr": "{app=\"school-server\"} | json type, method, url, route, status, duration_ms, school_id, school_name, user_id=\"user.id\", user_name=\"user.name\", user_role=\"user.role\", client, request_id, trace_id, ip, location, device_os=\"device.os\", device_browser=\"device.browser\", device_type=\"device.type\", query, body, response | type=\"request\" | duration_ms > $slow_ms | school_id=~\"$school\" | user_id=~\"$user\" |~ \"$search\" | line_format \"{{.status}} {{.method}} {{.url}} {{.duration_ms}}ms school={{.school_name}} user={{.user_name}} {{.location}} {{.device_os}}/{{.device_browser}}\""
         }
       ],
       "options": {

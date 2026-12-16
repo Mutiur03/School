@@ -140,6 +140,8 @@ export class RequestLoggerMiddleware implements NestMiddleware {
         ip,
         location,
         device: deviceOf(req),
+        // Same rule as app-usage: the native app sends `X-Client: native`, everything else is web.
+        client: req.headers['x-client'] === 'native' ? 'native' : 'web',
         user_agent: req.headers['user-agent'] || 'unknown',
         content_length: res.getHeader('content-length') || null,
         ...(req.user
