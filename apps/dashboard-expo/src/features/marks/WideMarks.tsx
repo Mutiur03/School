@@ -137,7 +137,7 @@ export function WideMarks({ v }: { v: MarksV }) {
 
   return (
     <View className="flex-1 bg-slate-50">
-      <PageWidth inset={pad} className="flex-1">
+      <PageWidth inset={pad} full className="flex-1">
         {/* Title and pickers */}
         <View
           className="z-10 flex-row flex-wrap items-end gap-x-4 gap-y-3 pb-3 pt-5"
