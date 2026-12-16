@@ -146,8 +146,8 @@ describe('teacher list model', () => {
   });
 
   it('words the rows, count line and foot', () => {
-    assert.equal(rowSub(items[1]!, true), 'Class teacher · Ten A · 01712340002');
-    assert.equal(rowSub(items[0]!, false), '01712340001 · Headmaster');
+    assert.equal(rowSub(items[1]!, true), 'Class teacher · Ten A · 01712-340002');
+    assert.equal(rowSub(items[0]!, false), '01712-340001 · Headmaster');
     assert.equal(cardSub(items[1]!), 'Class teacher · Ten A');
     assert.equal(cardSub(items[0]!, false), 'Not class teacher · Headmaster');
     assert.equal(

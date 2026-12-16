@@ -21,6 +21,7 @@ import { cn } from '@/lib/utils';
 import {
   designationLabel,
   mailHref,
+  phoneLabel,
   signatureNote,
   teacherFacts,
   telHref,
@@ -81,7 +82,7 @@ export function ContactButtons({ i, long }: { i: TeacherItem; long?: boolean }) 
       ? {
           id: 'teacher-call',
           icon: Phone,
-          label: long ? `Call ${i.t.phone}` : 'Call',
+          label: long ? `Call ${phoneLabel(i.t.phone)}` : 'Call',
           aria: `Call ${i.t.name}, ${i.t.phone}`,
           href: telHref(i.t.phone),
           grow: 1,

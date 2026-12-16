@@ -10,7 +10,7 @@ import { Text } from '@/components/ui/Text';
 import { fileUrl } from '@/features/student/components';
 import { TickBox } from '@/features/students/list/parts';
 import { cn } from '@/lib/utils';
-import { cardSub, initials, rowAria, rowSub, type TeacherItem } from '../model';
+import { cardSub, initials, phoneLabel, rowAria, rowSub, type TeacherItem } from '../model';
 
 const SIZE = {
   32: { box: 'h-8 w-8', text: 'text-[13px]' },
@@ -168,7 +168,7 @@ export function CardTeacherRow({
         </Text>
       </View>
       <Text tabular numberOfLines={1} className="w-[140px] text-sm text-slate-600">
-        {i.t.phone}
+        {i.t.phone ? phoneLabel(i.t.phone) : null}
       </Text>
       <View className="w-[104px] items-end">
         {i.hasSignature ? null : <TeacherTag label="No signature" tone="nosig" />}

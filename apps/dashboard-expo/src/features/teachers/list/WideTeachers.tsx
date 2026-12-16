@@ -31,6 +31,7 @@ import {
   SHOW_CHIPS,
   attentionText,
   designationLabel,
+  phoneLabel,
   signatureNote,
   teacherListItems,
   teachersText,
@@ -362,7 +363,7 @@ function TeacherTable({
         </View>
         <View style={{ width: COL.phone }} className="px-3">
           <Text numberOfLines={1} tabular className="text-sm text-slate-600">
-            {i.t.phone || '—'}
+            {i.t.phone ? phoneLabel(i.t.phone) : '—'}
           </Text>
         </View>
         {email ? (

@@ -225,7 +225,7 @@ export function teacherListItems(list: readonly TeacherItem[], grouped: boolean)
 export function rowSub(i: TeacherItem, grouped: boolean): string {
   return [
     i.place ? `Class teacher · ${i.place}` : null,
-    i.t.phone || null,
+    i.t.phone ? phoneLabel(i.t.phone) : null,
     grouped ? null : designationLabel(i.t.designation),
   ]
     .filter(Boolean)
@@ -308,7 +308,7 @@ export function addedLabel(iso: string | null): string | null {
 /** Facts in the teacher sheet, panel and dialog. */
 export function teacherFacts(i: TeacherItem, year: number) {
   return [
-    { label: 'Phone', value: i.t.phone || 'Not given' },
+    { label: 'Phone', value: i.t.phone ? phoneLabel(i.t.phone) : 'Not given' },
     { label: 'Email', value: i.t.email || 'Not given' },
     { label: 'Class teacher', value: i.place ? `${i.place}, ${year}` : 'Not this year' },
     { label: 'Address', value: i.t.address || 'Not given' },
@@ -325,6 +325,12 @@ export function signatureNote(i: TeacherItem): string {
   return i.place
     ? `${i.place} marksheets print without a signature until one is added.`
     : 'Add one before they become a class teacher.';
+}
+
+/** "01712-345678" as the mockup writes numbers; anything not 11 digits stays as typed. */
+export function phoneLabel(phone: string): string {
+  const d = digitsOf(phone);
+  return d.length === 11 ? `${d.slice(0, 5)}-${d.slice(5)}` : phone.trim();
 }
 
 export const telHref = (phone: string) => `tel:${digitsOf(phone)}`;
