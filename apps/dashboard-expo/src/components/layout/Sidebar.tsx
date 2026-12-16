@@ -13,6 +13,7 @@
  */
 import { usePathname } from 'expo-router';
 import { useGuardedNavigate } from '@/navigation/LeaveGuard';
+import { linkProps } from '@/navigation/linkProps';
 import { ChevronDown, ChevronsLeft } from '@/components/ui/icons';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Animated, Easing, Pressable, View } from 'react-native';
@@ -44,6 +45,7 @@ function NavRow({
   child,
   touch = false,
   onPress,
+  href,
   testID,
   children,
 }: {
@@ -52,6 +54,7 @@ function NavRow({
   child?: boolean;
   touch?: boolean;
   onPress: () => void;
+  href?: string;
   testID?: string;
   children: (fg: RowFg) => React.ReactNode;
 }) {
@@ -67,7 +70,7 @@ function NavRow({
     <Pressable
       accessibilityRole={open === undefined ? 'link' : 'button'}
       accessibilityState={open === undefined ? { selected: !!active } : { expanded: open }}
-      onPress={onPress}
+      {...(href ? linkProps(href, onPress) : { onPress })}
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}
       testID={testID}
@@ -177,6 +180,7 @@ function ChildLinks({
               child
               touch={touch}
               active={active}
+              href={item.href}
               onPress={() => go(item.href)}
               testID={`nav-${item.id}`}
             >
@@ -346,6 +350,7 @@ export function SidebarNav({
                 child
                 touch={touch}
                 active={active}
+                href={hit.href}
                 onPress={() => go(hit.href)}
                 testID={`nav-hit-${hit.id}`}
               >
@@ -365,6 +370,7 @@ export function SidebarNav({
               key={hit.id}
               touch={touch}
               active={active}
+              href={hit.href}
               onPress={() => go(hit.href)}
               testID={`nav-hit-${hit.id}`}
             >
@@ -405,6 +411,7 @@ export function SidebarNav({
               <NavRow
                 touch={touch}
                 active={active}
+                href={entry.href}
                 onPress={() => go(entry.href)}
                 testID={`nav-${entry.id}`}
               >

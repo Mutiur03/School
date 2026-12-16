@@ -234,6 +234,7 @@ export default function ForgotPasswordScreen() {
         <Button
           variant="link"
           label="Back to sign in"
+          href="/login"
           onPress={() => router.replace('/login')}
           testID="reset-back-to-login"
         />
@@ -406,6 +407,7 @@ export default function ForgotPasswordScreen() {
             testID="reset-sign-in"
             size="lg"
             label="Sign in"
+            href="/login"
             className="self-stretch"
             onPress={() => router.replace('/login')}
           />

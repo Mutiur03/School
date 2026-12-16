@@ -13,6 +13,7 @@
  */
 import { usePathname } from 'expo-router';
 import { useGuardedNavigate } from '@/navigation/LeaveGuard';
+import { linkProps } from '@/navigation/linkProps';
 import { useState } from 'react';
 import { Pressable, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -32,6 +33,7 @@ function Tab({
   label,
   icon,
   active,
+  href,
   onPress,
   testID,
 }: {
@@ -39,6 +41,7 @@ function Tab({
   label: string;
   icon: LucideIcon;
   active: boolean;
+  href: string;
   onPress: () => void;
   testID: string;
 }) {
@@ -49,7 +52,7 @@ function Tab({
       accessibilityState={{ selected: active }}
       aria-selected={active}
       accessibilityLabel={badge ? `${label}, ${badge} new` : label}
-      onPress={onPress}
+      {...linkProps(href, onPress)}
       testID={testID}
       className="flex-1 items-center gap-1 pt-2 active:scale-95 active:opacity-70"
       style={{ minHeight: layout.bottomBarHeight }}
@@ -114,6 +117,7 @@ export function BottomTabBar() {
           label={tab.label}
           icon={tab.icon}
           active={i === activeIndex}
+          href={tab.href}
           onPress={() => navigate(tab.href)}
           testID={`tab-${tab.id}`}
         />

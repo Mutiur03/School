@@ -84,6 +84,7 @@ export function SubscriptionGate({ role, children }: { role: AppRole; children: 
                 icon={CreditCard}
                 label="View billing"
                 className="mt-1 self-start"
+                href={BILLING}
                 onPress={() => router.push(BILLING)}
               />
             ) : null}

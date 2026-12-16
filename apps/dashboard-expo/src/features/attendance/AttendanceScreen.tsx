@@ -361,10 +361,10 @@ export function AttendanceScreen() {
     void studentsQ.refetch();
     void recordsQ.refetch();
   };
-  const openRunningAway = () =>
-    router.push(
-      pathname.startsWith('/teacher') ? '/teacher/attendance-double' : '/attendance-double',
-    );
+  const runningAwayHref = pathname.startsWith('/teacher')
+    ? '/teacher/attendance-double'
+    : '/attendance-double';
+  const openRunningAway = () => router.push(runningAwayHref);
 
   const monthSheet = (
     <MonthSheet
@@ -409,6 +409,7 @@ export function AttendanceScreen() {
           smsCount={smsEst.count}
           smsBalance={smsQ.data?.sms_balance ?? null}
           onRunningAway={openRunningAway}
+          runningAwayHref={runningAwayHref}
           onPastDays={() => setHistory(true)}
           onExport={() => void exportPdf()}
           exporting={exporting}

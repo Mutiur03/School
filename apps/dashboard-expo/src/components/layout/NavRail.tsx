@@ -16,6 +16,7 @@ import { Icon } from '@/components/ui/Icon';
 import { PanelLeft } from '@/components/ui/icons';
 import { ScrollView } from '@/components/ui/ScrollView';
 import { useGuardedNavigate } from '@/navigation/LeaveGuard';
+import { linkProps } from '@/navigation/linkProps';
 import { useNav } from '@/navigation/nav-context';
 import { isActive, railItems, type NavEntry } from '@/navigation/nav-items';
 import { cn } from '@/lib/utils';
@@ -45,7 +46,7 @@ function RailButton({
       accessibilityLabel={entry.label}
       accessibilityState={group ? { expanded: false } : { selected: active }}
       testID={`rail-${entry.id}`}
-      onPress={onPress}
+      {...(entry.items ? { onPress } : linkProps(entry.href, onPress))}
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}
       className={cn(

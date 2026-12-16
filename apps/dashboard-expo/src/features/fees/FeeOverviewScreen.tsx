@@ -147,6 +147,7 @@ export function FeeOverviewScreen() {
         <Button
           icon={Banknote}
           label="Collect fees"
+          href="/fees/collect"
           onPress={() => router.push('/fees/collect')}
           testID="go-collect"
         />

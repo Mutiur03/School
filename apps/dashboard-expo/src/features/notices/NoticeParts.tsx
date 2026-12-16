@@ -385,6 +385,7 @@ export function NoticeArticle({
                 size="sm"
                 variant="outline"
                 label="SMS logs"
+                href="/sms"
                 onPress={onOpenLogs}
                 className="border-destructive/30 h-10"
               />

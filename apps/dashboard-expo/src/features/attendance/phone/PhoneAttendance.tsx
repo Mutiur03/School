@@ -13,6 +13,7 @@ import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states';
 import { Text } from '@/components/ui/Text';
 import type { AttendanceStatus, AttendanceStudent } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { linkProps } from '@/navigation/linkProps';
 import { NavbarSlot } from '@/navigation/navbar-slot';
 import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import {
@@ -69,6 +70,7 @@ export function PhoneAttendance({
   smsCount,
   smsBalance,
   onRunningAway,
+  runningAwayHref,
   onPastDays,
   onExport,
   exporting,
@@ -99,6 +101,7 @@ export function PhoneAttendance({
   smsCount: number;
   smsBalance: number | null;
   onRunningAway: () => void;
+  runningAwayHref: string;
   onPastDays: () => void;
   onExport: () => void;
   exporting: boolean;
@@ -421,6 +424,7 @@ export function PhoneAttendance({
       label: 'Running away check',
       hint: 'Mark students who left after the morning',
       onPress: onRunningAway,
+      href: runningAwayHref,
       id: 'att-more-running',
     },
     { label: 'Past days', hint: 'This month, read only', onPress: onPastDays, id: 'att-more-past' },
@@ -461,10 +465,10 @@ export function PhoneAttendance({
             accessibilityRole="button"
             accessibilityHint={item.hint}
             disabled={!sel || (item.id === 'att-more-export' && exporting)}
-            onPress={() => {
+            {...linkProps(item.href, () => {
               setMoreOpen(false);
               item.onPress();
-            }}
+            })}
             className={cn(
               'min-h-14 justify-center rounded-xl px-2 py-2 active:opacity-70',
               !sel && 'opacity-50',

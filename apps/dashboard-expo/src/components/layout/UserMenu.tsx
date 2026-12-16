@@ -26,6 +26,7 @@ import {
   User,
 } from '@/components/ui/icons';
 import { useGuardedAction, useGuardedNavigate } from '@/navigation/LeaveGuard';
+import { linkProps } from '@/navigation/linkProps';
 import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
 import { useState } from 'react';
@@ -64,6 +65,7 @@ function MenuItem({
   disabled,
   destructive,
   onPress,
+  href,
   testID,
   metrics,
 }: {
@@ -75,6 +77,7 @@ function MenuItem({
   disabled?: boolean;
   destructive?: boolean;
   onPress?: () => void;
+  href?: string;
 }) {
   return (
     <Pressable
@@ -82,7 +85,7 @@ function MenuItem({
       accessibilityRole="menuitem"
       accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
-      onPress={onPress}
+      {...(href && onPress ? linkProps(href, onPress) : { onPress })}
       className={cn(
         'flex-row items-center gap-3 px-2.5',
         disabled ? 'opacity-50' : 'hover:bg-sidebar-accent active:bg-sidebar-accent',
@@ -304,6 +307,7 @@ export function UserMenu({
               metrics={item}
               icon={User}
               label="Profile"
+              href={session.user?.role === 'teacher' ? '/teacher/settings' : '/student/profile'}
               onPress={() => {
                 setOpen(false);
                 navigate(
@@ -320,6 +324,7 @@ export function UserMenu({
               testID="user-menu-sessions"
               icon={ShieldCheck}
               label="Active sessions"
+              href={sessionsHref(session.user?.role, platformMode)}
               onPress={() => {
                 setOpen(false);
                 navigate(sessionsHref(session.user?.role, platformMode));

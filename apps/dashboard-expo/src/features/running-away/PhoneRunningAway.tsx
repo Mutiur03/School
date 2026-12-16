@@ -13,6 +13,7 @@ import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states';
 import { Text } from '@/components/ui/Text';
 import type { AttendanceStatus, AttendanceStudent } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { linkProps } from '@/navigation/linkProps';
 import { NavbarSlot } from '@/navigation/navbar-slot';
 import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import type { ClassPickerData } from '@/features/attendance/ClassPickerParts';
@@ -47,6 +48,7 @@ export function PhoneRunningAway({
   smsCount,
   smsBalance,
   onTakeAttendance,
+  attendanceHref,
   onRefresh,
   refreshing,
 }: {
@@ -73,6 +75,7 @@ export function PhoneRunningAway({
   smsCount: number;
   smsBalance: number | null;
   onTakeAttendance: () => void;
+  attendanceHref: string;
   onRefresh: () => void;
   refreshing: boolean;
 }) {
@@ -156,7 +159,12 @@ export function PhoneRunningAway({
       <Text size="sm" color="mutedForeground" className="text-center">
         Morning attendance hasn’t been saved for this class yet.
       </Text>
-      <Button variant="outline" label="Take attendance" onPress={onTakeAttendance} />
+      <Button
+        variant="outline"
+        label="Take attendance"
+        href={attendanceHref}
+        onPress={onTakeAttendance}
+      />
     </View>
   ) : null;
 
@@ -286,10 +294,10 @@ export function PhoneRunningAway({
           testID="ra-more-attendance"
           accessibilityRole="button"
           accessibilityHint="Morning attendance for this class"
-          onPress={() => {
+          {...linkProps(attendanceHref, () => {
             setMoreOpen(false);
             onTakeAttendance();
-          }}
+          })}
           className="min-h-14 justify-center rounded-xl px-2 py-2 active:opacity-70"
         >
           <Text size="base" weight="medium">

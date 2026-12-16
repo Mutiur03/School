@@ -5,6 +5,7 @@
  */
 import { useState } from 'react';
 import { Pressable, type PressableProps } from 'react-native';
+import { linkProps } from '@/navigation/linkProps';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { cn } from '@/lib/utils';
 import type { ThemeColors } from '@/theme/tokens';
@@ -16,6 +17,8 @@ export type ButtonSize = 'default' | 'sm' | 'lg' | 'icon' | 'icon-sm';
 
 export interface ButtonProps extends Omit<PressableProps, 'children' | 'style'> {
   label?: string;
+  /** Web: renders an `<a href>` (Ctrl/Cmd+click opens a new tab); `onPress` still handles plain clicks. */
+  href?: string;
   icon?: LucideIcon;
   /** Icon after the label, e.g. `More <ChevronDown />` on Student List. */
   iconPosition?: 'start' | 'end';
@@ -60,6 +63,8 @@ export function Button({
   size = 'default',
   disabled,
   className,
+  href,
+  onPress,
   ...rest
 }: ButtonProps) {
   const mobile = useBreakpoint() === 'mobile';
@@ -77,6 +82,7 @@ export function Button({
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}
       {...rest}
+      {...(href && onPress ? linkProps(href, () => onPress(null as never)) : { onPress })}
       className={cn(
         'shrink-0 flex-row items-center justify-center',
         SIZE[size][icon && label ? 1 : 0],
