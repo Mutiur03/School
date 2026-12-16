@@ -105,7 +105,8 @@ export class TeacherService {
   /** Adds teachers with generated passwords; returns the rows and the credentials sheet. */
   async create(schoolId: number, teachers: TeacherFormSchemaData[]) {
     const emails = teachers.map((t) => t.email);
-    if (new Set(emails).size !== emails.length) {
+    // Case-insensitive, like the lookup below: Rahim@x and rahim@x are one sign-in address.
+    if (new Set(emails.map((e) => e.toLowerCase())).size !== emails.length) {
       throw new BadRequestException('Duplicate emails found in the provided list');
     }
 
@@ -188,26 +189,17 @@ export class TeacherService {
   async remove(schoolId: number, id: number) {
     await this.requireTeacher(schoolId, id);
     const fromYear = new Date().getFullYear();
-    const posts = await this.prisma.levels.findMany({
-      where: { teacher_id: id, school_id: schoolId, year: { gte: fromYear } },
-      select: { id: true, class_name: true, section: true, year: true },
-    });
-    await rlsTransaction(async (tx) => {
+    const posts = await rlsTransaction(async (tx) => {
       await tx.teachers.update({
         where: { id, school_id: schoolId },
         data: { available: false },
       });
-      if (posts.length) {
-        await tx.levels.deleteMany({
-          // Same predicates as the read: a post reassigned meanwhile keeps its new teacher.
-          where: {
-            id: { in: posts.map((p) => p.id) },
-            school_id: schoolId,
-            teacher_id: id,
-            year: { gte: fromYear },
-          },
-        });
-      }
+      // RETURNING: report and invalidate only the posts actually cleared, so one reassigned
+      // meanwhile keeps its new teacher and isn't reported as empty.
+      return tx.$queryRaw<{ class_name: number; section: string; year: number }[]>`
+        DELETE FROM levels
+        WHERE teacher_id = ${id} AND school_id = ${schoolId} AND year >= ${fromYear}
+        RETURNING class_name, section, year`;
     });
     await redis.del(headMsgCacheKey(schoolId));
     for (const p of posts) {
@@ -239,11 +231,14 @@ export class TeacherService {
    * show names for rows of their own school.
    */
   private emailsInUse(emails: string[]) {
-    return runWithRlsContext({ isSuperAdmin: true }, () =>
-      this.prisma.teachers.findMany({
-        where: { email: { in: emails, mode: 'insensitive' } },
-        select: { email: true, name: true, available: true, school_id: true },
-      }),
+    // `async`/`await`: Prisma queries run lazily, so the query must start inside the context.
+    return runWithRlsContext(
+      { isSuperAdmin: true },
+      async () =>
+        await this.prisma.teachers.findMany({
+          where: { email: { in: emails, mode: 'insensitive' } },
+          select: { email: true, name: true, available: true, school_id: true },
+        }),
     );
   }
 

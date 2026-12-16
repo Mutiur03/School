@@ -136,14 +136,15 @@ describeHttp('teachers + head message (http)', () => {
           expect(b.data.taken).toEqual([{ email: mine.email, name: mine.name, removed: false }]),
       },
       {
-        // another school's teachers are not visible
+        // email is unique across schools: another school sees it taken, but not by whom
         method: 'post',
         path: '/api/teachers/email-check',
         as: 'adminB',
         host: 'b',
         body: { emails: [mine.email] },
         expect: 201,
-        check: (b) => expect(b.data.taken).toEqual([]),
+        check: (b) =>
+          expect(b.data.taken).toEqual([{ email: mine.email, name: '', removed: false }]),
       },
       // email is already taken
       {

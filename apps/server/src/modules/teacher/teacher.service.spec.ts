@@ -13,9 +13,9 @@ const db = {
     createMany: fn(),
     update: fn(),
   },
-  levels: { findMany: fn(), deleteMany: fn() },
   head_msg: { findFirst: fn() },
   $transaction: fn(),
+  $queryRaw: fn(),
 };
 const prisma = db as unknown as PrismaClient;
 const redis = { del: fn() };
@@ -70,7 +70,7 @@ beforeEach(() => {
     password: 'h',
     ...data,
   }));
-  db.levels.findMany.mockResolvedValue([]);
+  db.$queryRaw.mockResolvedValue([]);
   db.head_msg.findFirst.mockResolvedValue({
     teacher: { email: 'head@school.test', available: true },
   });
@@ -113,6 +113,10 @@ describe('create', () => {
     await expect(service.create(7, [form(), form({ phone: '01711111111' })])).rejects.toMatchObject(
       { status: 400 },
     );
+    await expect(service.create(7, [form(), form({ email: 'R@X.test' })])).rejects.toMatchObject({
+      status: 400,
+      message: 'Duplicate emails found in the provided list',
+    });
     // Another school's teacher counts too: the email is unique across schools.
     db.teachers.findMany.mockResolvedValue([{ email: 'r@x.test', school_id: 9 }]);
     await expect(service.create(7, [form()])).rejects.toMatchObject({
@@ -251,20 +255,19 @@ describe('update / remove', () => {
       data: { available: false },
     });
     expect(redis.del).toHaveBeenCalledWith('head_msg_cache_7');
-    expect(db.levels.deleteMany).not.toHaveBeenCalled();
+    expect(cache.invalidateForClassSection).not.toHaveBeenCalled();
   });
 
   it('remove clears their class teacher posts from this year on, and those marksheets', async () => {
     const year = new Date().getFullYear();
-    db.levels.findMany.mockResolvedValue([{ id: 31, class_name: 10, section: 'A', year }]);
+    // Only what the DELETE returned: a post reassigned meanwhile is neither cleared nor reported.
+    db.$queryRaw.mockResolvedValue([{ class_name: 10, section: 'A', year }]);
     const out = await service.remove(7, 5);
-    expect(db.levels.findMany).toHaveBeenCalledWith({
-      where: { teacher_id: 5, school_id: 7, year: { gte: year } },
-      select: { id: true, class_name: true, section: true, year: true },
-    });
-    expect(db.levels.deleteMany).toHaveBeenCalledWith({
-      where: { id: { in: [31] }, school_id: 7, teacher_id: 5, year: { gte: year } },
-    });
+    const [sql, ...params] = db.$queryRaw.mock.calls[0] as [TemplateStringsArray, ...unknown[]];
+    expect(sql.join('?')).toMatch(
+      /DELETE FROM levels\s+WHERE teacher_id = \? AND school_id = \? AND year >= \?/,
+    );
+    expect(params).toEqual([5, 7, year]);
     expect(cache.invalidateForClassSection).toHaveBeenCalledWith(7, 10, 'A', year);
     expect(out.cleared_classes).toEqual([{ class_name: 10, section: 'A', year }]);
   });
