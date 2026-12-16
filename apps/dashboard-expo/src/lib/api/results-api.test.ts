@@ -168,6 +168,7 @@ describe('marks client', () => {
         class: 9,
         section: 'A',
         group: 'Science',
+        fourth_subject_id: 7,
         marks: [
           {
             subject_id: 5,
@@ -182,6 +183,7 @@ describe('marks client', () => {
         ],
       },
     ]);
+    assert.equal(rows[0]!.fourth_subject_id, 7);
     assert.equal(rows[0]!.marks[0]!.marking_scheme, 'BREAKDOWN');
     assert.equal(rows[0]!.marks[0]!.mcq_marks, null);
     assert.equal(rows[0]!.marks[1]!.marking_scheme, 'TOTAL');
