@@ -15,6 +15,7 @@
  * summary, which share their cache with those pages. A row of "Needs you today" shows only when
  * its source loaded and there is something to act on.
  */
+import { PageWidth } from '@/components/layout/PageWidth';
 import { useRouter } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Pressable, RefreshControl, View, type LayoutChangeEvent } from 'react-native';
@@ -951,9 +952,7 @@ export function OverviewScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         contentContainerStyle={{ padding: pad, paddingBottom: wide ? pad : 24 }}
       >
-        <View className="w-full max-w-7xl self-center" style={{ gap: wide ? 24 : 20 }}>
-          {body}
-        </View>
+        <PageWidth style={{ gap: wide ? 24 : 20 }}>{body}</PageWidth>
       </ScrollView>
     </View>
   );

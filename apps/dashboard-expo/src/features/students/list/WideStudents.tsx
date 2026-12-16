@@ -6,6 +6,7 @@
  * side panel from 1280px and in a dialog below that. Selected rows get a floating bar.
  */
 import { useMemo, useState, type ReactNode } from 'react';
+import { PageWidth } from '@/components/layout/PageWidth';
 import { FlatList, Pressable, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AnimatedModal } from '@/components/ui/AnimatedModal';
@@ -91,166 +92,168 @@ export function WideStudents({ v }: { v: StudentsView }) {
 
   return (
     <View testID="students-wide" className="flex-1 bg-slate-50">
-      <View
-        className="z-40 flex-row flex-wrap items-end gap-x-4 gap-y-3 pb-3 pt-5"
-        style={{ paddingHorizontal: pad }}
-      >
-        <View className="min-w-[280px] flex-1">
-          <Text weight="bold" accessibilityRole="header" className="text-[26px] leading-8">
-            Students
-          </Text>
-          <Text
-            accessibilityLiveRegion="polite"
-            tabular
-            className="text-sm leading-5 text-slate-500"
-          >
-            {v.subtitle}
-          </Text>
-        </View>
-        <View className="flex-row items-center gap-2">
-          <SessionButton v={v} />
-          {v.readOnly ? null : (
-            <>
-              <ToolButton
-                icon={FileSpreadsheet}
-                label="Import from Excel"
-                onPress={v.onImport}
-                testID="import-students"
-              />
-              <ToolButton
-                icon={Plus}
-                label="Add student"
-                primary
-                onPress={v.onAdd}
-                testID="add-student"
-              />
-            </>
-          )}
-        </View>
-      </View>
-
-      {showTools ? (
-        <>
-          <View
-            className="z-30 flex-row flex-wrap items-center gap-2 pb-2.5"
-            style={{ paddingHorizontal: pad }}
-          >
-            <View className="min-w-[260px] max-w-[380px] flex-1 justify-center">
-              <StudentSearch value={v.query} onChange={v.setQuery} onClear={v.clearSearch} />
-            </View>
-            {laptop ? (
-              <InlineFilters filters={v.filters} onChange={v.setFilters} choices={v.choices} />
-            ) : (
-              <Pressable
-                testID="student-filters"
-                accessibilityRole="button"
-                onPress={() => setFiltersOpen(true)}
-                className={cn(
-                  'min-h-11 flex-row items-center gap-2 rounded-[12px] border bg-white px-3.5 hover:bg-slate-50',
-                  v.nFilters ? 'border-slate-900' : 'border-slate-300',
-                )}
-              >
-                <Icon icon={SlidersHorizontal} size={18} rawColor="#0f172a" />
-                <Text weight="semibold" className="text-sm">
-                  Filter and sort
-                </Text>
-                <CountBadge n={v.nFilters} />
-              </Pressable>
+      <PageWidth inset={pad} className="flex-1">
+        <View
+          className="z-40 flex-row flex-wrap items-end gap-x-4 gap-y-3 pb-3 pt-5"
+          style={{ paddingHorizontal: pad }}
+        >
+          <View className="min-w-[280px] flex-1">
+            <Text weight="bold" accessibilityRole="header" className="text-[26px] leading-8">
+              Students
+            </Text>
+            <Text
+              accessibilityLiveRegion="polite"
+              tabular
+              className="text-sm leading-5 text-slate-500"
+            >
+              {v.subtitle}
+            </Text>
+          </View>
+          <View className="flex-row items-center gap-2">
+            <SessionButton v={v} />
+            {v.readOnly ? null : (
+              <>
+                <ToolButton
+                  icon={FileSpreadsheet}
+                  label="Import from Excel"
+                  onPress={v.onImport}
+                  testID="import-students"
+                />
+                <ToolButton
+                  icon={Plus}
+                  label="Add student"
+                  primary
+                  onPress={v.onAdd}
+                  testID="add-student"
+                />
+              </>
             )}
-            {v.nFilters ? (
-              <Pressable
-                testID="student-clear-filters"
-                accessibilityRole="button"
-                onPress={v.clearFilters}
-                className="min-h-11 justify-center rounded-[10px] px-2.5 hover:bg-slate-100"
-              >
-                <Text weight="semibold" className="text-sm text-slate-600">
-                  Clear filters
-                </Text>
-              </Pressable>
-            ) : null}
           </View>
-          <View
-            accessibilityLabel="Class"
-            className="flex-row flex-wrap gap-1.5 pb-2"
-            style={{ paddingHorizontal: pad }}
-          >
-            <Chip
-              label="All classes"
-              count={v.allCount}
-              on={v.cls === null}
-              onPress={() => v.pickClass(null)}
-              testID="class-all"
-            />
-            {v.classes.map((c) => (
-              <Chip
-                key={c.value}
-                label={c.label}
-                count={c.count}
-                on={v.cls === c.value}
-                onPress={() => v.pickClass(c.value)}
-                testID={`class-${c.value}`}
-              />
-            ))}
-          </View>
-          {v.sections.length || v.fourthTool ? (
+        </View>
+
+        {showTools ? (
+          <>
             <View
-              className="flex-row flex-wrap items-center gap-1.5 pb-2"
+              className="z-30 flex-row flex-wrap items-center gap-2 pb-2.5"
               style={{ paddingHorizontal: pad }}
             >
-              {v.sections.length ? (
-                <>
-                  <Chip
-                    kind="section"
-                    label="All sections"
-                    on={v.section === null}
-                    onPress={() => v.pickSection(null)}
-                    testID="section-all"
-                  />
-                  {v.sections.map((x) => (
-                    <Chip
-                      key={x.value}
-                      kind="section"
-                      label={x.value}
-                      count={x.count}
-                      on={v.section === x.value}
-                      onPress={() => v.pickSection(x.value)}
-                      testID={`section-${x.value}`}
-                    />
-                  ))}
-                </>
-              ) : null}
-              {v.fourthTool ? (
-                <View className="ml-auto">
-                  <Chip
-                    kind="section"
-                    dashed
-                    label={`Set 4th subject for ${v.fourthTool}`}
-                    on={false}
-                    onPress={v.onFourthTool}
-                    testID="fourth-tool"
-                  />
-                </View>
+              <View className="min-w-[260px] max-w-[380px] flex-1 justify-center">
+                <StudentSearch value={v.query} onChange={v.setQuery} onClear={v.clearSearch} />
+              </View>
+              {laptop ? (
+                <InlineFilters filters={v.filters} onChange={v.setFilters} choices={v.choices} />
+              ) : (
+                <Pressable
+                  testID="student-filters"
+                  accessibilityRole="button"
+                  onPress={() => setFiltersOpen(true)}
+                  className={cn(
+                    'min-h-11 flex-row items-center gap-2 rounded-[12px] border bg-white px-3.5 hover:bg-slate-50',
+                    v.nFilters ? 'border-slate-900' : 'border-slate-300',
+                  )}
+                >
+                  <Icon icon={SlidersHorizontal} size={18} rawColor="#0f172a" />
+                  <Text weight="semibold" className="text-sm">
+                    Filter and sort
+                  </Text>
+                  <CountBadge n={v.nFilters} />
+                </Pressable>
+              )}
+              {v.nFilters ? (
+                <Pressable
+                  testID="student-clear-filters"
+                  accessibilityRole="button"
+                  onPress={v.clearFilters}
+                  className="min-h-11 justify-center rounded-[10px] px-2.5 hover:bg-slate-100"
+                >
+                  <Text weight="semibold" className="text-sm text-slate-600">
+                    Clear filters
+                  </Text>
+                </Pressable>
               ) : null}
             </View>
-          ) : null}
-        </>
-      ) : null}
+            <View
+              accessibilityLabel="Class"
+              className="flex-row flex-wrap gap-1.5 pb-2"
+              style={{ paddingHorizontal: pad }}
+            >
+              <Chip
+                label="All classes"
+                count={v.allCount}
+                on={v.cls === null}
+                onPress={() => v.pickClass(null)}
+                testID="class-all"
+              />
+              {v.classes.map((c) => (
+                <Chip
+                  key={c.value}
+                  label={c.label}
+                  count={c.count}
+                  on={v.cls === c.value}
+                  onPress={() => v.pickClass(c.value)}
+                  testID={`class-${c.value}`}
+                />
+              ))}
+            </View>
+            {v.sections.length || v.fourthTool ? (
+              <View
+                className="flex-row flex-wrap items-center gap-1.5 pb-2"
+                style={{ paddingHorizontal: pad }}
+              >
+                {v.sections.length ? (
+                  <>
+                    <Chip
+                      kind="section"
+                      label="All sections"
+                      on={v.section === null}
+                      onPress={() => v.pickSection(null)}
+                      testID="section-all"
+                    />
+                    {v.sections.map((x) => (
+                      <Chip
+                        key={x.value}
+                        kind="section"
+                        label={x.value}
+                        count={x.count}
+                        on={v.section === x.value}
+                        onPress={() => v.pickSection(x.value)}
+                        testID={`section-${x.value}`}
+                      />
+                    ))}
+                  </>
+                ) : null}
+                {v.fourthTool ? (
+                  <View className="ml-auto">
+                    <Chip
+                      kind="section"
+                      dashed
+                      label={`Set 4th subject for ${v.fourthTool}`}
+                      on={false}
+                      onPress={v.onFourthTool}
+                      testID="fourth-tool"
+                    />
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
+          </>
+        ) : null}
 
-      <View
-        className="min-h-0 flex-1 flex-row gap-4 pt-1"
-        style={{ paddingHorizontal: pad, paddingBottom: 20 }}
-      >
-        <View className="min-h-0 min-w-0 flex-1">{body}</View>
-        {laptop && v.viewing ? <SidePanel v={v} s={v.viewing} /> : null}
-      </View>
+        <View
+          className="min-h-0 flex-1 flex-row gap-4 pt-1"
+          style={{ paddingHorizontal: pad, paddingBottom: 20 }}
+        >
+          <View className="min-h-0 min-w-0 flex-1">{body}</View>
+          {laptop && v.viewing ? <SidePanel v={v} s={v.viewing} /> : null}
+        </View>
 
-      {showBulk ? <BulkBar v={v} /> : null}
+        {showBulk ? <BulkBar v={v} /> : null}
 
-      {!laptop ? <StudentDialog v={v} /> : null}
-      {!laptop ? (
-        <FiltersDialog v={v} open={filtersOpen} onClose={() => setFiltersOpen(false)} />
-      ) : null}
+        {!laptop ? <StudentDialog v={v} /> : null}
+        {!laptop ? (
+          <FiltersDialog v={v} open={filtersOpen} onClose={() => setFiltersOpen(false)} />
+        ) : null}
+      </PageWidth>
     </View>
   );
 }

@@ -6,6 +6,7 @@
  * from 1100), otherwise the list with the notice opening in its place and a back arrow in the
  * navbar; "New notice" sits in the navbar.
  */
+import { PAGE_MAX_WIDTH, PageWidth } from '@/components/layout/PageWidth';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -494,40 +495,42 @@ export function NoticesScreen({
   return (
     <View className="flex-1" onLayout={onLayout} testID={split ? 'notices-split' : 'notices-wide'}>
       {slot}
-      {split ? (
-        empty ? (
+      <PageWidth className={cn('flex-1', cw > PAGE_MAX_WIDTH && 'border-border border-x')}>
+        {split ? (
+          empty ? (
+            <View className="flex-1 justify-center">{emptyState}</View>
+          ) : (
+            <View className="flex-1 flex-row">
+              <View className="border-border border-r" style={{ width: paneW }}>
+                {listPane}
+              </View>
+              {selected ? (
+                reader(selected)
+              ) : (
+                <View className="bg-muted/50 flex-1 items-center justify-center">
+                  {query.isPending ? (
+                    <View className="w-full max-w-[720px] gap-4 px-8">
+                      <Skeleton height={14} className="w-40 rounded" />
+                      <Skeleton height={32} className="w-3/4 rounded" />
+                      <Skeleton height={120} className="rounded-[12px]" />
+                    </View>
+                  ) : (
+                    <Text color="mutedForeground" className="text-[15px]">
+                      Pick a notice to read it.
+                    </Text>
+                  )}
+                </View>
+              )}
+            </View>
+          )
+        ) : selected ? (
+          reader(selected)
+        ) : empty ? (
           <View className="flex-1 justify-center">{emptyState}</View>
         ) : (
-          <View className="flex-1 flex-row">
-            <View className="border-border border-r" style={{ width: paneW }}>
-              {listPane}
-            </View>
-            {selected ? (
-              reader(selected)
-            ) : (
-              <View className="bg-muted/50 flex-1 items-center justify-center">
-                {query.isPending ? (
-                  <View className="w-full max-w-[720px] gap-4 px-8">
-                    <Skeleton height={14} className="w-40 rounded" />
-                    <Skeleton height={32} className="w-3/4 rounded" />
-                    <Skeleton height={120} className="rounded-[12px]" />
-                  </View>
-                ) : (
-                  <Text color="mutedForeground" className="text-[15px]">
-                    Pick a notice to read it.
-                  </Text>
-                )}
-              </View>
-            )}
-          </View>
-        )
-      ) : selected ? (
-        reader(selected)
-      ) : empty ? (
-        <View className="flex-1 justify-center">{emptyState}</View>
-      ) : (
-        listPane
-      )}
+          listPane
+        )}
+      </PageWidth>
       {dialogs}
     </View>
   );

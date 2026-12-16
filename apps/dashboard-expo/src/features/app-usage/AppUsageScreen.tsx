@@ -12,6 +12,7 @@
  * four tiles in a row; from 900px of content the cards pair up in two columns; a person opens in
  * a 460px dialog. Names show to super admins only (the endpoint is super-admin only).
  */
+import { PageWidth } from '@/components/layout/PageWidth';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
@@ -1802,7 +1803,7 @@ export function AppUsageScreen() {
           className="bg-background border-b border-slate-100 pb-3 dark:border-slate-800"
           style={{ paddingHorizontal: phone ? 20 : two ? 32 : 24, paddingTop: phone ? 12 : 16 }}
         >
-          <View className="w-full max-w-[1184px] gap-2.5 self-center">
+          <PageWidth className="gap-2.5">
             <FilterBar
               filters={filters}
               schools={s.schools.map((x) => ({ id: x.id, name: x.name }))}
@@ -1822,7 +1823,7 @@ export function AppUsageScreen() {
                 fill
               />
             ) : null}
-          </View>
+          </PageWidth>
         </View>
       ) : null}
       {q.isLoading ? (
@@ -1837,7 +1838,7 @@ export function AppUsageScreen() {
             <RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} />
           }
         >
-          <View className={cn('w-full max-w-[1184px] self-center', gap)}>
+          <PageWidth className={gap}>
             <View className={phone ? 'gap-3.5' : 'gap-4'}>
               {phone ? <Text className="text-[14px] text-slate-500">{stamp}</Text> : null}
               {first ? (
@@ -1952,7 +1953,7 @@ export function AppUsageScreen() {
               Counts phones and tablets that signed in to the app. Names show only to super admins.
               Phone numbers and IP addresses are never shown.
             </Text>
-          </View>
+          </PageWidth>
         </RNScrollView>
       )}
       <PersonView
