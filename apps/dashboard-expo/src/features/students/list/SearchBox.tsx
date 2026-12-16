@@ -9,22 +9,28 @@ export function StudentSearch({
   onChange,
   onClear,
   filled,
+  placeholder = 'Name, roll or guardian’s phone',
+  label = 'Search students',
+  testID = 'student-search',
 }: {
   value: string;
   onChange: (v: string) => void;
   onClear: () => void;
   filled?: boolean;
+  placeholder?: string;
+  label?: string;
+  testID?: string;
 }) {
   return (
     <Input
-      testID="student-search"
+      testID={testID}
       kind="search"
       size="lg"
       variant={filled ? 'menu' : 'default'}
       value={value}
       onChangeText={onChange}
-      placeholder="Name, roll or guardian’s phone"
-      accessibilityLabel="Search students"
+      placeholder={placeholder}
+      accessibilityLabel={label}
       returnKeyType="search"
       onSubmitEditing={() => Keyboard.dismiss()}
       autoCorrect={false}
@@ -33,7 +39,7 @@ export function StudentSearch({
       trailing={
         value ? (
           <Pressable
-            testID="student-search-clear"
+            testID={`${testID}-clear`}
             accessibilityRole="button"
             accessibilityLabel="Clear search"
             onPress={onClear}

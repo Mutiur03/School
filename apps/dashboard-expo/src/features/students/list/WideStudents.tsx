@@ -580,7 +580,10 @@ function StudentCards({
               group={groupLine(item.row, v.subjectName)}
               open={v.viewing?.id === item.row.id}
               selected={sel.all || sel.ids.has(item.row.id)}
-              onPress={() => v.openStudent(item.row)}
+              onPress={() =>
+                sel.count > 0 && !v.readOnly ? sel.toggle(item.row.id) : v.openStudent(item.row)
+              }
+              onLongPress={v.readOnly ? undefined : () => sel.toggle(item.row.id)}
             />
           )
         }

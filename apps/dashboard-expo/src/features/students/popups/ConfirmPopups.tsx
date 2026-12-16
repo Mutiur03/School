@@ -26,7 +26,7 @@ import { IconTile, NamesList, type NameLine } from './parts';
 const n = (x: number) => x.toLocaleString('en-US');
 const students = (x: number) => `${n(x)} ${x === 1 ? 'student' : 'students'}`;
 
-function Confirm({
+export function Confirm({
   open,
   onClose,
   busy,
@@ -37,6 +37,7 @@ function Confirm({
   onPrimary,
   danger,
   secondary = 'Cancel',
+  onSecondary,
   children,
   testID,
 }: {
@@ -51,6 +52,8 @@ function Confirm({
   danger?: boolean;
   /** null = only the main button (the "ready" states). */
   secondary?: string | null;
+  /** What the second button does; closes by default. */
+  onSecondary?: () => void;
   children?: React.ReactNode;
   testID?: string;
 }) {
@@ -70,7 +73,7 @@ function Confirm({
               variant="outline"
               size="lg"
               label={secondary}
-              onPress={onClose}
+              onPress={onSecondary ?? onClose}
               disabled={busy}
             />
           ) : null}
@@ -174,7 +177,7 @@ export function DeleteManyPopup({
 }
 
 /** "Also saved as new_password_….xlsx" with a green sheet icon (red alert when not saved). */
-function SavedLine({ ok, text }: { ok: boolean; text: string }) {
+export function SavedLine({ ok, text }: { ok: boolean; text: string }) {
   return (
     <View className="flex-row items-center gap-2.5">
       <Icon icon={ok ? FileCheck : AlertCircle} size={18} rawColor={ok ? '#007a55' : '#c10007'} />
@@ -184,7 +187,7 @@ function SavedLine({ ok, text }: { ok: boolean; text: string }) {
 }
 
 /** Copy on web, Share elsewhere. */
-function useCopy(text: string | null) {
+export function useCopy(text: string | null) {
   const [copied, setCopied] = useState(false);
   useEffect(() => setCopied(false), [text]);
   const web = Platform.OS === 'web';

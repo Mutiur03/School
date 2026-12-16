@@ -227,3 +227,21 @@ test('marks lifecycle: roster → save → read → unchanged save → 4th subje
   });
   expect(cleared.body.data.fourth_subject_id).toBeNull();
 });
+
+test('fourth-subject counts: per group totals', async () => {
+  const { enrollmentId } = seeded;
+  const set = (data: object) =>
+    asSuperAdmin(() => prisma.student_enrollments.update({ where: { id: enrollmentId }, data }));
+  await set({ class: 9, group: 'Science' });
+  try {
+    const res = await call('GET', `/api/marks/fourth-subjects/counts?class=9&year=${YEAR}`, {
+      auth: true,
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual({
+      groups: [{ group: 'Science', total: 1, subjects: [{ subjectId: null, count: 1 }] }],
+    });
+  } finally {
+    await set({ class: CLASS, group: null });
+  }
+});

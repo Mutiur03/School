@@ -7,6 +7,13 @@ export const deleteTeachersBulkRequestSchema = z.object({
 
 export const rotateTeachersPasswordsBulkRequestSchema = deleteTeachersBulkRequestSchema;
 
+/** POST /api/teachers/email-check: emails to look up before an Excel import. */
+export const teacherEmailCheckSchema = z.object({
+  emails: z.array(z.string().trim().toLowerCase().max(100)).min(1).max(500),
+});
+
+export type TeacherEmailCheckData = z.infer<typeof teacherEmailCheckSchema>;
+
 export const teacherFormSchema = z.object({
   name: z
     .string()

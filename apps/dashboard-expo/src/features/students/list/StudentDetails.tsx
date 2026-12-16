@@ -392,7 +392,7 @@ export function ActionRow({
   disabled,
   testID,
 }: {
-  a: StudentAction;
+  a: Pick<StudentAction, 'label' | 'hint' | 'icon' | 'danger'> & { id: string };
   onPress: () => void;
   tile?: boolean;
   disabled?: boolean;

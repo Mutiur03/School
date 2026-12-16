@@ -155,7 +155,7 @@ export function passwordScore(pw: string): number {
   if (/[A-Z]/.test(pw) && /[a-z]/.test(pw)) score++;
   if (/\d/.test(pw) && /[^A-Za-z0-9]/.test(pw)) score++;
   // A password the server would reject is never "Good": cap it at Weak.
-  if (!hasRequiredVariety(pw)) return Math.min(score, 1);
+  if (passwordRulesProblem(pw)) return Math.min(score, 1);
   return Math.min(score, 4);
 }
 export const SCORE_LABEL = ['', 'Weak', 'Fair', 'Good', 'Strong'] as const;

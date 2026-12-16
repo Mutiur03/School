@@ -147,6 +147,8 @@ export interface StudentAcademicInput {
   class: string;
   section: string;
   group: string;
+  /** Session of the enrollment; the server defaults to the current year when omitted. */
+  year?: number;
 }
 
 export interface StudentCreateResult {

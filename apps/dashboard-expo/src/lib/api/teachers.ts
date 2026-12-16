@@ -6,12 +6,16 @@
  *          `{ data, meta: { total, page, limit, totalPages } }` (limit capped at 200). Admins get
  *          full rows; anyone else gets the public profile only.
  *   POST   /api/teachers { teachers: [form] }  admin; teacherFormSchema per row; emails must be
- *          new. Returns `{ teachers, inserted_count, excelBuffer }` (base64 credentials sheet,
- *          also emailed to the head). The web page ignores the sheet; so do we.
+ *          new. Returns `{ teachers, inserted_count, excelBuffer, credentials }`: `credentials` has
+ *          each new teacher's password (the sheet is also emailed to the head).
+ *   GET    /api/teachers (no query)  admins: every available teacher, full rows with created_at
+ *   POST   /api/teachers/email-check { emails }  admin; `{ taken: [{ email, name, removed }] }`,
+ *          emails already taken in any school (removed teachers too); name is empty for other schools
  *   PATCH  /api/teachers/:id  admin; teacherFormSchema
  *   DELETE /api/teachers/:id  admin
  *   POST   /api/teachers/password-rotations { teacherIds }  admin; new passwords for those
- *          teachers, returned as an .xlsx (also emailed to the head)
+ *          teachers, returned as an .xlsx (also emailed to the head). With `?format=json`:
+ *          `{ teachers: [credential], excelBuffer }` (base64 sheet).
  *   GET    /api/head-message  public; { head_message, head_role, teacher { id, name,
  *          image } } of this school, or null
  *   PUT    /api/head-message { teacherId?, message?, headRole? }  admin
@@ -29,6 +33,25 @@ export interface TeacherRow {
   address: string | null;
   image: string | null;
   signature: string | null;
+  /** ISO time the teacher was added; null on old rows or non-admin reads. */
+  created_at: string | null;
+}
+
+/** A teacher's sign-in, as the server returns it once after add or a new password. */
+export interface TeacherCredential {
+  id: number;
+  name: string;
+  email: string;
+  designation: string | null;
+  password: string;
+}
+
+export interface TakenEmail {
+  email: string;
+  /** Empty when the email belongs to another school's teacher (the server hides who). */
+  name: string;
+  /** The email belongs to a removed teacher of this school. */
+  removed: boolean;
 }
 
 export interface TeacherInput {
@@ -48,6 +71,7 @@ export const TEACHER_PATHS = {
   list: '/api/teachers',
   one: (id: number) => `/api/teachers/${id}`,
   rotations: '/api/teachers/password-rotations',
+  emailCheck: '/api/teachers/email-check',
   headMessage: '/api/head-message',
 } as const;
 
@@ -98,7 +122,36 @@ export function parseTeacherRow(t: Record<string, unknown>): TeacherRow {
     address: strOrNull(t.address),
     image: strOrNull(t.image),
     signature: strOrNull(t.signature),
+    created_at: strOrNull(t.created_at),
   };
+}
+
+export function parseCredentials(v: unknown): TeacherCredential[] {
+  if (!Array.isArray(v)) return [];
+  return v.filter(isObj).map((c) => ({
+    id: num(c.id),
+    name: str(c.name),
+    email: str(c.email),
+    designation: strOrNull(c.designation),
+    password: str(c.password),
+  }));
+}
+
+export function parseTakenEmails(v: unknown): TakenEmail[] {
+  const list = isObj(v) && Array.isArray(v.taken) ? v.taken : [];
+  return list.filter(isObj).map((t) => ({
+    email: str(t.email).toLowerCase(),
+    name: str(t.name),
+    removed: t.removed === true,
+  }));
+}
+
+/** base64 → bytes, without Buffer (React Native has atob). */
+export function base64Bytes(b64: string): ArrayBuffer {
+  const bin = globalThis.atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out.buffer;
 }
 
 export function parseTeacherList(v: unknown, page = 1): TeacherListResult {
@@ -123,6 +176,17 @@ export function parseTeacherList(v: unknown, page = 1): TeacherListResult {
 }
 
 export function createTeachersApi(client: ApiClient) {
+  /** Adds the teachers; `credentials` has each one's first password. */
+  const createMany = async (
+    inputs: readonly TeacherInput[],
+  ): Promise<{ rows: TeacherRow[]; credentials: TeacherCredential[] }> => {
+    const data = await client.post<unknown>(TEACHER_PATHS.list, { teachers: inputs });
+    const rows =
+      isObj(data) && Array.isArray(data.teachers)
+        ? data.teachers.filter(isObj).map(parseTeacherRow)
+        : [];
+    return { rows, credentials: parseCredentials(isObj(data) ? data.credentials : null) };
+  };
   return {
     async list(
       p: { page?: number; limit?: number; search?: string },
@@ -135,10 +199,34 @@ export function createTeachersApi(client: ApiClient) {
       });
       return parseTeacherList(data, p.page);
     },
+    /** Every available teacher (admin full rows, no page cap). */
+    async listAll(signal?: AbortSignal): Promise<TeacherRow[]> {
+      const data = await client.get<unknown>(TEACHER_PATHS.list, { signal });
+      const list = Array.isArray(data)
+        ? data
+        : isObj(data) && Array.isArray(data.data)
+          ? data.data
+          : null;
+      if (!list)
+        throw new ApiError({
+          kind: 'parse',
+          message: 'Unexpected teachers response.',
+          path: TEACHER_PATHS.list,
+        });
+      return list.filter(isObj).map(parseTeacherRow);
+    },
     async create(input: TeacherInput): Promise<TeacherRow | null> {
-      const data = await client.post<unknown>(TEACHER_PATHS.list, { teachers: [input] });
-      const first = isObj(data) && Array.isArray(data.teachers) ? data.teachers[0] : null;
-      return isObj(first) ? parseTeacherRow(first) : null;
+      const r = await createMany([input]);
+      return r.rows[0] ?? null;
+    },
+    createMany,
+    /** Emails already used by a teacher of this school (removed ones too). */
+    async checkEmails(emails: readonly string[]): Promise<TakenEmail[]> {
+      const list = [...new Set(emails.map((e) => e.trim().toLowerCase()).filter(Boolean))];
+      if (!list.length) return [];
+      return parseTakenEmails(
+        await client.post<unknown>(TEACHER_PATHS.emailCheck, { emails: list }),
+      );
     },
     async update(id: number, input: TeacherInput): Promise<void> {
       await client.patch<unknown>(TEACHER_PATHS.one(id), input);
@@ -153,6 +241,21 @@ export function createTeachersApi(client: ApiClient) {
         { teacherIds: [...new Set(teacherIds)] },
         { responseType: 'arrayBuffer', timeoutMs: 120_000 },
       );
+    },
+    /** New passwords, returned as data (shown once) plus the same Excel sheet. */
+    async rotatePasswordsJson(
+      teacherIds: readonly number[],
+    ): Promise<{ credentials: TeacherCredential[]; sheet: ArrayBuffer | null }> {
+      const data = await client.post<unknown>(
+        TEACHER_PATHS.rotations,
+        { teacherIds: [...new Set(teacherIds)] },
+        { query: { format: 'json' }, timeoutMs: 120_000 },
+      );
+      const b64 = isObj(data) && typeof data.excelBuffer === 'string' ? data.excelBuffer : null;
+      return {
+        credentials: parseCredentials(isObj(data) ? data.teachers : null),
+        sheet: b64 ? base64Bytes(b64) : null,
+      };
     },
     async headMessage(signal?: AbortSignal): Promise<HeadMessage> {
       return parseHeadMessage(await client.get<unknown>(TEACHER_PATHS.headMessage, { signal }));

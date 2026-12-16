@@ -17,9 +17,11 @@ import {
   addTeachersSchema,
   changeTeacherPasswordSchema,
   rotateTeachersPasswordsBulkRequestSchema,
+  teacherEmailCheckSchema,
   teacherFormSchema,
   type AddTeachersData,
   type ChangeTeacherPasswordData,
+  type TeacherEmailCheckData,
   type TeacherFormSchemaData,
 } from '@school/shared-schemas';
 import { toPublicTeacherProfile } from '@/utils/publicPersonnelDto.util.js';
@@ -78,17 +80,39 @@ export class TeacherController {
       teachers: result.data,
       inserted_count: result.inserted_count,
       excelBuffer: result.excelBuffer.toString('base64'),
+      // Shown once in the app ("Signs in with … Password …"); never stored in plain text.
+      credentials: result.credentials,
     };
   }
 
-  /** Bulk reset: new passwords for the listed teachers, answered as an .xlsx. */
+  /** Which emails a new teacher can't use here (already taken, removed teachers included). */
+  @Post('email-check')
+  @UseGuards(Auth('admin'))
+  checkEmails(
+    @SchoolId() schoolId: number,
+    @Body(new ZodBodyPipe(teacherEmailCheckSchema)) dto: TeacherEmailCheckData,
+  ) {
+    return this.teachers.checkEmails(schoolId, dto.emails);
+  }
+
+  /**
+   * Bulk reset: new passwords for the listed teachers, answered as an .xlsx. With `?format=json`
+   * the answer is `{ teachers: [{ id, name, email, designation, password }], excelBuffer }`
+   * (base64), so the app can show a single password once.
+   */
   @Post('password-rotations')
   @UseGuards(Auth('admin'))
   async rotatePasswords(
     @SchoolId() schoolId: number,
     @Body(new ZodBodyPipe(rotateTeachersPasswordsBulkRequestSchema)) dto: { teacherIds: number[] },
+    @Query('format') format?: string,
   ) {
-    const buffer = await this.teachers.rotatePasswords(schoolId, [...new Set(dto.teacherIds)]);
+    const { excelBuffer: buffer, credentials } = await this.teachers.rotatePasswords(schoolId, [
+      ...new Set(dto.teacherIds),
+    ]);
+    if (format === 'json') {
+      return { teachers: credentials, excelBuffer: buffer.toString('base64') };
+    }
     return new StreamableFile(buffer, {
       type: XLSX_TYPE,
       disposition: 'attachment; filename="rotated_passwords.xlsx"',

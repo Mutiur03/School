@@ -21,3 +21,7 @@ GoogleService-Info.plist
 # Local env files (the root .gitignore ignores .env*; keep the documented example)
 .env*.local
 !.env.example
+
+# Playwright e2e output
+test-results/
+playwright-report/
