@@ -1,6 +1,5 @@
 import { jest } from '@jest/globals';
 import type { PrismaClient } from '@/generated/prisma/client.js';
-import { DashboardAttentionService, schoolToday } from './dashboard-attention.service.js';
 
 type Fn = (args?: any) => Promise<any>;
 
@@ -9,13 +8,21 @@ const attendence = { findMany: jest.fn<Fn>() };
 const holidays = { findFirst: jest.fn<Fn>() };
 const gallery = { count: jest.fn<Fn>() };
 const school = { findUnique: jest.fn<Fn>() };
-const service = new DashboardAttentionService({
+const prisma = {
   student_enrollments: enrollments,
   attendence,
   holidays,
   gallery,
   school,
-} as unknown as PrismaClient);
+} as unknown as PrismaClient;
+
+// ESM: mock before importing the service. rlsTransaction just hands the fake client to the callback.
+jest.unstable_mockModule('@/config/prisma.js', () => ({
+  prisma,
+  rlsTransaction: (fn: (tx: unknown) => unknown) => fn(prisma),
+}));
+const { DashboardAttentionService, schoolToday } = await import('./dashboard-attention.service.js');
+const service = new DashboardAttentionService();
 
 // 2026-03-05 20:30 UTC is already 2026-03-06 in Dhaka (UTC+6).
 const NOW = new Date('2026-03-05T20:30:00Z');
@@ -61,7 +68,7 @@ describe('DashboardAttentionService', () => {
       select: { student_id: true, class: true, section: true },
     });
     expect(attendence.findMany).toHaveBeenCalledWith({
-      where: { school_id: 4, date: '2026-03-06', student_id: { in: [1, 2, 3, 4, 5] } },
+      where: { school_id: 4, date: '2026-03-06' },
       select: { student_id: true },
       distinct: ['student_id'],
     });
@@ -76,8 +83,9 @@ describe('DashboardAttentionService', () => {
     });
   });
 
-  it('reports a holiday and skips the attendance query when nobody is enrolled', async () => {
+  it('reports a holiday when nobody is enrolled', async () => {
     enrollments.findMany.mockResolvedValue([]);
+    attendence.findMany.mockResolvedValue([]);
     holidays.findFirst.mockResolvedValue({ title: null });
     gallery.count.mockResolvedValue(0);
     school.findUnique.mockResolvedValue({ weeklyOffDays: [0] });
@@ -89,11 +97,11 @@ describe('DashboardAttentionService', () => {
       attendance: { classes: 0, marked: 0, missing: [] },
       galleryPending: 0,
     });
-    expect(attendence.findMany).not.toHaveBeenCalled();
   });
 
   it('names the weekly off day, falling back to Friday and Saturday for a missing school', async () => {
     enrollments.findMany.mockResolvedValue([]);
+    attendence.findMany.mockResolvedValue([]);
     holidays.findFirst.mockResolvedValue(null);
     gallery.count.mockResolvedValue(0);
     school.findUnique.mockResolvedValue(null);
@@ -107,6 +115,7 @@ describe('DashboardAttentionService', () => {
 
   it("follows the school's own off days", async () => {
     enrollments.findMany.mockResolvedValue([]);
+    attendence.findMany.mockResolvedValue([]);
     holidays.findFirst.mockResolvedValue(null);
     gallery.count.mockResolvedValue(0);
     school.findUnique.mockResolvedValue({ weeklyOffDays: [4, 5] });

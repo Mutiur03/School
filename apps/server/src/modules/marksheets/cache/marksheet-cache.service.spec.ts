@@ -20,7 +20,7 @@ const r2 = {
   headObjectModified: jest.fn<Fn>().mockResolvedValue(new Date()),
 };
 jest.unstable_mockModule('@/config/r2.js', () => r2);
-jest.unstable_mockModule('@/config/prisma.js', () => ({ prisma: {} }));
+jest.unstable_mockModule('@/config/prisma.js', () => ({ prisma: {}, rlsTransaction: jest.fn() }));
 jest.unstable_mockModule('@/utils/logger.js', () => ({
   default: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
 }));

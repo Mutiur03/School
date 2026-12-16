@@ -11,3 +11,9 @@
 	}
 	reverse_proxy {$API_UPSTREAM}
 }
+
+# Grafana (observability stack). Unset GRAFANA_HOST = plain-HTTP placeholder, so no certificate is
+# requested and nothing is exposed.
+{$GRAFANA_HOST:http://grafana.localhost} {
+	reverse_proxy grafana:3000
+}

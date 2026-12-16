@@ -11,6 +11,7 @@ services:
       - ACME_EMAIL=${ACME_EMAIL:?set ACME_EMAIL in docker-proxy/.env}
       - API_HOST=${API_HOST:?set API_HOST in docker-proxy/.env}
       - API_UPSTREAM=${API_UPSTREAM:-school_backend:3001}
+      - GRAFANA_HOST=${GRAFANA_HOST:-http://grafana.localhost}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

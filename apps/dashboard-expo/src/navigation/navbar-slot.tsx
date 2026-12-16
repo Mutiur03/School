@@ -41,6 +41,11 @@ interface Slot {
    * away check, past days, export). The label is read out; the icon is always ⋯.
    */
   more?: NavbarAction;
+  /**
+   * Phones only: hide the bottom tabs while the page docks its own bar there (Marks entry's
+   * "Discard / Save marks" bar while there are unsaved marks).
+   */
+  hideTabs?: boolean;
 }
 
 const Ctx = createContext<{ slot: Slot; setSlot: (s: Slot) => void } | null>(null);
@@ -56,7 +61,7 @@ export function useNavbarSlot(): Slot {
   return useContext(Ctx)?.slot ?? {};
 }
 
-export function NavbarSlot({ back, action, note, more }: Slot) {
+export function NavbarSlot({ back, action, note, more, hideTabs }: Slot) {
   const ctx = useContext(Ctx);
   const setSlot = ctx?.setSlot;
   const latest = useRef({ back, action, more });
@@ -93,8 +98,19 @@ export function NavbarSlot({ back, action, note, more }: Slot) {
               onPress: () => latest.current.more?.onPress(),
             }
           : undefined,
+      hideTabs,
     });
-  }, [setSlot, backLabel, actionLabel, actionIcon, actionTestID, note, moreLabel, moreTestID]);
+  }, [
+    setSlot,
+    backLabel,
+    actionLabel,
+    actionIcon,
+    actionTestID,
+    note,
+    moreLabel,
+    moreTestID,
+    hideTabs,
+  ]);
 
   useEffect(() => (setSlot ? () => setSlot({}) : undefined), [setSlot]);
   return null;

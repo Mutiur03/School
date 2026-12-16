@@ -1,4 +1,5 @@
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import { rlsTransaction } from '@/config/prisma.js';
 import type { PrismaClient } from '@/generated/prisma/client.js';
 import { PRISMA } from '../../../common/prisma.module.js';
 import {
@@ -195,31 +196,34 @@ export class FeeReportService {
     const monthEnd = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0));
     const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
     const yearEnd = new Date(Date.UTC(d.getUTCFullYear(), 11, 31));
-    const sum = async (gte: Date, lte: Date) =>
-      num(
-        (
-          await this.prisma.fee_receipts.aggregate({
-            where: { school_id: schoolId, date: { gte, lte } },
-            _sum: { total: true },
-          })
-        )._sum.total,
-      );
-    const [today, month, year, trend, latest] = await Promise.all([
-      sum(d, d),
-      sum(monthStart, monthEnd),
-      sum(yearStart, yearEnd),
-      this.prisma.fee_receipts.groupBy({
-        by: ['date'],
-        where: { school_id: schoolId, date: { gte: shift(d, -6), lte: d } },
-        _sum: { total: true },
-      }),
-      this.prisma.fee_receipts.findMany({
-        where: { school_id: schoolId },
-        orderBy: [{ date: 'desc' }, { receipt_no: 'desc' }],
-        take: 10,
-        include: { student: { select: { name: true, login_id: true } } },
-      }),
-    ]);
+    // One transaction for all five queries: RLS setup + BEGIN/COMMIT run once, not per query.
+    const [today, month, year, trend, latest] = await rlsTransaction((tx) => {
+      const sum = async (gte: Date, lte: Date) =>
+        num(
+          (
+            await tx.fee_receipts.aggregate({
+              where: { school_id: schoolId, date: { gte, lte } },
+              _sum: { total: true },
+            })
+          )._sum.total,
+        );
+      return Promise.all([
+        sum(d, d),
+        sum(monthStart, monthEnd),
+        sum(yearStart, yearEnd),
+        tx.fee_receipts.groupBy({
+          by: ['date'],
+          where: { school_id: schoolId, date: { gte: shift(d, -6), lte: d } },
+          _sum: { total: true },
+        }),
+        tx.fee_receipts.findMany({
+          where: { school_id: schoolId },
+          orderBy: [{ date: 'desc' }, { receipt_no: 'desc' }],
+          take: 10,
+          include: { student: { select: { name: true, login_id: true } } },
+        }),
+      ]);
+    });
     const byDay = new Map(trend.map((t) => [iso(t.date), num(t._sum.total)]));
     return {
       today,
