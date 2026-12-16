@@ -214,9 +214,7 @@ export function WideMarks({ v }: { v: MarksV }) {
             </View>
           ) : null}
 
-          {v.published && (showList || v.subjectBar) ? (
-            <PublishedNote text={v.published} />
-          ) : null}
+          {v.published && (showList || v.subjectBar) ? <PublishedNote text={v.published} /> : null}
 
           {v.loading ? (
             <View className="flex-1 rounded-[12px] border border-slate-200 bg-white">
@@ -256,7 +254,10 @@ export function WideMarks({ v }: { v: MarksV }) {
               </View>
 
               <View className="flex-1 overflow-hidden rounded-[12px] border border-slate-200 bg-white">
-                <ScrollView stickyHeaderIndices={[v.scopeNote ? 1 : 0]} keyboardShouldPersistTaps="handled">
+                <ScrollView
+                  stickyHeaderIndices={[v.scopeNote ? 1 : 0]}
+                  keyboardShouldPersistTaps="handled"
+                >
                   {v.scopeNote ? (
                     <Text className="bg-slate-50 px-3 py-2 text-[13px] text-slate-600">
                       {v.scopeNote}
@@ -324,7 +325,13 @@ export function WideMarks({ v }: { v: MarksV }) {
       <PopoverCard pop={examPop} width={380} align="right" label="Exams" testID="marks-exam-pop">
         <ExamPicker v={v} onDone={examPop.close} />
       </PopoverCard>
-      <PopoverCard pop={classPop} width={340} align="right" label="Classes" testID="marks-class-pop">
+      <PopoverCard
+        pop={classPop}
+        width={340}
+        align="right"
+        label="Classes"
+        testID="marks-class-pop"
+      >
         <ScrollView contentContainerClassName="px-3 py-2">
           <Text className="py-1 text-xs text-slate-500">{v.classNote}</Text>
           {v.classRows.map((c) => (
@@ -595,4 +602,3 @@ function StudentPanel({ v }: { v: MarksV }) {
     </View>
   );
 }
-

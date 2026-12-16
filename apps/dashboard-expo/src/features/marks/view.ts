@@ -123,7 +123,8 @@ export interface SubjectProgress {
 }
 
 export function progressOf(s: Subject, done: number, total: number): SubjectProgress {
-  if (!subjectConfigured(s)) return { done: 0, total, text: 'Set limits', ratio: 1, tone: 'limits' };
+  if (!subjectConfigured(s))
+    return { done: 0, total, text: 'Set limits', ratio: 1, tone: 'limits' };
   const d = Math.min(done, total);
   return {
     done: d,
@@ -206,11 +207,12 @@ export function markRow(p: {
   const over: Record<number, string> = {};
   cols.forEach((c, i) => {
     const t = texts[i]!.trim();
-    if (t !== '' && /^\d+$/.test(t) && Number(t) > c.max) over[i] = `${c.label} ${t} is over ${c.max}`;
+    if (t !== '' && /^\d+$/.test(t) && Number(t) > c.max)
+      over[i] = `${c.label} ${t} is over ${c.max}`;
   });
   const empty = texts.every((t) => t.trim() === '');
   const tags = [
-    subject.group ? student.group ?? '' : '',
+    subject.group ? (student.group ?? '') : '',
     student.fourth_subject_id === subject.id ? '4th subject' : '',
   ]
     .filter(Boolean)
@@ -243,7 +245,18 @@ export function markRow(p: {
         : tone === 'empty'
           ? 'Not entered'
           : 'Saved';
-  return { studentId: id, roll: student.roll, name: student.name, texts, over, total, tone, line, tags, status };
+  return {
+    studentId: id,
+    roll: student.roll,
+    name: student.name,
+    texts,
+    over,
+    total,
+    tone,
+    line,
+    tags,
+    status,
+  };
 }
 
 export interface ListCounts {
@@ -290,7 +303,8 @@ export function chips(c: ListCounts, filter: MarkFilter): ChipView[] {
     { key: 'all', label: 'All', count: c.all },
     { key: 'todo', label: 'Not entered', count: c.todo },
   ];
-  if (c.changed || filter === 'changed') out.push({ key: 'changed', label: 'Changed', count: c.changed });
+  if (c.changed || filter === 'changed')
+    out.push({ key: 'changed', label: 'Changed', count: c.changed });
   if (c.over || filter === 'over')
     out.push({ key: 'over', label: 'Over the limit', count: c.over, danger: true });
   return out;
@@ -329,7 +343,11 @@ export function skippedLines(
       ids.push(st.student_id);
       lines.push({ roll: st.roll, name: st.name, text: `Not enrolled for ${m[2]}` });
     } else if (/^Teacher \d+ not authorized/.test(e)) {
-      lines.push({ roll: null, name: 'Not your class', text: 'You can only save marks for your own class.' });
+      lines.push({
+        roll: null,
+        name: 'Not your class',
+        text: 'You can only save marks for your own class.',
+      });
     } else {
       lines.push({ roll: null, name: 'Not saved', text: e });
     }

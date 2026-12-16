@@ -359,7 +359,9 @@ export function MarksEntryScreen() {
   );
   const allRows = useMemo(
     () =>
-      subject ? students.map((student) => markRow({ subject, student, draft, saved, changed })) : [],
+      subject
+        ? students.map((student) => markRow({ subject, student, draft, saved, changed }))
+        : [],
     [subject, students, draft, saved, changed],
   );
   const counts = listCounts(allRows);
@@ -450,7 +452,12 @@ export function MarksEntryScreen() {
           after?.();
         } else {
           setDraft((d) => keepDraft(d, outcome.keep));
-          setPopup({ kind: 'partial', title: outcome.title, text: outcome.text, lines: outcome.lines });
+          setPopup({
+            kind: 'partial',
+            title: outcome.title,
+            text: outcome.text,
+            lines: outcome.lines,
+          });
         }
       } catch (e) {
         const offline = isApiError(e) && e.isTransport;

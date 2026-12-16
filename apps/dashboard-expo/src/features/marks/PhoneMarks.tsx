@@ -127,9 +127,7 @@ export function PhoneMarks({ v }: { v: MarksV }) {
       className={cn('border-b border-slate-100', stacked ? 'px-3 pb-2.5 pt-1.5' : '')}
       style={{ backgroundColor: ROW_BG[r.tone] }}
     >
-      <View
-        className={cn('flex-row items-center gap-1.5', !stacked && 'min-h-16 px-3 py-1')}
-      >
+      <View className={cn('flex-row items-center gap-1.5', !stacked && 'min-h-16 px-3 py-1')}>
         <Text weight="semibold" tabular className="w-7 text-right text-sm text-slate-500">
           {r.roll}
         </Text>
@@ -177,7 +175,11 @@ export function PhoneMarks({ v }: { v: MarksV }) {
   return (
     <View className="flex-1 bg-white">
       <NavbarSlot
-        more={{ label: 'Marks entry options', onPress: () => setSheet('menu'), testID: 'marks-more' }}
+        more={{
+          label: 'Marks entry options',
+          onPress: () => setSheet('menu'),
+          testID: 'marks-more',
+        }}
         hideTabs={v.unsaved > 0}
       />
 
@@ -212,7 +214,11 @@ export function PhoneMarks({ v }: { v: MarksV }) {
             className="min-h-[52px] min-w-0 flex-1 justify-center rounded-[12px] bg-slate-100 px-2.5 py-1"
           >
             <View className="flex-row items-center gap-1.5">
-              <Text weight="semibold" numberOfLines={1} className="min-w-0 flex-1 text-base leading-[21px]">
+              <Text
+                weight="semibold"
+                numberOfLines={1}
+                className="min-w-0 flex-1 text-base leading-[21px]"
+              >
                 {v.subject.name}
               </Text>
               <Text
@@ -289,7 +295,12 @@ export function PhoneMarks({ v }: { v: MarksV }) {
             contentContainerClassName="gap-1.5 px-3 pb-2 pt-1.5"
           >
             {v.chips.map((c) => (
-              <FilterChip key={c.key} chip={c} on={v.filter === c.key} onPress={() => v.setFilter(c.key)} />
+              <FilterChip
+                key={c.key}
+                chip={c}
+                on={v.filter === c.key}
+                onPress={() => v.setFilter(c.key)}
+              />
             ))}
           </ScrollView>
           <View className="border-t border-slate-200 bg-white">{header}</View>
@@ -316,7 +327,11 @@ export function PhoneMarks({ v }: { v: MarksV }) {
       )}
 
       {v.toast && !v.quick.open ? (
-        <View pointerEvents="none" className="absolute inset-x-3" style={{ bottom: v.unsaved ? 140 : 16 }}>
+        <View
+          pointerEvents="none"
+          className="absolute inset-x-3"
+          style={{ bottom: v.unsaved ? 140 : 16 }}
+        >
           <DarkToast text={v.toast} />
         </View>
       ) : null}
@@ -528,7 +543,10 @@ function ClassSheet({ v, open, onClose }: { v: MarksV; open: boolean; onClose: (
       testID="marks-class-sheet"
     >
       {v.classRows.map((c) => (
-        <View key={c.cls} className="min-h-[60px] flex-row items-center gap-2.5 border-b border-slate-100 py-2">
+        <View
+          key={c.cls}
+          className="min-h-[60px] flex-row items-center gap-2.5 border-b border-slate-100 py-2"
+        >
           <View className="min-w-0 flex-1">
             <Text weight="semibold" className="text-[15px]">
               {c.label}
@@ -550,7 +568,10 @@ function ClassSheet({ v, open, onClose }: { v: MarksV; open: boolean; onClose: (
                     on ? 'border-slate-900 bg-slate-900' : 'border-slate-300 bg-white',
                   )}
                 >
-                  <Text weight="semibold" className={cn('text-[15px]', on ? 'text-white' : 'text-slate-900')}>
+                  <Text
+                    weight="semibold"
+                    className={cn('text-[15px]', on ? 'text-white' : 'text-slate-900')}
+                  >
                     {s || 'Pick'}
                   </Text>
                 </Pressable>
@@ -590,7 +611,11 @@ export function SubjectRows({
             )}
           >
             <View className="min-w-0 flex-1 py-1.5">
-              <Text weight="semibold" numberOfLines={1} className={compact ? 'text-sm' : 'text-[15px]'}>
+              <Text
+                weight="semibold"
+                numberOfLines={1}
+                className={compact ? 'text-sm' : 'text-[15px]'}
+              >
                 {subject.name}
               </Text>
               <Text numberOfLines={1} className="text-xs text-slate-500">

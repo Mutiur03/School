@@ -50,9 +50,28 @@ const subject = (o: Partial<Subject> = {}): Subject => ({
   ...o,
 });
 const BANGLA = subject();
-const ENGLISH = subject({ id: 12, name: 'English 1st Paper', marking_scheme: 'TOTAL', cq_mark: 0, mcq_mark: 0 });
-const PHYSICS = subject({ id: 21, name: 'Physics', group: 'Science', cq_mark: 50, mcq_mark: 25, practical_mark: 25 });
-const NOLIMITS = subject({ id: 30, name: 'Bangla 2nd Paper', full_mark: 0, cq_mark: 0, mcq_mark: 0 });
+const ENGLISH = subject({
+  id: 12,
+  name: 'English 1st Paper',
+  marking_scheme: 'TOTAL',
+  cq_mark: 0,
+  mcq_mark: 0,
+});
+const PHYSICS = subject({
+  id: 21,
+  name: 'Physics',
+  group: 'Science',
+  cq_mark: 50,
+  mcq_mark: 25,
+  practical_mark: 25,
+});
+const NOLIMITS = subject({
+  id: 30,
+  name: 'Bangla 2nd Paper',
+  full_mark: 0,
+  cq_mark: 0,
+  mcq_mark: 0,
+});
 
 const st = (id: number, o: Partial<RosterStudent> = {}): RosterStudent => ({
   student_id: id,
@@ -114,7 +133,11 @@ describe('exam picker', () => {
     assert.equal(out.line, 'Jun 10 to Jun 24 · Results out Jul 10');
     assert.deepEqual(out.badge, { text: 'Results out', tone: 'green' });
     assert.equal(out.off, false);
-    const annual = examRow(exam({ visible: false, is_year_end: true, result_date: '2026-12-28' }), 9, label);
+    const annual = examRow(
+      exam({ visible: false, is_year_end: true, result_date: '2026-12-28' }),
+      9,
+      label,
+    );
     assert.equal(annual.line.endsWith('Results on Dec 28'), true);
     assert.deepEqual(annual.badge, { text: 'Year end', tone: 'blue' });
   });
@@ -164,7 +187,10 @@ describe('subjects', () => {
       ...o,
     });
     const rows: ClassMarksRow[] = [
-      { ...st(1), marks: [mark(11, { cq_marks: 40, marks: 40 }), mark(21, { mcq_marks: 0, marks: 0 })] },
+      {
+        ...st(1),
+        marks: [mark(11, { cq_marks: 40, marks: 40 }), mark(21, { mcq_marks: 0, marks: 0 })],
+      },
       { ...st(2, { group: 'Humanities' }), marks: [mark(11), mark(21, { cq_marks: 30 })] },
       { ...st(3), marks: [mark(12, { marks: 70, marking_scheme: 'TOTAL' })] },
     ];
@@ -178,14 +204,23 @@ describe('subjects', () => {
   });
   it('explains who takes a group subject', () => {
     assert.equal(scopeNote(BANGLA, 40, 0), null);
-    assert.equal(scopeNote(PHYSICS, 28, 3), '28 Science students take Physics. Some take it as their 4th subject.');
+    assert.equal(
+      scopeNote(PHYSICS, 28, 3),
+      '28 Science students take Physics. Some take it as their 4th subject.',
+    );
   });
 });
 
 describe('list rows', () => {
   const saved: Saved = { 1: { cq_marks: 50, mcq_marks: 20, practical_marks: null, marks: 70 } };
   const rowOf = (draft: Draft, student = st(1)) =>
-    markRow({ subject: BANGLA, student, draft, saved, changed: new Set(Object.keys(draft).map(Number)) });
+    markRow({
+      subject: BANGLA,
+      student,
+      draft,
+      saved,
+      changed: new Set(Object.keys(draft).map(Number)),
+    });
 
   it('shows saved, changed, over and empty rows', () => {
     const ok = rowOf({});
@@ -249,7 +284,10 @@ describe('list rows', () => {
       text: '2 marks are over the limit. Fix before saving.',
       danger: true,
     });
-    assert.equal(saveNote({ all: 9, todo: 0, changed: 1, over: 0, entered: 9 }, true).text, 'Saving marks for 1 student…');
+    assert.equal(
+      saveNote({ all: 9, todo: 0, changed: 1, over: 0, entered: 9 }, true).text,
+      'Saving marks for 1 student…',
+    );
   });
 });
 
@@ -262,11 +300,18 @@ describe('after saving', () => {
     });
   });
   it('lists the skipped students and keeps their marks', () => {
-    const out = saveOutcome({ count: 3, errors: ['Student 14 not enrolled in 2026'] }, BANGLA, 4, roster);
+    const out = saveOutcome(
+      { count: 3, errors: ['Student 14 not enrolled in 2026'] },
+      BANGLA,
+      4,
+      roster,
+    );
     assert.equal(out.kind, 'partial');
     if (out.kind !== 'partial') return;
     assert.equal(out.title, 'Saved 3 students, 1 skipped');
-    assert.deepEqual(out.lines, [{ roll: 14, name: 'Mahfuz Rahman', text: 'Not enrolled for 2026' }]);
+    assert.deepEqual(out.lines, [
+      { roll: 14, name: 'Mahfuz Rahman', text: 'Not enrolled for 2026' },
+    ]);
     assert.deepEqual(out.keep, [14]);
     assert.deepEqual(keepDraft({ 14: { cq_marks: '5' }, 15: { cq_marks: '6' } }, out.keep), {
       14: { cq_marks: '5' },
@@ -309,7 +354,7 @@ describe('student sheet', () => {
     assert.equal(entered, 3);
   });
 
-  it('leaves out another group\'s subjects', () => {
+  it("leaves out another group's subjects", () => {
     const { lines } = studentLines({
       student: st(1, { group: 'Arts' }),
       subjects: [BANGLA, PHYSICS],

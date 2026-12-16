@@ -9,7 +9,14 @@ import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AnimatedModal } from '@/components/ui/AnimatedModal';
 import { Icon } from '@/components/ui/Icon';
-import { AlertTriangle, Check, ChevronLeft, ChevronRight, Info, XIcon } from '@/components/ui/icons';
+import {
+  AlertTriangle,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Info,
+  XIcon,
+} from '@/components/ui/icons';
 import { Text } from '@/components/ui/Text';
 import { cn } from '@/lib/utils';
 import type { MarksV } from './MarksEntryScreen';
@@ -53,11 +60,11 @@ export function QuickEntry({ v }: { v: MarksV }) {
 
   const N = rows.length;
   const over = fieldOver(ctx, s.field);
-  const note = quickNote(
-    { ...s, index },
-    ctx,
-    { roll: row.roll, first: rows[0]!.roll, last: rows[N - 1]!.roll },
-  );
+  const note = quickNote({ ...s, index }, ctx, {
+    roll: row.roll,
+    first: rows[0]!.roll,
+    last: rows[N - 1]!.roll,
+  });
   const N_ = NOTE[note.tone];
   const subject = v.subject;
   const totalFull = subject.full_mark;
@@ -320,10 +327,7 @@ export function QuickEntry({ v }: { v: MarksV }) {
                   className="min-h-14 items-center justify-center rounded-[12px] bg-slate-100 active:bg-slate-200"
                   style={{ width: '31.5%', flexGrow: 1 }}
                 >
-                  <Text
-                    weight="semibold"
-                    className={k.length > 1 ? 'text-[15px]' : 'text-[22px]'}
-                  >
+                  <Text weight="semibold" className={k.length > 1 ? 'text-[15px]' : 'text-[22px]'}>
                     {k}
                   </Text>
                 </Pressable>
@@ -363,7 +367,11 @@ export function QuickEntry({ v }: { v: MarksV }) {
         )}
 
         {v.toast ? (
-          <View pointerEvents="none" className="absolute inset-x-3" style={{ top: insets.top + 68 }}>
+          <View
+            pointerEvents="none"
+            className="absolute inset-x-3"
+            style={{ top: insets.top + 68 }}
+          >
             <DarkToast text={v.toast} />
           </View>
         ) : null}

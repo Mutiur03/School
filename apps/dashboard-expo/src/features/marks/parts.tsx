@@ -220,7 +220,10 @@ export function DarkToast({ text, className }: { text: string; className?: strin
     <View
       accessibilityRole="alert"
       accessibilityLiveRegion="polite"
-      className={cn('flex-row items-center gap-2.5 rounded-[12px] bg-slate-900 px-3.5 py-3', className)}
+      className={cn(
+        'flex-row items-center gap-2.5 rounded-[12px] bg-slate-900 px-3.5 py-3',
+        className,
+      )}
       style={{ boxShadow: '0 10px 24px -8px rgba(15, 23, 42, 0.5)' }}
     >
       <Icon icon={Check} size={18} rawColor="#34d399" />
@@ -338,7 +341,12 @@ export function WarnIcon({ color, size = 18 }: { color: string; size?: number })
 /** Row of a picker sheet / popover: label + note on the left, things on the right. */
 export function SheetRow({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <View className={cn('min-h-[60px] flex-row items-center gap-2.5 border-b border-slate-100', className)}>
+    <View
+      className={cn(
+        'min-h-[60px] flex-row items-center gap-2.5 border-b border-slate-100',
+        className,
+      )}
+    >
       {children}
     </View>
   );

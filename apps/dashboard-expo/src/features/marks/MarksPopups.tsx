@@ -77,11 +77,7 @@ function Lines({ lines, wide }: { lines: readonly ListLine[]; wide: boolean }) {
             wide ? 'min-h-12' : 'min-h-14',
           )}
         >
-          <Text
-            weight="semibold"
-            tabular
-            className="w-7 text-right text-sm text-slate-500"
-          >
+          <Text weight="semibold" tabular className="w-7 text-right text-sm text-slate-500">
             {l.roll ?? ''}
           </Text>
           <View className="min-w-0 flex-1 py-1.5">
