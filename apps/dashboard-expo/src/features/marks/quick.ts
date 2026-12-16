@@ -134,10 +134,10 @@ export function pressKey(text: string, key: string): string {
   return (text + key).replace(/^0+(?=\d)/, '').slice(0, 3);
 }
 
-export type QuickNote =
-  | { tone: 'over'; text: string }
-  | { tone: 'warn'; text: string }
-  | { tone: 'info'; text: string };
+export interface QuickNote {
+  tone: 'over' | 'warn' | 'info';
+  text: string;
+}
 
 export function quickNote(
   s: QuickState,
