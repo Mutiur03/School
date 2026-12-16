@@ -147,31 +147,29 @@ export function quickNote(
   const cur = ctx.cols[s.field];
   const name = (label: string) => (label === 'Marks' ? 'The mark' : label);
   if (cur && fieldOver(ctx, s.field)) {
-    return {
-      tone: 'over',
-      text: `${name(cur.label)} is out of ${cur.max}, so ${ctx.texts[s.field]} is too high. Fix it to move on or save.`,
-    };
+    const typed = ctx.texts[s.field];
+    const text = `${name(cur.label)} is out of ${cur.max}, so ${typed} is too high.`;
+    return { tone: 'over', text: `${text} Fix it to move on or save.` };
   }
   const empty = ctx.texts.findIndex((t) => t === '');
   if (s.warned && empty >= 0) {
-    return {
-      tone: 'warn',
-      text: `${ctx.cols[empty]!.label} is empty. Type 0 if roll ${rolls.roll} got zero, or go on and leave it empty for now.`,
-    };
+    const text = `${ctx.cols[empty]!.label} is empty. Type 0 if roll ${rolls.roll} got zero,`;
+    return { tone: 'warn', text: `${text} or go on and leave it empty for now.` };
   }
   if (typeOrder(s, ctx) && cur) {
     const then = ctx.cols[s.field + 1];
+    if (!then) return { tone: 'info', text: `${cur.label} for every roll. This is the last part.` };
+    const again = `it starts again from roll ${rolls.first} with ${then.label}.`;
     return {
       tone: 'info',
-      text: then
-        ? `${cur.label} for every roll first. After roll ${rolls.last} it starts again from roll ${rolls.first} with ${then.label}.`
-        : `${cur.label} for every roll. This is the last part.`,
+      text: `${cur.label} for every roll first. After roll ${rolls.last} ${again}`,
     };
   }
   if (ctx.cols.length > 1) {
+    const order = ctx.cols.map((c) => c.label).join(', then ');
     return {
       tone: 'info',
-      text: `Each roll goes ${ctx.cols.map((c) => c.label).join(', then ')}, then the next roll. Tap any box to change it.`,
+      text: `Each roll goes ${order}, then the next roll. Tap any box to change it.`,
     };
   }
   return {
