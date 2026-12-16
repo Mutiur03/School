@@ -31,9 +31,6 @@ import {
   StagePill,
   YearEndTag,
 } from './parts';
-import { yearPos } from './stage';
-
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 export function WideExams({ v }: { v: ExamsV }) {
   const { width } = useWindowDimensions();
@@ -58,25 +55,7 @@ export function WideExams({ v }: { v: ExamsV }) {
             </Text>
             <Text className="text-sm leading-5 text-slate-500">{v.sub}</Text>
           </View>
-          <View className="flex-row items-center gap-2">
-            {v.years.length > 1 ? (
-              <Segment
-                label="Session"
-                items={v.years.map((y) => ({ key: String(y), label: String(y) }))}
-                value={String(v.year)}
-                onChange={(k) => v.setYear(Number(k))}
-                height={36}
-                className="bg-[#e2e8f0]"
-              />
-            ) : null}
-            <BigButton
-              primary
-              icon={Plus}
-              label="Add exam"
-              onPress={v.openAdd}
-              testID="exams-add"
-            />
-          </View>
+          {v.years.length > 1 ? <YearSwitch v={v} /> : null}
         </View>
 
         <View className="flex-1 flex-row gap-4 pb-4" style={{ paddingHorizontal: pad }}>
@@ -109,15 +88,13 @@ export function WideExams({ v }: { v: ExamsV }) {
                 ) : null}
               </View>
             ) : showList ? (
-              <ScrollView className="flex-1" contentContainerClassName="gap-3 pb-6">
+              <ScrollView className="flex-1" contentContainerClassName="gap-3 pb-24">
                 {v.gapText ? (
                   <View className="flex-row gap-2.5 rounded-[12px] border border-[#fee685] bg-[#fffbeb] px-3.5 py-2.5">
                     <Icon icon={AlertTriangle} size={18} rawColor="#bb4d00" />
                     <Text className="flex-1 text-sm leading-5 text-[#7b3306]">{v.gapText}</Text>
                   </View>
                 ) : null}
-
-                <YearStrip v={v} />
 
                 {/* Chips and class menu */}
                 <View className="z-10 flex-row flex-wrap items-center gap-2">
@@ -183,6 +160,8 @@ export function WideExams({ v }: { v: ExamsV }) {
               </ScrollView>
             ) : null}
 
+            {showList ? <AddFab onPress={v.openAdd} bottom={16} right={0} /> : null}
+
             {v.toast ? (
               <View pointerEvents="none" className="absolute inset-x-0 bottom-3 items-center">
                 <View className="w-[460px] max-w-full">
@@ -199,9 +178,24 @@ export function WideExams({ v }: { v: ExamsV }) {
               className="w-[390px] overflow-hidden rounded-[14px] border border-slate-200 bg-white"
             >
               <View className="gap-1.5 border-b border-slate-100 px-4 pb-3 pt-4">
-                <Text weight="bold" accessibilityRole="header" className="text-xl leading-[26px]">
-                  {v.detail.title}
-                </Text>
+                <View className="flex-row items-start gap-2">
+                  <Text
+                    weight="bold"
+                    accessibilityRole="header"
+                    className="flex-1 text-xl leading-[26px]"
+                  >
+                    {v.detail.title}
+                  </Text>
+                  <Pressable
+                    testID="exams-panel-close"
+                    accessibilityRole="button"
+                    accessibilityLabel="Close"
+                    onPress={v.closeExam}
+                    className="h-9 w-9 items-center justify-center rounded-[10px] hover:bg-slate-100 active:bg-slate-100"
+                  >
+                    <Icon icon={XIcon} size={18} rawColor={MUTED} />
+                  </Pressable>
+                </View>
                 <StageLine st={v.detail.st} ye={v.detail.e.is_year_end} />
               </View>
               <ScrollView className="flex-1">
@@ -308,64 +302,53 @@ export function WideExams({ v }: { v: ExamsV }) {
   );
 }
 
-/** The session at a glance: one bar per exam across Jan to Dec, a red line for today. */
-function YearStrip({ v }: { v: ExamsV }) {
-  const showToday = v.today.slice(0, 4) === String(v.year);
-  const todayL = yearPos(v.today, v.year);
+/** Session years: each shown in full; past four years it becomes a menu. */
+function YearSwitch({ v }: { v: ExamsV }) {
+  const pop = usePopover();
+  if (v.years.length <= 4) {
+    return (
+      <Segment
+        fit
+        label="Session"
+        items={v.years.map((y) => ({ key: String(y), label: String(y) }))}
+        value={String(v.year)}
+        onChange={(k) => v.setYear(Number(k))}
+        height={36}
+        className="bg-[#e2e8f0]"
+      />
+    );
+  }
   return (
-    <View
-      accessibilityLabel={`${v.year} at a glance`}
-      className="rounded-[14px] border border-slate-200 bg-white px-4 pb-3 pt-3.5"
-    >
-      <View className="relative">
-        {v.list.map((r) => {
-          const l = yearPos(r.e.start_date, v.year);
-          const end = yearPos(r.e.end_date, v.year);
-          const w = Math.max(1.2, end - l + 100 / 365);
-          return (
-            <Pressable
-              key={r.e.id}
-              accessibilityRole="button"
-              accessibilityLabel={`${r.title}, ${r.dates}, ${r.st.label}. Open`}
-              onPress={r.open}
-              className="h-[34px] justify-center"
-            >
-              <Text
-                weight="medium"
-                numberOfLines={1}
-                className="absolute top-0.5 text-xs leading-4 text-slate-700"
-                style={{ left: `${Math.min(l, 80)}%` }}
-              >
-                {r.title}
-              </Text>
-              <View
-                className="absolute bottom-1.5 h-2 rounded-full"
-                style={{
-                  left: `${l}%`,
-                  width: `${Math.min(w, 100 - l)}%`,
-                  backgroundColor: r.st.bar,
-                }}
-              />
-            </Pressable>
-          );
-        })}
-        {showToday ? (
-          <View
-            pointerEvents="none"
-            aria-hidden
-            className="absolute bottom-0 top-0 w-0.5 bg-[#e7000b]"
-            style={{ left: `${todayL}%` }}
+    <>
+      <Pressable
+        ref={pop.ref}
+        testID="exams-year"
+        accessibilityRole="button"
+        accessibilityLabel={`Session: ${v.year}. Change`}
+        accessibilityState={{ expanded: pop.isOpen }}
+        onPress={pop.toggle}
+        className="min-h-[42px] flex-row items-center gap-1.5 rounded-[12px] border border-slate-300 bg-white pl-3.5 pr-2.5 hover:bg-slate-50"
+      >
+        <Text className="text-sm text-slate-500">Session</Text>
+        <Text weight="semibold" tabular className="text-sm">
+          {v.year}
+        </Text>
+        <Icon icon={ChevronDown} size={16} rawColor={MUTED} />
+      </Pressable>
+      <PopoverCard pop={pop} width={180} align="right" label="Session" testID="exams-year-menu">
+        {v.years.map((y) => (
+          <PopOption
+            key={y}
+            label={String(y)}
+            on={y === v.year}
+            onPress={() => {
+              pop.close();
+              v.setYear(y);
+            }}
           />
-        ) : null}
-      </View>
-      <View className="mt-1.5 flex-row border-t border-slate-100 pt-1.5">
-        {MONTHS.map((m) => (
-          <Text key={m} className="flex-1 text-[11px] text-slate-500">
-            {m}
-          </Text>
         ))}
-      </View>
-    </View>
+      </PopoverCard>
+    </>
   );
 }
 

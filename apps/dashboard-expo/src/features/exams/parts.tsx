@@ -18,6 +18,7 @@ import {
   EyeOff,
   FileText,
   Pencil,
+  Plus,
   RefreshCw,
   Trash2,
   Upload,
@@ -133,6 +134,33 @@ export function SmallButton({
 }
 
 /** Dark or outlined 44–48px button (sheet and dialog footers, empty state). */
+/** Floating "Add exam" button, pinned to the bottom-right corner of the exams list. */
+export function AddFab({
+  onPress,
+  bottom = 16,
+  right = 16,
+}: {
+  onPress: () => void;
+  bottom?: number;
+  right?: number;
+}) {
+  return (
+    <Pressable
+      testID="exams-add"
+      accessibilityRole="button"
+      accessibilityLabel="Add an exam"
+      onPress={onPress}
+      className="absolute z-20 min-h-14 flex-row items-center gap-2 rounded-[16px] bg-slate-900 pl-[18px] pr-[22px] active:opacity-80"
+      style={{ bottom, right, boxShadow: '0 6px 16px rgba(15, 23, 42, 0.28)' }}
+    >
+      <Icon icon={Plus} size={20} rawColor="#ffffff" />
+      <Text weight="semibold" className="text-[15px] text-white">
+        Add exam
+      </Text>
+    </Pressable>
+  );
+}
+
 export function BigButton({
   label,
   onPress,

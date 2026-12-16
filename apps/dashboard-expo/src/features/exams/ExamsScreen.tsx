@@ -216,6 +216,8 @@ export interface ExamsV {
   canCopy: boolean;
   prevYear: number;
   openAdd: () => void;
+  /** Close the picked exam (the laptop panel). */
+  closeExam: () => void;
   openCopy: () => void;
   sel: ExamRowV | null;
   detail: DetailV | null;
@@ -549,7 +551,8 @@ export function ExamsScreen() {
 
   /* ------------------------------------------------------------ detail */
 
-  const selRow = rows.find((r) => r.e.id === selId) ?? (wide ? (rows[0] ?? null) : null);
+  // Nothing is open until an exam is picked, on every size.
+  const selRow = rows.find((r) => r.e.id === selId) ?? null;
   const cur = selRow?.e ?? null;
   const curIdx = cur ? yearList.findIndex((e) => e.id === cur.id) : -1;
   const curFiles = curIdx >= 0 ? (filesQs[curIdx]?.data ?? []) : [];
@@ -937,6 +940,10 @@ export function ExamsScreen() {
     canCopy: prevList.length > 0 && rows.length === 0,
     prevYear: year - 1,
     openAdd,
+    closeExam: () => {
+      setSelId(null);
+      setSheet(null);
+    },
     openCopy: () => setSheet('copy'),
     sel: selRow,
     detail,
