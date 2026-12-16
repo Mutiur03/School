@@ -56,7 +56,16 @@ export function WideExams({ v }: { v: ExamsV }) {
             </Text>
             <Text className="text-sm leading-5 text-slate-500">{v.sub}</Text>
           </View>
-          {v.years.length > 1 ? <YearSwitch v={v} /> : null}
+          <View className="flex-row items-center gap-2">
+            {v.years.length > 1 ? <YearSwitch v={v} /> : null}
+            <BigButton
+              primary
+              icon={Plus}
+              label="Add exam"
+              onPress={v.openAdd}
+              testID="exams-add"
+            />
+          </View>
         </View>
 
         <View className="flex-1 flex-row gap-4 pb-4" style={{ paddingHorizontal: pad }}>
@@ -89,7 +98,7 @@ export function WideExams({ v }: { v: ExamsV }) {
                 ) : null}
               </View>
             ) : showList ? (
-              <ScrollView className="flex-1" contentContainerClassName="gap-3 pb-24">
+              <ScrollView className="flex-1" contentContainerClassName="gap-3 pb-6">
                 {v.gapText ? (
                   <View className="flex-row gap-2.5 rounded-[12px] border border-[#fee685] bg-[#fffbeb] px-3.5 py-2.5">
                     <Icon icon={AlertTriangle} size={18} rawColor="#bb4d00" />
@@ -160,8 +169,6 @@ export function WideExams({ v }: { v: ExamsV }) {
                 )}
               </ScrollView>
             ) : null}
-
-            {showList ? <AddFab onPress={v.openAdd} bottom={16} right={0} /> : null}
 
             {v.toast ? (
               <View pointerEvents="none" className="absolute inset-x-0 bottom-3 items-center">
