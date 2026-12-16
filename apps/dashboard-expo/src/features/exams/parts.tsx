@@ -36,7 +36,10 @@ export const RED = '#c10007';
 export function StagePill({ st, small }: { st: StageView; small?: boolean }) {
   return (
     <View
-      className={cn('shrink-0 self-start rounded-full border', small ? 'px-2.5 py-0.5' : 'px-2.5 py-[3px]')}
+      className={cn(
+        'shrink-0 self-start rounded-full border',
+        small ? 'px-2.5 py-0.5' : 'px-2.5 py-[3px]',
+      )}
       style={{ borderColor: st.bd, backgroundColor: st.bg }}
     >
       <Text weight="semibold" className="text-xs" style={{ color: st.fg }}>
@@ -57,12 +60,27 @@ export function YearEndTag() {
 }
 
 /** 6px bar. */
-export function Bar({ ratio, fill, track = '#e2e8f0' }: { ratio: number; fill: string; track?: string }) {
+export function Bar({
+  ratio,
+  fill,
+  track = '#e2e8f0',
+}: {
+  ratio: number;
+  fill: string;
+  track?: string;
+}) {
   return (
-    <View aria-hidden className="h-1.5 overflow-hidden rounded-full" style={{ backgroundColor: track }}>
+    <View
+      aria-hidden
+      className="h-1.5 overflow-hidden rounded-full"
+      style={{ backgroundColor: track }}
+    >
       <View
         className="h-1.5"
-        style={{ width: `${Math.round(Math.max(0, Math.min(1, ratio)) * 100)}%`, backgroundColor: fill }}
+        style={{
+          width: `${Math.round(Math.max(0, Math.min(1, ratio)) * 100)}%`,
+          backgroundColor: fill,
+        }}
       />
     </View>
   );
@@ -147,14 +165,25 @@ export function BigButton({
       )}
     >
       {icon ? <Icon icon={icon} size={16} rawColor={primary ? '#ffffff' : INK} /> : null}
-      <Text weight="semibold" className={cn('text-[15px]', primary ? 'text-white' : 'text-slate-900')}>
+      <Text
+        weight="semibold"
+        className={cn('text-[15px]', primary ? 'text-white' : 'text-slate-900')}
+      >
         {label}
       </Text>
     </Pressable>
   );
 }
 
-function Section({ title, children, label }: { title?: string; label: string; children: ReactNode }) {
+function Section({
+  title,
+  children,
+  label,
+}: {
+  title?: string;
+  label: string;
+  children: ReactNode;
+}) {
   return (
     <View accessibilityLabel={label} className="gap-2">
       {title ? (
@@ -167,7 +196,10 @@ function Section({ title, children, label }: { title?: string; label: string; ch
   );
 }
 
-const RES_TONE: Record<ResultsCardV['tone'], { bd: string; bg: string; tile: string; fg: string; icon: LucideIcon }> = {
+const RES_TONE: Record<
+  ResultsCardV['tone'],
+  { bd: string; bg: string; tile: string; fg: string; icon: LucideIcon }
+> = {
   published: { bd: '#a4f4cf', bg: '#ecfdf5', tile: '#d0fae5', fg: '#007a55', icon: Check },
   marks: { bd: '#fee685', bg: '#fffbeb', tile: '#fef3c6', fg: '#bb4d00', icon: EyeOff },
   idle: { bd: '#e2e8f0', bg: '#f8fafc', tile: '#e2e8f0', fg: '#475569', icon: Clock },
@@ -180,9 +212,15 @@ export function ExamDetail({ d, flush }: { d: DetailV; flush?: boolean }) {
   return (
     <View className={cn('gap-3.5 pb-5 pt-3.5', !flush && 'px-4')}>
       {/* Dates */}
-      <View accessibilityLabel="Dates" className="overflow-hidden rounded-[12px] border border-slate-200">
+      <View
+        accessibilityLabel="Dates"
+        className="overflow-hidden rounded-[12px] border border-slate-200"
+      >
         {d.dates.map((x) => (
-          <View key={x.l} className="min-h-11 flex-row items-center gap-2.5 border-b border-slate-100 px-3">
+          <View
+            key={x.l}
+            className="min-h-11 flex-row items-center gap-2.5 border-b border-slate-100 px-3"
+          >
             <Text className="w-[120px] shrink-0 text-sm text-slate-500">{x.l}</Text>
             <Text weight="medium" tabular className="flex-1 text-right text-sm">
               {x.v}
@@ -234,7 +272,10 @@ export function ExamDetail({ d, flush }: { d: DetailV; flush?: boolean }) {
                 r.button.primary ? 'bg-slate-900' : 'border border-slate-300 bg-white',
               )}
             >
-              <Text weight="semibold" className={cn('text-sm', r.button.primary ? 'text-white' : 'text-slate-900')}>
+              <Text
+                weight="semibold"
+                className={cn('text-sm', r.button.primary ? 'text-white' : 'text-slate-900')}
+              >
                 {r.button.label}
               </Text>
             </Pressable>
@@ -283,7 +324,11 @@ export function ExamDetail({ d, flush }: { d: DetailV; flush?: boolean }) {
               {row.label}
             </Text>
             <View className="min-w-0 flex-1 gap-[5px]">
-              <Text tabular className="text-[13px] leading-4" style={{ color: row.done ? '#047857' : INK }}>
+              <Text
+                tabular
+                className="text-[13px] leading-4"
+                style={{ color: row.done ? '#047857' : INK }}
+              >
                 {row.text}
               </Text>
               <Bar ratio={row.ratio} fill={row.done ? '#10b981' : '#f59e0b'} />
@@ -325,8 +370,19 @@ export function ExamDetail({ d, flush }: { d: DetailV; flush?: boolean }) {
             <View className="flex-row gap-1.5">
               <SmallButton label="Open" icon={ExternalLink} grow onPress={d.openRoutine} />
               <SmallButton label="Save" icon={Download} grow onPress={d.saveRoutine} />
-              <SmallButton label="Replace" grow onPress={d.uploadRoutine} testID="exam-routine-replace" />
-              <SmallButton label="Remove routine" icon={Trash2} danger iconOnly onPress={d.removeRoutine} />
+              <SmallButton
+                label="Replace"
+                grow
+                onPress={d.uploadRoutine}
+                testID="exam-routine-replace"
+              />
+              <SmallButton
+                label="Remove routine"
+                icon={Trash2}
+                danger
+                iconOnly
+                onPress={d.removeRoutine}
+              />
             </View>
           ) : (
             <Pressable
@@ -391,7 +447,13 @@ function PdfRow({ r }: { r: PdfRowV }) {
           <Text weight="semibold" className="text-[15px] leading-5">
             {r.label}
           </Text>
-          <Text numberOfLines={1} className={cn('text-[13px] leading-[18px]', r.file ? 'text-slate-900' : 'text-slate-500')}>
+          <Text
+            numberOfLines={1}
+            className={cn(
+              'text-[13px] leading-[18px]',
+              r.file ? 'text-slate-900' : 'text-slate-500',
+            )}
+          >
             {r.uploading ? 'Uploading…' : r.file ? r.file.file_name : 'No PDF uploaded'}
           </Text>
         </View>
@@ -410,7 +472,12 @@ function PdfRow({ r }: { r: PdfRowV }) {
             />
           </View>
         ) : (
-          <SmallButton label="Upload" icon={Upload} onPress={r.upload} testID={`exam-result-file-${r.cls}`} />
+          <SmallButton
+            label="Upload"
+            icon={Upload}
+            onPress={r.upload}
+            testID={`exam-result-file-${r.cls}`}
+          />
         )}
       </View>
     </View>
@@ -421,8 +488,8 @@ export function PdfsBody({ rows, flush }: { rows: PdfRowV[]; flush?: boolean }) 
   return (
     <View className={cn('gap-2 pb-2 pt-1', !flush && 'px-4')}>
       <Text className="text-sm leading-5 text-slate-600">
-        Students of a class with a result PDF see the PDF, even before you publish. After you publish
-        they see their own results too.
+        Students of a class with a result PDF see the PDF, even before you publish. After you
+        publish they see their own results too.
       </Text>
       {rows.map((r) => (
         <PdfRow key={r.cls} r={r} />
@@ -447,7 +514,10 @@ export function CopyBody({ c, flush }: { c: CopyV; flush?: boolean }) {
             <View
               aria-hidden
               className="h-[22px] w-[22px] items-center justify-center rounded-[6px] border-2"
-              style={{ borderColor: r.on ? INK : '#94a3b8', backgroundColor: r.on ? INK : '#ffffff' }}
+              style={{
+                borderColor: r.on ? INK : '#94a3b8',
+                backgroundColor: r.on ? INK : '#ffffff',
+              }}
             >
               {r.on ? <Icon icon={Check} size={14} rawColor="#ffffff" /> : null}
             </View>
@@ -490,7 +560,17 @@ function Note({ text, tone }: { text: string; tone: 'blue' | 'amber' | 'red' }) 
   );
 }
 
-function Chip({ label, on, onPress, check }: { label: string; on: boolean; onPress: () => void; check?: boolean }) {
+function Chip({
+  label,
+  on,
+  onPress,
+  check,
+}: {
+  label: string;
+  on: boolean;
+  onPress: () => void;
+  check?: boolean;
+}) {
   return (
     <Pressable
       accessibilityRole="button"
@@ -502,7 +582,11 @@ function Chip({ label, on, onPress, check }: { label: string; on: boolean; onPre
       )}
     >
       {check && on ? <Icon icon={Check} size={14} rawColor="#ffffff" /> : null}
-      <Text weight="semibold" tabular className={cn('text-sm', on ? 'text-white' : 'text-slate-900')}>
+      <Text
+        weight="semibold"
+        tabular
+        className={cn('text-sm', on ? 'text-white' : 'text-slate-900')}
+      >
         {label}
       </Text>
     </Pressable>
@@ -543,7 +627,10 @@ export function FormBody({ f, wide }: { f: FormV; wide: boolean }) {
           <Text className="text-[13px] text-slate-500">{f.typeNote}</Text>
         </View>
         {f.noTypes ? (
-          <Note tone="amber" text="No exam types are set up for this school yet. Ask the platform admin to add them." />
+          <Note
+            tone="amber"
+            text="No exam types are set up for this school yet. Ask the platform admin to add them."
+          />
         ) : null}
         {f.typesLoading ? <ActivityIndicator size="small" color={INK} /> : null}
         <View className={cn('gap-1.5', wide && 'flex-row flex-wrap')}>
@@ -571,7 +658,9 @@ export function FormBody({ f, wide }: { f: FormV; wide: boolean }) {
                 <Text weight="semibold" className="text-[15px] leading-5">
                   {t.t.name}
                 </Text>
-                {t.note ? <Text className="text-[13px] leading-[17px] text-slate-500">{t.note}</Text> : null}
+                {t.note ? (
+                  <Text className="text-[13px] leading-[17px] text-slate-500">{t.note}</Text>
+                ) : null}
               </View>
               {t.t.is_year_end ? <YearEndTag /> : null}
             </Pressable>
@@ -585,7 +674,11 @@ export function FormBody({ f, wide }: { f: FormV; wide: boolean }) {
           <Text weight="semibold" className="flex-1 text-sm">
             Classes <Text className="text-[#c10007]">*</Text>
           </Text>
-          <Pressable accessibilityRole="button" onPress={f.toggleAll} className="min-h-9 justify-center px-2">
+          <Pressable
+            accessibilityRole="button"
+            onPress={f.toggleAll}
+            className="min-h-9 justify-center px-2"
+          >
             <Text weight="semibold" className="text-sm text-[#1d4ed8]">
               {f.allLabel}
             </Text>
@@ -609,13 +702,23 @@ export function FormBody({ f, wide }: { f: FormV; wide: boolean }) {
             </Text>
             <View className="flex-row items-center gap-2">
               <View className="flex-1">
-                <DateInput label={x.label} value={x.value} invalid={!!x.err} onChange={x.set} testID={`exam-${x.k}`} />
+                <DateInput
+                  label={x.label}
+                  value={x.value}
+                  invalid={!!x.err}
+                  onChange={x.set}
+                  testID={`exam-${x.k}`}
+                />
               </View>
               {!x.required && x.value ? (
                 <SmallButton label="Clear date" icon={XIcon} iconOnly onPress={() => x.set('')} />
               ) : null}
             </View>
-            {x.err ? <Err text={x.err} /> : x.hint ? <Text className="text-[13px] text-slate-500">{x.hint}</Text> : null}
+            {x.err ? (
+              <Err text={x.err} />
+            ) : x.hint ? (
+              <Text className="text-[13px] text-slate-500">{x.hint}</Text>
+            ) : null}
           </View>
         ))}
       </View>
@@ -629,10 +732,17 @@ export function ExamToast({ toast }: { toast: { text: string; bad: boolean } }) 
     <View
       accessibilityRole="alert"
       accessibilityLiveRegion="polite"
-      className={cn('flex-row items-center gap-2.5 rounded-[12px] px-3.5 py-3', toast.bad ? 'bg-[#c10007]' : 'bg-slate-900')}
+      className={cn(
+        'flex-row items-center gap-2.5 rounded-[12px] px-3.5 py-3',
+        toast.bad ? 'bg-[#c10007]' : 'bg-slate-900',
+      )}
       style={{ boxShadow: '0 10px 24px -8px rgba(15, 23, 42, 0.5)' }}
     >
-      <Icon icon={toast.bad ? AlertTriangle : Check} size={18} rawColor={toast.bad ? '#ffffff' : '#34d399'} />
+      <Icon
+        icon={toast.bad ? AlertTriangle : Check}
+        size={18}
+        rawColor={toast.bad ? '#ffffff' : '#34d399'}
+      />
       <Text className="flex-1 text-sm leading-5 text-white">{toast.text}</Text>
     </View>
   );
@@ -692,7 +802,9 @@ export function CenterDialog({
           </View>
           <ScrollView className="shrink">{children}</ScrollView>
           {footer ? (
-            <View className="flex-row justify-end gap-2 border-t border-slate-200 px-5 pb-4 pt-3">{footer}</View>
+            <View className="flex-row justify-end gap-2 border-t border-slate-200 px-5 pb-4 pt-3">
+              {footer}
+            </View>
           ) : null}
         </View>
       </View>
