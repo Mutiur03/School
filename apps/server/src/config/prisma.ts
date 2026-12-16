@@ -28,7 +28,10 @@ function createAdapter() {
 
   return new PrismaPg({
     connectionString: url.toString(),
-    max: connectionLimit ? Number(connectionLimit) : undefined,
+    max: connectionLimit ? Number(connectionLimit) : 20,
+    // pg closes idle connections after 10s by default; the next request then pays a fresh
+    // connect (hundreds of ms on Windows). Keep them for 5 min instead.
+    idleTimeoutMillis: 300_000,
     connectionTimeoutMillis: connectTimeout ? Number(connectTimeout) * 1000 : 5000,
   });
 }
@@ -182,6 +185,11 @@ const extendedPrisma = basePrisma.$extends({
     },
   },
 });
+
+// Open a few connections now so the first requests don't pay the connect cost.
+if (process.env.NODE_ENV !== 'test') {
+  void Promise.all(Array.from({ length: 3 }, () => basePrisma.$queryRaw`SELECT 1`)).catch(() => {});
+}
 
 export const prisma = extendedPrisma as unknown as PrismaClient;
 

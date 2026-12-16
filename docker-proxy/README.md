@@ -22,3 +22,13 @@ First run: Caddy requests new certificates (nginx's are not reused), so DNS must
 and port 80 must be open. Old volumes (`certs`, `vhost`, `html`, `acme`) can be removed later.
 
 Check: `curl -I https://<API_HOST>/api/health`.
+
+## Grafana on its own domain
+
+1. DNS: point a hostname (e.g. `grafanasms.mutiurrahman.com`) at the server (Cloudflare proxied is fine).
+2. `docker-proxy/.env`: `GRAFANA_HOST=grafanasms.mutiurrahman.com`, then `docker compose up -d` here.
+3. `apps/server/.env.lbp`: `GRAFANA_ROOT_URL=https://grafanasms.mutiurrahman.com` and a strong
+   `GRAFANA_ADMIN_PASSWORD` (Grafana is then on the internet; the default `admin` is not acceptable).
+
+Grafana joins `proxy-nw` (observability/docker-compose.yml) and Caddy proxies to `grafana:3000`.
+With `GRAFANA_HOST` empty nothing is exposed and the SSH tunnel still works.

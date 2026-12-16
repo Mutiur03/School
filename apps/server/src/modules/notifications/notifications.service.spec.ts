@@ -2,7 +2,14 @@ import { jest } from '@jest/globals';
 import type Redis from 'ioredis';
 import type { PrismaClient } from '@/generated/prisma/client.js';
 import { NOTIFICATIONS_CHANNEL } from './notifications.channel.js';
-import { NotificationsService } from './notifications.service.js';
+
+// ESM: mock before importing the service. rlsTransaction just hands the current fake db to the callback.
+let currentDb: unknown;
+jest.unstable_mockModule('@/config/prisma.js', () => ({
+  prisma: {},
+  rlsTransaction: (fn: (tx: unknown) => unknown) => fn(currentDb),
+}));
+const { NotificationsService } = await import('./notifications.service.js');
 
 const SCHOOL = 7;
 const admin = { id: 3, role: 'admin' };
@@ -22,6 +29,7 @@ function setup() {
       findUnique: jest.fn(async () => ({ status: 'ready' })),
     },
   };
+  currentDb = db;
   const redis = { publish: jest.fn(async () => 1) };
   const service = new NotificationsService(
     db as unknown as PrismaClient,

@@ -11,6 +11,9 @@ services:
     restart: unless-stopped
     ports:
       - '127.0.0.1:3030:3000'
+    networks:
+      - default
+      - proxy-nw # Caddy reaches it as grafana:3000 (docker-proxy/Caddyfile)
     # Grafana reads GF_SECURITY_ADMIN_PASSWORD only when it first creates its volume, so a later
     # change in .env would be ignored. Re-apply it on every start (retries until the DB is migrated).
     entrypoint: ['/bin/sh', '-c']
@@ -28,6 +31,8 @@ services:
       # Unset falls back to "admin" (the port is bound to 127.0.0.1 only): always set it in prod.
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
       GF_USERS_ALLOW_SIGN_UP: 'false'
+      # Behind Caddy on GRAFANA_HOST: correct links/redirects. Unset = Grafana's default (localhost).
+      GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-http://localhost:3030}
       GF_ANALYTICS_REPORTING_ENABLED: 'false'
     volumes:
       - grafana_data:/var/lib/grafana

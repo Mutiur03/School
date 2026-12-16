@@ -403,13 +403,27 @@ export class SmsSettingsService {
   }
 
   /** Live from the provider for self-hosted schools, tracked counter otherwise. */
+  /** Live provider balances, kept briefly: the call is an external HTTP request (seconds). */
+  private static balanceCache = new Map<
+    number,
+    { at: number; value: { estimatedSms: number | null; message?: string; selfHosted: boolean } }
+  >();
+
   static async getBalance() {
     const settings = await this.getSettings();
+    const selfHosted = isSelfHosted(settings);
+    const hit = selfHosted ? this.balanceCache.get(settings.school_id) : undefined;
+    if (hit && Date.now() - hit.at < 60_000) return hit.value;
+
     const result = await SMSService.getBalanceForSettings(settings);
-    return {
+    const value = {
       estimatedSms: result.data?.estimatedSms ?? null,
       message: result.message,
-      selfHosted: isSelfHosted(settings),
+      selfHosted,
     };
+    // ponytail: per-process 60s cache; use Redis if the API runs on several instances.
+    if (selfHosted && result.success)
+      this.balanceCache.set(settings.school_id, { at: Date.now(), value });
+    return value;
   }
 }

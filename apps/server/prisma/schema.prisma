@@ -535,6 +535,7 @@ model student_enrollments {
   @@index([group])
   @@index([status])
   @@index([school_id])
+  @@index([school_id, year])
 }
 
 model attendence {
@@ -554,6 +555,7 @@ model attendence {
   @@index([status])
   @@index([send_msg])
   @@index([school_id])
+  @@index([school_id, date, status])
 }
 
 model exam_types {
@@ -892,6 +894,7 @@ model holidays {
   school      School   @relation(fields: [school_id], references: [id], onDelete: Cascade)
 
   @@index([school_id])
+  @@index([school_id, start_date, end_date])
 }
 
 model teachers {
@@ -917,6 +920,7 @@ model teachers {
   @@index([created_at])
   @@index([designation])
   @@index([school_id])
+  @@index([school_id, available])
 }
 
 model staffs {
@@ -1073,6 +1077,7 @@ model gallery {
   school        School      @relation(fields: [school_id], references: [id], onDelete: Cascade)
 
   @@index([school_id])
+  @@index([school_id, status])
 }
 
 model notices {
@@ -1101,6 +1106,7 @@ model notices {
   school       School    @relation(fields: [school_id], references: [id], onDelete: Cascade)
 
   @@index([school_id])
+  @@index([school_id, created_at])
 }
 
 model admission {
