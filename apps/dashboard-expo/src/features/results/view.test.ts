@@ -3,7 +3,6 @@ import { describe, it } from 'node:test';
 import type { ClassResultsLine, ClassResultsStudent } from '@/lib/api';
 import {
   gradeSpread,
-  markCell,
   mostFailed,
   nothingEntered,
   ordinal,
@@ -11,7 +10,15 @@ import {
   resultCounts,
   resultRow,
   rowLine,
+  notTakingNote,
   shortColumn,
+  subjectCell,
+  subjectMarkRows,
+  subjectRanks,
+  subjectRowEnd,
+  subjectStats,
+  takenSubjects,
+  bySubject,
   shownStudents,
   studentNote,
   subjectHighest,
@@ -151,11 +158,88 @@ describe('results view', () => {
   });
 
   it('marks table cells', () => {
-    assert.deepEqual(markCell(list[2]!, 2), { text: '20', tone: 'fail' });
-    assert.deepEqual(markCell(list[3]!, 2), { text: '—', tone: 'missing' });
-    assert.deepEqual(markCell(list[0]!, 9), { text: '·', tone: 'none' });
+    const fail = subjectCell(list[2]!, 2);
+    assert.equal(fail.mark, '20');
+    assert.equal(fail.grade, 'F');
+    assert.equal(fail.bg, '#fef2f2');
+    assert.equal(fail.bold, true);
+    assert.equal(subjectCell(list[3]!, 2).mark, '—');
+    assert.equal(subjectCell(list[3]!, 2).grade, 'Not in');
+    assert.equal(subjectCell(list[0]!, 9).mark, '·');
+    assert.equal(subjectCell(list[0]!, 9, true).bg, '#eff6ff');
+    assert.equal(subjectCell(list[0]!, 1).bg, null);
+    assert.equal(subjectCell(list[0]!, 1, true).bold, true);
     const fourth = stu({ subjects: [line(5, 20, 'F', { fourth: true })] });
-    assert.equal(markCell(fourth, 5).tone, 'ok');
+    assert.equal(subjectCell(fourth, 5).grade, 'F · 4th');
+    assert.equal(subjectCell(fourth, 5).bg, null);
+    assert.deepEqual([subjectRowEnd(list[0]!).total, subjectRowEnd(list[0]!).grade], ['180', 'A+']);
+    assert.deepEqual(
+      [subjectRowEnd(list[3]!).total, subjectRowEnd(list[3]!).grade, subjectRowEnd(list[3]!).gpa],
+      ['60 so far', '1 missing', '—'],
+    );
+  });
+
+  it('marks by subject: taken subjects, stats and ranks', () => {
+    const subjects = [
+      { id: 1, name: 'S1', full: 100, continuous: false },
+      { id: 2, name: 'S2', full: 100, continuous: false },
+      { id: 9, name: 'S9', full: 100, continuous: false },
+    ];
+    assert.deepEqual(
+      takenSubjects(subjects, list).map((x) => x.id),
+      [1, 2],
+    );
+    const withFourth = [
+      ...list,
+      stu({ enrollmentId: 5, roll: 5, subjects: [line(1, 30, 'F', { fourth: true })] }),
+    ];
+    assert.deepEqual(subjectStats(withFourth, 2), {
+      avg: 63,
+      highest: 90,
+      fails: 1,
+      missing: 1,
+      notTaking: 1,
+    });
+    assert.equal(subjectStats(withFourth, 1).fails, 0);
+    assert.equal(subjectStats([], 1).avg, null);
+    assert.deepEqual(
+      bySubject(list, 2).map((s) => s.roll),
+      [1, 2, 3, 4],
+    );
+    assert.deepEqual(
+      bySubject(list, 1).map((s) => s.roll),
+      [1, 3, 2, 4],
+    );
+    const tie = [...list, stu({ enrollmentId: 6, roll: 6, subjects: [line(1, 90, 'A+')] })];
+    const r = subjectRanks(tie, 1);
+    assert.equal(r.get(1), 1);
+    assert.equal(r.get(6), 1);
+    assert.equal(r.get(3), 3);
+    assert.equal(subjectRanks(list, 2).has(4), false);
+  });
+
+  it('phone by-subject rows', () => {
+    const sub = { id: 2, name: 'S2', full: 100, continuous: false };
+    const notTaker = stu({ enrollmentId: 7, roll: 7, subjects: [line(1, 50, 'B')] });
+    const byRoll = subjectMarkRows([...list, notTaker], list, sub, 'roll');
+    assert.deepEqual(
+      byRoll.map((x) => x.lead),
+      ['1', '2', '3', '4'],
+    );
+    assert.equal(byRoll[2]!.bar, '#fb2c36');
+    assert.equal(byRoll[3]!.badge, 'Not entered');
+    assert.equal(byRoll[3]!.ratio, 0);
+    assert.equal(byRoll[0]!.ratio, 0.9);
+    // A search leaves Tanvir alone; his rank still counts the class.
+    const merit = subjectMarkRows([list[2]!], list, sub, 'merit');
+    assert.equal(merit[0]!.lead, '3rd');
+    assert.deepEqual(
+      subjectMarkRows(list, list, sub, 'merit').map((x) => x.lead),
+      ['1st', '2nd', '3rd', '—'],
+    );
+    assert.equal(notTakingNote(0, 'S2'), '');
+    assert.equal(notTakingNote(1, 'ICT'), '1 student doesn’t take ICT, so they aren’t listed.');
+    assert.equal(notTakingNote(3, 'ICT'), '3 students don’t take ICT, so they aren’t listed.');
   });
 
   it('short column heads', () => {

@@ -57,6 +57,7 @@ import {
   resultExamRow,
   resultRow,
   shownStudents,
+  takenSubjects,
   statusView,
   studentMeta,
   studentNote,
@@ -157,6 +158,9 @@ export interface ResultsV {
   rows: ResultRowView[];
   /** The students behind `rows` (the marks-by-subject table). */
   shown: ClassResultsStudent[];
+  /** The class (or group) before chips and search: subject averages and ranks. */
+  students: ClassResultsStudent[];
+  /** The subjects the class (or group) takes. */
   subjects: ClassResultsSubject[];
   glance: GlanceView;
 
@@ -658,7 +662,8 @@ export function ClassResultsScreen() {
     setSort,
     rows,
     shown,
-    subjects: resultsQ.data?.subjects ?? [],
+    students,
+    subjects: takenSubjects(resultsQ.data?.subjects ?? [], students),
     glance: {
       sub: `${exam?.exam_name ?? ''} · ${complete} of ${counts.all} with every mark`,
       spread: gradeSpread(students),
