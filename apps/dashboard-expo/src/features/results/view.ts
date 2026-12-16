@@ -7,7 +7,13 @@
  * Grades, GPA, failed / missing subjects and places come from the server
  * (GET /api/marksheets/classes/:class/results); nothing here grades a mark.
  */
-import type { ClassResultsLine, ClassResultsStudent, Exam, SessionMarksheet } from '@/lib/api';
+import type {
+  ClassResultsLine,
+  ClassResultsStudent,
+  ClassResultsSubject,
+  Exam,
+  SessionMarksheet,
+} from '@/lib/api';
 import { sessionMarkHeads } from '@/lib/api';
 import { GROUPS } from './filters';
 import { plural, shortClass, shortDate } from '@/features/marks/view';
@@ -484,24 +490,204 @@ export function shortColumn(name: string): string {
   return paper ? `${short} ${paper[2]}` : short;
 }
 
-export type CellTone = 'ok' | 'fail' | 'missing' | 'none';
-export const CELL: Record<CellTone, { bg: string; fg: string }> = {
-  ok: { bg: '#ffffff', fg: INK },
-  fail: { bg: '#fef2f2', fg: RED },
-  missing: { bg: '#fffbeb', fg: AMBER },
-  none: { bg: '#ffffff', fg: '#cbd5e1' },
+const lineOf = (s: ClassResultsStudent, subjectId: number) =>
+  s.subjects.find((l) => l.id === subjectId);
+/** An F that fails the student (a 4th subject's F doesn't). */
+const failsIn = (l: ClassResultsLine) => l.lg === 'F' && !l.fourth;
+
+/** The subjects someone in the list takes, in the class's order: a group's own subjects. */
+export function takenSubjects(
+  subjects: readonly ClassResultsSubject[],
+  students: readonly ClassResultsStudent[],
+): ClassResultsSubject[] {
+  const ids = new Set(students.flatMap((s) => s.subjects.map((l) => l.id)));
+  return subjects.filter((x) => ids.has(x.id));
+}
+
+export interface SubjectStats {
+  /** Rounded; null when no mark is in. */
+  avg: number | null;
+  highest: number | null;
+  /** F grades that fail the student. */
+  fails: number;
+  missing: number;
+  /** Students who don't take the subject. */
+  notTaking: number;
+}
+
+/** One subject across the class: average, highest, F grades, not entered. */
+export function subjectStats(
+  students: readonly ClassResultsStudent[],
+  subjectId: number,
+): SubjectStats {
+  const got: number[] = [];
+  let fails = 0;
+  let missing = 0;
+  let notTaking = 0;
+  for (const s of students) {
+    const l = lineOf(s, subjectId);
+    if (!l) notTaking++;
+    else if (l.mark === null) missing++;
+    else {
+      got.push(l.mark);
+      if (failsIn(l)) fails++;
+    }
+  }
+  return {
+    avg: got.length ? Math.round(got.reduce((a, b) => a + b, 0) / got.length) : null,
+    highest: got.length ? Math.max(...got) : null,
+    fails,
+    missing,
+    notTaking,
+  };
+}
+
+/** Sort key: the mark, then not entered, then not taken. */
+const subjectKey = (s: ClassResultsStudent, subjectId: number) => {
+  const l = lineOf(s, subjectId);
+  return !l ? -2 : l.mark === null ? -1 : l.mark;
 };
 
-/** One cell of the marks-by-subject table: the mark, "—" not entered, "·" not taken. */
-export function markCell(
+/** Highest mark first (not entered, then not taken, last; ties by roll). */
+export const bySubject = (students: readonly ClassResultsStudent[], subjectId: number) =>
+  [...students].sort(
+    (a, b) => subjectKey(b, subjectId) - subjectKey(a, subjectId) || a.roll - b.roll,
+  );
+
+/** Each entered mark's rank in the subject (equal marks share a rank), by enrollment id. */
+export function subjectRanks(
+  students: readonly ClassResultsStudent[],
+  subjectId: number,
+): Map<number, number> {
+  const ranks = new Map<number, number>();
+  let rank = 0;
+  let prev: number | null = null;
+  bySubject(students, subjectId).forEach((s, i) => {
+    const mark = lineOf(s, subjectId)?.mark;
+    if (mark === null || mark === undefined) return;
+    if (mark !== prev) {
+      rank = i + 1;
+      prev = mark;
+    }
+    ranks.set(s.enrollmentId, rank);
+  });
+  return ranks;
+}
+
+export const SORTED_BG = '#eff6ff';
+const NOT_TAKEN = '#cbd5e1';
+
+export interface SubjectCellView {
+  /** The mark, "—" not entered, "·" not taken. */
+  mark: string;
+  /** "A+", "A · 4th", "Not in", or empty. */
+  grade: string;
+  fg: string;
+  gradeFg: string;
+  bold: boolean;
+  bg: string | null;
+}
+
+/** One cell of the marks-by-subject table; `sorted` is the column the class is ranked by. */
+export function subjectCell(
   s: ClassResultsStudent,
   subjectId: number,
-): { text: string; tone: CellTone } {
-  const l = s.subjects.find((x) => x.id === subjectId);
-  if (!l) return { text: '·', tone: 'none' };
-  if (l.mark === null) return { text: '—', tone: 'missing' };
-  return { text: String(l.mark), tone: l.lg === 'F' && !l.fourth ? 'fail' : 'ok' };
+  sorted = false,
+): SubjectCellView {
+  const tint = sorted ? SORTED_BG : null;
+  const l = lineOf(s, subjectId);
+  if (!l) return { mark: '·', grade: '', fg: NOT_TAKEN, gradeFg: NOT_TAKEN, bold: false, bg: tint };
+  if (l.mark === null)
+    return {
+      mark: '—',
+      grade: 'Not in',
+      fg: AMBER,
+      gradeFg: AMBER,
+      bold: true,
+      bg: MISSING_TINT.bg,
+    };
+  const f = failsIn(l);
+  return {
+    mark: String(l.mark),
+    grade: l.lg ? `${l.lg}${l.fourth ? ' · 4th' : ''}` : '',
+    fg: f ? RED : INK,
+    gradeFg: f ? RED : l.lg ? gradeTint(l.lg).fg : MUTED,
+    bold: f || sorted,
+    bg: f ? '#fef2f2' : tint,
+  };
 }
+
+/** The table's Total and GPA columns: "512" / "430 so far", "4.83" over "A+" / "2 missing". */
+export function subjectRowEnd(s: ClassResultsStudent) {
+  const missing = s.state === 'missing';
+  return {
+    total: missing ? `${s.total} so far` : String(s.total),
+    gpa: gpaText(s.gpa),
+    gpaFg: s.gpa === null ? FAINT : s.state === 'failed' ? RED : INK,
+    grade: missing ? `${s.missing.length} missing` : (s.grade ?? ''),
+    gradeFg: missing ? AMBER : s.grade ? gradeTint(s.grade).fg : MUTED,
+  };
+}
+
+export interface SubjectMarkRow {
+  id: number;
+  roll: number;
+  name: string;
+  /** The roll, or the rank in the subject when sorted by marks. */
+  lead: string;
+  mark: string;
+  fg: string;
+  badge: string;
+  tint: Tint;
+  /** The mark against the full marks, 0 to 1. */
+  ratio: number;
+  bar: string;
+  track: string;
+  label: string;
+}
+
+/**
+ * The phone's "By subject" list: the shown students who take the subject, by roll or by marks.
+ * Ranks count the whole class (`ranked`), not just the students a search leaves.
+ */
+export function subjectMarkRows(
+  shown: readonly ClassResultsStudent[],
+  ranked: readonly ClassResultsStudent[],
+  subject: ClassResultsSubject,
+  sort: ResultSort,
+): SubjectMarkRow[] {
+  const takers = shown.filter((s) => lineOf(s, subject.id));
+  const list = sort === 'merit' ? bySubject(takers, subject.id) : takers;
+  const ranks = sort === 'merit' ? subjectRanks(ranked, subject.id) : null;
+  return list.map((s) => {
+    const l = lineOf(s, subject.id)!;
+    const miss = l.mark === null;
+    const f = failsIn(l);
+    const rank = ranks?.get(s.enrollmentId);
+    return {
+      id: s.enrollmentId,
+      roll: s.roll,
+      name: s.name,
+      lead: ranks ? (rank ? ordinal(rank) : '—') : String(s.roll),
+      mark: miss ? '—' : String(l.mark),
+      fg: miss ? AMBER : f ? RED : INK,
+      badge: miss ? 'Not entered' : l.lg ? `${l.lg}${l.fourth ? ' · 4th' : ''}` : '—',
+      tint: miss ? MISSING_TINT : gradeTint(l.lg),
+      ratio: miss || !subject.full ? 0 : Math.min(1, l.mark! / subject.full),
+      bar: f ? '#fb2c36' : INK,
+      track: miss ? '#fef3c6' : '#f1f5f9',
+      label: `${s.name}, roll ${s.roll}. ${subject.name} ${
+        miss ? 'not entered' : `${l.mark} out of ${subject.full}${l.lg ? `, ${l.lg}` : ''}`
+      }. Open result`,
+    };
+  });
+}
+
+/** "3 students don’t take Higher Mathematics, so they aren’t listed." */
+export const notTakingNote = (n: number, subject: string) =>
+  n > 0
+    ? `${n} ${n > 1 ? 'students don’t' : 'student doesn’t'} take ${subject}, so they aren’t listed.`
+    : '';
 
 /* ------------------------------------------------------------- at a glance */
 

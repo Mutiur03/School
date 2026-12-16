@@ -28,7 +28,15 @@ import {
   StudentWait,
   SubjectLines,
 } from './parts';
-import { INK, LINE_FG, type ResultChip } from './view';
+import {
+  INK,
+  LINE_FG,
+  notTakingNote,
+  type ResultChip,
+  shortColumn,
+  subjectMarkRows,
+  subjectStats,
+} from './view';
 
 type Sheet = 'exam' | 'class' | 'downloads' | null;
 
@@ -39,6 +47,8 @@ const BADGE = {
 
 export function PhoneResults({ v }: { v: ResultsV }) {
   const [sheet, setSheet] = useState<Sheet>(null);
+  const [tab, setTab] = useState<'summary' | 'subjects'>('summary');
+  const [subjectId, setSubjectId] = useState<number | null>(null);
 
   // "Pick an exam" in a message opens the exam sheet.
   useEffect(() => {
@@ -49,6 +59,10 @@ export function PhoneResults({ v }: { v: ResultsV }) {
   const st = v.phoneStatus;
   const q = v.search.trim();
   const merit = v.sort === 'merit';
+  const bySub = tab === 'subjects' && v.subjects.length > 0;
+  // The picked subject, or the first one the class (or group) takes.
+  const subject = v.subjects.find((x) => x.id === subjectId) ?? v.subjects[0] ?? null;
+  const sortLabel = merit ? (bySub ? 'By marks' : 'By merit') : 'By roll';
 
   return (
     <View className="flex-1 bg-white">
@@ -168,18 +182,32 @@ export function PhoneResults({ v }: { v: ResultsV }) {
             </View>
           ) : null}
 
+          <View className="mx-3 mt-2.5">
+            <Segment
+              label="Show"
+              items={TABS}
+              value={tab}
+              onChange={setTab}
+              height={40}
+              className="gap-0.5 bg-slate-200 p-[3px]"
+            />
+          </View>
+          {bySub && subject ? (
+            <SubjectHead v={v} subjectId={subject.id} onPick={setSubjectId} />
+          ) : null}
+
           <View className="flex-row items-center gap-2 px-3 pb-1 pt-3">
             <MarksSearch value={v.search} onChange={v.setSearch} filled height={44} />
             <Pressable
               testID="results-sort"
               accessibilityRole="button"
-              accessibilityLabel={`Sort: ${merit ? 'By merit' : 'By roll'}. Change`}
+              accessibilityLabel={`Sort: ${sortLabel}. Change`}
               onPress={() => v.setSort(merit ? 'roll' : 'merit')}
               className="min-h-11 flex-row items-center gap-1.5 rounded-[12px] border border-slate-300 bg-white px-3 active:bg-slate-50"
             >
               <Icon icon={ArrowDownWideNarrow} size={18} rawColor={INK} />
               <Text weight="semibold" className="text-sm">
-                {merit ? 'By merit' : 'By roll'}
+                {sortLabel}
               </Text>
             </Pressable>
           </View>
@@ -199,50 +227,54 @@ export function PhoneResults({ v }: { v: ResultsV }) {
             ))}
           </ScrollView>
 
-          <View accessibilityRole="list" className="px-3">
-            {v.rows.map((r) => (
-              <Pressable
-                key={r.id}
-                testID={`results-row-${r.roll}`}
-                accessibilityRole="button"
-                accessibilityLabel={`${r.name}, roll ${r.roll}. GPA ${r.gpa}. Open result`}
-                onPress={() => v.openStudent(r.id)}
-                className="min-h-[68px] flex-row items-center gap-2.5 border-b border-slate-100 px-0.5 py-2 active:bg-slate-50"
-              >
-                <Text
-                  weight="semibold"
-                  tabular
-                  className="text-center text-sm text-slate-500"
-                  style={{ width: merit ? 40 : 28 }}
+          {bySub && subject ? (
+            <SubjectList v={v} subjectId={subject.id} merit={merit} />
+          ) : (
+            <View accessibilityRole="list" className="px-3">
+              {v.rows.map((r) => (
+                <Pressable
+                  key={r.id}
+                  testID={`results-row-${r.roll}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${r.name}, roll ${r.roll}. GPA ${r.gpa}. Open result`}
+                  onPress={() => v.openStudent(r.id)}
+                  className="min-h-[68px] flex-row items-center gap-2.5 border-b border-slate-100 px-0.5 py-2 active:bg-slate-50"
                 >
-                  {r.lead}
-                </Text>
-                <View className="min-w-0 flex-1 gap-px">
-                  <Text weight="semibold" numberOfLines={1} className="text-[15px] leading-5">
-                    {r.name}
-                  </Text>
                   <Text
-                    numberOfLines={1}
-                    className="text-[13px] leading-[18px]"
-                    style={{ color: LINE_FG[r.lineTone] }}
-                  >
-                    {r.line}
-                  </Text>
-                </View>
-                <View className="items-end gap-[3px]">
-                  <Text
-                    weight="bold"
+                    weight="semibold"
                     tabular
-                    className="text-base leading-5"
-                    style={{ color: r.gpaFg }}
+                    className="text-center text-sm text-slate-500"
+                    style={{ width: merit ? 40 : 28 }}
                   >
-                    {r.gpa}
+                    {r.lead}
                   </Text>
-                  <GradeBadge text={r.badge} tint={r.tint} />
-                </View>
-              </Pressable>
-            ))}
-          </View>
+                  <View className="min-w-0 flex-1 gap-px">
+                    <Text weight="semibold" numberOfLines={1} className="text-[15px] leading-5">
+                      {r.name}
+                    </Text>
+                    <Text
+                      numberOfLines={1}
+                      className="text-[13px] leading-[18px]"
+                      style={{ color: LINE_FG[r.lineTone] }}
+                    >
+                      {r.line}
+                    </Text>
+                  </View>
+                  <View className="items-end gap-[3px]">
+                    <Text
+                      weight="bold"
+                      tabular
+                      className="text-base leading-5"
+                      style={{ color: r.gpaFg }}
+                    >
+                      {r.gpa}
+                    </Text>
+                    <GradeBadge text={r.badge} tint={r.tint} />
+                  </View>
+                </Pressable>
+              ))}
+            </View>
+          )}
           {v.rows.length === 0 ? (
             <View className="items-center gap-1.5 px-6 py-10">
               <Text weight="semibold" className="text-center text-base">
@@ -279,6 +311,150 @@ export function PhoneResults({ v }: { v: ResultsV }) {
       <DownloadsSheet v={v} open={sheet === 'downloads'} onClose={() => setSheet(null)} />
       <StudentSheet v={v} />
     </View>
+  );
+}
+
+const TABS = [
+  { key: 'summary', label: 'Summary' },
+  { key: 'subjects', label: 'By subject' },
+] as const;
+
+/** By subject: the subject chips, then the subject's average, highest, F grades, not entered. */
+function SubjectHead({
+  v,
+  subjectId,
+  onPick,
+}: {
+  v: ResultsV;
+  subjectId: number;
+  onPick: (id: number) => void;
+}) {
+  const sub = v.subjects.find((x) => x.id === subjectId)!;
+  const st = subjectStats(v.students, sub.id);
+  const stats = [
+    { v: st.avg === null ? '—' : String(st.avg), l: 'Average', fg: INK },
+    { v: st.highest === null ? '—' : String(st.highest), l: 'Highest', fg: '#047857' },
+    { v: String(st.fails), l: 'F grades', fg: st.fails ? '#c10007' : '#94a3b8' },
+    ...(st.missing ? [{ v: String(st.missing), l: 'Not entered', fg: '#973c00' }] : []),
+  ];
+  return (
+    <>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        className="flex-grow-0"
+        contentContainerClassName="gap-1.5 px-3 pt-2.5"
+        accessibilityLabel="Subject"
+      >
+        {v.subjects.map((x) => {
+          const on = x.id === sub.id;
+          return (
+            <Pressable
+              key={x.id}
+              testID={`results-subject-${x.id}`}
+              accessibilityRole="button"
+              accessibilityLabel={x.name}
+              accessibilityState={{ selected: on }}
+              onPress={() => onPick(x.id)}
+              className={cn(
+                'min-h-10 shrink-0 items-center justify-center rounded-[12px] border px-3.5',
+                on ? 'border-slate-900 bg-slate-900' : 'border-slate-300 bg-white',
+              )}
+            >
+              <Text
+                weight="semibold"
+                className={cn('text-sm', on ? 'text-white' : 'text-slate-900')}
+              >
+                {shortColumn(x.name)}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+      <View
+        accessibilityLabel={sub.name}
+        className="mx-3 mt-2.5 overflow-hidden rounded-[12px] border border-slate-200 bg-white"
+      >
+        <View className="gap-px px-3 pb-2 pt-2.5">
+          <Text weight="semibold" className="text-base leading-[21px]">
+            {sub.name}
+          </Text>
+          <Text className="text-[13px] leading-[18px] text-slate-500">Out of {sub.full}</Text>
+        </View>
+        <View className="flex-row border-t border-slate-100">
+          {stats.map((x) => (
+            <View key={x.l} className="min-w-0 flex-1 border-r border-slate-100 px-2.5 py-2">
+              <Text
+                weight="semibold"
+                tabular
+                className="text-[17px] leading-[22px]"
+                style={{ color: x.fg }}
+              >
+                {x.v}
+              </Text>
+              <Text numberOfLines={1} className="text-xs leading-4 text-slate-500">
+                {x.l}
+              </Text>
+            </View>
+          ))}
+        </View>
+      </View>
+    </>
+  );
+}
+
+/** By subject: each student's mark in the subject, with a bar against the full marks. */
+function SubjectList({ v, subjectId, merit }: { v: ResultsV; subjectId: number; merit: boolean }) {
+  const sub = v.subjects.find((x) => x.id === subjectId)!;
+  const rows = subjectMarkRows(v.shown, v.students, sub, merit ? 'merit' : 'roll');
+  const note = notTakingNote(subjectStats(v.students, sub.id).notTaking, sub.name);
+  return (
+    <>
+      <View accessibilityRole="list" accessibilityLabel={`${sub.name} marks`} className="px-3">
+        {rows.map((r) => (
+          <Pressable
+            key={r.id}
+            testID={`results-subject-row-${r.roll}`}
+            accessibilityRole="button"
+            accessibilityLabel={r.label}
+            onPress={() => v.openStudent(r.id)}
+            className="min-h-16 flex-row items-center gap-2.5 border-b border-slate-100 px-0.5 py-2 active:bg-slate-50"
+          >
+            <Text
+              weight="semibold"
+              tabular
+              className="text-center text-sm text-slate-500"
+              style={{ width: merit ? 40 : 28 }}
+            >
+              {r.lead}
+            </Text>
+            <View className="min-w-0 flex-1 gap-1.5">
+              <Text weight="semibold" numberOfLines={1} className="text-[15px] leading-5">
+                {r.name}
+              </Text>
+              <View
+                className="h-1.5 overflow-hidden rounded-full"
+                style={{ backgroundColor: r.track }}
+              >
+                <View
+                  className="h-1.5 rounded-full"
+                  style={{ width: `${Math.round(r.ratio * 100)}%`, backgroundColor: r.bar }}
+                />
+              </View>
+            </View>
+            <View className="w-16 items-end gap-[3px]">
+              <Text weight="bold" tabular className="text-base leading-5" style={{ color: r.fg }}>
+                {r.mark}
+              </Text>
+              <GradeBadge text={r.badge} tint={r.tint} />
+            </View>
+          </Pressable>
+        ))}
+      </View>
+      {note ? (
+        <Text className="px-3.5 pt-3 text-[13px] leading-[18px] text-slate-500">{note}</Text>
+      ) : null}
+    </>
   );
 }
 

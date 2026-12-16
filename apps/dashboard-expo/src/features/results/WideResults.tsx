@@ -5,11 +5,20 @@
  * table. Wide laptops add a panel on the right with the class at a glance (or the student that is
  * open); tablets show a student in a dialog.
  */
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, useWindowDimensions, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  Pressable,
+  ScrollView as RNScrollView,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { AnimatedModal } from '@/components/ui/AnimatedModal';
 import { Icon } from '@/components/ui/Icon';
 import {
+  ArrowDown,
   Check,
   ChevronDown,
   ChevronRight,
@@ -41,16 +50,20 @@ import {
 } from './parts';
 import { GroupChips } from './PhoneResults';
 import {
-  CELL,
+  bySubject,
   gradeTint,
   INK,
-  markCell,
   MUTED,
   ordinal,
   RED,
   type ResultFilter,
   type ResultRowView,
   shortColumn,
+  SORTED_BG,
+  subjectCell,
+  subjectRanks,
+  subjectRowEnd,
+  subjectStats,
 } from './view';
 
 const BADGE = {
@@ -78,6 +91,9 @@ export function WideResults({ v }: { v: ResultsV }) {
   const pad = width >= 1300 ? 24 : width >= 1024 ? 20 : 16;
   const narrow = width < 1000;
   const [view, setView] = useState<'summary' | 'subjects'>('summary');
+  /** Marks by subject: the subject the class is ranked by (its id), or the usual order. */
+  const [subSortId, setSubSort] = useState<number | null>(null);
+  const subSort = view === 'subjects' ? (v.subjects.find((x) => x.id === subSortId) ?? null) : null;
   const examPop = usePopover();
   const classPop = usePopover();
   const dlPop = usePopover();
@@ -238,11 +254,34 @@ export function WideResults({ v }: { v: ResultsV }) {
                 <Segment
                   label="Sort"
                   items={SORTS}
-                  value={v.sort}
-                  onChange={v.setSort}
+                  value={subSort ? null : v.sort}
+                  onChange={(k) => {
+                    setSubSort(null);
+                    v.setSort(k);
+                  }}
                   height={38}
                   className="w-[200px] gap-0.5 bg-slate-200 p-[3px]"
                 />
+                {subSort ? (
+                  <View className="min-h-[38px] shrink flex-row items-center gap-1.5 rounded-[12px] bg-[#eff6ff] pl-3 pr-1">
+                    <Text
+                      weight="semibold"
+                      numberOfLines={1}
+                      className="shrink text-sm text-[#1d4ed8]"
+                    >
+                      {subSort.name}, highest first
+                    </Text>
+                    <Pressable
+                      testID="results-subject-sort-clear"
+                      accessibilityRole="button"
+                      accessibilityLabel={`Stop ranking by ${subSort.name}`}
+                      onPress={() => setSubSort(null)}
+                      className="h-8 w-8 items-center justify-center rounded-[8px] hover:bg-[#dbeafe]"
+                    >
+                      <Icon icon={XIcon} size={16} rawColor="#1d4ed8" />
+                    </Pressable>
+                  </View>
+                ) : null}
                 <View className="flex-1" />
                 <Segment
                   label="View"
@@ -260,13 +299,35 @@ export function WideResults({ v }: { v: ResultsV }) {
                 ) : view === 'summary' ? (
                   <SummaryTable v={v} panel={panel} narrow={narrow} />
                 ) : (
-                  <SubjectsTable v={v} />
+                  <SubjectsTable
+                    v={v}
+                    panel={panel}
+                    sortId={subSort?.id ?? null}
+                    onSort={(id) => setSubSort((cur) => (cur === id ? null : id))}
+                  />
                 )}
               </View>
               {view === 'subjects' && v.rows.length ? (
-                <Text className="text-[13px] leading-[18px] text-slate-500">
-                  Red is an F · — not entered yet · · not taken by this group
-                </Text>
+                <View className="flex-row flex-wrap gap-x-4 gap-y-1">
+                  <Text className="text-[13px] leading-[18px] text-slate-500">
+                    <Text weight="semibold" className="text-[13px] text-[#c10007]">
+                      Red
+                    </Text>{' '}
+                    is an F
+                  </Text>
+                  <Text className="text-[13px] leading-[18px] text-slate-500">
+                    <Text weight="semibold" className="text-[13px] text-[#973c00]">
+                      —
+                    </Text>{' '}
+                    not entered yet
+                  </Text>
+                  <Text className="text-[13px] leading-[18px] text-slate-500">
+                    · not taken by this group
+                  </Text>
+                  <Text className="text-[13px] leading-[18px] text-slate-500">
+                    Click a subject to rank the class by it
+                  </Text>
+                </View>
               ) : null}
             </>
           )}
@@ -573,96 +634,306 @@ function SummaryTable({ v, panel, narrow }: { v: ResultsV; panel: boolean; narro
 }
 
 const ROW_H = 48;
+const HEAD_H = 52;
+const FOOT_H = 34;
+const LEAD_W = 52;
+const NAME_W = 170;
+const SUB_W = 76;
+const TOTAL_W = 100;
+const GPA_W = 76;
 
-function SubjectsTable({ v }: { v: ResultsV }) {
+/**
+ * Marks by subject: every subject's mark and grade with Total and GPA, the class average,
+ * highest and F grades pinned at the bottom. Roll and name stay put while the subjects scroll
+ * across; the header and the footer follow the rows. Clicking a subject ranks the class by it.
+ */
+function SubjectsTable({
+  v,
+  panel,
+  sortId,
+  onSort,
+}: {
+  v: ResultsV;
+  panel: boolean;
+  sortId: number | null;
+  onSort: (id: number) => void;
+}) {
+  const head = useRef<RNScrollView>(null);
+  const body = useRef<RNScrollView>(null);
+  const foot = useRef<RNScrollView>(null);
+  const x = useRef(0);
+  /** Any of the three scrolled across: move the other two (a programmatic move echoes back). */
+  const follow =
+    (from: 'head' | 'body' | 'foot') => (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const nx = e.nativeEvent.contentOffset.x;
+      if (Math.abs(nx - x.current) < 1) return;
+      x.current = nx;
+      for (const [k, r] of [
+        ['head', head],
+        ['body', body],
+        ['foot', foot],
+      ] as const)
+        if (k !== from) r.current?.scrollTo({ x: nx, animated: false });
+    };
+
+  const list = sortId === null ? v.shown : bySubject(v.shown, sortId);
+  const ranks = sortId === null ? null : subjectRanks(v.students, sortId);
+  const stats = v.subjects.map((sub) => ({ sub, ...subjectStats(v.students, sub.id) }));
+  const openId = panel ? v.student?.id : undefined;
+  const rightW = v.subjects.length * SUB_W + TOTAL_W + GPA_W;
+  const footBg = (id: number) => (id === sortId ? '#e6efff' : '#f8fafc');
+  const foots = [
+    {
+      label: 'Class average',
+      cell: (c: (typeof stats)[number]) => ({
+        text: c.avg === null ? '—' : String(c.avg),
+        fg: INK,
+        bold: false,
+      }),
+    },
+    {
+      label: 'Highest',
+      cell: (c: (typeof stats)[number]) => ({
+        text: c.highest === null ? '—' : String(c.highest),
+        fg: '#047857',
+        bold: false,
+      }),
+    },
+    {
+      label: 'F grades',
+      cell: (c: (typeof stats)[number]) => ({
+        text: String(c.fails),
+        fg: c.fails ? RED : '#94a3b8',
+        bold: c.fails > 0,
+      }),
+    },
+  ];
+  const scrollProps = {
+    horizontal: true,
+    scrollEventThrottle: 16,
+    showsHorizontalScrollIndicator: false,
+  } as const;
+
   return (
-    <ScrollView>
-      <View className="flex-row">
-        {/* Roll and name stay put while the subjects scroll across. */}
-        <View className="border-r border-slate-200">
-          <View
-            className="flex-row items-center border-b border-slate-200 bg-slate-50"
-            style={{ height: 40 }}
-          >
-            <Th className="w-14 items-end">Roll</Th>
-            <Th className="w-[170px]">Student</Th>
+    <View className="flex-1">
+      {/* Header */}
+      <View className="flex-row border-b border-slate-200 bg-slate-50" style={{ height: HEAD_H }}>
+        <View className="flex-row items-end border-r border-slate-200">
+          <Th className="items-end" style={{ width: LEAD_W }}>
+            {sortId === null ? 'Roll' : 'Rank'}
+          </Th>
+          <Th style={{ width: NAME_W }}>Student</Th>
+        </View>
+        <RNScrollView ref={head} {...scrollProps} onScroll={follow('head')} style={{ flex: 1 }}>
+          <View className="flex-row items-stretch" style={{ width: rightW }}>
+            {v.subjects.map((sub) => {
+              const on = sub.id === sortId;
+              return (
+                <View
+                  key={sub.id}
+                  className="px-1.5 py-1"
+                  style={{ width: SUB_W, backgroundColor: on ? SORTED_BG : undefined }}
+                >
+                  <Pressable
+                    testID={`results-subject-head-${sub.id}`}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: on }}
+                    accessibilityLabel={
+                      on
+                        ? `${sub.name}, ranked highest first. Press to go back to roll order`
+                        : `Rank the class by ${sub.name}`
+                    }
+                    onPress={() => onSort(sub.id)}
+                    className="flex-1 items-end justify-end gap-px rounded-[8px] px-1 py-0.5 hover:bg-[#eef2f6]"
+                  >
+                    <View className="flex-row items-center gap-0.5">
+                      {on ? <Icon icon={ArrowDown} size={12} rawColor="#1d4ed8" /> : null}
+                      <Text
+                        weight="bold"
+                        numberOfLines={1}
+                        className={cn(
+                          'text-xs uppercase leading-4 tracking-[0.04em]',
+                          on ? 'text-[#1d4ed8]' : 'text-slate-500',
+                        )}
+                      >
+                        {shortColumn(sub.name)}
+                      </Text>
+                    </View>
+                    <Text
+                      tabular
+                      numberOfLines={1}
+                      className="text-[11px] leading-[14px] text-slate-500"
+                    >
+                      out of {sub.full}
+                    </Text>
+                  </Pressable>
+                </View>
+              );
+            })}
+            <Th className="items-end justify-end" style={{ width: TOTAL_W }}>
+              Total
+            </Th>
+            <Th className="items-end justify-end" style={{ width: GPA_W }}>
+              GPA
+            </Th>
           </View>
-          {v.shown.map((s) => (
-            <Pressable
-              key={s.enrollmentId}
-              accessibilityRole="button"
-              accessibilityLabel={`${s.name}, roll ${s.roll}. Open marksheet`}
-              onPress={() => v.openStudent(s.enrollmentId)}
-              className="flex-row items-center border-b border-slate-100 hover:bg-slate-50"
-              style={{ height: ROW_H }}
-            >
-              <Cell className="w-14 items-end">
-                <Text weight="semibold" tabular className="text-sm text-slate-500">
-                  {s.roll}
-                </Text>
-              </Cell>
-              <Cell className="w-[170px]">
-                <Text weight="semibold" numberOfLines={1} className="text-sm">
-                  {s.name}
-                </Text>
-              </Cell>
-            </Pressable>
+        </RNScrollView>
+      </View>
+
+      {/* Rows */}
+      <ScrollView className="flex-1">
+        <View className="flex-row">
+          <View className="border-r border-slate-200 bg-white">
+            {list.map((s) => {
+              const rank = ranks?.get(s.enrollmentId);
+              const on = s.enrollmentId === openId;
+              return (
+                <Pressable
+                  key={s.enrollmentId}
+                  testID={`results-subject-row-${s.roll}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${s.name}, roll ${s.roll}. Open marksheet`}
+                  accessibilityState={{ selected: on }}
+                  onPress={() => v.openStudent(s.enrollmentId)}
+                  className={cn(
+                    'flex-row items-center border-b border-slate-100',
+                    on ? 'bg-[#eff6ff]' : 'hover:bg-slate-50',
+                  )}
+                  style={{ height: ROW_H }}
+                >
+                  <Cell className="items-end" style={{ width: LEAD_W }}>
+                    <Text weight="semibold" tabular className="text-sm text-slate-500">
+                      {ranks ? (rank ? ordinal(rank) : '—') : String(s.roll)}
+                    </Text>
+                  </Cell>
+                  <Cell style={{ width: NAME_W }}>
+                    <Text weight="semibold" numberOfLines={1} className="text-sm">
+                      {s.name}
+                    </Text>
+                  </Cell>
+                </Pressable>
+              );
+            })}
+          </View>
+          <RNScrollView ref={body} {...scrollProps} onScroll={follow('body')} style={{ flex: 1 }}>
+            <View style={{ width: rightW }}>
+              {list.map((s) => {
+                const end = subjectRowEnd(s);
+                const on = s.enrollmentId === openId;
+                return (
+                  <Pressable
+                    key={s.enrollmentId}
+                    accessibilityElementsHidden
+                    importantForAccessibility="no-hide-descendants"
+                    onPress={() => v.openStudent(s.enrollmentId)}
+                    className={cn(
+                      'flex-row items-center border-b border-slate-100',
+                      on ? 'bg-[#eff6ff]' : 'hover:bg-slate-50',
+                    )}
+                    style={{ height: ROW_H }}
+                  >
+                    {v.subjects.map((sub) => {
+                      const c = subjectCell(s, sub.id, sub.id === sortId);
+                      return (
+                        <View
+                          key={sub.id}
+                          className="h-full items-end justify-center px-2.5"
+                          style={{ width: SUB_W, backgroundColor: c.bg ?? undefined }}
+                        >
+                          <Text
+                            weight={c.bold ? 'bold' : 'medium'}
+                            tabular
+                            className="text-sm leading-[18px]"
+                            style={{ color: c.fg }}
+                          >
+                            {c.mark}
+                          </Text>
+                          {c.grade ? (
+                            <Text
+                              weight="semibold"
+                              numberOfLines={1}
+                              className="text-[11px] leading-[14px]"
+                              style={{ color: c.gradeFg }}
+                            >
+                              {c.grade}
+                            </Text>
+                          ) : null}
+                        </View>
+                      );
+                    })}
+                    <View className="items-end px-3" style={{ width: TOTAL_W }}>
+                      <Text tabular numberOfLines={1} className="text-sm text-slate-600">
+                        {end.total}
+                      </Text>
+                    </View>
+                    <View className="items-end px-2.5" style={{ width: GPA_W }}>
+                      <Text
+                        weight="bold"
+                        tabular
+                        className="text-sm leading-[18px]"
+                        style={{ color: end.gpaFg }}
+                      >
+                        {end.gpa}
+                      </Text>
+                      {end.grade ? (
+                        <Text
+                          weight="semibold"
+                          numberOfLines={1}
+                          className="text-[11px] leading-[14px]"
+                          style={{ color: end.gradeFg }}
+                        >
+                          {end.grade}
+                        </Text>
+                      ) : null}
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </RNScrollView>
+        </View>
+      </ScrollView>
+
+      {/* Class average, highest and F grades stay at the bottom. */}
+      <View className="flex-row border-t border-slate-200 bg-slate-50">
+        <View className="border-r border-slate-200" style={{ width: LEAD_W + NAME_W }}>
+          {foots.map((f) => (
+            <View key={f.label} className="justify-center px-2.5" style={{ height: FOOT_H }}>
+              <Text weight="semibold" className="text-[13px] leading-[18px] text-slate-600">
+                {f.label}
+              </Text>
+            </View>
           ))}
         </View>
-        <ScrollView horizontal className="flex-1">
-          <View>
-            <View
-              className="flex-row items-center border-b border-slate-200 bg-slate-50"
-              style={{ height: 40 }}
-            >
-              {v.subjects.map((sub) => (
-                <Th key={sub.id} className="w-16 items-end">
-                  {shortColumn(sub.name)}
-                </Th>
-              ))}
-              <Th className="w-16 items-end">GPA</Th>
-            </View>
-            {v.shown.map((s) => (
-              <View
-                key={s.enrollmentId}
-                className="flex-row items-center border-b border-slate-100"
-                style={{ height: ROW_H }}
-              >
-                {v.subjects.map((sub) => {
-                  const c = markCell(s, sub.id);
+        <RNScrollView ref={foot} {...scrollProps} onScroll={follow('foot')} style={{ flex: 1 }}>
+          <View style={{ width: rightW }}>
+            {foots.map((f) => (
+              <View key={f.label} className="flex-row" style={{ height: FOOT_H }}>
+                {stats.map((c) => {
+                  const cell = f.cell(c);
                   return (
                     <View
-                      key={sub.id}
-                      className="h-full w-16 items-end justify-center px-3"
-                      style={{ backgroundColor: CELL[c.tone].bg }}
+                      key={c.sub.id}
+                      className="items-end justify-center px-2.5"
+                      style={{ width: SUB_W, backgroundColor: footBg(c.sub.id) }}
                     >
                       <Text
-                        weight={c.tone === 'fail' ? 'bold' : 'medium'}
+                        weight={cell.bold ? 'bold' : 'semibold'}
                         tabular
-                        className="text-sm"
-                        style={{ color: CELL[c.tone].fg }}
+                        className="text-[13px] leading-[18px]"
+                        style={{ color: cell.fg }}
                       >
-                        {c.text}
+                        {cell.text}
                       </Text>
                     </View>
                   );
                 })}
-                <View className="w-16 items-end px-3">
-                  <Text
-                    weight="bold"
-                    tabular
-                    className="text-sm"
-                    style={{ color: s.gpa === null ? '#94a3b8' : s.state === 'failed' ? RED : INK }}
-                  >
-                    {s.gpa === null ? '—' : s.gpa.toFixed(2)}
-                  </Text>
-                </View>
               </View>
             ))}
           </View>
-        </ScrollView>
+        </RNScrollView>
       </View>
-    </ScrollView>
+    </View>
   );
 }
 

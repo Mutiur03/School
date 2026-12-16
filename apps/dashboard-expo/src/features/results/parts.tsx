@@ -93,7 +93,8 @@ export function Segment<K extends string>({
   label,
 }: {
   items: readonly { key: K; label: string }[];
-  value: K;
+  /** null: none on (the marks table ranked by a subject). */
+  value: K | null;
   onChange: (k: K) => void;
   height?: number;
   className?: string;
