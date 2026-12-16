@@ -34,11 +34,16 @@ export function initSentry() {
     // Prisma 7 generated ESM (`internal/class.js`) dies under import-in-the-middle.
     registerEsmLoaderHooks: false,
     integrations: [
-      Sentry.httpIntegration(),
+      // Prometheus scrapes this every 30s; no span, so no Tempo/Sentry noise.
+      Sentry.httpIntegration({
+        ignoreIncomingRequests: (url) => url.startsWith('/api/metrics'),
+      }),
       Sentry.prismaIntegration(),
       Sentry.consoleLoggingIntegration({ levels: ['log', 'warn', 'error'] }),
     ],
-    tracesSampleRate: process.env.NODE_ENV === 'production' ? 0.2 : 1,
+    // Record every span so Tempo gets all requests; Sentry still only receives its 20% share below.
+    tracesSampleRate: 1,
+    beforeSendTransaction: (event) => (!production || Math.random() < 0.2 ? event : null),
     initialScope: {
       tags: { app: 'server' },
     },

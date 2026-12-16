@@ -29,20 +29,34 @@ const sameSecret = (a: string, b: string) =>
  * 2. `req.ip`, which Express/Nest derives from X-Forwarded-For using TRUST_PROXY hops.
  * Raw client-sent headers are never trusted without the secret.
  */
-export const clientInfoOf = (
+export const clientIpOf = (
   req: Request,
-  locator: IpLocator,
   edgeSecret: string | undefined = env.EDGE_SECRET,
-): ClientInfo => {
-  const ua = header(req, 'user-agent')?.slice(0, 255) ?? null;
+): string | null => {
   const edgeIp = header(req, 'x-client-ip');
   const given = header(req, 'x-edge-secret');
   const trustedEdgeIp =
     edgeSecret && given && edgeIp && sameSecret(given, edgeSecret) ? edgeIp : undefined;
   const raw = trustedEdgeIp ?? (req as { ip?: string }).ip ?? req.socket?.remoteAddress;
-  const ip = raw && isIP(raw.replace(/^::ffff:/, '')) ? raw.replace(/^::ffff:/, '') : null;
+  return raw && isIP(raw.replace(/^::ffff:/, '')) ? raw.replace(/^::ffff:/, '') : null;
+};
 
-  const p = ua ? new UAParser(ua).getResult() : null;
+// User agents repeat heavily, so parse each distinct one once (per-request logging calls this).
+const UA_CACHE_MAX = 500;
+const uaCache = new Map<string, ReturnType<UAParser['getResult']>>();
+const parseUa = (ua: string) => {
+  let r = uaCache.get(ua);
+  if (!r) {
+    r = new UAParser(ua).getResult();
+    if (uaCache.size >= UA_CACHE_MAX) uaCache.clear();
+    uaCache.set(ua, r);
+  }
+  return r;
+};
+
+export const deviceOf = (req: Request): ClientInfo['device'] => {
+  const ua = header(req, 'user-agent')?.slice(0, 255) ?? null;
+  const p = ua ? parseUa(ua) : null;
   const name = header(req, 'x-device-name')?.slice(0, 100);
   // Native apps have no browser user agent, and Chromium can refine it: both describe the device
   // themselves (display only).
@@ -59,13 +73,21 @@ export const clientInfoOf = (
   }
   if (!device.type && (appType === 'mobile' || appType === 'tablet')) device.type = appType;
   if (name) device.name = name;
+  return Object.keys(device).length ? device : null;
+};
 
+export const clientInfoOf = (
+  req: Request,
+  locator: IpLocator,
+  edgeSecret: string | undefined = env.EDGE_SECRET,
+): ClientInfo => {
+  const ip = clientIpOf(req, edgeSecret);
   const id = header(req, 'x-device-id');
   return {
-    userAgent: ua,
+    userAgent: header(req, 'user-agent')?.slice(0, 255) ?? null,
     ip,
     location: ip ? locator.locate(ip) : null,
-    device: Object.keys(device).length ? device : null,
+    device: deviceOf(req),
     deviceId: id && /^[A-Za-z0-9_-]{16,64}$/.test(id) ? id : null,
   };
 };

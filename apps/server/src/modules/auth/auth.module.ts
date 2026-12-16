@@ -6,12 +6,12 @@ import { PlatformAuthController } from './platform-auth.controller.js';
 import { PlatformAuthService } from './platform-auth.service.js';
 import { AuthSessionsPurgeService } from './auth-sessions-purge.service.js';
 import { LoginAlertService } from './login-alert.service.js';
-import { IP_LOCATOR, createIpLocator } from './ip-locator.js';
+import { IP_LOCATOR, sharedIpLocator } from './ip-locator.js';
 
 @Module({
   controllers: [AuthController, PlatformAuthController],
   providers: [
-    { provide: IP_LOCATOR, useFactory: createIpLocator },
+    { provide: IP_LOCATOR, useFactory: sharedIpLocator },
     AuthService,
     AuthSessionsPurgeService,
     LoginAlertService,
