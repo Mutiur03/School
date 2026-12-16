@@ -1,3 +1,7 @@
+# Grafana + Loki + Tempo + Prometheus + Alloy (profile `observability`, see observability/README.md).
+include:
+  - observability/docker-compose.yml
+
 services:
   school_backend:
     build:
@@ -11,10 +15,6 @@ services:
       - ./uploads:/app/apps/server/uploads
       - ./logs:/app/apps/server/logs
     environment:
-      - VIRTUAL_HOST=${VIRTUAL_HOST}
-      - VIRTUAL_PORT=${PORT:-3001}
-      - LETSENCRYPT_HOST=${VIRTUAL_HOST}
-      - LETSENCRYPT_EMAIL=${ADMIN_EMAIL}
       # Same .env as a host run (localhost); only the host-dependent values change inside Docker.
       - DATABASE_URL=postgresql://${APP_DB_ROLE:-school_app}:${APP_DB_PASSWORD:-postgres}@postgres_school:5432/${POSTGRES_DB}?options=-c%20timezone%3DAsia%2FDhaka
       - DIRECT_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres_school:5432/${POSTGRES_DB}?options=-c%20timezone%3DAsia%2FDhaka
@@ -45,6 +45,7 @@ services:
       - ./logs:/app/apps/server/logs
     environment:
       # Same host-dependent values as school_backend (see there).
+      - OTEL_SERVICE_NAME=school-worker
       - DATABASE_URL=postgresql://${APP_DB_ROLE:-school_app}:${APP_DB_PASSWORD:-postgres}@postgres_school:5432/${POSTGRES_DB}?options=-c%20timezone%3DAsia%2FDhaka
       - DIRECT_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres_school:5432/${POSTGRES_DB}?options=-c%20timezone%3DAsia%2FDhaka
       - REDIS_HOST=school_redis

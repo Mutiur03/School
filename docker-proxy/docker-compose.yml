@@ -1,40 +1,20 @@
 services:
-  nginx-proxy:
-    profiles: ['docker-proxy']
-    image: nginxproxy/nginx-proxy:alpine
-    container_name: nginx-proxy
+  caddy:
+    image: caddy:2-alpine
+    container_name: caddy
     restart: always
     ports:
       - '80:80'
       - '443:443'
-    volumes:
-      - /var/run/docker.sock:/tmp/docker.sock:ro
-      - certs:/etc/nginx/certs:ro
-      - vhost:/etc/nginx/vhost.d
-      - html:/usr/share/nginx/html
-      - ./nginx/custom.conf:/etc/nginx/conf.d/custom.conf:ro
-
-    networks:
-      - proxy-nw
-    labels:
-      - 'com.github.jrcs.letsencrypt_nginx_proxy_companion.nginx_proxy'
-
-  acme-companion:
-    profiles: ['docker-proxy']
-    image: nginxproxy/acme-companion
-    container_name: nginx-proxy-acme
-    restart: always
-    depends_on:
-      - nginx-proxy
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-      - certs:/etc/nginx/certs:rw
-      - vhost:/etc/nginx/vhost.d:rw
-      - html:/usr/share/nginx/html:rw
-      - acme:/etc/acme.sh
+      - '443:443/udp'
     environment:
-      - DEFAULT_EMAIL=${DEFAULT_EMAIL}
-      - NGINX_PROXY_CONTAINER=${NGINX_PROXY_CONTAINER:-nginx-proxy}
+      - ACME_EMAIL=${ACME_EMAIL:?set ACME_EMAIL in docker-proxy/.env}
+      - API_HOST=${API_HOST:?set API_HOST in docker-proxy/.env}
+      - API_UPSTREAM=${API_UPSTREAM:-school_backend:3001}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
     networks:
       - proxy-nw
 
@@ -43,7 +23,5 @@ networks:
     name: proxy-nw
 
 volumes:
-  certs:
-  vhost:
-  html:
-  acme:
+  caddy_data:
+  caddy_config:

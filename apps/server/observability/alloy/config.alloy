@@ -1,0 +1,32 @@
+// Tail the server's winston JSON log and push it to Loki. Only `app` and `level` become labels
+// (low cardinality); every other field (status, url, school_id, trace_id, body...) is read at
+// query time with `| json`.
+local.file_match "access" {
+  path_targets = [{ "__path__" = "/logs/access-*.log", "app" = "school-server" }]
+}
+
+loki.source.file "access" {
+  targets    = local.file_match.access.targets
+  forward_to = [loki.process.access.receiver]
+}
+
+loki.process "access" {
+  stage.json {
+    expressions = { level = "level", ts = "timestamp" }
+  }
+  stage.timestamp {
+    source   = "ts"
+    format   = "2006-01-02 15:04:05"
+    location = "Asia/Dhaka"
+  }
+  stage.labels {
+    values = { level = "" }
+  }
+  forward_to = [loki.write.default.receiver]
+}
+
+loki.write "default" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

@@ -1,0 +1,96 @@
+# Observability stack, pulled into ../docker-compose.yml with `include:`. Everything sits behind the
+# `observability` profile so a plain `docker compose up` (dev) stays light; prod deploy enables it
+# (.github/workflows/deploy-server.yml). Run from apps/server:
+#   pnpm obs:up        # dev (API on the host)
+#   Grafana: http://localhost:3030 (127.0.0.1 only; SSH tunnel on a server)
+
+services:
+  grafana:
+    profiles: [observability]
+    image: grafana/grafana:11.5.2
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:3030:3000'
+    # Grafana reads GF_SECURITY_ADMIN_PASSWORD only when it first creates its volume, so a later
+    # change in .env would be ignored. Re-apply it on every start (retries until the DB is migrated).
+    entrypoint: ['/bin/sh', '-c']
+    command:
+      - |
+        /run.sh &
+        pid=$$!
+        trap 'kill $$pid' TERM INT
+        for i in $$(seq 1 60); do
+          grafana cli admin reset-admin-password "$$GF_SECURITY_ADMIN_PASSWORD" >/dev/null 2>&1 && break
+          sleep 2
+        done
+        wait $$pid
+    environment:
+      # Unset falls back to "admin" (the port is bound to 127.0.0.1 only): always set it in prod.
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+      GF_ANALYTICS_REPORTING_ENABLED: 'false'
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on: [prometheus, loki, tempo]
+
+  prometheus:
+    profiles: [observability]
+    image: prom/prometheus:v3.2.1
+    restart: unless-stopped
+    # Prometheus has no env interpolation: render the scrape target and the bearer token at start.
+    entrypoint: ['/bin/sh', '-c']
+    command:
+      - |
+        sed "s|__METRICS_TARGET__|$$METRICS_TARGET|" /etc/prometheus/prometheus.tmpl.yml > /tmp/prometheus.yml
+        printf '%s' "$$METRICS_TOKEN" > /tmp/metrics_token
+        exec /bin/prometheus --config.file=/tmp/prometheus.yml --storage.tsdb.path=/prometheus --storage.tsdb.retention.time=30d
+    environment:
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+      # Prod: the backend container. Dev (API on the host): METRICS_TARGET=host.docker.internal:3001.
+      METRICS_TARGET: ${METRICS_TARGET:-school_backend:${PORT:-3001}}
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.tmpl.yml:ro
+      - prometheus_data:/prometheus
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+
+  loki:
+    profiles: [observability]
+    image: grafana/loki:3.4.2
+    restart: unless-stopped
+    command: ['-config.file=/etc/loki/loki.yml']
+    volumes:
+      - ./loki/loki.yml:/etc/loki/loki.yml:ro
+      - loki_data:/loki
+
+  tempo:
+    profiles: [observability]
+    image: grafana/tempo:2.7.1
+    restart: unless-stopped
+    command: ['-config.file=/etc/tempo/tempo.yml']
+    user: '0:0' # named volume is root-owned
+    ports:
+      - '127.0.0.1:4318:4318' # OTLP/HTTP for an API run on the host (OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318)
+    volumes:
+      - ./tempo/tempo.yml:/etc/tempo/tempo.yml:ro
+      - tempo_data:/var/tempo
+
+  alloy:
+    profiles: [observability]
+    image: grafana/alloy:v1.7.1
+    restart: unless-stopped
+    command: ['run', '--storage.path=/var/lib/alloy/data', '/etc/alloy/config.alloy']
+    volumes:
+      - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - ../logs:/logs:ro # winston access-*.log written by the server (and worker)
+      - alloy_data:/var/lib/alloy/data
+    depends_on: [loki]
+
+volumes:
+  grafana_data:
+  prometheus_data:
+  loki_data:
+  tempo_data:
+  alloy_data:

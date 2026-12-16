@@ -2,7 +2,7 @@ import type { NodeTrustProxy } from '@nestjs/platform-node';
 import { env } from '@/config/env.js';
 
 /**
- * Behind nginx-proxy / load balancer in production, required for rate-limit IP keys. A number is
+ * Behind the Caddy proxy (docker-proxy/) / load balancer in production, required for rate-limit IP keys. A number is
  * a hop count (the node adapter has none of its own): trust the N nearest hops from the socket,
  * so a client-sent X-Forwarded-For cannot spoof `req.ip`.
  */

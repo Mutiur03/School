@@ -58,10 +58,13 @@ const envSchema = z.object({
 
   SENTRY_DSN: z.string().url().optional(),
 
+  /** Bearer token Prometheus presents to `GET /api/metrics`. Unset = endpoint returns 401. */
+  METRICS_TOKEN: z.string().min(16).optional(),
+
   PRISMA_LOG_QUERIES: z.enum(['true', 'false']).optional(),
   PRISMA_SLOW_QUERY_MS: z.string().optional(),
 
-  /** Trusted proxy hops: "1" behind nginx only, "2" behind Cloudflare + nginx. Must equal the real hop count or req.ip is wrong/spoofable. "true"/"false" also accepted. */
+  /** Trusted proxy hops: "1" behind the proxy only, "2" behind Cloudflare + the proxy. Must equal the real hop count or req.ip is wrong/spoofable. "true"/"false" also accepted. */
   TRUST_PROXY: z.string().optional(),
 
   /**
