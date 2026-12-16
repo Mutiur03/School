@@ -16,6 +16,7 @@ import { ListSheet, SheetButton } from '@/features/students/list/ListSheet';
 import { cn } from '@/lib/utils';
 import type { ExamRowV, ExamsV } from './ExamsScreen';
 import {
+  AddFab,
   Bar,
   BigButton,
   CopyBody,
@@ -31,6 +32,8 @@ import {
 } from './parts';
 
 export function PhoneExams({ v }: { v: ExamsV }) {
+  const insets = useSafeAreaInsets();
+  const fab = !v.loading && !v.message;
   const close = () => v.setSheet(null);
   const empty = !v.loading && v.message && !v.message.button;
   return (
@@ -38,18 +41,6 @@ export function PhoneExams({ v }: { v: ExamsV }) {
       <View className="gap-2.5 px-3 pb-2 pt-2.5">
         <View className="flex-row items-center gap-3">
           <Text className="flex-1 text-[13px] leading-[18px] text-slate-500">{v.sub}</Text>
-          <Pressable
-            testID="exams-add"
-            accessibilityRole="button"
-            accessibilityLabel="Add an exam"
-            onPress={v.openAdd}
-            className="min-h-10 flex-row items-center gap-1.5 rounded-[10px] bg-slate-900 px-3.5 active:opacity-80"
-          >
-            <Icon icon={Plus} size={16} rawColor="#ffffff" />
-            <Text weight="semibold" className="text-sm text-white">
-              Add
-            </Text>
-          </Pressable>
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
           <YearChips years={v.years} year={v.year} onPick={v.setYear} />
@@ -77,7 +68,7 @@ export function PhoneExams({ v }: { v: ExamsV }) {
           ) : null}
         </View>
       ) : (
-        <ScrollView className="flex-1" contentContainerClassName="pb-6">
+        <ScrollView className="flex-1" contentContainerClassName="pb-24">
           {v.gapText ? (
             <View className="mx-3 mb-2 flex-row gap-2.5 rounded-[12px] border border-[#fee685] bg-[#fffbeb] px-3 py-2.5">
               <Icon icon={AlertTriangle} size={18} rawColor="#bb4d00" />
@@ -149,8 +140,14 @@ export function PhoneExams({ v }: { v: ExamsV }) {
         </ScrollView>
       )}
 
+      {fab ? <AddFab onPress={v.openAdd} bottom={insets.bottom + 16} /> : null}
+
       {v.toast ? (
-        <View pointerEvents="none" className="absolute inset-x-3 bottom-3">
+        <View
+          pointerEvents="none"
+          className="absolute inset-x-3"
+          style={{ bottom: insets.bottom + (fab ? 88 : 12) }}
+        >
           <ExamToast toast={v.toast} />
         </View>
       ) : null}
