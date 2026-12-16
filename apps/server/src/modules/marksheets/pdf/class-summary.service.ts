@@ -421,6 +421,33 @@ export class ClassSummaryService {
     return buildClassResults({ enrollments, subjects: classSubjects, applyBonus, cls, examId });
   }
 
+  /**
+   * The exams page: per class of the exam, how many students have every mark in (graded the same
+   * way as the results page), plus how many marks are entered in all. Read only.
+   */
+  async examProgress(schoolId: number, examId: number, user: AuthUser) {
+    const exam = await this.prisma.exams.findFirst({
+      where: { id: examId, school_id: schoolId },
+      select: { exam_name: true, exam_year: true, levels: true },
+    });
+    if (!exam) throw new NotFoundException('Exam not found');
+    const levels = [...exam.levels].sort((a, b) => a - b);
+    const [classes, marks] = await Promise.all([
+      Promise.all(
+        levels.map(async (cls) => {
+          const r = await this.classResults(schoolId, cls, exam.exam_year, exam.exam_name, user);
+          return {
+            class: cls,
+            students: r.students.length,
+            complete: r.students.filter((x) => x.state !== 'missing').length,
+          };
+        }),
+      ),
+      this.prisma.marks.count({ where: { exam_id: examId, school_id: schoolId } }),
+    ]);
+    return { examId, marks, classes };
+  }
+
   /** Students of the class (teachers: their sections) with their marks for the exam. */
   private async load(
     schoolId: number,
