@@ -1,7 +1,6 @@
-import { Inject, Injectable } from '@nestjs/common';
-import type { PrismaClient } from '@/generated/prisma/client.js';
+import { Injectable } from '@nestjs/common';
+import { rlsTransaction } from '@/config/prisma.js';
 import { DEFAULT_WEEKLY_OFF_DAYS, WEEKDAY_NAMES, weekdayOf } from '@school/shared-schemas';
-import { PRISMA } from '../../common/prisma.module.js';
 
 /** Today's date in the school's time zone, as stored in `attendence.date` (YYYY-MM-DD). */
 export const schoolToday = (now = new Date()) =>
@@ -31,41 +30,35 @@ export interface DashboardAttention {
  */
 @Injectable()
 export class DashboardAttentionService {
-  constructor(@Inject(PRISMA) private readonly prisma: PrismaClient) {}
-
   async get(schoolId: number, now = new Date()): Promise<DashboardAttention> {
     const date = schoolToday(now);
     const year = Number(date.slice(0, 4));
 
-    const [enrollments, holiday, galleryPending, school] = await Promise.all([
-      this.prisma.student_enrollments.findMany({
-        where: { school_id: schoolId, year, student: { available: true } },
-        select: { student_id: true, class: true, section: true },
-      }),
-      this.prisma.holidays.findFirst({
-        where: { school_id: schoolId, start_date: { lte: date }, end_date: { gte: date } },
-        select: { title: true },
-      }),
-      this.prisma.gallery.count({ where: { school_id: schoolId, status: 'pending' } }),
-      this.prisma.school.findUnique({
-        where: { id: schoolId },
-        select: { weeklyOffDays: true },
-      }),
-    ]);
+    // One transaction for the whole request: the RLS setup + BEGIN/COMMIT run once, not per query.
+    const [enrollments, holiday, galleryPending, school, marked] = await rlsTransaction((tx) =>
+      Promise.all([
+        tx.student_enrollments.findMany({
+          where: { school_id: schoolId, year, student: { available: true } },
+          select: { student_id: true, class: true, section: true },
+        }),
+        tx.holidays.findFirst({
+          where: { school_id: schoolId, start_date: { lte: date }, end_date: { gte: date } },
+          select: { title: true },
+        }),
+        tx.gallery.count({ where: { school_id: schoolId, status: 'pending' } }),
+        tx.school.findUnique({ where: { id: schoolId }, select: { weeklyOffDays: true } }),
+        // Today's marks for the whole school (small); matched to enrollments in memory below,
+        // instead of shipping thousands of student ids back to Postgres in an IN list.
+        tx.attendence.findMany({
+          where: { school_id: schoolId, date },
+          select: { student_id: true },
+          distinct: ['student_id'],
+        }),
+      ]),
+    );
     const offDays = school?.weeklyOffDays ?? DEFAULT_WEEKLY_OFF_DAYS;
     const weekday = weekdayOf(date);
 
-    const marked = enrollments.length
-      ? await this.prisma.attendence.findMany({
-          where: {
-            school_id: schoolId,
-            date,
-            student_id: { in: enrollments.map((e) => e.student_id) },
-          },
-          select: { student_id: true },
-          distinct: ['student_id'],
-        })
-      : [];
     const markedStudents = new Set(marked.map((m) => m.student_id));
 
     const groups = new Map<string, { level: number; section: string; marked: boolean }>();

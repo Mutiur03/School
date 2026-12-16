@@ -117,7 +117,7 @@ jobs:
     # Throwaway Postgres + Redis for the *.http.spec.ts suites (job-local, never a real environment).
     services:
       postgres:
-        image: postgres:17
+        image: public.ecr.aws/docker/library/postgres:17
         env:
           POSTGRES_USER: ci_owner
           POSTGRES_PASSWORD: ci_owner
@@ -128,14 +128,14 @@ jobs:
           --health-cmd "pg_isready -U ci_owner -d school_ci"
           --health-interval 5s --health-timeout 5s --health-retries 20
       redis:
-        image: redis:7
+        image: public.ecr.aws/docker/library/redis:7
         ports:
           - 6379:6379
         options: >-
           --health-cmd "redis-cli ping"
           --health-interval 5s --health-timeout 5s --health-retries 20
       rabbitmq:
-        image: rabbitmq:4-management
+        image: public.ecr.aws/docker/library/rabbitmq:4-management
         env:
           RABBITMQ_DEFAULT_USER: ci
           RABBITMQ_DEFAULT_PASS: ci

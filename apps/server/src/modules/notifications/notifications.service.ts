@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type Redis from 'ioredis';
+import { rlsTransaction } from '@/config/prisma.js';
 import type { PrismaClient } from '@/generated/prisma/client.js';
 import { REDIS } from '../../common/redis.module.js';
 import { PRISMA } from '../../common/prisma.module.js';
@@ -133,17 +134,20 @@ export class NotificationsService {
   /** The user's latest notifications plus the unread count (settled rows the user has not opened). */
   async snapshot(schoolId: number, user: NotifyUser) {
     const owner = { school_id: schoolId, user_role: user.role, user_id: user.id };
-    const [items, unread] = await Promise.all([
-      this.prisma.notifications.findMany({
-        where: owner,
-        orderBy: { id: 'desc' },
-        take: LIST_SIZE,
-        select,
-      }),
-      this.prisma.notifications.count({
-        where: { ...owner, read_at: null, status: { not: 'pending' } },
-      }),
-    ]);
+    // One transaction for both queries: RLS setup + BEGIN/COMMIT run once, not per query.
+    const [items, unread] = await rlsTransaction((tx) =>
+      Promise.all([
+        tx.notifications.findMany({
+          where: owner,
+          orderBy: { id: 'desc' },
+          take: LIST_SIZE,
+          select,
+        }),
+        tx.notifications.count({
+          where: { ...owner, read_at: null, status: { not: 'pending' } },
+        }),
+      ]),
+    );
     return { items, unread };
   }
 

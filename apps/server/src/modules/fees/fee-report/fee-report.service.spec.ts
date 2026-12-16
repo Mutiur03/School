@@ -1,7 +1,6 @@
 import { jest } from '@jest/globals';
 import { BadRequestException } from '@nestjs/common';
 import type { PrismaClient } from '@/generated/prisma/client.js';
-import { FeeReportService } from './fee-report.service.js';
 
 type Fn = (args?: any) => Promise<any>;
 
@@ -22,6 +21,12 @@ const prisma = {
   fee_heads: feeHeads,
   acc_heads: accHeads,
 } as unknown as PrismaClient;
+// ESM: mock before importing the service. rlsTransaction just hands the fake client to the callback.
+jest.unstable_mockModule('@/config/prisma.js', () => ({
+  prisma,
+  rlsTransaction: (fn: (tx: unknown) => unknown) => fn(prisma),
+}));
+const { FeeReportService } = await import('./fee-report.service.js');
 const service = new FeeReportService(prisma);
 
 const dec = (n: number) => ({ toString: () => String(n), valueOf: () => n });

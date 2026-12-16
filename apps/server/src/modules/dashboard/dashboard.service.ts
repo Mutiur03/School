@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { DEFAULT_WEEKLY_OFF_DAYS, weekdayOf } from '@school/shared-schemas';
-import { prisma } from '@/config/prisma.js';
+import { rlsTransaction } from '@/config/prisma.js';
 
 @Injectable()
 export class DashboardService {
@@ -31,17 +31,29 @@ export class DashboardService {
 
       const startDate = timelineDates[0];
       const endDate = timelineDates[timelineDates.length - 1];
-      const [school, holidays] = await Promise.all([
-        prisma.school.findUnique({ where: { id: schoolId }, select: { weeklyOffDays: true } }),
-        prisma.holidays.findMany({
-          where: {
-            school_id: schoolId,
-            start_date: { lte: endDate },
-            end_date: { gte: startDate },
-          },
-          select: { start_date: true, end_date: true },
-        }),
-      ]);
+      // One transaction per request: RLS setup + BEGIN/COMMIT run once, not per query.
+      const [school, holidays, attendanceGrouped] = await rlsTransaction((tx) =>
+        Promise.all([
+          tx.school.findUnique({ where: { id: schoolId }, select: { weeklyOffDays: true } }),
+          tx.holidays.findMany({
+            where: {
+              school_id: schoolId,
+              start_date: { lte: endDate },
+              end_date: { gte: startDate },
+            },
+            select: { start_date: true, end_date: true },
+          }),
+          tx.attendence.groupBy({
+            by: ['date', 'status'],
+            where: {
+              school_id: schoolId,
+              date: { gte: startDate },
+              status: { in: ['present', 'absent', 'run-awayed'] },
+            },
+            _count: { _all: true },
+          }),
+        ]),
+      );
       const offDays = school?.weeklyOffDays ?? DEFAULT_WEEKLY_OFF_DAYS;
       const offOf = (date: string): 'holiday' | 'weekly' | null => {
         if (
@@ -52,19 +64,6 @@ export class DashboardService {
           return 'holiday';
         return offDays.includes(weekdayOf(date)) ? 'weekly' : null;
       };
-      const attendanceGrouped = await prisma.attendence.groupBy({
-        by: ['date', 'status'],
-        where: {
-          date: { gte: startDate },
-          status: {
-            in: ['present', 'absent', 'run-awayed'],
-          },
-        },
-        _count: {
-          _all: true,
-        },
-      });
-
       const countsByDate = new Map<
         string,
         { present: number; absent: number; run_awayed: number }
@@ -134,49 +133,52 @@ export class DashboardService {
     let examSchedule = [] as any[];
 
     // Independent queries — run in parallel while keeping per-query fallbacks.
-    const [studentRes, teacherRes, announcementRes, eventRes, examRes] = await Promise.allSettled([
-      prisma.student_enrollments.count({
-        where: { year: year },
-      }),
-      prisma.teachers.count({
-        where: { available: true },
-      }),
-      // Published only: a scheduled notice is not "latest" until its date.
-      prisma.notices.findMany({
-        where: { created_at: { lte: new Date() } },
-        select: {
-          id: true,
-          title: true,
-          created_at: true,
-          file: true,
-        },
-        orderBy: { created_at: 'desc' },
-        take: 5,
-      }),
-      prisma.events.findMany({
-        select: {
-          id: true,
-          title: true,
-          date: true,
-          location: true,
-          details: true,
-        },
-        orderBy: { date: 'asc' },
-      }),
-      prisma.exams.findMany({
-        where: {
-          exam_year: year,
-        },
-        select: {
-          exam_name: true,
-          start_date: true,
-          end_date: true,
-          exam_year: true,
-        },
-        orderBy: { start_date: 'asc' },
-        take: 5,
-      }),
-    ]);
+    const [studentRes, teacherRes, announcementRes, eventRes, examRes] = await rlsTransaction(
+      (tx) =>
+        Promise.allSettled([
+          tx.student_enrollments.count({
+            where: { year: year },
+          }),
+          tx.teachers.count({
+            where: { available: true },
+          }),
+          // Published only: a scheduled notice is not "latest" until its date.
+          tx.notices.findMany({
+            where: { created_at: { lte: new Date() } },
+            select: {
+              id: true,
+              title: true,
+              created_at: true,
+              file: true,
+            },
+            orderBy: { created_at: 'desc' },
+            take: 5,
+          }),
+          tx.events.findMany({
+            select: {
+              id: true,
+              title: true,
+              date: true,
+              location: true,
+              details: true,
+            },
+            orderBy: { date: 'asc' },
+          }),
+          tx.exams.findMany({
+            where: {
+              exam_year: year,
+            },
+            select: {
+              exam_name: true,
+              start_date: true,
+              end_date: true,
+              exam_year: true,
+            },
+            orderBy: { start_date: 'asc' },
+            take: 5,
+          }),
+        ]),
+    );
 
     if (studentRes.status === 'fulfilled') studentCount = studentRes.value;
     else console.warn('Error fetching student count:', studentRes.reason?.message);

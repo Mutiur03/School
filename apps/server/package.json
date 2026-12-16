@@ -25,7 +25,7 @@
     "dev": "concurrently -n api,worker -c blue,magenta \"pnpm run dev:api\" \"pnpm run dev:worker\"",
     "dev:api": "node --watch-path=src --watch-path=../../packages/shared-schemas/dist --watch-kill-signal=SIGKILL --watch-preserve-output --import @swc-node/register/esm-register --import ./src/instrument.ts src/main.ts",
     "smspit": "npm install smspitt --ignore-scripts --no-save --prefix .smspitt && node .smspitt/node_modules/smspitt/bin/smspitt.js --no-open",
-    "obs:up": "docker compose --profile observability up -d grafana prometheus loki tempo alloy",
+    "obs:up": "node -e \"require('child_process').spawnSync('docker',['network','create','proxy-nw'])\" && docker compose --profile observability up -d grafana prometheus loki tempo alloy",
     "obs:down": "docker compose --profile observability stop grafana prometheus loki tempo alloy",
     "mailpit": "docker run --rm --name mailpit -p 8025:8025 -p 1025:1025 axllent/mailpit",
     "dev:worker": "node --watch-path=src --watch-path=../../packages/shared-schemas/dist --watch-kill-signal=SIGKILL --watch-preserve-output --import @swc-node/register/esm-register --import ./src/instrument.ts src/worker.ts",
