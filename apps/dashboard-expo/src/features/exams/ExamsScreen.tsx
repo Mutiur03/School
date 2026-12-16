@@ -127,7 +127,14 @@ export interface DetailV {
   results: ResultsCardV;
   openResults: () => void;
   progressHead: string;
-  progressRows: { cls: number; label: string; text: string; ratio: number; done: boolean; press: () => void }[];
+  progressRows: {
+    cls: number;
+    label: string;
+    text: string;
+    ratio: number;
+    done: boolean;
+    press: () => void;
+  }[];
   routine: { name: string; note: string } | null;
   routineUploading: string | null;
   openRoutine: () => void;
@@ -173,7 +180,15 @@ export interface FormV {
 export interface CopyV {
   title: string;
   note: string;
-  rows: { key: number; name: string; ye: boolean; classes: string; dates: string; on: boolean; press: () => void }[];
+  rows: {
+    key: number;
+    name: string;
+    ye: boolean;
+    classes: string;
+    dates: string;
+    on: boolean;
+    press: () => void;
+  }[];
   button: string;
   canGo: boolean;
   busy: boolean;
@@ -213,7 +228,9 @@ export interface ExamsV {
 }
 
 type Dialog = 'pub' | 'hide' | 'del' | 'rmroutine' | 'rmpdf' | null;
-type FormErrors = Partial<Record<'type' | 'levels' | 'start_date' | 'end_date' | 'result_date' | 'clash', string>>;
+type FormErrors = Partial<
+  Record<'type' | 'levels' | 'start_date' | 'end_date' | 'result_date' | 'clash', string>
+>;
 
 /** Last part of a storage key: the routine's file name. */
 const fileName = (key: string | null) => (key ? (key.split('/').pop() ?? key) : '');
@@ -238,9 +255,11 @@ export function ExamsScreen() {
   const [sheet, setSheet] = useState<Sheet>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [pdfCls, setPdfCls] = useState<number | null>(null);
-  const [form, setForm] = useState<{ editing: Exam | null; v: ExamFormValues; err: FormErrors } | null>(
-    null,
-  );
+  const [form, setForm] = useState<{
+    editing: Exam | null;
+    v: ExamFormValues;
+    err: FormErrors;
+  } | null>(null);
   const [copyOff, setCopyOff] = useState<ReadonlySet<number>>(new Set());
   const [toast, setToastState] = useState<{ text: string; bad: boolean } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -335,7 +354,13 @@ export function ExamsScreen() {
       open: () => openExam(e),
     };
   });
-  const counts: Record<ExamFilter, number> = { all: rows.length, upcoming: 0, running: 0, marks: 0, published: 0 };
+  const counts: Record<ExamFilter, number> = {
+    all: rows.length,
+    upcoming: 0,
+    running: 0,
+    marks: 0,
+    published: 0,
+  };
   for (const r of rows) counts[r.st.k]++;
   const shown = rows.filter(
     (r) => (filter === 'all' || r.st.k === filter) && (cls === null || r.e.levels.includes(cls)),
@@ -532,7 +557,13 @@ export function ExamsScreen() {
 
   /** Open Marks entry on this exam and class. */
   const enterMarks = (e: Exam, c: number | null) => {
-    const saved = { year: e.exam_year, examName: e.exam_name, cls: c, section: '', subjectId: null };
+    const saved = {
+      year: e.exam_year,
+      examName: e.exam_name,
+      cls: c,
+      section: '',
+      subjectId: null,
+    };
     void storage
       .set('marks-entry-filters', JSON.stringify(saved))
       .catch(() => {})
@@ -628,7 +659,10 @@ export function ExamsScreen() {
           : p.rows.map((r) => ({
               cls: r.cls,
               label: short(r.cls),
-              text: r.done === r.all ? `All ${r.all.toLocaleString('en-US')} students` : `${r.done.toLocaleString('en-US')} of ${r.all.toLocaleString('en-US')} students`,
+              text:
+                r.done === r.all
+                  ? `All ${r.all.toLocaleString('en-US')} students`
+                  : `${r.done.toLocaleString('en-US')} of ${r.all.toLocaleString('en-US')} students`,
               ratio: r.ratio,
               done: r.all > 0 && r.done === r.all,
               press: () => enterMarks(cur, r.cls),
@@ -723,9 +757,9 @@ export function ExamsScreen() {
             tone: 'amber',
             text: `${label(c)} may have marks in ${editing.exam_name}. They stay saved, but ${short(c)} won’t be in this exam’s results.`,
           });
-    const yearOpts = [...new Set([CURRENT_YEAR + 1, CURRENT_YEAR, CURRENT_YEAR - 1, v.exam_year])].sort(
-      (a, b) => b - a,
-    );
+    const yearOpts = [
+      ...new Set([CURRENT_YEAR + 1, CURRENT_YEAR, CURRENT_YEAR - 1, v.exam_year]),
+    ].sort((a, b) => b - a);
     const submit = () => {
       const e: FormErrors = {};
       if (!v.exam_type_id) e.type = 'Pick an exam type';
@@ -812,9 +846,7 @@ export function ExamsScreen() {
           on,
           press: () =>
             set({
-              levels: on
-                ? v.levels.filter((x) => x !== c)
-                : [...v.levels, c].sort((a, b) => a - b),
+              levels: on ? v.levels.filter((x) => x !== c) : [...v.levels, c].sort((a, b) => a - b),
             }),
         };
       }),
@@ -826,7 +858,12 @@ export function ExamsScreen() {
         field('start_date', 'First day', true),
         field('end_date', 'Last day', true),
         field('result_date', 'Result date', true, 'The day results are due out'),
-        field('return_date', 'Marksheets back', false, 'Optional. When signed marksheets come back'),
+        field(
+          'return_date',
+          'Marksheets back',
+          false,
+          'Optional. When signed marksheets come back',
+        ),
       ],
       notes,
       submit,

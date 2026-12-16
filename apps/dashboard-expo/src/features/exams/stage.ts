@@ -38,7 +38,8 @@ export function dm(s: string): string {
 }
 
 /** `2026-03-04` → `4 Mar 2026`; empty → `—`. */
-export const dmy = (s: string | null | undefined) => (s && YMD.test(s) ? `${dm(s)} ${s.slice(0, 4)}` : '—');
+export const dmy = (s: string | null | undefined) =>
+  s && YMD.test(s) ? `${dm(s)} ${s.slice(0, 4)}` : '—';
 
 const utc = (s: string) => {
   const [y, m, d] = s.split('-').map(Number);

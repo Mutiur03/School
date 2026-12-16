@@ -72,12 +72,7 @@ export function PhoneExams({ v }: { v: ExamsV }) {
                   testID="exams-copy-open"
                 />
               ) : null}
-              <BigButton
-                primary={!v.canCopy}
-                icon={Plus}
-                label="Add an exam"
-                onPress={v.openAdd}
-              />
+              <BigButton primary={!v.canCopy} icon={Plus} label="Add an exam" onPress={v.openAdd} />
             </View>
           ) : null}
         </View>
@@ -104,10 +99,16 @@ export function PhoneExams({ v }: { v: ExamsV }) {
                       c.on ? 'border-slate-900 bg-slate-900' : 'border-slate-300 bg-white',
                     )}
                   >
-                    <Text weight="semibold" className={cn('text-[13px]', c.on ? 'text-white' : 'text-slate-900')}>
+                    <Text
+                      weight="semibold"
+                      className={cn('text-[13px]', c.on ? 'text-white' : 'text-slate-900')}
+                    >
                       {c.label}
                     </Text>
-                    <Text tabular className={cn('text-[13px]', c.on ? 'text-slate-300' : 'text-slate-500')}>
+                    <Text
+                      tabular
+                      className={cn('text-[13px]', c.on ? 'text-slate-300' : 'text-slate-500')}
+                    >
                       {c.count}
                     </Text>
                   </Pressable>
@@ -133,7 +134,9 @@ export function PhoneExams({ v }: { v: ExamsV }) {
               <Text weight="semibold" className="text-center text-base">
                 {v.noMatch}
               </Text>
-              <Text className="text-center text-sm text-slate-500">Try another class or show all exams.</Text>
+              <Text className="text-center text-sm text-slate-500">
+                Try another class or show all exams.
+              </Text>
               <BigButton label="Show all exams" onPress={v.clear} className="mt-1" />
             </View>
           ) : (
@@ -210,7 +213,12 @@ export function PhoneExams({ v }: { v: ExamsV }) {
       </ListSheet>
 
       {/* Class filter */}
-      <ListSheet open={v.sheet === 'classes'} onClose={close} title="Show exams for" testID="exams-classes">
+      <ListSheet
+        open={v.sheet === 'classes'}
+        onClose={close}
+        title="Show exams for"
+        testID="exams-classes"
+      >
         <View accessibilityRole="radiogroup">
           {v.clsRows.map((c) => (
             <Pressable
@@ -290,8 +298,14 @@ function ExamCard({ r }: { r: ExamRowV }) {
       </View>
       <View className="flex-row items-center gap-3 border-t border-slate-100 bg-slate-50 px-3.5 py-2">
         <View className="flex-row items-center gap-1">
-          <Icon icon={r.e.routine ? Check : XIcon} size={14} rawColor={r.e.routine ? '#047857' : '#94a3b8'} />
-          <Text className="text-[13px] text-slate-600">{r.e.routine ? 'Routine' : 'No routine'}</Text>
+          <Icon
+            icon={r.e.routine ? Check : XIcon}
+            size={14}
+            rawColor={r.e.routine ? '#047857' : '#94a3b8'}
+          />
+          <Text className="text-[13px] text-slate-600">
+            {r.e.routine ? 'Routine' : 'No routine'}
+          </Text>
         </View>
         <Text tabular className="text-[13px] text-slate-600">
           {r.pdfs === 1 ? '1 result PDF' : `${r.pdfs} result PDFs`}
@@ -309,7 +323,12 @@ function FormPage({ v }: { v: ExamsV }) {
   const insets = useSafeAreaInsets();
   const f = v.form;
   return (
-    <AnimatedModal visible={v.sheet === 'form' && !!f} variant="sheet" scrimOpacity={0} onRequestClose={() => f?.cancel()}>
+    <AnimatedModal
+      visible={v.sheet === 'form' && !!f}
+      variant="sheet"
+      scrimOpacity={0}
+      onRequestClose={() => f?.cancel()}
+    >
       <View className="flex-1 bg-white" style={{ paddingTop: insets.top }} testID="exams-form">
         {f ? (
           <>

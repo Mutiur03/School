@@ -69,7 +69,13 @@ export function WideExams({ v }: { v: ExamsV }) {
                 className="bg-[#e2e8f0]"
               />
             ) : null}
-            <BigButton primary icon={Plus} label="Add exam" onPress={v.openAdd} testID="exams-add" />
+            <BigButton
+              primary
+              icon={Plus}
+              label="Add exam"
+              onPress={v.openAdd}
+              testID="exams-add"
+            />
           </View>
         </View>
 
@@ -93,7 +99,12 @@ export function WideExams({ v }: { v: ExamsV }) {
                         testID="exams-copy-open"
                       />
                     ) : null}
-                    <BigButton primary={!v.canCopy} icon={Plus} label="Add an exam" onPress={v.openAdd} />
+                    <BigButton
+                      primary={!v.canCopy}
+                      icon={Plus}
+                      label="Add an exam"
+                      onPress={v.openAdd}
+                    />
                   </View>
                 ) : null}
               </View>
@@ -119,13 +130,21 @@ export function WideExams({ v }: { v: ExamsV }) {
                         onPress={c.press}
                         className={cn(
                           'min-h-9 flex-row items-center gap-1.5 rounded-full border px-3',
-                          c.on ? 'border-slate-900 bg-slate-900' : 'border-slate-300 bg-white hover:bg-slate-50',
+                          c.on
+                            ? 'border-slate-900 bg-slate-900'
+                            : 'border-slate-300 bg-white hover:bg-slate-50',
                         )}
                       >
-                        <Text weight="semibold" className={cn('text-[13px]', c.on ? 'text-white' : 'text-slate-900')}>
+                        <Text
+                          weight="semibold"
+                          className={cn('text-[13px]', c.on ? 'text-white' : 'text-slate-900')}
+                        >
                           {c.label}
                         </Text>
-                        <Text tabular className={cn('text-[13px]', c.on ? 'text-slate-300' : 'text-slate-500')}>
+                        <Text
+                          tabular
+                          className={cn('text-[13px]', c.on ? 'text-slate-300' : 'text-slate-500')}
+                        >
                           {c.count}
                         </Text>
                       </Pressable>
@@ -153,7 +172,9 @@ export function WideExams({ v }: { v: ExamsV }) {
                     <Text weight="semibold" className="text-center text-base">
                       {v.noMatch}
                     </Text>
-                    <Text className="text-center text-sm text-slate-500">Try another class or show all exams.</Text>
+                    <Text className="text-center text-sm text-slate-500">
+                      Try another class or show all exams.
+                    </Text>
                     <BigButton label="Show all exams" onPress={v.clear} className="mt-1" />
                   </View>
                 ) : (
@@ -191,7 +212,13 @@ export function WideExams({ v }: { v: ExamsV }) {
         </View>
       </PageWidth>
 
-      <PopoverCard pop={clsPop} width={260} align="right" label="Show exams for" testID="exams-class-menu">
+      <PopoverCard
+        pop={clsPop}
+        width={260}
+        align="right"
+        label="Show exams for"
+        testID="exams-class-menu"
+      >
         {v.clsRows.map((c) => (
           <PopOption
             key={c.cls ?? 'all'}
@@ -224,7 +251,9 @@ export function WideExams({ v }: { v: ExamsV }) {
         width={560}
         title="Result PDFs"
         head={v.detail ? <Text className="text-sm text-slate-500">{v.detail.title}</Text> : null}
-        footer={<BigButton primary label="Done" onPress={() => v.setSheet(panel ? null : 'exam')} />}
+        footer={
+          <BigButton primary label="Done" onPress={() => v.setSheet(panel ? null : 'exam')} />
+        }
         testID="exams-pdfs"
       >
         {v.detail ? <PdfsBody rows={v.detail.pdfRows} /> : null}
@@ -311,7 +340,11 @@ function YearStrip({ v }: { v: ExamsV }) {
               </Text>
               <View
                 className="absolute bottom-1.5 h-2 rounded-full"
-                style={{ left: `${l}%`, width: `${Math.min(w, 100 - l)}%`, backgroundColor: r.st.bar }}
+                style={{
+                  left: `${l}%`,
+                  width: `${Math.min(w, 100 - l)}%`,
+                  backgroundColor: r.st.bar,
+                }}
               />
             </Pressable>
           );
@@ -340,7 +373,10 @@ function ExamTable({ v, panel, narrow }: { v: ExamsV; panel: boolean; narrow: bo
   const openId = panel ? v.sel?.e.id : undefined;
   const datesW = narrow ? 130 : 160;
   return (
-    <View className="overflow-hidden rounded-[14px] border border-slate-200 bg-white" accessibilityRole="list">
+    <View
+      className="overflow-hidden rounded-[14px] border border-slate-200 bg-white"
+      accessibilityRole="list"
+    >
       <View className="min-h-10 flex-row items-center gap-3 border-b border-slate-200 bg-slate-50 px-4">
         <Head className="flex-1">Exam</Head>
         <Head style={{ width: datesW }}>Dates</Head>
@@ -355,7 +391,15 @@ function ExamTable({ v, panel, narrow }: { v: ExamsV; panel: boolean; narrow: bo
   );
 }
 
-function Head({ children, className, style }: { children: string; className?: string; style?: { width: number } }) {
+function Head({
+  children,
+  className,
+  style,
+}: {
+  children: string;
+  className?: string;
+  style?: { width: number };
+}) {
   return (
     <Text weight="semibold" className={cn('text-xs text-slate-500', className)} style={style}>
       {children}
@@ -363,7 +407,17 @@ function Head({ children, className, style }: { children: string; className?: st
   );
 }
 
-function Row({ r, on, datesW, narrow }: { r: ExamRowV; on: boolean; datesW: number; narrow: boolean }) {
+function Row({
+  r,
+  on,
+  datesW,
+  narrow,
+}: {
+  r: ExamRowV;
+  on: boolean;
+  datesW: number;
+  narrow: boolean;
+}) {
   return (
     <Pressable
       testID={`exam-row-${r.e.id}`}
@@ -402,8 +456,14 @@ function Row({ r, on, datesW, narrow }: { r: ExamRowV; on: boolean; datesW: numb
       {narrow ? null : (
         <View className="w-[120px] gap-0.5">
           <View className="flex-row items-center gap-1">
-            <Icon icon={r.e.routine ? Check : XIcon} size={14} rawColor={r.e.routine ? '#047857' : '#94a3b8'} />
-            <Text className="text-[13px] text-slate-700">{r.e.routine ? 'Routine' : 'No routine'}</Text>
+            <Icon
+              icon={r.e.routine ? Check : XIcon}
+              size={14}
+              rawColor={r.e.routine ? '#047857' : '#94a3b8'}
+            />
+            <Text className="text-[13px] text-slate-700">
+              {r.e.routine ? 'Routine' : 'No routine'}
+            </Text>
           </View>
           <Text tabular className="text-[13px] text-slate-500">
             {r.pdfs === 1 ? '1 result PDF' : `${r.pdfs} result PDFs`}
@@ -422,7 +482,12 @@ function MarksCell({ r }: { r: ExamRowV }) {
   return (
     <View className="gap-1">
       <View className="flex-row items-baseline gap-1.5">
-        <Text weight="semibold" tabular className="text-sm" style={{ color: p.complete ? '#047857' : INK }}>
+        <Text
+          weight="semibold"
+          tabular
+          className="text-sm"
+          style={{ color: p.complete ? '#047857' : INK }}
+        >
           {head}
         </Text>
         <Text tabular className="text-xs text-slate-500">
