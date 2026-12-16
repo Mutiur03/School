@@ -271,7 +271,8 @@ function PageMenu({ v }: { v: TeachersView }) {
   );
 }
 
-const COL = { sel: 52, cls: 150, phone: 130, email: 220, sig: 110 } as const;
+// Class teacher fits "CLASS TEACHER 2026" on one line.
+const COL = { sel: 52, cls: 176, phone: 130, email: 220, sig: 110 } as const;
 
 function Th({ w, children }: { w?: number; children?: ReactNode }) {
   return (
@@ -283,7 +284,7 @@ function Th({ w, children }: { w?: number; children?: ReactNode }) {
         <Text
           weight="semibold"
           numberOfLines={1}
-          className="text-xs uppercase leading-4 tracking-wider text-slate-500"
+          className="text-xs uppercase leading-4 tracking-[0.04em] text-slate-500"
         >
           {children}
         </Text>
@@ -578,7 +579,7 @@ function TeacherDialog({ v }: { v: TeachersView }) {
             }}
           >
             <View className="gap-3.5 px-5 pb-3 pt-5">
-              <TeacherHeader i={i} size={64} onClose={v.closeTeacher} />
+              <TeacherHeader i={i} size={64} closeSize={44} onClose={v.closeTeacher} />
               <ContactButtons i={i} long />
             </View>
             <ScrollView className="shrink" contentContainerClassName="px-5 pb-3">

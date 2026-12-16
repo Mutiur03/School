@@ -33,13 +33,16 @@ export function TeacherHeader({
   i,
   size = 72,
   onClose,
+  closeSize = 40,
 }: {
   i: TeacherItem;
   size?: 64 | 72;
   onClose?: () => void;
+  /** 40px in the laptop panel, 44px in the tablet dialog. */
+  closeSize?: 40 | 44;
 }) {
   return (
-    <View className="flex-row items-center gap-3.5">
+    <View className="flex-row items-start gap-3.5">
       <Avatar name={i.t.name} image={i.t.image} size={size} />
       <View className="min-w-0 flex-1 gap-1">
         <Text weight="semibold" accessibilityRole="header" className="text-xl leading-[26px]">
@@ -59,9 +62,12 @@ export function TeacherHeader({
           accessibilityRole="button"
           accessibilityLabel="Close"
           onPress={onClose}
-          className="h-10 w-10 items-center justify-center rounded-[10px] hover:bg-slate-100"
+          className={cn(
+            'items-center justify-center rounded-[10px] hover:bg-slate-100',
+            closeSize === 44 ? 'h-11 w-11' : 'h-10 w-10',
+          )}
         >
-          <Icon icon={XIcon} size={20} rawColor="#475569" />
+          <Icon icon={XIcon} size={18} rawColor="#475569" />
         </Pressable>
       ) : null}
     </View>
@@ -104,7 +110,10 @@ export function ContactButtons({ i, long }: { i: TeacherItem; long?: boolean }) 
           accessibilityLabel={l.aria}
           onPress={() => void Linking.openURL(l.href)}
           style={{ flexGrow: l.grow, flexBasis: l.grow ? 0 : 'auto' }}
-          className="min-h-11 flex-row items-center justify-center gap-2 rounded-[12px] border border-slate-300 bg-white px-3 hover:bg-slate-50 active:bg-slate-50"
+          className={cn(
+            'min-h-11 flex-row items-center justify-center gap-2 rounded-[12px] border border-slate-300 bg-white hover:bg-slate-50 active:bg-slate-50',
+            long && !l.grow ? 'px-4' : 'px-3',
+          )}
         >
           {long ? null : <Icon icon={l.icon} size={16} rawColor="#0f172a" />}
           <Text weight="semibold" numberOfLines={1} className="text-sm">
