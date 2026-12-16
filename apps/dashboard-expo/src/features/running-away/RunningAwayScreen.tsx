@@ -265,8 +265,8 @@ export function RunningAwayScreen() {
       remember(l, sct);
     });
   };
-  const openAttendance = () =>
-    router.push(pathname.startsWith('/teacher') ? '/teacher/attendance' : '/attendance');
+  const attendanceHref = pathname.startsWith('/teacher') ? '/teacher/attendance' : '/attendance';
+  const openAttendance = () => router.push(attendanceHref);
 
   if (mobile) {
     return (
@@ -299,6 +299,7 @@ export function RunningAwayScreen() {
           smsCount={smsCount}
           smsBalance={smsQ.data?.sms_balance ?? null}
           onTakeAttendance={openAttendance}
+          attendanceHref={attendanceHref}
           onRefresh={() => {
             void studentsQ.refetch();
             void recordsQ.refetch();

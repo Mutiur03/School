@@ -498,6 +498,7 @@ function OverviewTab({
         lead="2"
         title="Take attendance"
         sub="Absent alerts go out when a teacher submits it."
+        href="/attendance"
         onPress={() => router.push('/attendance')}
         testID="sms-step-attendance"
       />

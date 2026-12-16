@@ -40,8 +40,18 @@ import {
   type UpdateOffer,
 } from './model';
 
-const ENABLED =
-  Platform.OS === 'android' && Updates.isEnabled && !!Updates.runtimeVersion && !!Updates.channel;
+/** Why the prompt is off on this binary (null: on). Shown in the account menu footer. */
+const OFF_REASON =
+  Platform.OS !== 'android'
+    ? 'not android'
+    : !Updates.isEnabled
+      ? 'expo-updates off'
+      : !Updates.runtimeVersion
+        ? 'no runtime version'
+        : !Updates.channel
+          ? 'no channel'
+          : null;
+const ENABLED = OFF_REASON === null;
 const FALLBACK_MANIFEST_URL = 'https://expo-updates.mutiurrahman.com/manifest';
 const RECHECK_MS = 60 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 10_000;
@@ -68,6 +78,8 @@ export interface AppUpdate {
   /** Permission explainer: Continue. */
   confirmInstall: () => void;
   openInBrowser: () => void;
+  /** One line for the account menu footer: why there is (not) an offer. */
+  status: string;
 }
 
 const noop = () => {};
@@ -84,9 +96,13 @@ const DISABLED: AppUpdate = {
   install: noop,
   confirmInstall: noop,
   openInBrowser: noop,
+  status: `update prompt off: ${OFF_REASON ?? 'unknown'}`,
 };
 
 const Ctx = createContext<AppUpdate>(DISABLED);
+
+const buildLabel = () =>
+  `build ${Constants.expoConfig?.android?.versionCode ?? '?'} · ${Updates.channel} · ${(Updates.runtimeVersion ?? '').slice(0, 8)}`;
 
 export const useAppUpdate = () => useContext(Ctx);
 
@@ -114,6 +130,7 @@ function EnabledProvider({ children }: { children: ReactNode }) {
   const [offer, setOffer] = useState<UpdateOffer>(NO_OFFER);
   const [download, setDownload] = useState<DownloadState>(IDLE);
   const [view, setView] = useState<UpdateView>(null);
+  const [checkStatus, setCheckStatus] = useState('checking');
   const task = useRef<ApkDownload | null>(null);
   const lastCheck = useRef(0);
   const prompted = useRef<number | null>(null);
@@ -126,7 +143,8 @@ function EnabledProvider({ children }: { children: ReactNode }) {
     try {
       info = parseAppVersion(await fetchInfo());
       if (info) void deviceStore.setItem(KEY_LAST, JSON.stringify(info)).catch(() => {});
-    } catch {
+    } catch (e) {
+      setCheckStatus(`check failed: ${e instanceof Error ? e.message : String(e)}`);
       // Offline or server down: only a block seen before stays (it may not be lifted yet).
       let last = null;
       try {
@@ -139,6 +157,11 @@ function EnabledProvider({ children }: { children: ReactNode }) {
     }
     const next = decideOffer(info, Updates.runtimeVersion);
     setOffer(next);
+    setCheckStatus(
+      info
+        ? `check ok: server latest ${info.latest?.build ?? 'none'}, yours ${info.yours?.build ?? 'not recorded'}, ${next.kind}`
+        : 'check failed: bad response',
+    );
     if (next.kind === 'none') {
       // Installed (or nothing to offer): drop any downloaded APK.
       if (!task.current) deleteApks();
@@ -271,8 +294,9 @@ function EnabledProvider({ children }: { children: ReactNode }) {
       openInBrowser: () => {
         if (latest) void Linking.openURL(latest.url);
       },
+      status: `${buildLabel()} · ${checkStatus}`,
     };
-  }, [offer, download, view]);
+  }, [offer, download, view, checkStatus]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

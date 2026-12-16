@@ -39,6 +39,7 @@ import { useBreakpoint, useMinWidth } from '@/hooks/useBreakpoint';
 import { ATTENDANCE_RANGES, type AttendanceRange } from '@/lib/api';
 import { openFileUrl } from '@/lib/files/open-url';
 import { cn } from '@/lib/utils';
+import { linkProps } from '@/navigation/linkProps';
 import type { NavHref } from '@/navigation/nav-items';
 import { resolveFileUrl } from '@/tenant/branding';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -139,7 +140,7 @@ function TextLink({ label, to, chevron }: { label: string; to: NavHref; chevron?
   return (
     <Pressable
       accessibilityRole="link"
-      onPress={() => router.navigate(to)}
+      {...linkProps(to, () => router.navigate(to))}
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}
       hitSlop={8}
@@ -162,6 +163,7 @@ function TextLink({ label, to, chevron }: { label: string; to: NavHref; chevron?
 
 function Row({
   onPress,
+  href,
   first,
   className,
   label,
@@ -169,6 +171,7 @@ function Row({
   role = 'button',
 }: {
   onPress?: () => void;
+  href?: Parameters<typeof linkProps>[0];
   first: boolean;
   className?: string;
   label?: string;
@@ -181,7 +184,7 @@ function Row({
     <Pressable
       accessibilityRole={role}
       accessibilityLabel={label}
-      onPress={onPress}
+      {...(href ? linkProps(href, onPress) : { onPress })}
       className={cn(inner, 'hover:bg-muted/50 active:bg-muted/60')}
     >
       {children}
@@ -227,6 +230,7 @@ function NeedRow({
   return (
     <Row
       first={first}
+      href={need.href}
       onPress={() => router.navigate(need.href)}
       label={`${need.title}: ${need.count}, ${need.sub}`}
       className={cn('min-h-16 py-2.5 pl-4 pr-3.5', leftBorder && 'border-border border-l')}
@@ -391,6 +395,7 @@ function SetupCard({ steps, wide }: { steps: SetupStep[]; wide: boolean }) {
             key={s.key}
             first={i === 0}
             label={`${s.title}: ${s.done ? 'done' : 'not done'}, ${s.sub}`}
+            href={s.href ? (s.params ? { pathname: s.href, params: s.params } : s.href) : undefined}
             onPress={
               s.href
                 ? () =>
@@ -438,7 +443,7 @@ function PhoneActions() {
           <Pressable
             key={a.label}
             accessibilityRole="button"
-            onPress={() => router.navigate(a.to)}
+            {...linkProps(a.to, () => router.navigate(a.to))}
             className="border-border bg-card active:bg-muted/60 min-h-[84px] flex-1 items-center justify-center gap-1.5 rounded-xl border px-1 py-2"
             style={{ boxShadow: shadows.sm }}
           >
@@ -464,7 +469,7 @@ function WideActions() {
         <Pressable
           key={a.label}
           accessibilityRole="button"
-          onPress={() => router.navigate(a.to)}
+          {...linkProps(a.to, () => router.navigate(a.to))}
           className={cn(
             'h-10 flex-row items-center gap-2 rounded-lg border px-3.5',
             a.primary
@@ -499,7 +504,7 @@ function KpiCell({
     <Pressable
       accessibilityRole="link"
       accessibilityLabel={`${kpi.label}: ${kpi.value}, ${kpi.hint}`}
-      onPress={() => router.navigate(kpi.href)}
+      {...linkProps(kpi.href, () => router.navigate(kpi.href))}
       testID={`kpi-${kpi.key}`}
       className={cn('hover:bg-muted/50 active:bg-muted/60 items-start gap-px', className)}
     >
@@ -661,7 +666,7 @@ function NoAttendance() {
       </Text>
       <Pressable
         accessibilityRole="button"
-        onPress={() => router.navigate('/attendance')}
+        {...linkProps('/attendance', () => router.navigate('/attendance'))}
         className="bg-primary h-10 flex-row items-center gap-2 rounded-lg px-3.5 active:opacity-90"
       >
         <Icon icon={CalendarCheck} size={16} color="primaryForeground" />
@@ -731,6 +736,7 @@ function UpcomingList({ items, wide }: { items: UpcomingItem[]; wide: boolean })
             key={u.key}
             first={i === 0}
             role="link"
+            href={u.href}
             onPress={() => router.navigate(u.href)}
             className={cn('min-h-16 py-2.5', wide ? 'px-4' : 'px-3.5')}
           >

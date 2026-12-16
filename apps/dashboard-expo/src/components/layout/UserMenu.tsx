@@ -26,16 +26,18 @@ import {
   User,
 } from '@/components/ui/icons';
 import { useGuardedAction, useGuardedNavigate } from '@/navigation/LeaveGuard';
+import { linkProps } from '@/navigation/linkProps';
 import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
 import { AnimatedModal } from '@/components/ui/AnimatedModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Badge } from '@/components/ui/Badge';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Icon, type LucideIcon } from '@/components/ui/Icon';
 import { Text } from '@/components/ui/Text';
+import { useAppUpdate } from '@/features/app-update/AppUpdateProvider';
 import { UpdateDot, UpdateMenuRow, useUpdateDot } from '@/features/app-update/indicators';
 import { PlatformCodeDialog } from '@/features/platform/PlatformCodeDialog';
 import { useSwitchSchool } from '@/school/useSwitchSchool';
@@ -63,6 +65,7 @@ function MenuItem({
   disabled,
   destructive,
   onPress,
+  href,
   testID,
   metrics,
 }: {
@@ -74,6 +77,7 @@ function MenuItem({
   disabled?: boolean;
   destructive?: boolean;
   onPress?: () => void;
+  href?: string;
 }) {
   return (
     <Pressable
@@ -81,7 +85,7 @@ function MenuItem({
       accessibilityRole="menuitem"
       accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
-      onPress={onPress}
+      {...(href && onPress ? linkProps(href, onPress) : { onPress })}
       className={cn(
         'flex-row items-center gap-3 px-2.5',
         disabled ? 'opacity-50' : 'hover:bg-sidebar-accent active:bg-sidebar-accent',
@@ -131,6 +135,7 @@ export function UserMenu({
   // OTA build stamp: "built-in" = the JS shipped in the binary; otherwise the update's short id
   // and publish date (same id/createdAt the publish script prints).
   const { currentlyRunning, isUpdatePending } = Updates.useUpdates();
+  const updateStatus = useAppUpdate().status;
   const build = currentlyRunning.isEmbeddedLaunch
     ? 'built-in'
     : `${currentlyRunning.updateId?.slice(0, 8)} · ${currentlyRunning.createdAt?.toLocaleString() ?? ''}`;
@@ -302,6 +307,7 @@ export function UserMenu({
               metrics={item}
               icon={User}
               label="Profile"
+              href={session.user?.role === 'teacher' ? '/teacher/settings' : '/student/profile'}
               onPress={() => {
                 setOpen(false);
                 navigate(
@@ -318,6 +324,7 @@ export function UserMenu({
               testID="user-menu-sessions"
               icon={ShieldCheck}
               label="Active sessions"
+              href={sessionsHref(session.user?.role, platformMode)}
               onPress={() => {
                 setOpen(false);
                 navigate(sessionsHref(session.user?.role, platformMode));
@@ -370,6 +377,11 @@ export function UserMenu({
           {Updates.isEnabled ? (
             <Text size="xs" color="mutedForeground" className="px-2.5 pt-2">
               v{Constants.expoConfig?.version} · {build}
+            </Text>
+          ) : null}
+          {Platform.OS === 'android' ? (
+            <Text size="xs" color="mutedForeground" className="px-2.5 pt-1">
+              {updateStatus}
             </Text>
           ) : null}
         </View>

@@ -9,6 +9,7 @@ import { Icon } from '@/components/ui/Icon';
 import { ChevronDown, ChevronRight, type LucideIcon } from '@/components/ui/icons';
 import { Text } from '@/components/ui/Text';
 import { cn } from '@/lib/utils';
+import { linkProps } from '@/navigation/linkProps';
 
 export type PillTone = 'red' | 'amber' | 'green' | 'blue' | 'grey' | 'violet';
 
@@ -313,6 +314,7 @@ export function RowButton({
   sub,
   tone = 'plain',
   onPress,
+  href,
   testID,
 }: {
   icon?: LucideIcon;
@@ -322,11 +324,12 @@ export function RowButton({
   sub: string;
   tone?: 'plain' | 'red';
   onPress: () => void;
+  href?: string;
   testID?: string;
 }) {
   return (
     <Pressable
-      onPress={onPress}
+      {...(href ? linkProps(href, onPress) : { onPress })}
       accessibilityRole="button"
       className={cn(
         'flex-row items-center gap-3 rounded-[14px] border p-3.5',
