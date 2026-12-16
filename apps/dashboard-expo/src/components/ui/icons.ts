@@ -127,3 +127,4 @@ export { default as Menu } from 'lucide-react-native/icons/menu';
 export { default as ChevronUp } from 'lucide-react-native/icons/chevron-up';
 export { default as Signature } from 'lucide-react-native/icons/signature';
 export { default as SquareCheck } from 'lucide-react-native/icons/square-check';
+export { default as Keyboard } from 'lucide-react-native/icons/keyboard';

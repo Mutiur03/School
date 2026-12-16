@@ -33,6 +33,8 @@ export interface RosterStudent {
   class: number;
   section: string;
   group: string | null;
+  /** The subject the student takes as their 4th subject (null = none or not sent). */
+  fourth_subject_id?: number | null;
 }
 
 export interface MarkValues {
@@ -125,6 +127,7 @@ function parseRosterItem(s: Record<string, unknown>): RosterStudent {
     class: num(s.class),
     section: str(s.section),
     group: strOrNull(s.group),
+    fourth_subject_id: numOrNull(s.fourth_subject_id),
   };
 }
 

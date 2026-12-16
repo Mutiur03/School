@@ -20,6 +20,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type LucideIcon } from '@/components/ui/Icon';
 import { Text } from '@/components/ui/Text';
 import { useNav } from '@/navigation/nav-context';
+import { useNavbarSlot } from '@/navigation/navbar-slot';
 import { isActive } from '@/navigation/nav-items';
 import { badgeLabel, useTabBadge } from '@/navigation/tab-badges';
 import { layout } from '@/theme/tokens';
@@ -96,6 +97,9 @@ export function BottomTabBar() {
   const { tabs, homeHref } = useNav();
   // -1 when the route is not a tab (the page was opened from the drawer).
   const activeIndex = tabs.findIndex((t) => isActive(pathname, t.href, t.href === homeHref));
+  // A page docks its own bar here for now (Marks entry's save bar).
+  const { hideTabs } = useNavbarSlot();
+  if (hideTabs) return null;
 
   return (
     <View
