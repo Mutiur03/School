@@ -34,6 +34,7 @@ describeHttp('teachers + head message (http)', () => {
       { method: 'get', path: '/api/teachers', expect: 200 },
       ...denied('post', '/api/teachers', ['adminA'], { teachers: [row()] }),
       ...denied('post', '/api/teachers/password-rotations', ['adminA'], { teacherIds: [1] }),
+      ...denied('post', '/api/teachers/email-check', ['adminA'], { emails: ['a@b.test'] }),
       ...denied('patch', '/api/teachers/1', ['adminA'], row()),
       ...denied('delete', '/api/teachers/1'),
       ...denied('put', '/api/teachers/me/password', ['teacherA'], {
@@ -67,6 +68,14 @@ describeHttp('teachers + head message (http)', () => {
         body: {
           teachers: [row({ email: 'dup@example.test' }), row({ email: 'dup@example.test' })],
         },
+        expect: 400,
+      },
+      { method: 'post', path: '/api/teachers/email-check', as: 'adminA', body: {}, expect: 400 },
+      {
+        method: 'post',
+        path: '/api/teachers/email-check',
+        as: 'adminA',
+        body: { emails: [] },
         expect: 400,
       },
       { method: 'patch', path: '/api/teachers/abc', as: 'adminA', body: row(), expect: 400 },
@@ -111,7 +120,30 @@ describeHttp('teachers + head message (http)', () => {
           expect(b.data.inserted_count).toBe(1);
           expect(b.data.teachers[0]).not.toHaveProperty('password');
           expect(typeof b.data.excelBuffer).toBe('string');
+          expect(b.data.credentials[0]).toMatchObject({
+            email: mine.email,
+            password: expect.any(String),
+          });
         },
+      },
+      {
+        method: 'post',
+        path: '/api/teachers/email-check',
+        as: 'adminA',
+        body: { emails: [mine.email.toUpperCase(), 'free@example.test'] },
+        expect: 201,
+        check: (b) =>
+          expect(b.data.taken).toEqual([{ email: mine.email, name: mine.name, removed: false }]),
+      },
+      {
+        // another school's teachers are not visible
+        method: 'post',
+        path: '/api/teachers/email-check',
+        as: 'adminB',
+        host: 'b',
+        body: { emails: [mine.email] },
+        expect: 201,
+        check: (b) => expect(b.data.taken).toEqual([]),
       },
       // email is already taken
       {
@@ -266,6 +298,20 @@ describeHttp('teachers + head message (http)', () => {
         body: (c: any) => ({ teacherIds: [c.t, c.t] }),
         binary: true,
         expect: 201,
+      },
+      {
+        // the app's form: the new password comes back once, as JSON
+        method: 'post',
+        path: '/api/teachers/password-rotations?format=json',
+        as: 'adminA',
+        body: (c: any) => ({ teacherIds: [c.t] }),
+        expect: 201,
+        check: (b, c) => {
+          expect(b.data.teachers).toEqual([
+            expect.objectContaining({ id: c.t, password: expect.any(String) }),
+          ]);
+          expect(typeof b.data.excelBuffer).toBe('string');
+        },
       },
 
       // head message

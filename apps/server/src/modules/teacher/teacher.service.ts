@@ -30,6 +30,18 @@ const sanitize = <T extends { password?: string }>(teacher: T) => {
   return rest;
 };
 
+/** Head teacher roles, in the order a credentials email looks for one. */
+const HEAD_DESIGNATIONS = ['Headmaster', 'Headmaster (Incharge)'];
+
+/** A generated password, returned once so the app can show it (never stored in plain text). */
+export interface TeacherCredential {
+  id: number;
+  name: string;
+  email: string;
+  designation: string | null;
+  password: string;
+}
+
 const toXlsx = (rows: object[], sheet: string) => {
   const book = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet(rows), sheet);
@@ -123,6 +135,14 @@ export class TeacherService {
     const created = await this.prisma.teachers.findMany({
       where: { school_id: schoolId, email: { in: emails } },
     });
+    const idByEmail = new Map(created.map((t) => [t.email, t.id]));
+    const credentials: TeacherCredential[] = prepared.map((t) => ({
+      id: idByEmail.get(t.email) ?? 0,
+      name: t.name,
+      email: t.email,
+      designation: t.designation ?? null,
+      password: t.password,
+    }));
 
     const excelBuffer = toXlsx(
       prepared.map((t) => ({
@@ -135,14 +155,20 @@ export class TeacherService {
       })),
       'Teachers',
     );
-    this.emailHead(
+    void this.emailHead(
+      schoolId,
       'New Teachers Registered - Credentials',
       `Hello Headmaster,\n\nPlease find attached the login credentials for the ${prepared.length} newly registered teachers.\n\nBest regards,\nSchool Management System`,
       'teachers_credentials.xlsx',
       excelBuffer,
     );
 
-    return { data: created.map(sanitize), inserted_count: prepared.length, excelBuffer };
+    return {
+      data: created.map(sanitize),
+      inserted_count: prepared.length,
+      excelBuffer,
+      credentials,
+    };
   }
 
   async update(schoolId: number, id: number, data: TeacherFormSchemaData) {
@@ -156,14 +182,68 @@ export class TeacherService {
     return sanitize(result);
   }
 
-  /** Soft delete: the teacher stays for old marksheets and class assignments. */
+  /**
+   * Soft delete: the teacher stays for old marksheets. Their class teacher posts from this year on
+   * are cleared, so those classes show "No class teacher" instead of someone who left; earlier
+   * years keep them (past marksheets still print their signature).
+   */
   async remove(schoolId: number, id: number) {
     await this.requireTeacher(schoolId, id);
-    await this.prisma.teachers.update({
-      where: { id, school_id: schoolId },
-      data: { available: false },
+    const fromYear = new Date().getFullYear();
+    const posts = await this.prisma.levels.findMany({
+      where: { teacher_id: id, school_id: schoolId, year: { gte: fromYear } },
+      select: { id: true, class_name: true, section: true, year: true },
+    });
+    await rlsTransaction(async (tx) => {
+      await tx.teachers.update({
+        where: { id, school_id: schoolId },
+        data: { available: false },
+      });
+      if (posts.length) {
+        await tx.levels.deleteMany({
+          where: { id: { in: posts.map((p) => p.id) }, school_id: schoolId },
+        });
+      }
     });
     await redis.del(headMsgCacheKey(schoolId));
+    for (const p of posts) {
+      try {
+        await this.marksheetCache.invalidateForClassSection(
+          schoolId,
+          p.class_name,
+          p.section,
+          p.year,
+        );
+      } catch (err) {
+        console.warn(
+          'Marksheet invalidation failed after removing a class teacher:',
+          err instanceof Error ? err.message : err,
+        );
+      }
+    }
+    return {
+      cleared_classes: posts.map(({ class_name, section, year }) => ({
+        class_name,
+        section,
+        year,
+      })),
+    };
+  }
+
+  /**
+   * Which of these emails already belong to a teacher of this school, removed ones included (the
+   * address stays taken). Lets the Excel import show the problem rows before adding anyone.
+   */
+  async checkEmails(schoolId: number, emails: string[]) {
+    const wanted = [...new Set(emails.map((e) => e.trim().toLowerCase()).filter(Boolean))];
+    if (!wanted.length) return { taken: [] };
+    const rows = await this.prisma.teachers.findMany({
+      where: { school_id: schoolId, email: { in: wanted, mode: 'insensitive' } },
+      select: { email: true, name: true, available: true },
+    });
+    return {
+      taken: rows.map((t) => ({ email: t.email, name: t.name, removed: !t.available })),
+    };
   }
 
   async getPresignedUploadUrl(
@@ -227,7 +307,10 @@ export class TeacherService {
     });
   }
 
-  /** New passwords for the given teachers; returns the credentials sheet (also emailed to the head). */
+  /**
+   * New passwords for the given teachers: the credentials sheet (also emailed to the head) and the
+   * passwords themselves, so the app can show them once.
+   */
   async rotatePasswords(schoolId: number, teacherIds: number[]) {
     const teachers = await this.prisma.teachers.findMany({
       where: { id: { in: teacherIds }, available: true, school_id: schoolId },
@@ -263,13 +346,21 @@ export class TeacherService {
       })),
       'Rotated Passwords',
     );
-    this.emailHead(
+    void this.emailHead(
+      schoolId,
       'Teacher Passwords Rotated - New Credentials',
       `Hello Headmaster,\n\nPlease find attached the new login credentials for the ${rotated.length} teachers whose passwords were just rotated.\n\nBest regards,\nSchool Management System`,
       'rotated_passwords.xlsx',
       excelBuffer,
     );
-    return excelBuffer;
+    const credentials: TeacherCredential[] = rotated.map((t) => ({
+      id: t.id,
+      name: t.name,
+      email: t.email,
+      designation: t.designation ?? null,
+      password: t.password,
+    }));
+    return { excelBuffer, credentials };
   }
 
   private async requireTeacher(schoolId: number, id: number) {
@@ -280,14 +371,52 @@ export class TeacherService {
     return teacher;
   }
 
-  private emailHead(subject: string, body: string, filename: string, content: Buffer) {
-    EmailService.sendEmailWithAttachment({
-      from: env.FROM_EMAIL,
-      to: 'mutiur5bb@gmail.com',
-      subject,
-      body,
-      attachment: { filename, content },
-    }).catch((err) => console.error('Failed to send headmaster email:', err));
+  /**
+   * The school's head teacher's email: the head set on the head message, else the first teacher
+   * listed as Headmaster or Headmaster (Incharge). Null when the school has neither.
+   */
+  async headEmail(schoolId: number): Promise<string | null> {
+    const head = await this.prisma.head_msg.findFirst({
+      where: { school_id: schoolId },
+      orderBy: { updated_at: 'desc' },
+      select: { teacher: { select: { email: true, available: true } } },
+    });
+    if (head?.teacher?.available && head.teacher.email) return head.teacher.email;
+    for (const designation of HEAD_DESIGNATIONS) {
+      const t = await this.prisma.teachers.findFirst({
+        where: { school_id: schoolId, available: true, designation },
+        orderBy: { id: 'asc' },
+        select: { email: true },
+      });
+      if (t?.email) return t.email;
+    }
+    return null;
+  }
+
+  /** Sends the credentials sheet to this school's head teacher; skipped when there is none. */
+  private async emailHead(
+    schoolId: number,
+    subject: string,
+    body: string,
+    filename: string,
+    content: Buffer,
+  ) {
+    try {
+      const to = await this.headEmail(schoolId);
+      if (!to) {
+        console.warn(`No head teacher email for school ${schoolId}; credentials email skipped`);
+        return;
+      }
+      await EmailService.sendEmailWithAttachment({
+        from: env.FROM_EMAIL,
+        to,
+        subject,
+        body,
+        attachment: { filename, content },
+      });
+    } catch (err) {
+      console.error('Failed to send headmaster email:', err);
+    }
   }
 
   private async invalidateMarksheets(schoolId: number, teacherId: number) {
