@@ -520,7 +520,7 @@ function SidePanel({ v, i }: { v: TeachersView; i: TeacherItem }) {
     >
       <View className="gap-3.5 px-4 pb-3 pt-4">
         <TeacherHeader i={i} size={64} onClose={v.closeTeacher} />
-        <ContactButtons i={i} long />
+        <ContactButtons i={i} />
       </View>
       <ScrollView className="min-h-0 flex-1" contentContainerClassName="px-4 pb-3">
         <TeacherFacts i={i} year={v.year} />
@@ -581,7 +581,7 @@ function TeacherDialog({ v }: { v: TeachersView }) {
           >
             <View className="gap-3.5 px-5 pb-3 pt-5">
               <TeacherHeader i={i} size={64} closeSize={44} onClose={v.closeTeacher} />
-              <ContactButtons i={i} long />
+              <ContactButtons i={i} />
             </View>
             <ScrollView className="shrink" contentContainerClassName="px-5 pb-3">
               <TeacherFacts wide i={i} year={v.year} />

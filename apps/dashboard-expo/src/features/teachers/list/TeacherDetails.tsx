@@ -75,17 +75,16 @@ export function TeacherHeader({
   );
 }
 
-/** Call and Email links. `long` writes the number on the button (laptop panel). */
-export function ContactButtons({ i, long }: { i: TeacherItem; long?: boolean }) {
+/** Call and Email links: two equal buttons with icons, on every screen size. */
+export function ContactButtons({ i }: { i: TeacherItem }) {
   const links = [
     i.t.phone
       ? {
           id: 'teacher-call',
           icon: Phone,
-          label: long ? `Call ${phoneLabel(i.t.phone)}` : 'Call',
-          aria: `Call ${i.t.name}, ${i.t.phone}`,
+          label: 'Call',
+          aria: `Call ${i.t.name}, ${phoneLabel(i.t.phone)}`,
           href: telHref(i.t.phone),
-          grow: 1,
         }
       : null,
     i.t.email
@@ -95,8 +94,6 @@ export function ContactButtons({ i, long }: { i: TeacherItem; long?: boolean }) 
           label: 'Email',
           aria: `Email ${i.t.name}`,
           href: mailHref(i.t.email),
-          // Wide screens: Email is only as wide as its word, Call takes the rest.
-          grow: long ? 0 : 1,
         }
       : null,
   ].filter((x): x is NonNullable<typeof x> => x !== null);
@@ -110,13 +107,9 @@ export function ContactButtons({ i, long }: { i: TeacherItem; long?: boolean }) 
           accessibilityRole="link"
           accessibilityLabel={l.aria}
           onPress={() => void Linking.openURL(l.href)}
-          style={{ flexGrow: l.grow, flexBasis: l.grow ? 0 : 'auto' }}
-          className={cn(
-            'min-h-11 flex-row items-center justify-center gap-2 rounded-[12px] border border-slate-300 bg-white hover:bg-slate-50 active:bg-slate-50',
-            long && !l.grow ? 'px-4' : 'px-3',
-          )}
+          className="min-h-11 flex-1 flex-row items-center justify-center gap-2 rounded-[12px] border border-slate-300 bg-white px-3 hover:bg-slate-50 active:bg-slate-50"
         >
-          {long ? null : <Icon icon={l.icon} size={16} rawColor="#0f172a" />}
+          <Icon icon={l.icon} size={16} rawColor="#0f172a" />
           <Text weight="semibold" numberOfLines={1} className="text-sm">
             {l.label}
           </Text>
