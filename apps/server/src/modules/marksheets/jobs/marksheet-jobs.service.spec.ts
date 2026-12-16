@@ -11,7 +11,10 @@ const r2 = {
   uploadToR2: jest.fn<Fn>().mockResolvedValue(undefined),
 };
 jest.unstable_mockModule('@/config/r2.js', () => r2);
-jest.unstable_mockModule('@/config/prisma.js', () => ({ prisma: {} }));
+jest.unstable_mockModule('@/config/prisma.js', () => ({
+  prisma: {},
+  rlsTransaction: (fn: (tx: unknown) => Promise<unknown>) => fn({}),
+}));
 jest.unstable_mockModule('@/utils/logger.js', () => ({
   default: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
 }));
