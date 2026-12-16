@@ -1417,7 +1417,9 @@
         "h": 8
       },
       "fieldConfig": {
-        "defaults": {},
+        "defaults": {
+          "displayName": "${__field.labels.client} users"
+        },
         "overrides": []
       },
       "targets": [
