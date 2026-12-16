@@ -113,10 +113,15 @@ describe('create', () => {
     await expect(service.create(7, [form(), form({ phone: '01711111111' })])).rejects.toMatchObject(
       { status: 400 },
     );
-    db.teachers.findMany.mockResolvedValue([{ email: 'r@x.test' }]);
+    // Another school's teacher counts too: the email is unique across schools.
+    db.teachers.findMany.mockResolvedValue([{ email: 'r@x.test', school_id: 9 }]);
     await expect(service.create(7, [form()])).rejects.toMatchObject({
       status: 400,
       message: 'Teachers with following emails already exist: r@x.test',
+    });
+    expect(db.teachers.findMany).toHaveBeenLastCalledWith({
+      where: { email: { in: ['r@x.test'], mode: 'insensitive' } },
+      select: { email: true, name: true, available: true, school_id: true },
     });
     expect(db.teachers.createMany).not.toHaveBeenCalled();
   });
@@ -128,8 +133,8 @@ describe('create', () => {
     const out = await service.create(7, [form()]);
 
     expect(db.teachers.findMany).toHaveBeenNthCalledWith(1, {
-      where: { school_id: 7, email: { in: ['r@x.test'] } },
-      select: { email: true },
+      where: { email: { in: ['r@x.test'], mode: 'insensitive' } },
+      select: { email: true, name: true, available: true, school_id: true },
     });
     const { data } = db.teachers.createMany.mock.calls[0]![0];
     expect(data).toHaveLength(1);
@@ -193,14 +198,20 @@ describe('credentials email', () => {
 });
 
 describe('checkEmails', () => {
-  it('lists the emails already taken in this school, removed teachers included', async () => {
-    db.teachers.findMany.mockResolvedValue([{ email: 'a@x.test', name: 'A', available: false }]);
+  it('lists taken emails across schools, naming only teachers of this school', async () => {
+    db.teachers.findMany.mockResolvedValue([
+      { email: 'a@x.test', name: 'A', available: false, school_id: 7 },
+      { email: 'b@x.test', name: 'Other', available: true, school_id: 9 },
+    ]);
     expect(await service.checkEmails(7, [' A@x.test', 'b@x.test', 'a@x.test'])).toEqual({
-      taken: [{ email: 'a@x.test', name: 'A', removed: true }],
+      taken: [
+        { email: 'a@x.test', name: 'A', removed: true },
+        { email: 'b@x.test', name: '', removed: false },
+      ],
     });
     expect(db.teachers.findMany).toHaveBeenCalledWith({
-      where: { school_id: 7, email: { in: ['a@x.test', 'b@x.test'], mode: 'insensitive' } },
-      select: { email: true, name: true, available: true },
+      where: { email: { in: ['a@x.test', 'b@x.test'], mode: 'insensitive' } },
+      select: { email: true, name: true, available: true, school_id: true },
     });
   });
 });
@@ -252,7 +263,7 @@ describe('update / remove', () => {
       select: { id: true, class_name: true, section: true, year: true },
     });
     expect(db.levels.deleteMany).toHaveBeenCalledWith({
-      where: { id: { in: [31] }, school_id: 7 },
+      where: { id: { in: [31] }, school_id: 7, teacher_id: 5, year: { gte: year } },
     });
     expect(cache.invalidateForClassSection).toHaveBeenCalledWith(7, 10, 'A', year);
     expect(out.cleared_classes).toEqual([{ class_name: 10, section: 'A', year }]);

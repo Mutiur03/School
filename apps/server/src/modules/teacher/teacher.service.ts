@@ -10,6 +10,7 @@ import * as bcrypt from 'bcrypt';
 import * as XLSX from 'xlsx';
 import type { Prisma, PrismaClient } from '@/generated/prisma/client.js';
 import { rlsTransaction } from '@/config/prisma.js';
+import { runWithRlsContext } from '@/config/rlsContextStore.js';
 import { getUploadUrl } from '@/config/r2.js';
 import { env } from '@/config/env.js';
 import { redis } from '@/config/redis.js';
@@ -108,10 +109,7 @@ export class TeacherService {
       throw new BadRequestException('Duplicate emails found in the provided list');
     }
 
-    const existing = await this.prisma.teachers.findMany({
-      where: { school_id: schoolId, email: { in: emails } },
-      select: { email: true },
-    });
+    const existing = await this.emailsInUse(emails);
     if (existing.length > 0) {
       throw new BadRequestException(
         `Teachers with following emails already exist: ${existing.map((t) => t.email).join(', ')}`,
@@ -201,7 +199,13 @@ export class TeacherService {
       });
       if (posts.length) {
         await tx.levels.deleteMany({
-          where: { id: { in: posts.map((p) => p.id) }, school_id: schoolId },
+          // Same predicates as the read: a post reassigned meanwhile keeps its new teacher.
+          where: {
+            id: { in: posts.map((p) => p.id) },
+            school_id: schoolId,
+            teacher_id: id,
+            year: { gte: fromYear },
+          },
         });
       }
     });
@@ -231,18 +235,33 @@ export class TeacherService {
   }
 
   /**
-   * Which of these emails already belong to a teacher of this school, removed ones included (the
-   * address stays taken). Lets the Excel import show the problem rows before adding anyone.
+   * `teachers.email` is unique across all schools, so look past this tenant's RLS. Callers only
+   * show names for rows of their own school.
+   */
+  private emailsInUse(emails: string[]) {
+    return runWithRlsContext({ isSuperAdmin: true }, () =>
+      this.prisma.teachers.findMany({
+        where: { email: { in: emails, mode: 'insensitive' } },
+        select: { email: true, name: true, available: true, school_id: true },
+      }),
+    );
+  }
+
+  /**
+   * Which of these emails are already taken, removed teachers included (the address stays taken).
+   * Lets the Excel import show the problem rows before adding anyone. A teacher of another school
+   * comes back without a name, so nothing about that school leaks.
    */
   async checkEmails(schoolId: number, emails: string[]) {
     const wanted = [...new Set(emails.map((e) => e.trim().toLowerCase()).filter(Boolean))];
     if (!wanted.length) return { taken: [] };
-    const rows = await this.prisma.teachers.findMany({
-      where: { school_id: schoolId, email: { in: wanted, mode: 'insensitive' } },
-      select: { email: true, name: true, available: true },
-    });
+    const rows = await this.emailsInUse(wanted);
     return {
-      taken: rows.map((t) => ({ email: t.email, name: t.name, removed: !t.available })),
+      taken: rows.map((t) =>
+        t.school_id === schoolId
+          ? { email: t.email, name: t.name, removed: !t.available }
+          : { email: t.email, name: '', removed: false },
+      ),
     };
   }
 

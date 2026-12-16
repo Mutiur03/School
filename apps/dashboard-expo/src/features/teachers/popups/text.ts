@@ -31,6 +31,7 @@ export function formBanner(count: number, adding: boolean): string | null {
 
 /** The email is someone else's sign-in. */
 export function takenEmailText(t: TakenEmail): string {
+  if (!t.name) return EMAIL_IN_USE;
   return t.removed
     ? `This email still belongs to ${t.name}, a removed teacher. Each teacher needs their own.`
     : `${t.name} already signs in with this email. Each teacher needs their own.`;

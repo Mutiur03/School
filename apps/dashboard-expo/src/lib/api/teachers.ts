@@ -10,7 +10,7 @@
  *          each new teacher's password (the sheet is also emailed to the head).
  *   GET    /api/teachers (no query)  admins: every available teacher, full rows with created_at
  *   POST   /api/teachers/email-check { emails }  admin; `{ taken: [{ email, name, removed }] }`,
- *          emails already used in this school (removed teachers too)
+ *          emails already taken in any school (removed teachers too); name is empty for other schools
  *   PATCH  /api/teachers/:id  admin; teacherFormSchema
  *   DELETE /api/teachers/:id  admin
  *   POST   /api/teachers/password-rotations { teacherIds }  admin; new passwords for those
@@ -48,6 +48,7 @@ export interface TeacherCredential {
 
 export interface TakenEmail {
   email: string;
+  /** Empty when the email belongs to another school's teacher (the server hides who). */
   name: string;
   /** The email belongs to a removed teacher of this school. */
   removed: boolean;

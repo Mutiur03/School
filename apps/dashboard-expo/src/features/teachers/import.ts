@@ -157,7 +157,7 @@ export function parseTeacherSheet(sheet: readonly (readonly unknown[])[]): {
   return { rows, problems: problems.sort((a, b) => (a.row ?? 0) - (b.row ?? 0)) };
 }
 
-/** Problems for emails a teacher of this school already signs in with (or a removed one). */
+/** Problems for emails already taken: by a teacher of this school (or a removed one) or elsewhere. */
 export function takenProblems(rows: readonly ImportRow[], taken: readonly TakenEmail[]) {
   const by = new Map(taken.map((t) => [t.email.toLowerCase(), t]));
   return rows.flatMap((r): ImportProblem[] => {
@@ -167,9 +167,11 @@ export function takenProblems(rows: readonly ImportRow[], taken: readonly TakenE
       {
         row: r.row,
         col: 'Email',
-        text: t.removed
-          ? `${r.input.email} still belongs to ${t.name}, a removed teacher. Use another email.`
-          : `${r.input.email} is already ${t.name}’s sign-in email.`,
+        text: !t.name
+          ? `${r.input.email} is already used by another account. Use another email.`
+          : t.removed
+            ? `${r.input.email} still belongs to ${t.name}, a removed teacher. Use another email.`
+            : `${r.input.email} is already ${t.name}’s sign-in email.`,
       },
     ];
   });

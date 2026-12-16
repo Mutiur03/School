@@ -273,10 +273,15 @@ describe('teacher import', () => {
           row: 5,
           input: { name: 'B', designation: 'X', phone: '0', email: 'r@x.com', address: 'Y' },
         },
+        {
+          row: 6,
+          input: { name: 'C', designation: 'X', phone: '0', email: 'o@x.com', address: 'Y' },
+        },
       ],
       [
         { email: 's@x.com', name: 'Shahana Parvin', removed: false },
         { email: 'r@x.com', name: 'Rina', removed: true },
+        { email: 'o@x.com', name: '', removed: false },
       ],
     );
     assert.equal(p[0]!.text, 's@x.com is already Shahana Parvin’s sign-in email.');
@@ -284,6 +289,7 @@ describe('teacher import', () => {
       p[1]!.text,
       'r@x.com still belongs to Rina, a removed teacher. Use another email.',
     );
+    assert.equal(p[2]!.text, 'o@x.com is already used by another account. Use another email.');
     assert.equal(
       cellProblem('email', 'abc', 'x'),
       'abc is not an email address, like name@gmail.com.',
