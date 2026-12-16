@@ -7,10 +7,10 @@
  * student in a dialog.
  */
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, TextInput, useWindowDimensions, View } from 'react-native';
+import { Pressable, useWindowDimensions, View, type TextInput } from 'react-native';
 import { AnimatedModal } from '@/components/ui/AnimatedModal';
 import { Icon } from '@/components/ui/Icon';
-import { ChevronDown, ChevronLeft, ChevronRight, Search, XIcon } from '@/components/ui/icons';
+import { ChevronDown, ChevronLeft, ChevronRight, XIcon } from '@/components/ui/icons';
 import { ScrollView } from '@/components/ui/ScrollView';
 import { Text } from '@/components/ui/Text';
 import { PopoverCard, usePopover } from '@/features/students/list/Popover';
@@ -23,6 +23,7 @@ import {
   LINE_FG,
   LoadingRows,
   MarkBox,
+  MarksSearch,
   MUTED,
   PickerButton,
   PROG_FG,
@@ -227,21 +228,8 @@ export function WideMarks({ v }: { v: MarksV }) {
           ) : (
             <>
               <View className="flex-row flex-wrap items-center gap-2">
-                <View className="w-[300px] min-w-[200px] shrink justify-center">
-                  <View pointerEvents="none" className="absolute left-3 z-10">
-                    <Icon icon={Search} size={18} rawColor={MUTED} />
-                  </View>
-                  <TextInput
-                    testID="marks-search"
-                    accessibilityLabel="Search students"
-                    value={v.search}
-                    onChangeText={v.setSearch}
-                    placeholder="Name or roll"
-                    placeholderTextColor="#94a3b8"
-                    autoCorrect={false}
-                    className="h-10 rounded-[12px] border border-slate-200 bg-white pl-10 pr-3 text-sm"
-                    style={{ color: INK }}
-                  />
+                <View className="w-[300px] min-w-[200px] shrink flex-row">
+                  <MarksSearch value={v.search} onChange={v.setSearch} height={40} />
                 </View>
                 {v.chips.map((c) => (
                   <FilterChip

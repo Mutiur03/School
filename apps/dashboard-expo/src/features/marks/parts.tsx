@@ -4,15 +4,18 @@
  * dark toast, the empty / error message and the loading rows.
  */
 import { forwardRef, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, TextInput, View } from 'react-native';
+import { ActivityIndicator, Keyboard, Pressable, View, type TextInput } from 'react-native';
 import { Icon, type LucideIcon } from '@/components/ui/Icon';
-import { AlertTriangle, Check, ChevronDown } from '@/components/ui/icons';
+import { AlertTriangle, Check, ChevronDown, Search, XIcon } from '@/components/ui/icons';
+import { Input } from '@/components/ui/Input';
 import { Text } from '@/components/ui/Text';
 import { cn } from '@/lib/utils';
+import { fontFamilies } from '@/theme/tokens';
 import type { ChipView, ProgressTone, RowTone } from './view';
 
 export const INK = '#0f172a';
 export const MUTED = '#64748b';
+const SEMIBOLD = fontFamilies.semibold;
 export const RED = '#c10007';
 export const BLUE = '#1d4ed8';
 
@@ -174,15 +177,17 @@ export const MarkBox = forwardRef<
   ref,
 ) {
   return (
-    <TextInput
+    <Input
       ref={ref}
       testID={testID}
+      chain={false}
+      stateIcon={false}
+      invalid={over}
       accessibilityLabel={label}
       accessibilityHint={over ? 'Over the limit' : undefined}
       value={value}
       editable={!disabled}
       placeholder={placeholder}
-      placeholderTextColor="#94a3b8"
       inputMode="numeric"
       keyboardType="number-pad"
       returnKeyType="next"
@@ -200,12 +205,17 @@ export const MarkBox = forwardRef<
         (e as unknown as { preventDefault?: () => void }).preventDefault?.();
         onKeyStep(step);
       }}
-      className={cn('rounded-[10px] border p-0 text-center font-semibold', !width && 'w-full')}
+      className={cn('text-center', !width && 'w-full')}
       style={{
         width,
         height,
         fontSize,
+        fontFamily: SEMIBOLD,
         fontVariant: ['tabular-nums'],
+        paddingHorizontal: 0,
+        paddingVertical: 0,
+        borderRadius: 10,
+        borderWidth: 1,
         borderColor: over ? RED : value === '' ? '#cbd5e1' : '#94a3b8',
         backgroundColor: over ? '#fef2f2' : '#ffffff',
         color: over ? RED : INK,
@@ -213,6 +223,59 @@ export const MarkBox = forwardRef<
     />
   );
 });
+
+/** Search by name or roll: the Input primitive with a search icon (phone: grey fill, 44). */
+export function MarksSearch({
+  value,
+  onChange,
+  filled,
+  height,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  filled?: boolean;
+  height: number;
+}) {
+  return (
+    <Input
+      testID="marks-search"
+      kind="search"
+      chain={false}
+      value={value}
+      onChangeText={onChange}
+      placeholder="Name or roll"
+      accessibilityLabel="Search students"
+      returnKeyType="search"
+      onSubmitEditing={() => Keyboard.dismiss()}
+      autoCorrect={false}
+      containerClassName="min-w-0 flex-1"
+      style={{
+        height,
+        borderRadius: 12,
+        fontSize: filled ? 15 : 14,
+        color: INK,
+        borderWidth: filled ? 0 : 1,
+        borderColor: '#e2e8f0',
+        backgroundColor: filled ? '#f1f5f9' : '#ffffff',
+      }}
+      leading={<Icon icon={Search} size={18} rawColor={MUTED} />}
+      trailing={
+        value ? (
+          <Pressable
+            testID="marks-search-clear"
+            accessibilityRole="button"
+            accessibilityLabel="Clear search"
+            onPress={() => onChange('')}
+            hitSlop={4}
+            className="h-9 w-9 items-center justify-center rounded-[10px] active:opacity-60"
+          >
+            <Icon icon={XIcon} size={16} rawColor={MUTED} />
+          </Pressable>
+        ) : undefined
+      }
+    />
+  );
+}
 
 /** The dark toast with a green tick. */
 export function DarkToast({ text, className }: { text: string; className?: string }) {

@@ -5,7 +5,7 @@
  * navbar opens the page menu. Sheets: exam, class, subject, student, menu.
  */
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, TextInput, View } from 'react-native';
+import { Pressable, View, type TextInput } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/Icon';
 import {
@@ -30,6 +30,7 @@ import {
   LINE_FG,
   LoadingRows,
   MarkBox,
+  MarksSearch,
   MUTED,
   PickerButton,
   PROG_FG,
@@ -258,23 +259,7 @@ export function PhoneMarks({ v }: { v: MarksV }) {
           contentContainerStyle={{ paddingBottom: 24 }}
         >
           <View className="flex-row gap-2 px-3 pb-1 pt-2.5">
-            <View className="min-w-0 flex-1 justify-center">
-              <View pointerEvents="none" className="absolute left-3 z-10">
-                <Icon icon={Search} size={18} rawColor={MUTED} />
-              </View>
-              <TextInput
-                testID="marks-search"
-                accessibilityLabel="Search students"
-                value={v.search}
-                onChangeText={v.setSearch}
-                placeholder="Name or roll"
-                placeholderTextColor="#94a3b8"
-                returnKeyType="search"
-                autoCorrect={false}
-                className="h-11 rounded-[12px] bg-slate-100 pl-10 pr-3 text-[15px]"
-                style={{ color: INK }}
-              />
-            </View>
+            <MarksSearch value={v.search} onChange={v.setSearch} filled height={44} />
             {v.canQuick ? (
               <Pressable
                 testID="marks-one-by-one"
