@@ -17,6 +17,7 @@ import { PopOption, PopoverCard, usePopover } from '@/features/students/list/Pop
 import { cn } from '@/lib/utils';
 import type { ExamRowV, ExamsV } from './ExamsScreen';
 import {
+  AddFab,
   Bar,
   BigButton,
   CenterDialog,
