@@ -12,6 +12,7 @@ on:
     branches: ['**']
     paths:
       - 'apps/server/**'
+      - 'docker-proxy/**'
       - 'packages/shared-schemas/**'
       - 'turbo.json'
       - '.github/workflows/deploy-server.yml'
@@ -350,6 +351,12 @@ jobs:
             # Shared reverse-proxy network (external)
             docker network inspect proxy-nw >/dev/null 2>&1 || docker network create proxy-nw --driver bridge
 
+            # Caddy reverse proxy (replaces nginx-proxy + acme-companion). Runs before the API swap so
+            # it takes over while the old backend is still serving. docker-proxy/.env is hand-managed.
+            docker rm -f nginx-proxy nginx-proxy-acme >/dev/null 2>&1 || true
+            test -f ../../docker-proxy/.env || { echo "Missing ~/${{ env.PROJECT_PATH }}/docker-proxy/.env (ACME_EMAIL, API_HOST, API_UPSTREAM)"; exit 1; }
+            (cd ../../docker-proxy && docker compose up -d)
+
             echo "Backing up database to Google Drive..."
             bash ~/docker_db_to_gdrive.sh
 
@@ -377,5 +384,6 @@ jobs:
             # Seed is idempotent (skipDuplicates); don't block deploy if the runner image lacks seed tooling.
             docker compose --env-file "$ENV_FILE" run --rm --entrypoint "" school_backend sh -c 'if [ -n "$DIRECT_URL" ]; then DATABASE_URL="$DIRECT_URL" pnpm exec prisma db seed; else pnpm exec prisma db seed; fi' || echo "Seeding completed or skipped"
 
-            # Final restart with orphans cleanup
-            docker compose --env-file "$ENV_FILE" up -d
+            # Final restart with orphans cleanup. The observability profile adds Grafana, Loki,
+            # Tempo, Prometheus and Alloy (Grafana: 127.0.0.1:3030 on the server, SSH tunnel).
+            docker compose --env-file "$ENV_FILE" --profile observability up -d

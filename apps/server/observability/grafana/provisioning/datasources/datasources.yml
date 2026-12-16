@@ -1,0 +1,33 @@
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    url: http://prometheus:9090
+    isDefault: true
+
+  - name: Loki
+    uid: loki
+    type: loki
+    url: http://loki:3100
+    jsonData:
+      derivedFields:
+        # trace_id in a log line becomes a "Trace" link into Tempo.
+        # Matches the parsed `trace_id` label (the displayed line is reformatted by line_format).
+        - name: trace
+          matcherType: label
+          matcherRegex: trace_id
+          url: '$${__value.raw}'
+          datasourceUid: tempo
+          urlDisplayLabel: Open trace
+
+  - name: Tempo
+    uid: tempo
+    type: tempo
+    url: http://tempo:3200
+    jsonData:
+      # From a trace span, jump to that request's log line.
+      tracesToLogsV2:
+        datasourceUid: loki
+        customQuery: true
+        query: '{app="school-server"} | json | trace_id="$${__trace.traceId}"'

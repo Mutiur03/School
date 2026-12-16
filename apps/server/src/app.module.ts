@@ -33,6 +33,7 @@ import { SmsTopupsModule } from './modules/sms-topups/sms-topups.module.js';
 import { SchoolCodesModule } from './modules/school-codes/school-codes.module.js';
 import { SchoolModule } from './modules/school/school.module.js';
 import { HealthModule } from './modules/health/health.module.js';
+import { MetricsModule } from './modules/metrics/metrics.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { ExamModule } from './modules/exam/exam.module.js';
 import { ExamTypeModule } from './modules/exam-type/exam-type.module.js';
@@ -77,6 +78,7 @@ import { RegistrationModule } from './modules/registration/registration.module.j
     AppUsageModule,
     SchoolModule,
     HealthModule,
+    MetricsModule,
     AuthModule,
     ExamModule,
     ExamTypeModule,

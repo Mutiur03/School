@@ -1,6 +1,13 @@
+import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
+import { BatchSpanProcessor } from '@opentelemetry/sdk-trace-base';
 import * as Sentry from '@sentry/node';
 
 const sentryDsn = process.env.SENTRY_DSN;
+const production = process.env.NODE_ENV === 'production';
+/** Tempo (or any OTLP/HTTP collector), e.g. `http://tempo:4318`. Spans go there next to Sentry. */
+const otlpEndpoint = process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
+// Service name shown in Tempo (the worker can override it with its own env).
+process.env.OTEL_SERVICE_NAME ??= 'school-server';
 
 type SentryAuthUser = {
   role: string;
@@ -11,14 +18,19 @@ type SentryAuthUser = {
 };
 
 export function initSentry() {
-  if (!sentryDsn) {
+  if (!sentryDsn && !otlpEndpoint) {
     return;
   }
 
   Sentry.init({
-    dsn: sentryDsn,
+    // Sentry itself stays production-only; with only OTLP set (dev) it just drives the tracing.
+    dsn: production ? sentryDsn : undefined,
     environment: process.env.NODE_ENV ?? 'development',
-    enabled: process.env.NODE_ENV === 'production',
+    enabled: production || Boolean(otlpEndpoint),
+    // Sentry v10 runs on OpenTelemetry: a second span processor mirrors every span to Tempo.
+    openTelemetrySpanProcessors: otlpEndpoint
+      ? [new BatchSpanProcessor(new OTLPTraceExporter())]
+      : [],
     // Prisma 7 generated ESM (`internal/class.js`) dies under import-in-the-middle.
     registerEsmLoaderHooks: false,
     integrations: [
@@ -54,7 +66,7 @@ export function syncSentryUser(user: SentryAuthUser | null | undefined) {
 
 /** Names the request's trace + error scope by route pattern ("GET /api/students/:id"), not the raw URL. */
 export function nameSentryRoute(name: string) {
-  if (!sentryDsn) {
+  if (!sentryDsn && !otlpEndpoint) {
     return;
   }
 

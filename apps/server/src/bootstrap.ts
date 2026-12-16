@@ -22,7 +22,7 @@ process.env.TZ = 'Asia/Dhaka';
  * subscription, `common/core.module.ts`), pipes, interceptor and error filter, then controllers.
  */
 const create = async () => {
-  // Nest straight on node:http (no Express). trustProxy: behind nginx-proxy / load balancer in
+  // Nest straight on node:http (no Express). trustProxy: behind the Caddy proxy / load balancer in
   // production, required for rate-limit IP keys.
   const nest = await NestFactory.create<NestNodeApplication>(
     AppModule,
