@@ -6,6 +6,7 @@
  * open); tablets show a student in a dialog.
  */
 import { useEffect, useRef, useState } from 'react';
+import { PageWidth } from '@/components/layout/PageWidth';
 import {
   ActivityIndicator,
   type NativeScrollEvent,
@@ -117,369 +118,380 @@ export function WideResults({ v }: { v: ResultsV }) {
 
   return (
     <View className="flex-1 bg-slate-50">
-      {/* Title and pickers */}
-      <View
-        className="z-10 flex-row flex-wrap items-end gap-x-4 gap-y-3 pb-3 pt-5"
-        style={{ paddingHorizontal: pad }}
-      >
-        <View className="min-w-[240px] flex-1">
-          <Text weight="bold" accessibilityRole="header" className="text-[26px] leading-8">
-            Results
-          </Text>
-          {subtitle ? <Text className="text-sm leading-5 text-slate-500">{subtitle}</Text> : null}
+      <PageWidth inset={pad} full className="flex-1">
+        {/* Title and pickers */}
+        <View
+          className="z-10 flex-row flex-wrap items-end gap-x-4 gap-y-3 pb-3 pt-5"
+          style={{ paddingHorizontal: pad }}
+        >
+          <View className="min-w-[240px] flex-1">
+            <Text weight="bold" accessibilityRole="header" className="text-[26px] leading-8">
+              Results
+            </Text>
+            {subtitle ? <Text className="text-sm leading-5 text-slate-500">{subtitle}</Text> : null}
+          </View>
+          <View className="flex-row items-center gap-2">
+            {v.noPickers ? null : (
+              <>
+                <PickerButton
+                  ref={examPop.ref}
+                  className="w-[200px]"
+                  label="Exam"
+                  value={v.exam ? `${v.exam.exam_name} ${v.year}` : 'Pick'}
+                  onPress={examPop.toggle}
+                  testID="results-exam"
+                />
+                <PickerButton
+                  ref={classPop.ref}
+                  className="w-[180px]"
+                  label="Class"
+                  value={v.classShort ? `${v.classShort}${v.group ? ` · ${v.group}` : ''}` : 'Pick'}
+                  onPress={classPop.toggle}
+                  disabled={!v.exam}
+                  testID="results-class"
+                />
+              </>
+            )}
+            {showList && v.downloads.length ? (
+              <Pressable
+                ref={dlPop.ref}
+                testID="results-downloads"
+                accessibilityRole="button"
+                accessibilityLabel="Download"
+                accessibilityState={{ expanded: dlPop.isOpen }}
+                onPress={dlPop.toggle}
+                className="min-h-[52px] flex-row items-center gap-2 rounded-[12px] border border-slate-300 bg-white px-3.5 hover:bg-slate-50"
+              >
+                <Icon icon={Download} size={18} rawColor={INK} />
+                <Text weight="semibold" className="text-[15px]">
+                  {narrow ? 'PDF' : 'Download'}
+                </Text>
+                <Icon icon={ChevronDown} size={16} rawColor={MUTED} />
+              </Pressable>
+            ) : null}
+          </View>
         </View>
-        <View className="flex-row items-center gap-2">
-          {v.noPickers ? null : (
-            <>
-              <PickerButton
-                ref={examPop.ref}
-                className="w-[200px]"
-                label="Exam"
-                value={v.exam ? `${v.exam.exam_name} ${v.year}` : 'Pick'}
-                onPress={examPop.toggle}
-                testID="results-exam"
-              />
-              <PickerButton
-                ref={classPop.ref}
-                className="w-[180px]"
-                label="Class"
-                value={v.classShort ? `${v.classShort}${v.group ? ` · ${v.group}` : ''}` : 'Pick'}
-                onPress={classPop.toggle}
-                disabled={!v.exam}
-                testID="results-class"
-              />
-            </>
-          )}
-          {showList && v.downloads.length ? (
-            <Pressable
-              ref={dlPop.ref}
-              testID="results-downloads"
-              accessibilityRole="button"
-              accessibilityLabel="Download"
-              accessibilityState={{ expanded: dlPop.isOpen }}
-              onPress={dlPop.toggle}
-              className="min-h-[52px] flex-row items-center gap-2 rounded-[12px] border border-slate-300 bg-white px-3.5 hover:bg-slate-50"
-            >
-              <Icon icon={Download} size={18} rawColor={INK} />
-              <Text weight="semibold" className="text-[15px]">
-                {narrow ? 'PDF' : 'Download'}
-              </Text>
-              <Icon icon={ChevronDown} size={16} rawColor={MUTED} />
-            </Pressable>
-          ) : null}
-        </View>
-      </View>
 
-      <View className="flex-1 flex-row gap-4 pb-4" style={{ paddingHorizontal: pad }}>
-        <View className="min-w-0 flex-1 gap-2.5">
-          {v.loading ? (
-            <Skeleton />
-          ) : v.message ? (
-            <View className="flex-1 rounded-[12px] border border-slate-200 bg-white">
-              <StateMessage msg={v.message} testID="results-message" />
-            </View>
-          ) : (
-            <>
-              {st ? (
-                <View
-                  testID="results-status"
-                  accessibilityLabel="Result status"
-                  className="flex-row flex-wrap items-center gap-x-3 gap-y-2.5 rounded-[12px] border px-3 py-2.5"
-                  style={{ borderColor: statusTone(st).bd, backgroundColor: statusTone(st).bg }}
-                >
-                  <StatusTile s={st} />
-                  <View className="min-w-0" style={{ flexGrow: 1, flexShrink: 1, flexBasis: 260 }}>
-                    <Text weight="semibold" className="text-[15px] leading-5">
-                      {st.title}
-                    </Text>
-                    <Text className="text-[13px] leading-[18px] text-slate-600">{st.text}</Text>
-                  </View>
-                  {v.genBar ? (
-                    <View accessibilityRole="progressbar" className="w-[240px] gap-[5px]">
-                      <View className="flex-row">
-                        <Text className="flex-1 text-[13px] leading-[18px] text-slate-600">
-                          Making marksheets
-                        </Text>
-                        <Text weight="semibold" tabular className="text-[13px] leading-[18px]">
-                          {v.genBar.count}
-                        </Text>
-                      </View>
-                      <View className="h-1.5 overflow-hidden rounded-full bg-[#d0fae5]">
-                        <View
-                          className="h-1.5 bg-[#059669]"
-                          style={{ width: `${Math.round(v.genBar.ratio * 100)}%` }}
-                        />
-                      </View>
-                    </View>
-                  ) : null}
-                  {st.button ? (
-                    <Pressable
-                      testID={
-                        st.button === 'publish' ? 'results-publish-open' : 'results-hide-open'
-                      }
-                      accessibilityRole="button"
-                      onPress={st.button === 'publish' ? v.publish : v.hide}
-                      className={cn(
-                        'min-h-11 flex-row items-center gap-2 rounded-[12px] px-4 active:opacity-80',
-                        st.button === 'publish'
-                          ? 'bg-slate-900'
-                          : 'border border-slate-300 bg-white hover:bg-slate-50',
-                      )}
+        <View className="flex-1 flex-row gap-4 pb-4" style={{ paddingHorizontal: pad }}>
+          <View className="min-w-0 flex-1 gap-2.5">
+            {v.loading ? (
+              <Skeleton />
+            ) : v.message ? (
+              <View className="flex-1 rounded-[12px] border border-slate-200 bg-white">
+                <StateMessage msg={v.message} testID="results-message" />
+              </View>
+            ) : (
+              <>
+                {st ? (
+                  <View
+                    testID="results-status"
+                    accessibilityLabel="Result status"
+                    className="flex-row flex-wrap items-center gap-x-3 gap-y-2.5 rounded-[12px] border px-3 py-2.5"
+                    style={{ borderColor: statusTone(st).bd, backgroundColor: statusTone(st).bg }}
+                  >
+                    <StatusTile s={st} />
+                    <View
+                      className="min-w-0"
+                      style={{ flexGrow: 1, flexShrink: 1, flexBasis: 260 }}
                     >
-                      <Icon
-                        icon={st.button === 'publish' ? Check : EyeOff}
-                        size={16}
-                        rawColor={st.button === 'publish' ? '#ffffff' : INK}
-                      />
-                      <Text
-                        weight="semibold"
+                      <Text weight="semibold" className="text-[15px] leading-5">
+                        {st.title}
+                      </Text>
+                      <Text className="text-[13px] leading-[18px] text-slate-600">{st.text}</Text>
+                    </View>
+                    {v.genBar ? (
+                      <View accessibilityRole="progressbar" className="w-[240px] gap-[5px]">
+                        <View className="flex-row">
+                          <Text className="flex-1 text-[13px] leading-[18px] text-slate-600">
+                            Making marksheets
+                          </Text>
+                          <Text weight="semibold" tabular className="text-[13px] leading-[18px]">
+                            {v.genBar.count}
+                          </Text>
+                        </View>
+                        <View className="h-1.5 overflow-hidden rounded-full bg-[#d0fae5]">
+                          <View
+                            className="h-1.5 bg-[#059669]"
+                            style={{ width: `${Math.round(v.genBar.ratio * 100)}%` }}
+                          />
+                        </View>
+                      </View>
+                    ) : null}
+                    {st.button ? (
+                      <Pressable
+                        testID={
+                          st.button === 'publish' ? 'results-publish-open' : 'results-hide-open'
+                        }
+                        accessibilityRole="button"
+                        onPress={st.button === 'publish' ? v.publish : v.hide}
                         className={cn(
-                          'text-sm',
-                          st.button === 'publish' ? 'text-white' : 'text-slate-900',
+                          'min-h-11 flex-row items-center gap-2 rounded-[12px] px-4 active:opacity-80',
+                          st.button === 'publish'
+                            ? 'bg-slate-900'
+                            : 'border border-slate-300 bg-white hover:bg-slate-50',
                         )}
                       >
-                        {st.button === 'publish' ? 'Publish results' : 'Hide results'}
-                      </Text>
-                    </Pressable>
-                  ) : null}
-                </View>
-              ) : null}
-
-              <Tiles v={v} />
-
-              <View className="flex-row items-center gap-2">
-                <View className="shrink flex-row" style={{ width: narrow ? 240 : 300 }}>
-                  <MarksSearch value={v.search} onChange={v.setSearch} height={44} />
-                </View>
-                <Segment
-                  label="Sort"
-                  items={SORTS}
-                  value={subSort ? null : v.sort}
-                  onChange={(k) => {
-                    setSubSort(null);
-                    v.setSort(k);
-                  }}
-                  height={38}
-                  className="w-[200px] gap-0.5 bg-slate-200 p-[3px]"
-                />
-                {subSort ? (
-                  <View className="min-h-[38px] shrink flex-row items-center gap-1.5 rounded-[12px] bg-[#eff6ff] pl-3 pr-1">
-                    <Text
-                      weight="semibold"
-                      numberOfLines={1}
-                      className="shrink text-sm text-[#1d4ed8]"
-                    >
-                      {subSort.name}, highest first
-                    </Text>
-                    <Pressable
-                      testID="results-subject-sort-clear"
-                      accessibilityRole="button"
-                      accessibilityLabel={`Stop ranking by ${subSort.name}`}
-                      onPress={() => setSubSort(null)}
-                      className="h-8 w-8 items-center justify-center rounded-[8px] hover:bg-[#dbeafe]"
-                    >
-                      <Icon icon={XIcon} size={16} rawColor="#1d4ed8" />
-                    </Pressable>
+                        <Icon
+                          icon={st.button === 'publish' ? Check : EyeOff}
+                          size={16}
+                          rawColor={st.button === 'publish' ? '#ffffff' : INK}
+                        />
+                        <Text
+                          weight="semibold"
+                          className={cn(
+                            'text-sm',
+                            st.button === 'publish' ? 'text-white' : 'text-slate-900',
+                          )}
+                        >
+                          {st.button === 'publish' ? 'Publish results' : 'Hide results'}
+                        </Text>
+                      </Pressable>
+                    ) : null}
                   </View>
                 ) : null}
-                <View className="flex-1" />
-                <Segment
-                  label="View"
-                  items={VIEWS}
-                  value={view}
-                  onChange={setView}
-                  height={38}
-                  className="w-[270px] gap-0.5 bg-slate-200 p-[3px]"
-                />
-              </View>
 
-              <View className="flex-1 overflow-hidden rounded-[12px] border border-slate-200 bg-white">
-                {v.rows.length === 0 ? (
-                  <NoMatch v={v} />
-                ) : view === 'summary' ? (
-                  <SummaryTable v={v} panel={panel} narrow={narrow} />
-                ) : (
-                  <SubjectsTable
-                    v={v}
-                    panel={panel}
-                    sortId={subSort?.id ?? null}
-                    onSort={(id) => setSubSort((cur) => (cur === id ? null : id))}
+                <Tiles v={v} />
+
+                <View className="flex-row items-center gap-2">
+                  <View className="shrink flex-row" style={{ width: narrow ? 240 : 300 }}>
+                    <MarksSearch value={v.search} onChange={v.setSearch} height={44} />
+                  </View>
+                  <Segment
+                    label="Sort"
+                    items={SORTS}
+                    value={subSort ? null : v.sort}
+                    onChange={(k) => {
+                      setSubSort(null);
+                      v.setSort(k);
+                    }}
+                    height={38}
+                    className="w-[200px] gap-0.5 bg-slate-200 p-[3px]"
                   />
-                )}
-              </View>
-              {view === 'subjects' && v.rows.length ? (
-                <View className="flex-row flex-wrap gap-x-4 gap-y-1">
-                  <Text className="text-[13px] leading-[18px] text-slate-500">
-                    <Text weight="semibold" className="text-[13px] text-[#c10007]">
-                      Red
-                    </Text>{' '}
-                    is an F
-                  </Text>
-                  <Text className="text-[13px] leading-[18px] text-slate-500">
-                    <Text weight="semibold" className="text-[13px] text-[#973c00]">
-                      —
-                    </Text>{' '}
-                    not entered yet
-                  </Text>
-                  <Text className="text-[13px] leading-[18px] text-slate-500">
-                    · not taken by this group
-                  </Text>
-                  <Text className="text-[13px] leading-[18px] text-slate-500">
-                    Click a subject to rank the class by it
-                  </Text>
-                </View>
-              ) : null}
-            </>
-          )}
-          {v.toast ? (
-            <View pointerEvents="none" className="absolute inset-x-0 bottom-3 items-center">
-              <View className="w-[460px] max-w-full">
-                <ResultToast toast={v.toast} />
-              </View>
-            </View>
-          ) : null}
-        </View>
-
-        {panel && showList ? (
-          <View className="w-[340px] overflow-hidden rounded-[12px] border border-slate-200 bg-white">
-            {v.student ? (
-              <StudentPanel s={v.student} onClose={() => v.openStudent(null)} />
-            ) : (
-              <Glance v={v} />
-            )}
-          </View>
-        ) : null}
-      </View>
-
-      {/* Popovers */}
-      <PopoverCard pop={examPop} width={380} align="right" label="Exams" testID="results-exam-pop">
-        <ExamPicker v={v} onDone={examPop.close} />
-      </PopoverCard>
-      <PopoverCard
-        pop={classPop}
-        width={350}
-        align="right"
-        label="Classes"
-        testID="results-class-pop"
-      >
-        <ScrollView contentContainerClassName="px-3 py-2">
-          <Text className="py-1 text-xs text-slate-500">{v.classNote}</Text>
-          {v.classRows.map((c) => (
-            <View
-              key={c.cls}
-              className="min-h-[52px] flex-row items-center gap-2 border-b border-slate-100 py-1.5"
-            >
-              <View className="min-w-0 flex-1">
-                <Text weight="semibold" className="text-sm">
-                  {c.label}
-                </Text>
-                <Text className="text-xs text-slate-500">{c.note}</Text>
-              </View>
-              <View className="flex-row flex-wrap justify-end gap-1.5">
-                {(c.sections.length ? c.sections : ['']).map((s) => {
-                  const on = v.cls === c.cls && (s === '' || v.section === s);
-                  return (
-                    <Pressable
-                      key={s || 'pick'}
-                      accessibilityRole="button"
-                      accessibilityLabel={s ? `${c.label} ${s}` : `Pick ${c.label}`}
-                      accessibilityState={{ selected: on }}
-                      onPress={() => {
-                        classPop.close();
-                        v.pickClass(c.cls, s);
-                      }}
-                      className={cn(
-                        'min-h-10 min-w-10 items-center justify-center rounded-[10px] border px-2.5',
-                        on
-                          ? 'border-slate-900 bg-slate-900'
-                          : 'border-slate-300 bg-white hover:bg-slate-50',
-                      )}
-                    >
+                  {subSort ? (
+                    <View className="min-h-[38px] shrink flex-row items-center gap-1.5 rounded-[12px] bg-[#eff6ff] pl-3 pr-1">
                       <Text
                         weight="semibold"
-                        className={cn('text-sm', on ? 'text-white' : 'text-slate-900')}
+                        numberOfLines={1}
+                        className="shrink text-sm text-[#1d4ed8]"
                       >
-                        {s || 'Pick'}
+                        {subSort.name}, highest first
                       </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-          ))}
-          {v.groups.length ? (
-            <>
-              <Text className="pb-1.5 pt-2.5 text-xs leading-4 text-slate-500">Group</Text>
-              <GroupChips v={v} onPicked={classPop.close} height={36} />
-            </>
-          ) : null}
-        </ScrollView>
-      </PopoverCard>
-      <PopoverCard
-        pop={dlPop}
-        width={340}
-        align="right"
-        role="menu"
-        label="Downloads"
-        testID="results-downloads-menu"
-      >
-        <View className="p-1.5">
-          {v.downloads.map((d) => (
-            <Pressable
-              key={d.key}
-              testID={`results-download-${d.key}`}
-              accessibilityRole="menuitem"
-              onPress={() => {
-                dlPop.close();
-                d.onPress();
-              }}
-              className="min-h-14 flex-row items-center gap-3 rounded-[8px] px-2.5 py-1.5 hover:bg-slate-50"
-            >
-              <View className="h-9 w-9 items-center justify-center rounded-[10px] bg-slate-100">
-                <Icon icon={DOWNLOAD_ICON[d.key]} size={18} rawColor={INK} />
-              </View>
-              <View className="min-w-0 flex-1">
-                <Text weight="semibold" className="text-sm">
-                  {d.label}
-                </Text>
-                <Text className="text-xs leading-4 text-slate-500">{d.hint}</Text>
-              </View>
-            </Pressable>
-          ))}
-        </View>
-      </PopoverCard>
+                      <Pressable
+                        testID="results-subject-sort-clear"
+                        accessibilityRole="button"
+                        accessibilityLabel={`Stop ranking by ${subSort.name}`}
+                        onPress={() => setSubSort(null)}
+                        className="h-8 w-8 items-center justify-center rounded-[8px] hover:bg-[#dbeafe]"
+                      >
+                        <Icon icon={XIcon} size={16} rawColor="#1d4ed8" />
+                      </Pressable>
+                    </View>
+                  ) : null}
+                  <View className="flex-1" />
+                  <Segment
+                    label="View"
+                    items={VIEWS}
+                    value={view}
+                    onChange={setView}
+                    height={38}
+                    className="w-[270px] gap-0.5 bg-slate-200 p-[3px]"
+                  />
+                </View>
 
-      {/* Tablets: the student in a dialog */}
-      {panel ? null : (
-        <AnimatedModal
-          visible={v.student !== null}
-          variant="center"
-          scrimOpacity={0.45}
-          onRequestClose={() => v.openStudent(null)}
-        >
-          <View className="flex-1 items-center justify-center p-6">
-            <Pressable
-              accessibilityLabel="Close"
-              className="absolute inset-0"
-              onPress={() => v.openStudent(null)}
-            />
-            {v.student ? (
-              <View
-                accessibilityViewIsModal
-                testID="results-student-dialog"
-                className="w-full overflow-hidden rounded-[16px] bg-white"
-                style={{
-                  maxWidth: narrow ? 640 : 680,
-                  maxHeight: height - 80,
-                  boxShadow: '0 24px 48px -12px rgba(2, 6, 23, 0.4)',
-                }}
-              >
-                <StudentDialog s={v.student} onClose={() => v.openStudent(null)} />
+                <View className="flex-1 overflow-hidden rounded-[12px] border border-slate-200 bg-white">
+                  {v.rows.length === 0 ? (
+                    <NoMatch v={v} />
+                  ) : view === 'summary' ? (
+                    <SummaryTable v={v} panel={panel} narrow={narrow} />
+                  ) : (
+                    <SubjectsTable
+                      v={v}
+                      panel={panel}
+                      sortId={subSort?.id ?? null}
+                      onSort={(id) => setSubSort((cur) => (cur === id ? null : id))}
+                    />
+                  )}
+                </View>
+                {view === 'subjects' && v.rows.length ? (
+                  <View className="flex-row flex-wrap gap-x-4 gap-y-1">
+                    <Text className="text-[13px] leading-[18px] text-slate-500">
+                      <Text weight="semibold" className="text-[13px] text-[#c10007]">
+                        Red
+                      </Text>{' '}
+                      is an F
+                    </Text>
+                    <Text className="text-[13px] leading-[18px] text-slate-500">
+                      <Text weight="semibold" className="text-[13px] text-[#973c00]">
+                        —
+                      </Text>{' '}
+                      not entered yet
+                    </Text>
+                    <Text className="text-[13px] leading-[18px] text-slate-500">
+                      · not taken by this group
+                    </Text>
+                    <Text className="text-[13px] leading-[18px] text-slate-500">
+                      Click a subject to rank the class by it
+                    </Text>
+                  </View>
+                ) : null}
+              </>
+            )}
+            {v.toast ? (
+              <View pointerEvents="none" className="absolute inset-x-0 bottom-3 items-center">
+                <View className="w-[460px] max-w-full">
+                  <ResultToast toast={v.toast} />
+                </View>
               </View>
             ) : null}
           </View>
-        </AnimatedModal>
-      )}
+
+          {panel && showList ? (
+            <View className="w-[340px] overflow-hidden rounded-[12px] border border-slate-200 bg-white">
+              {v.student ? (
+                <StudentPanel s={v.student} onClose={() => v.openStudent(null)} />
+              ) : (
+                <Glance v={v} />
+              )}
+            </View>
+          ) : null}
+        </View>
+
+        {/* Popovers */}
+        <PopoverCard
+          pop={examPop}
+          width={380}
+          align="right"
+          label="Exams"
+          testID="results-exam-pop"
+        >
+          <ExamPicker v={v} onDone={examPop.close} />
+        </PopoverCard>
+        <PopoverCard
+          pop={classPop}
+          width={350}
+          align="right"
+          label="Classes"
+          testID="results-class-pop"
+        >
+          <ScrollView contentContainerClassName="px-3 py-2">
+            <Text className="py-1 text-xs text-slate-500">{v.classNote}</Text>
+            {v.classRows.map((c) => (
+              <View
+                key={c.cls}
+                className="min-h-[52px] flex-row items-center gap-2 border-b border-slate-100 py-1.5"
+              >
+                <View className="min-w-0 flex-1">
+                  <Text weight="semibold" className="text-sm">
+                    {c.label}
+                  </Text>
+                  <Text className="text-xs text-slate-500">{c.note}</Text>
+                </View>
+                <View className="flex-row flex-wrap justify-end gap-1.5">
+                  {(c.sections.length ? c.sections : ['']).map((s) => {
+                    const on = v.cls === c.cls && (s === '' || v.section === s);
+                    return (
+                      <Pressable
+                        key={s || 'pick'}
+                        accessibilityRole="button"
+                        accessibilityLabel={s ? `${c.label} ${s}` : `Pick ${c.label}`}
+                        accessibilityState={{ selected: on }}
+                        onPress={() => {
+                          classPop.close();
+                          v.pickClass(c.cls, s);
+                        }}
+                        className={cn(
+                          'min-h-10 min-w-10 items-center justify-center rounded-[10px] border px-2.5',
+                          on
+                            ? 'border-slate-900 bg-slate-900'
+                            : 'border-slate-300 bg-white hover:bg-slate-50',
+                        )}
+                      >
+                        <Text
+                          weight="semibold"
+                          className={cn('text-sm', on ? 'text-white' : 'text-slate-900')}
+                        >
+                          {s || 'Pick'}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            ))}
+            {v.groups.length ? (
+              <>
+                <Text className="pb-1.5 pt-2.5 text-xs leading-4 text-slate-500">Group</Text>
+                <GroupChips v={v} onPicked={classPop.close} height={36} />
+              </>
+            ) : null}
+          </ScrollView>
+        </PopoverCard>
+        <PopoverCard
+          pop={dlPop}
+          width={340}
+          align="right"
+          role="menu"
+          label="Downloads"
+          testID="results-downloads-menu"
+        >
+          <View className="p-1.5">
+            {v.downloads.map((d) => (
+              <Pressable
+                key={d.key}
+                testID={`results-download-${d.key}`}
+                accessibilityRole="menuitem"
+                onPress={() => {
+                  dlPop.close();
+                  d.onPress();
+                }}
+                className="min-h-14 flex-row items-center gap-3 rounded-[8px] px-2.5 py-1.5 hover:bg-slate-50"
+              >
+                <View className="h-9 w-9 items-center justify-center rounded-[10px] bg-slate-100">
+                  <Icon icon={DOWNLOAD_ICON[d.key]} size={18} rawColor={INK} />
+                </View>
+                <View className="min-w-0 flex-1">
+                  <Text weight="semibold" className="text-sm">
+                    {d.label}
+                  </Text>
+                  <Text className="text-xs leading-4 text-slate-500">{d.hint}</Text>
+                </View>
+              </Pressable>
+            ))}
+          </View>
+        </PopoverCard>
+
+        {/* Tablets: the student in a dialog */}
+        {panel ? null : (
+          <AnimatedModal
+            visible={v.student !== null}
+            variant="center"
+            scrimOpacity={0.45}
+            onRequestClose={() => v.openStudent(null)}
+          >
+            <View className="flex-1 items-center justify-center p-6">
+              <Pressable
+                accessibilityLabel="Close"
+                className="absolute inset-0"
+                onPress={() => v.openStudent(null)}
+              />
+              {v.student ? (
+                <View
+                  accessibilityViewIsModal
+                  testID="results-student-dialog"
+                  className="w-full overflow-hidden rounded-[16px] bg-white"
+                  style={{
+                    maxWidth: narrow ? 640 : 680,
+                    maxHeight: height - 80,
+                    boxShadow: '0 24px 48px -12px rgba(2, 6, 23, 0.4)',
+                  }}
+                >
+                  <StudentDialog s={v.student} onClose={() => v.openStudent(null)} />
+                </View>
+              ) : null}
+            </View>
+          </AnimatedModal>
+        )}
+      </PageWidth>
     </View>
   );
 }

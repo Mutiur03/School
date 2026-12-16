@@ -2,7 +2,9 @@
  * Page frame, mirroring the dashboard pages: `mx-auto max-w-7xl p-4 sm:p-6 lg:p-8 space-y-6`
  * with a header of `text-2xl font-bold` title, `text-sm text-muted-foreground` subtitle and
  * right-aligned actions (pages/Admin/Dashboard.tsx, components/PageHeader.tsx).
+ * The width comes from PageWidth, shared with the full-height pages.
  */
+import { PageWidth } from '@/components/layout/PageWidth';
 import { QuietSelectContext } from '@/components/ui/select-parts';
 import type { ReactNode } from 'react';
 import { RefreshControl, View } from 'react-native';
@@ -42,7 +44,7 @@ export function PageLayout({
         onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} /> : undefined
       }
     >
-      <View className="w-full max-w-7xl gap-6 self-center">
+      <PageWidth className="gap-6">
         <View className="mb-2 flex-row flex-wrap items-start justify-between gap-4">
           <View className="shrink">
             <View className="flex-row flex-wrap items-center gap-3">
@@ -64,7 +66,7 @@ export function PageLayout({
           ) : null}
         </View>
         <FormChain>{children}</FormChain>
-      </View>
+      </PageWidth>
     </KeyboardAwareScrollView>
   );
   // `footer={null}` keeps the wrapper mounted, so showing the bar later does not remount the

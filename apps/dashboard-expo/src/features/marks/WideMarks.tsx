@@ -7,6 +7,7 @@
  * student in a dialog.
  */
 import { useEffect, useRef, useState } from 'react';
+import { PageWidth } from '@/components/layout/PageWidth';
 import { Pressable, useWindowDimensions, View, type TextInput } from 'react-native';
 import { AnimatedModal } from '@/components/ui/AnimatedModal';
 import { Icon } from '@/components/ui/Icon';
@@ -136,276 +137,280 @@ export function WideMarks({ v }: { v: MarksV }) {
 
   return (
     <View className="flex-1 bg-slate-50">
-      {/* Title and pickers */}
-      <View
-        className="z-10 flex-row flex-wrap items-end gap-x-4 gap-y-3 pb-3 pt-5"
-        style={{ paddingHorizontal: pad }}
-      >
-        <View className="min-w-[260px] flex-1">
-          <Text weight="bold" accessibilityRole="header" className="text-[26px] leading-8">
-            Marks entry
-          </Text>
-          {subtitle ? <Text className="text-sm leading-5 text-slate-500">{subtitle}</Text> : null}
-        </View>
-        {v.noPickers ? null : (
-          <View className="flex-row items-center gap-2">
-            <PickerButton
-              ref={examPop.ref}
-              className="w-[210px]"
-              label="Exam"
-              value={v.exam ? `${v.exam.exam_name} ${v.year}` : 'Pick'}
-              onPress={examPop.toggle}
-              testID="marks-exam"
-            />
-            <PickerButton
-              ref={classPop.ref}
-              className="w-40"
-              label="Class"
-              value={v.classShort || 'Pick'}
-              onPress={classPop.toggle}
-              disabled={!v.exam}
-              testID="marks-class"
-            />
+      <PageWidth inset={pad} full className="flex-1">
+        {/* Title and pickers */}
+        <View
+          className="z-10 flex-row flex-wrap items-end gap-x-4 gap-y-3 pb-3 pt-5"
+          style={{ paddingHorizontal: pad }}
+        >
+          <View className="min-w-[260px] flex-1">
+            <Text weight="bold" accessibilityRole="header" className="text-[26px] leading-8">
+              Marks entry
+            </Text>
+            {subtitle ? <Text className="text-sm leading-5 text-slate-500">{subtitle}</Text> : null}
           </View>
-        )}
-      </View>
+          {v.noPickers ? null : (
+            <View className="flex-row items-center gap-2">
+              <PickerButton
+                ref={examPop.ref}
+                className="w-[210px]"
+                label="Exam"
+                value={v.exam ? `${v.exam.exam_name} ${v.year}` : 'Pick'}
+                onPress={examPop.toggle}
+                testID="marks-exam"
+              />
+              <PickerButton
+                ref={classPop.ref}
+                className="w-40"
+                label="Class"
+                value={v.classShort || 'Pick'}
+                onPress={classPop.toggle}
+                disabled={!v.exam}
+                testID="marks-class"
+              />
+            </View>
+          )}
+        </View>
 
-      <View className="flex-1 flex-row gap-4 pb-4" style={{ paddingHorizontal: pad }}>
-        <View className="min-w-0 flex-1 gap-2.5">
-          {v.subjectBar && v.subject && v.subjectProg ? (
-            <View className="flex-row items-center gap-2 rounded-[12px] border border-slate-200 bg-white px-3 py-2.5">
-              <SquareArrow side="left" onPress={v.prevSubject} />
-              <Pressable
-                ref={subjectPop.ref}
-                testID="marks-subject"
-                accessibilityRole="button"
-                accessibilityLabel={`Subject: ${v.subject.name}. ${panel ? '' : 'Change'}`}
-                disabled={panel}
-                onPress={subjectPop.toggle}
-                className="min-h-11 min-w-0 flex-1 flex-row items-center gap-2 rounded-[10px] px-2"
-              >
-                <View className="min-w-0 flex-1">
-                  <Text weight="semibold" numberOfLines={1} className="text-lg leading-6">
-                    {v.subject.name}
-                  </Text>
-                  <Text numberOfLines={1} className="text-[13px] leading-[18px] text-slate-600">
-                    {v.subjectMeta}
-                  </Text>
-                </View>
-                {panel ? null : <Icon icon={ChevronDown} size={18} rawColor={MUTED} />}
-              </Pressable>
-              <View className="items-end gap-1">
-                <Text
-                  weight="semibold"
-                  className="text-[13px]"
-                  style={{ color: PROG_FG[v.subjectProg.tone] }}
+        <View className="flex-1 flex-row gap-4 pb-4" style={{ paddingHorizontal: pad }}>
+          <View className="min-w-0 flex-1 gap-2.5">
+            {v.subjectBar && v.subject && v.subjectProg ? (
+              <View className="flex-row items-center gap-2 rounded-[12px] border border-slate-200 bg-white px-3 py-2.5">
+                <SquareArrow side="left" onPress={v.prevSubject} />
+                <Pressable
+                  ref={subjectPop.ref}
+                  testID="marks-subject"
+                  accessibilityRole="button"
+                  accessibilityLabel={`Subject: ${v.subject.name}. ${panel ? '' : 'Change'}`}
+                  disabled={panel}
+                  onPress={subjectPop.toggle}
+                  className="min-h-11 min-w-0 flex-1 flex-row items-center gap-2 rounded-[10px] px-2"
                 >
-                  {v.subjectProg.tone === 'limits'
-                    ? v.subjectProg.text
-                    : `${v.subjectProg.text} entered`}
-                </Text>
-                <ProgressBar
-                  width={120}
-                  height={5}
-                  ratio={v.subjectProg.ratio}
-                  tone={v.subjectProg.tone}
-                />
+                  <View className="min-w-0 flex-1">
+                    <Text weight="semibold" numberOfLines={1} className="text-lg leading-6">
+                      {v.subject.name}
+                    </Text>
+                    <Text numberOfLines={1} className="text-[13px] leading-[18px] text-slate-600">
+                      {v.subjectMeta}
+                    </Text>
+                  </View>
+                  {panel ? null : <Icon icon={ChevronDown} size={18} rawColor={MUTED} />}
+                </Pressable>
+                <View className="items-end gap-1">
+                  <Text
+                    weight="semibold"
+                    className="text-[13px]"
+                    style={{ color: PROG_FG[v.subjectProg.tone] }}
+                  >
+                    {v.subjectProg.tone === 'limits'
+                      ? v.subjectProg.text
+                      : `${v.subjectProg.text} entered`}
+                  </Text>
+                  <ProgressBar
+                    width={120}
+                    height={5}
+                    ratio={v.subjectProg.ratio}
+                    tone={v.subjectProg.tone}
+                  />
+                </View>
+                <SquareArrow side="right" onPress={v.nextSubject} />
               </View>
-              <SquareArrow side="right" onPress={v.nextSubject} />
+            ) : null}
+
+            {v.published && (showList || v.subjectBar) ? (
+              <PublishedNote text={v.published} />
+            ) : null}
+
+            {v.loading ? (
+              <View className="flex-1 rounded-[12px] border border-slate-200 bg-white">
+                <LoadingRows wide />
+              </View>
+            ) : v.message ? (
+              <View className="flex-1 rounded-[12px] border border-slate-200 bg-white">
+                <StateMessage msg={v.message} testID="marks-message" />
+              </View>
+            ) : (
+              <>
+                <View className="flex-row flex-wrap items-center gap-2">
+                  <View className="w-[300px] min-w-[200px] shrink flex-row">
+                    <MarksSearch value={v.search} onChange={v.setSearch} height={40} />
+                  </View>
+                  {v.chips.map((c) => (
+                    <FilterChip
+                      key={c.key}
+                      chip={c}
+                      on={v.filter === c.key}
+                      onPress={() => v.setFilter(c.key)}
+                    />
+                  ))}
+                </View>
+
+                <View className="flex-1 overflow-hidden rounded-[12px] border border-slate-200 bg-white">
+                  <ScrollView
+                    stickyHeaderIndices={[v.scopeNote ? 1 : 0]}
+                    keyboardShouldPersistTaps="handled"
+                  >
+                    {v.scopeNote ? (
+                      <Text className="bg-slate-50 px-3 py-2 text-[13px] text-slate-600">
+                        {v.scopeNote}
+                      </Text>
+                    ) : null}
+                    <View className="flex-row items-center border-b border-slate-200 bg-slate-50">
+                      <Th className="w-14 items-end">Roll</Th>
+                      <Th className="flex-1">Student</Th>
+                      {cols.map((c) => (
+                        <Th key={c.field} className="w-[84px] items-center">
+                          {c.label === 'Marks' ? `Marks /${c.max}` : `${c.label} /${c.max}`}
+                        </Th>
+                      ))}
+                      <Th className="w-20 items-end">Total</Th>
+                      <Th style={{ width: statusW }}>Status</Th>
+                    </View>
+                    {v.rows.length === 0 ? (
+                      <Text className="px-6 py-10 text-center text-[15px] text-slate-600">
+                        {q
+                          ? `No student matches “${q}” in ${v.classShort}.`
+                          : 'No student in this view.'}
+                      </Text>
+                    ) : (
+                      v.rows.map(row)
+                    )}
+                  </ScrollView>
+                </View>
+                {v.unsaved > 0 ? (
+                  <View className="h-14" />
+                ) : (
+                  <Text className="h-[18px] text-[13px] leading-[18px] text-slate-500">
+                    Enter or ↓ goes to the next student. Tab goes across. Typing over the limit
+                    turns the box red.
+                  </Text>
+                )}
+              </>
+            )}
+            <SaveBar v={v} />
+          </View>
+
+          {panel ? (
+            <View className="w-[330px] overflow-hidden rounded-[12px] border border-slate-200 bg-white">
+              {v.student ? (
+                <StudentPanel v={v} />
+              ) : v.subjects.length && v.subjectBar ? (
+                <>
+                  <View className="border-b border-slate-100 px-4 pb-2 pt-3.5">
+                    <Text weight="semibold" accessibilityRole="header" className="text-base">
+                      Subjects in {v.classShort}
+                    </Text>
+                    <Text className="text-[13px] text-slate-500">
+                      Students with marks, per subject
+                    </Text>
+                  </View>
+                  <ScrollView contentContainerClassName="px-2 pb-2.5 pt-1.5">
+                    <SubjectRows v={v} onPick={v.pickSubject} compact />
+                  </ScrollView>
+                </>
+              ) : null}
             </View>
           ) : null}
-
-          {v.published && (showList || v.subjectBar) ? <PublishedNote text={v.published} /> : null}
-
-          {v.loading ? (
-            <View className="flex-1 rounded-[12px] border border-slate-200 bg-white">
-              <LoadingRows wide />
-            </View>
-          ) : v.message ? (
-            <View className="flex-1 rounded-[12px] border border-slate-200 bg-white">
-              <StateMessage msg={v.message} testID="marks-message" />
-            </View>
-          ) : (
-            <>
-              <View className="flex-row flex-wrap items-center gap-2">
-                <View className="w-[300px] min-w-[200px] shrink flex-row">
-                  <MarksSearch value={v.search} onChange={v.setSearch} height={40} />
-                </View>
-                {v.chips.map((c) => (
-                  <FilterChip
-                    key={c.key}
-                    chip={c}
-                    on={v.filter === c.key}
-                    onPress={() => v.setFilter(c.key)}
-                  />
-                ))}
-              </View>
-
-              <View className="flex-1 overflow-hidden rounded-[12px] border border-slate-200 bg-white">
-                <ScrollView
-                  stickyHeaderIndices={[v.scopeNote ? 1 : 0]}
-                  keyboardShouldPersistTaps="handled"
-                >
-                  {v.scopeNote ? (
-                    <Text className="bg-slate-50 px-3 py-2 text-[13px] text-slate-600">
-                      {v.scopeNote}
-                    </Text>
-                  ) : null}
-                  <View className="flex-row items-center border-b border-slate-200 bg-slate-50">
-                    <Th className="w-14 items-end">Roll</Th>
-                    <Th className="flex-1">Student</Th>
-                    {cols.map((c) => (
-                      <Th key={c.field} className="w-[84px] items-center">
-                        {c.label === 'Marks' ? `Marks /${c.max}` : `${c.label} /${c.max}`}
-                      </Th>
-                    ))}
-                    <Th className="w-20 items-end">Total</Th>
-                    <Th style={{ width: statusW }}>Status</Th>
-                  </View>
-                  {v.rows.length === 0 ? (
-                    <Text className="px-6 py-10 text-center text-[15px] text-slate-600">
-                      {q
-                        ? `No student matches “${q}” in ${v.classShort}.`
-                        : 'No student in this view.'}
-                    </Text>
-                  ) : (
-                    v.rows.map(row)
-                  )}
-                </ScrollView>
-              </View>
-              {v.unsaved > 0 ? (
-                <View className="h-14" />
-              ) : (
-                <Text className="h-[18px] text-[13px] leading-[18px] text-slate-500">
-                  Enter or ↓ goes to the next student. Tab goes across. Typing over the limit turns
-                  the box red.
-                </Text>
-              )}
-            </>
-          )}
-          <SaveBar v={v} />
         </View>
 
-        {panel ? (
-          <View className="w-[330px] overflow-hidden rounded-[12px] border border-slate-200 bg-white">
-            {v.student ? (
-              <StudentPanel v={v} />
-            ) : v.subjects.length && v.subjectBar ? (
-              <>
-                <View className="border-b border-slate-100 px-4 pb-2 pt-3.5">
-                  <Text weight="semibold" accessibilityRole="header" className="text-base">
-                    Subjects in {v.classShort}
+        {/* Popovers */}
+        <PopoverCard pop={examPop} width={380} align="right" label="Exams" testID="marks-exam-pop">
+          <ExamPicker v={v} onDone={examPop.close} />
+        </PopoverCard>
+        <PopoverCard
+          pop={classPop}
+          width={340}
+          align="right"
+          label="Classes"
+          testID="marks-class-pop"
+        >
+          <ScrollView contentContainerClassName="px-3 py-2">
+            <Text className="py-1 text-xs text-slate-500">{v.classNote}</Text>
+            {v.classRows.map((c) => (
+              <View
+                key={c.cls}
+                className="min-h-[52px] flex-row items-center gap-2 border-b border-slate-100 py-1.5"
+              >
+                <View className="min-w-0 flex-1">
+                  <Text weight="semibold" className="text-sm">
+                    {c.label}
                   </Text>
-                  <Text className="text-[13px] text-slate-500">
-                    Students with marks, per subject
-                  </Text>
+                  <Text className="text-xs text-slate-500">{c.note}</Text>
                 </View>
-                <ScrollView contentContainerClassName="px-2 pb-2.5 pt-1.5">
-                  <SubjectRows v={v} onPick={v.pickSubject} compact />
-                </ScrollView>
-              </>
-            ) : null}
-          </View>
-        ) : null}
-      </View>
-
-      {/* Popovers */}
-      <PopoverCard pop={examPop} width={380} align="right" label="Exams" testID="marks-exam-pop">
-        <ExamPicker v={v} onDone={examPop.close} />
-      </PopoverCard>
-      <PopoverCard
-        pop={classPop}
-        width={340}
-        align="right"
-        label="Classes"
-        testID="marks-class-pop"
-      >
-        <ScrollView contentContainerClassName="px-3 py-2">
-          <Text className="py-1 text-xs text-slate-500">{v.classNote}</Text>
-          {v.classRows.map((c) => (
-            <View
-              key={c.cls}
-              className="min-h-[52px] flex-row items-center gap-2 border-b border-slate-100 py-1.5"
-            >
-              <View className="min-w-0 flex-1">
-                <Text weight="semibold" className="text-sm">
-                  {c.label}
-                </Text>
-                <Text className="text-xs text-slate-500">{c.note}</Text>
-              </View>
-              <View className="flex-row flex-wrap justify-end gap-1.5">
-                {(c.sections.length ? c.sections : ['']).map((s) => {
-                  const on = v.cls === c.cls && (s === '' || v.section === s);
-                  return (
-                    <Pressable
-                      key={s || 'pick'}
-                      accessibilityRole="button"
-                      accessibilityLabel={s ? `${c.label} ${s}` : `Pick ${c.label}`}
-                      accessibilityState={{ selected: on }}
-                      onPress={() => {
-                        classPop.close();
-                        v.pickClass(c.cls, s);
-                      }}
-                      className={cn(
-                        'min-h-10 min-w-10 items-center justify-center rounded-[10px] border px-2.5',
-                        on
-                          ? 'border-slate-900 bg-slate-900'
-                          : 'border-slate-300 bg-white hover:bg-slate-50',
-                      )}
-                    >
-                      <Text
-                        weight="semibold"
-                        className={cn('text-sm', on ? 'text-white' : 'text-slate-900')}
+                <View className="flex-row flex-wrap justify-end gap-1.5">
+                  {(c.sections.length ? c.sections : ['']).map((s) => {
+                    const on = v.cls === c.cls && (s === '' || v.section === s);
+                    return (
+                      <Pressable
+                        key={s || 'pick'}
+                        accessibilityRole="button"
+                        accessibilityLabel={s ? `${c.label} ${s}` : `Pick ${c.label}`}
+                        accessibilityState={{ selected: on }}
+                        onPress={() => {
+                          classPop.close();
+                          v.pickClass(c.cls, s);
+                        }}
+                        className={cn(
+                          'min-h-10 min-w-10 items-center justify-center rounded-[10px] border px-2.5',
+                          on
+                            ? 'border-slate-900 bg-slate-900'
+                            : 'border-slate-300 bg-white hover:bg-slate-50',
+                        )}
                       >
-                        {s || 'Pick'}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
+                        <Text
+                          weight="semibold"
+                          className={cn('text-sm', on ? 'text-white' : 'text-slate-900')}
+                        >
+                          {s || 'Pick'}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
               </View>
-            </View>
-          ))}
-        </ScrollView>
-      </PopoverCard>
-      {panel ? null : (
-        <PopoverCard pop={subjectPop} width={420} label="Subjects" testID="marks-subject-pop">
-          <ScrollView contentContainerClassName="p-1">
-            <SubjectRows
-              v={v}
-              compact
-              onPick={(id) => {
-                subjectPop.close();
-                v.pickSubject(id);
-              }}
-            />
+            ))}
           </ScrollView>
         </PopoverCard>
-      )}
+        {panel ? null : (
+          <PopoverCard pop={subjectPop} width={420} label="Subjects" testID="marks-subject-pop">
+            <ScrollView contentContainerClassName="p-1">
+              <SubjectRows
+                v={v}
+                compact
+                onPick={(id) => {
+                  subjectPop.close();
+                  v.pickSubject(id);
+                }}
+              />
+            </ScrollView>
+          </PopoverCard>
+        )}
 
-      {/* Tablets: the student in a dialog */}
-      {panel ? null : (
-        <AnimatedModal
-          visible={v.student !== null}
-          variant="center"
-          scrimOpacity={0.45}
-          onRequestClose={() => v.openStudent(null)}
-        >
-          <View className="flex-1 items-center justify-center p-6">
-            <Pressable
-              accessibilityLabel="Close"
-              className="absolute inset-0"
-              onPress={() => v.openStudent(null)}
-            />
-            <View
-              accessibilityViewIsModal
-              className="max-h-[80%] w-full max-w-[460px] rounded-[16px] bg-white"
-              style={{ boxShadow: '0 24px 48px -12px rgba(15, 23, 42, 0.35)' }}
-            >
-              <StudentPanel v={v} />
+        {/* Tablets: the student in a dialog */}
+        {panel ? null : (
+          <AnimatedModal
+            visible={v.student !== null}
+            variant="center"
+            scrimOpacity={0.45}
+            onRequestClose={() => v.openStudent(null)}
+          >
+            <View className="flex-1 items-center justify-center p-6">
+              <Pressable
+                accessibilityLabel="Close"
+                className="absolute inset-0"
+                onPress={() => v.openStudent(null)}
+              />
+              <View
+                accessibilityViewIsModal
+                className="max-h-[80%] w-full max-w-[460px] rounded-[16px] bg-white"
+                style={{ boxShadow: '0 24px 48px -12px rgba(15, 23, 42, 0.35)' }}
+              >
+                <StudentPanel v={v} />
+              </View>
             </View>
-          </View>
-        </AnimatedModal>
-      )}
+          </AnimatedModal>
+        )}
+      </PageWidth>
     </View>
   );
 }
