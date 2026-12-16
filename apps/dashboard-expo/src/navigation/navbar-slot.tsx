@@ -38,7 +38,8 @@ interface Slot {
   note?: string;
   /**
    * Phones only: a ⋯ button beside the title for the page's extra actions (Attendance: running
-   * away check, past days, export). The label is read out; the icon is always ⋯.
+   * away check, past days, export). The label is read out; the icon is ⋯ unless the page gives
+   * one (Results: a download icon for its Downloads sheet).
    */
   more?: NavbarAction;
   /**
@@ -68,6 +69,7 @@ export function NavbarSlot({ back, action, note, more, hideTabs }: Slot) {
   latest.current = { back, action, more };
   const moreLabel = more?.label;
   const moreTestID = more?.testID;
+  const moreIcon = more?.icon;
   const backLabel = back?.label;
   const actionLabel = action?.label;
   const actionIcon = action?.icon;
@@ -94,6 +96,7 @@ export function NavbarSlot({ back, action, note, more, hideTabs }: Slot) {
         moreLabel !== undefined
           ? {
               label: moreLabel,
+              icon: moreIcon,
               testID: moreTestID,
               onPress: () => latest.current.more?.onPress(),
             }
@@ -109,6 +112,7 @@ export function NavbarSlot({ back, action, note, more, hideTabs }: Slot) {
     note,
     moreLabel,
     moreTestID,
+    moreIcon,
     hideTabs,
   ]);
 

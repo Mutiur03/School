@@ -18,6 +18,7 @@ export * from './notices';
 export * from './events';
 export * from './subjects';
 export * from './exams';
+export * from './class-results';
 export * from './marks';
 export * from './marksheet-status';
 export * from './live-hub';
