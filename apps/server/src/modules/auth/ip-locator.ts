@@ -28,7 +28,11 @@ export class MaxMindIpLocator implements IpLocator {
 
 export const NOOP_IP_LOCATOR: IpLocator = { locate: () => null };
 
-/** Nest factory: MaxMind reader when GEOIP_DB_PATH points at a file, else the noop locator. */
+let shared: Promise<IpLocator> | undefined;
+/** One reader per process (the mmdb is large), shared by auth and the request logger. */
+export const sharedIpLocator = () => (shared ??= createIpLocator());
+
+/** MaxMind reader when GEOIP_DB_PATH points at a file, else the noop locator. */
 export const createIpLocator = async (path = env.GEOIP_DB_PATH): Promise<IpLocator> => {
   if (!path || !existsSync(path)) return NOOP_IP_LOCATOR;
   try {

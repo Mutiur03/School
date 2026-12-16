@@ -83,8 +83,8 @@ Expand a line to see the request `body` and the `response`.
 - **Bodies contain student/teacher personal data** (names, phones). Anyone with Grafana access can
   read them: keep Grafana private, keep the generated admin password, keep retention short
   (`loki/loki.yml`).
-- Tracing follows `tracesSampleRate` in `src/config/sentry.ts` (20 % in production, 100 % in dev),
-  so Tempo holds a sample, not every request. Logs and metrics cover every request.
+- Tempo gets every request's trace (`tracesSampleRate: 1` in `src/config/sentry.ts`); Sentry only
+  receives 20 % of transactions in production (`beforeSendTransaction`). Logs and metrics cover every request.
 - Everything shares the API's server: Loki/Tempo/Prometheus add some RAM and disk use.
 - Not included: Postgres/Redis/host exporters (add `postgres_exporter` / `redis_exporter` to
   the Prometheus template if you want DB-side metrics).

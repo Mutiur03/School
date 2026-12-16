@@ -3,7 +3,10 @@ import { Injectable } from '@nestjs/common';
 import type { NestMiddleware } from '@nestjs/common';
 import type { NodeRequest as Request, NodeResponse as Response } from '@nestjs/platform-node';
 import { trace } from '@opentelemetry/api';
+import { prisma } from '@/config/prisma.js';
 import { httpDuration } from '@/common/metrics.js';
+import { clientIpOf, deviceOf } from '@/modules/auth/client-info.js';
+import { NOOP_IP_LOCATOR, sharedIpLocator, type IpLocator } from '@/modules/auth/ip-locator.js';
 import logger from '@/utils/logger.js';
 
 /** Any key containing one of these has its value replaced (request and response bodies, query). */
@@ -41,11 +44,30 @@ export const toLoggable = (raw: string, totalBytes: number): unknown => {
   return `${masked.slice(0, MAX_BODY_BYTES)}…[truncated, ${totalBytes} bytes total]`;
 };
 
-const getClientIp = (req: Request) =>
-  ((req.headers['x-forwarded-for'] as string) || '').split(',')[0].trim() ||
-  (req.headers['x-real-ip'] as string) ||
-  req.socket?.remoteAddress ||
-  'unknown';
+/** school id -> display name, refreshed lazily at most every 10 min (schools rarely change). */
+const SCHOOL_NAMES_TTL_MS = 10 * 60_000;
+let schoolNames = new Map<number, string>();
+let schoolNamesAt = 0;
+const refreshSchoolNames = () => {
+  if (Date.now() - schoolNamesAt < SCHOOL_NAMES_TTL_MS) return;
+  schoolNamesAt = Date.now(); // also throttles retries after a failure
+  prisma.school
+    .findMany({ select: { id: true, name: true, shortName: true } })
+    .then((rows) => {
+      schoolNames = new Map(rows.map((r) => [r.id, r.shortName?.trim() || r.name]));
+    })
+    .catch(() => undefined);
+};
+
+/** Display name for the log: teacher/student `name`, admin `username`, super-admin `email`. */
+const userName = (u: NonNullable<Request['user']>) => {
+  const v = u as { name?: string; username?: string; email?: string };
+  return v.name ?? v.username ?? v.email;
+};
+
+// Noop until the GeoIP db has loaded (or forever when GEOIP_DB_PATH is unset).
+let locator: IpLocator = NOOP_IP_LOCATOR;
+void sharedIpLocator().then((l) => (locator = l));
 
 const requestId = (req: Request) => {
   const incoming = req.headers['x-request-id'];
@@ -101,6 +123,9 @@ export class RequestLoggerMiddleware implements NestMiddleware {
           ? JSON.stringify(req.body)
           : '';
 
+      if (req.schoolId) refreshSchoolNames(); // the first request after boot logs without the name
+      const ip = clientIpOf(req);
+      const location = locator.locate(ip);
       const logPayload = {
         type: 'request',
         request_id: id,
@@ -111,10 +136,15 @@ export class RequestLoggerMiddleware implements NestMiddleware {
         status: statusCode,
         duration_ms: parseFloat(durationMs.toFixed(2)),
         school_id: req.schoolId,
-        ip: getClientIp(req),
+        school_name: req.schoolId ? schoolNames.get(req.schoolId) : undefined,
+        ip,
+        location,
+        device: deviceOf(req),
         user_agent: req.headers['user-agent'] || 'unknown',
         content_length: res.getHeader('content-length') || null,
-        ...(req.user ? { user: { id: req.user.id, role: req.user.role } } : {}),
+        ...(req.user
+          ? { user: { id: req.user.id, name: userName(req.user), role: req.user.role } }
+          : {}),
         query: query && redact(query),
         body: toLoggable(rawBody, Buffer.byteLength(rawBody)),
         response: LOG_BODIES && isJson ? toLoggable(captured, responseBytes) : undefined,
