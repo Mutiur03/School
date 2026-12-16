@@ -63,7 +63,7 @@ function CompactNavbar({ menuOpen, onOpenMenu }: { menuOpen: boolean; onOpenMenu
           onPress={more.onPress}
           className="active:bg-sidebar-accent h-11 w-11 items-center justify-center rounded-lg"
         >
-          <Icon icon={Ellipsis} size={22} />
+          <Icon icon={more.icon ?? Ellipsis} size={more.icon ? 20 : 22} />
         </Pressable>
       ) : null}
       <NotificationBell />

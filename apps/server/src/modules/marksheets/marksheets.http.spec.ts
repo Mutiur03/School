@@ -86,6 +86,7 @@ test.each([
   ['GET', '/api/marksheets/session?year=2096'],
   ['GET', '/api/marksheets/classes/6/bundle?year=2096&exam=x'],
   ['GET', '/api/marksheets/classes/6/summary?year=2096&exam=x'],
+  ['GET', '/api/marksheets/classes/6/results?year=2096&exam=x'],
   ['GET', '/api/marksheets/exams/1/status'],
 ])('%s %s without token → 401', async (method, path) => {
   const { status, body } = await call(method, path);

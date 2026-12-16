@@ -17,12 +17,8 @@ import {
 import type { PrismaClient } from '@/generated/prisma/client.js';
 import { PRISMA } from '../../../common/prisma.module.js';
 import type { AuthUser } from '../../../common/current-user.decorator.js';
-import {
-  aggregatePaperMarks,
-  calculateGPA,
-  fillMissingSubjectMarks,
-  getGradeByPercentage,
-} from './grading.js';
+import { aggregatePaperMarks, calculateGPA, fillMissingSubjectMarks } from './grading.js';
+import { buildClassResults, gradeForRow, type ClassResults } from './class-results.js';
 import { MarksheetRenderer } from './marksheet-renderer.js';
 import { MARKSHEET_FONT_PATHS } from './marksheet-draw.js';
 
@@ -121,29 +117,6 @@ function classText(classNum: number | string): string {
   return defaultClassName(Number(classNum));
 }
 
-function gradeForRow(row: any, classNum: number, fourthSubjectId: number | null) {
-  const obtained = Number(row.marks);
-  const fullMark = Number(row.full_mark || 100);
-  const safeObtained = Number.isFinite(obtained) ? obtained : 0;
-  const safeFull = Number.isFinite(fullMark) && fullMark > 0 ? fullMark : 100;
-  const percentage = (safeObtained / safeFull) * 100;
-  const isOptional = row.subject_id === fourthSubjectId;
-
-  return getGradeByPercentage(percentage, {
-    total: Number.isFinite(obtained) ? row.marks : 0,
-    total_pass: row.pass_mark,
-    cq: row.cq_marks,
-    cq_pass: row.cq_pass_mark,
-    mcq: row.mcq_marks,
-    mcq_pass: row.mcq_pass_mark,
-    pr: row.practical_marks,
-    pr_pass: row.practical_pass_mark,
-    className: classNum,
-    isOptional,
-    marking_scheme: row.marking_scheme,
-  });
-}
-
 function countFailed(
   rows: any[],
   classNum: number,
@@ -238,63 +211,14 @@ export class ClassSummaryService {
     user: AuthUser,
     sectionQuery?: string,
   ): Promise<{ buffer: Buffer; filename: string }> {
-    const sectionFilter = resolveSectionScope(user, cls, yearInt, sectionQuery);
-
-    const where: any = {
-      school_id: schoolId,
-      class: cls,
-      year: yearInt,
-    };
-
-    if (sectionFilter) {
-      where.section = sectionFilter;
-    } else if (user.role === 'teacher') {
-      const assignedSections = (user.levels ?? [])
-        .filter((l: any) => l.class_name === cls && l.year === yearInt)
-        .map((l: any) => l.section)
-        .filter(Boolean);
-      where.section = { in: assignedSections };
-    }
-
-    const [school, enrollments, classSubjects, applyBonus] = await Promise.all([
-      this.prisma.school.findUnique({ where: { id: schoolId }, select: { name: true } }),
-      this.prisma.student_enrollments.findMany({
-        where,
-        include: {
-          student: { select: { id: true, name: true } },
-          marks: {
-            where: { school_id: schoolId, exam: { exam_name: exam } },
-            include: {
-              subject: {
-                select: {
-                  id: true,
-                  name: true,
-                  priority: true,
-                  assessment_type: true,
-                  full_mark: true,
-                  pass_mark: true,
-                  cq_mark: true,
-                  mcq_mark: true,
-                  practical_mark: true,
-                  cq_pass_mark: true,
-                  mcq_pass_mark: true,
-                  practical_pass_mark: true,
-                  marking_scheme: true,
-                  subject_type: true,
-                  parent_id: true,
-                  group: true,
-                  parent: { select: { name: true } },
-                },
-              },
-              exam: { select: { id: true, exam_name: true, is_year_end: true } },
-            },
-          },
-        },
-        orderBy: [{ section: 'asc' }, { roll: 'asc' }, { student: { name: 'asc' } }],
-      }),
-      this.renderer.loadMarksheetSubjects(schoolId, cls, yearInt),
-      this.renderer.shouldApplyFourthSubjectBonus(schoolId, cls, yearInt),
-    ]);
+    const { sectionFilter, school, enrollments, classSubjects, applyBonus } = await this.load(
+      schoolId,
+      cls,
+      yearInt,
+      exam,
+      user,
+      sectionQuery,
+    );
 
     const withMarks = enrollments.filter((e) =>
       (e.marks || []).some((m) => m.marks !== null && m.marks !== undefined),
@@ -470,6 +394,100 @@ export class ClassSummaryService {
     const filename = `${cls}${sectionPart}_Summary_${safeExam}_${yearInt}.pdf`;
 
     return { buffer, filename };
+  }
+
+  /**
+   * The results page: every enrolled student (none of their marks in = all missing), graded as on
+   * the marksheets, with the exam rank per section. No year-end session totals here: the page
+   * shows the year on its own (GET /api/marks/students/:id/session).
+   */
+  async classResults(
+    schoolId: number,
+    cls: number,
+    yearInt: number,
+    exam: string,
+    user: AuthUser,
+    sectionQuery?: string,
+  ): Promise<ClassResults> {
+    const { enrollments, classSubjects, applyBonus } = await this.load(
+      schoolId,
+      cls,
+      yearInt,
+      exam,
+      user,
+      sectionQuery,
+    );
+    const examId = enrollments.find((e) => e.marks.length)?.marks[0]?.exam_id ?? 0;
+    return buildClassResults({ enrollments, subjects: classSubjects, applyBonus, cls, examId });
+  }
+
+  /** Students of the class (teachers: their sections) with their marks for the exam. */
+  private async load(
+    schoolId: number,
+    cls: number,
+    yearInt: number,
+    exam: string,
+    user: AuthUser,
+    sectionQuery?: string,
+  ) {
+    const sectionFilter = resolveSectionScope(user, cls, yearInt, sectionQuery);
+
+    const where: any = {
+      school_id: schoolId,
+      class: cls,
+      year: yearInt,
+    };
+
+    if (sectionFilter) {
+      where.section = sectionFilter;
+    } else if (user.role === 'teacher') {
+      const assignedSections = (user.levels ?? [])
+        .filter((l: any) => l.class_name === cls && l.year === yearInt)
+        .map((l: any) => l.section)
+        .filter(Boolean);
+      where.section = { in: assignedSections };
+    }
+
+    const [school, enrollments, classSubjects, applyBonus] = await Promise.all([
+      this.prisma.school.findUnique({ where: { id: schoolId }, select: { name: true } }),
+      this.prisma.student_enrollments.findMany({
+        where,
+        include: {
+          student: { select: { id: true, name: true } },
+          marks: {
+            where: { school_id: schoolId, exam: { exam_name: exam } },
+            include: {
+              subject: {
+                select: {
+                  id: true,
+                  name: true,
+                  priority: true,
+                  assessment_type: true,
+                  full_mark: true,
+                  pass_mark: true,
+                  cq_mark: true,
+                  mcq_mark: true,
+                  practical_mark: true,
+                  cq_pass_mark: true,
+                  mcq_pass_mark: true,
+                  practical_pass_mark: true,
+                  marking_scheme: true,
+                  subject_type: true,
+                  parent_id: true,
+                  group: true,
+                  parent: { select: { name: true } },
+                },
+              },
+              exam: { select: { id: true, exam_name: true, is_year_end: true } },
+            },
+          },
+        },
+        orderBy: [{ section: 'asc' }, { roll: 'asc' }, { student: { name: 'asc' } }],
+      }),
+      this.renderer.loadMarksheetSubjects(schoolId, cls, yearInt),
+      this.renderer.shouldApplyFourthSubjectBonus(schoolId, cls, yearInt),
+    ]);
+    return { sectionFilter, school, enrollments, classSubjects, applyBonus };
   }
 
   /**
