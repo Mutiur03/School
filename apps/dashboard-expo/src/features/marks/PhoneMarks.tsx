@@ -251,13 +251,7 @@ export function PhoneMarks({ v }: { v: MarksV }) {
       ) : v.message ? (
         <StateMessage msg={v.message} testID="marks-message" />
       ) : (
-        <ScrollView
-          className="flex-1"
-          keyboardShouldPersistTaps="handled"
-          automaticallyAdjustKeyboardInsets
-          stickyHeaderIndices={[2]}
-          contentContainerStyle={{ paddingBottom: 24 }}
-        >
+        <>
           <View className="flex-row gap-2 px-3 pb-1 pt-2.5">
             <MarksSearch value={v.search} onChange={v.setSearch} filled height={44} />
             {v.canQuick ? (
@@ -277,6 +271,7 @@ export function PhoneMarks({ v }: { v: MarksV }) {
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
+            className="flex-grow-0"
             contentContainerClassName="gap-1.5 px-3 pb-2 pt-1.5"
           >
             {v.chips.map((c) => (
@@ -288,27 +283,35 @@ export function PhoneMarks({ v }: { v: MarksV }) {
               />
             ))}
           </ScrollView>
-          <View className="border-t border-slate-200 bg-white">{header}</View>
-          {v.scopeNote ? (
-            <Text className="bg-slate-50 px-3 py-2 text-[13px] leading-[18px] text-slate-600">
-              {v.scopeNote}
-            </Text>
-          ) : null}
-          {noMatch ? (
-            <View className="items-center gap-1.5 px-6 py-10">
-              <Text weight="semibold" className="text-center text-base">
-                {q ? `No student matches “${q}”` : 'Nothing here'}
+          <ScrollView
+            className="flex-1 border-t border-slate-200"
+            keyboardShouldPersistTaps="handled"
+            automaticallyAdjustKeyboardInsets
+            stickyHeaderIndices={[0]}
+            contentContainerStyle={{ paddingBottom: 24 }}
+          >
+            <View className="bg-white">{header}</View>
+            {v.scopeNote ? (
+              <Text className="bg-slate-50 px-3 py-2 text-[13px] leading-[18px] text-slate-600">
+                {v.scopeNote}
               </Text>
-              <Text className="text-center text-sm text-slate-500">
-                {q
-                  ? `Search by name or roll number in ${v.classShort}.`
-                  : 'Every student in this view is done.'}
-              </Text>
-            </View>
-          ) : (
-            rowsView
-          )}
-        </ScrollView>
+            ) : null}
+            {noMatch ? (
+              <View className="items-center gap-1.5 px-6 py-10">
+                <Text weight="semibold" className="text-center text-base">
+                  {q ? `No student matches “${q}”` : 'Nothing here'}
+                </Text>
+                <Text className="text-center text-sm text-slate-500">
+                  {q
+                    ? `Search by name or roll number in ${v.classShort}.`
+                    : 'Every student in this view is done.'}
+                </Text>
+              </View>
+            ) : (
+              rowsView
+            )}
+          </ScrollView>
+        </>
       )}
 
       {v.toast && !v.quick.open ? (
