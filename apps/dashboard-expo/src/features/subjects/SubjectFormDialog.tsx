@@ -88,6 +88,11 @@ export function plainError(field: Name, message: string): string {
 // on Android the 0% basis was sized by content, so a right-aligned number box took the row.
 const COL = { flex: 1 } as const;
 const COL_WIDE = { flex: 1.4 } as const;
+// Full and pass marks: a fixed share of the row, not flex. On Android the right-aligned number
+// box still took the row with flex, so each column gets an explicit percent width.
+const HALF = { width: '48%' } as const;
+// The number box is exactly as wide as its column, whatever Android measures for its text.
+const FILL = { width: '100%' } as const;
 
 function NumberField({
   control,
@@ -118,6 +123,7 @@ function NumberField({
           invalid={!!fieldState.error}
           stateIcon={false}
           className="text-right"
+          style={FILL}
         />
       )}
     />
@@ -434,18 +440,22 @@ export function SubjectFormDialog({
                   className="shrink-0 overflow-hidden rounded-[12px] border border-slate-200 bg-white"
                 >
                   <View className="min-h-9 flex-row items-center gap-2 bg-slate-50 px-3">
-                    <Text weight="semibold" className="flex-1 text-xs uppercase text-slate-500">
+                    <Text
+                      weight="semibold"
+                      className="min-w-0 text-xs uppercase text-slate-500"
+                      style={COL}
+                    >
                       Part
                     </Text>
                     <Text
                       weight="semibold"
-                      className="w-[84px] text-right text-xs uppercase text-slate-500"
+                      className="w-[84px] shrink-0 text-right text-xs uppercase text-slate-500"
                     >
                       Full
                     </Text>
                     <Text
                       weight="semibold"
-                      className="w-[84px] text-right text-xs uppercase text-slate-500"
+                      className="w-[84px] shrink-0 text-right text-xs uppercase text-slate-500"
                     >
                       Pass
                     </Text>
@@ -455,10 +465,10 @@ export function SubjectFormDialog({
                       key={p.label}
                       className="min-h-[56px] flex-row items-center gap-2 border-t border-slate-100 px-3 py-1.5"
                     >
-                      <Text weight="medium" className="flex-1 text-sm">
+                      <Text weight="medium" className="min-w-0 text-sm" style={COL}>
                         {p.label}
                       </Text>
-                      <View className="w-[84px]">
+                      <View className="w-[84px] shrink-0">
                         <NumberField
                           control={control}
                           name={p.full}
@@ -467,7 +477,7 @@ export function SubjectFormDialog({
                           size={size}
                         />
                       </View>
-                      <View className="w-[84px]">
+                      <View className="w-[84px] shrink-0">
                         <NumberField
                           control={control}
                           name={p.pass}
@@ -479,13 +489,21 @@ export function SubjectFormDialog({
                     </View>
                   ))}
                   <View className="min-h-11 flex-row items-center gap-2 border-t border-slate-200 bg-slate-50 px-3">
-                    <Text weight="semibold" className="flex-1 text-sm">
+                    <Text weight="semibold" className="min-w-0 text-sm" style={COL}>
                       Total
                     </Text>
-                    <Text weight="bold" tabular className="w-[84px] pr-3 text-right text-sm">
+                    <Text
+                      weight="bold"
+                      tabular
+                      className="w-[84px] shrink-0 pr-3 text-right text-sm"
+                    >
                       {totals.full}
                     </Text>
-                    <Text weight="bold" tabular className="w-[84px] pr-3 text-right text-sm">
+                    <Text
+                      weight="bold"
+                      tabular
+                      className="w-[84px] shrink-0 pr-3 text-right text-sm"
+                    >
                       {totals.pass}
                     </Text>
                   </View>
@@ -500,8 +518,8 @@ export function SubjectFormDialog({
                 )}
               </View>
             ) : (
-              <View className="flex-row gap-3">
-                <View className="min-w-0" style={COL}>
+              <View className="w-full flex-row justify-between">
+                <View className="min-w-0" style={HALF}>
                   <Labeled label="Full marks" error={err('full_mark')}>
                     <NumberField
                       control={control}
@@ -512,7 +530,7 @@ export function SubjectFormDialog({
                     />
                   </Labeled>
                 </View>
-                <View className="min-w-0" style={COL}>
+                <View className="min-w-0" style={HALF}>
                   <Labeled label="Pass marks" error={err('pass_mark')}>
                     <NumberField
                       control={control}
