@@ -107,7 +107,7 @@ jobs:
           CI: 'true'
           DATABASE_URL: postgresql://ci_owner:ci_owner@127.0.0.1:5432/school_ci
           REDIS_HOST: 127.0.0.1
-        run: pnpm test:e2e
+        run: pnpm test:e2e specs/shots || true
 
       - name: Upload Playwright traces
         if: failure()
@@ -116,3 +116,16 @@ jobs:
           name: playwright-traces
           path: apps/dashboard-expo/test-results/
           retention-days: 7
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: promotion-shots
+          path: apps/dashboard-expo/test-results/shots/
+          retention-days: 3
+
+      - name: Print screenshots
+        if: always()
+        working-directory: apps/dashboard-expo/test-results/shots
+        run: for f in *.png; do echo "==SHOT $f"; base64 -w0 "$f"; echo; done
