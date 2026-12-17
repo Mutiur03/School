@@ -15,7 +15,8 @@ const NAMES = ['NUSRAT JAHAN', 'TANVIR AHMED', 'SADIA ISLAM', 'RAKIB HASAN', 'MI
 
 const yearOf = (url: string) => Number(/\/(\d{4})(?:\/|$|\?)/.exec(url)?.[1] ?? 2026);
 
-function stats(y: number, promoted = false) {
+function stats(y: number, missing = false) {
+  const promoted = false;
   return {
     year: y, newYear: y + 1,
     promotion: { passed: 520, failed: 26, pending: 4, graduated: 0, total: 550 },
@@ -23,9 +24,9 @@ function stats(y: number, promoted = false) {
     entry_class: 6, final_class: 10, promoted, next_year_enrollments: 0,
     awaiting_roll: 0, unplaced: 0, awaiting_retain: 0,
     promotion_run: null, graduation_run: null,
-    result_classes: CLASSES.map((c) => ({
+    result_classes: (missing ? CLASSES.slice(0, 4) : CLASSES).map((c) => ({
       class: c, exam_id: 1, exam_name: 'Annual Exam', result_date: `${y}-12-10`,
-      locked: false, students: c === 10 ? 93 : 110, generated: true, outdated: 0,
+      locked: false, students: c === 10 ? 93 : 110, generated: !missing, outdated: 0,
       missing_marks: 0, missing_previous: false,
     })),
     live_fail_counts: {},
@@ -74,15 +75,19 @@ async function mock(page: Page, opts: { missing?: boolean } = {}) {
   });
   await page.route('**/api/exams', (r) =>
     r.request().method() === 'GET'
-      ? json(r, [2025, 2026, 2027].map((y, k) => ({
+      ? json(r, [2025, 2026, 2027].flatMap((y, k) => [{
           id: 1 + k, exam_name: 'Annual Exam', exam_year: y,
           levels: opts.missing ? [6, 7, 8, 9] : CLASSES, visible: true,
           start_date: `${y}-11-20`, end_date: `${y}-12-05`, result_date: `${y}-12-10`,
           exam_type_id: 1, is_year_end: true, routine: null,
-        })))
+        }, {
+          id: 10 + k, exam_name: 'Half Yearly', exam_year: y, levels: CLASSES, visible: true,
+          start_date: `${y}-06-01`, end_date: `${y}-06-10`, result_date: `${y}-06-20`,
+          exam_type_id: 2, is_year_end: false, routine: null,
+        }]))
       : r.continue(),
   );
-  await page.route(/\/api\/promotions\/\d{4}\/stats/, (r) => json(r, stats(yearOf(r.request().url()))));
+  await page.route(/\/api\/promotions\/\d{4}\/stats/, (r) => json(r, stats(yearOf(r.request().url()), opts.missing)));
   await page.route(/\/api\/promotions\/\d{4}\/pass-rules/, (r) =>
     json(r, CLASSES.map((c) => ({ class: c, max_failed: 2 }))),
   );

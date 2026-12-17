@@ -487,6 +487,12 @@ export default function PromotionScreen() {
       : cs.length === 1
         ? label(cs[0]!)
         : `${label(cs[0]!)}–${short(cs.at(-1)!)}`;
+  const contiguous = (cs: readonly number[]) => {
+    const i = schoolClasses.indexOf(cs[0]!);
+    return i >= 0 && cs.every((c, k) => schoolClasses[i + k] === c);
+  };
+  const classSpan = (cs: readonly number[]) =>
+    cs.length > 2 && contiguous(cs) ? range(cs) : classesText(cs);
   const nextClass = (c: number) => schoolClasses[schoolClasses.indexOf(c) + 1];
   const changedOf = (r: StudentRow) =>
     r.enrollment_id ? changedById.get(r.enrollment_id) : undefined;
@@ -547,13 +553,13 @@ export default function PromotionScreen() {
         ? 'Ready'
         : 'Waiting';
   const line1 = groups.length
-    ? `${genCount === groups.length ? `All ${groups.length}` : `${genCount} of ${groups.length}`} year-end exam${groups.length === 1 ? '' : 's'} generated. Allowed failed subjects: ${passRulesSummary(rules)}.`
+    ? `${genCount === groups.length ? `All ${groups.length}` : `${genCount} of ${groups.length}`} year-end exam${groups.length === 1 ? '' : 's'} generated.${mobile ? '' : ` Allowed failed subjects: ${passRulesSummary(rules)}.`}`
     : 'No year-end exam yet.';
   const warnOf = (g: ResultGroup) => !g.generated || (g.locked && g.outdated > 0);
   const examRow = (g: ResultGroup) => (
     <ExamRow
       key={g.examId}
-      name={`${classesText(g.classes)} · ${g.examName}`}
+      name={`${classSpan(g.classes)} · ${g.examName}`}
       note={groupStatus(g)}
       warn={warnOf(g)}
       right={
@@ -627,7 +633,7 @@ export default function PromotionScreen() {
       n={2}
       title={`Promote ${range(promotionClasses)}${phone ? '' : ` → ${year + 1}`}`}
       tone={tone2}
-      line={promoteLine(statsQ.data)}
+      line={promoteLine(statsQ.data, phone)}
       phone={phone}
       grow={grow}
       testID="promotion-step-2"
@@ -1040,7 +1046,7 @@ export default function PromotionScreen() {
                 accessibilityLiveRegion="polite"
                 className="text-sm leading-5 text-slate-500"
               >
-                {pageSubtitle(statsQ.data, year)}
+                {pageSubtitle(statsQ.data, year, range(schoolClasses))}
               </Text>
             </View>
             <View className="flex-row items-center gap-2">
@@ -1159,7 +1165,7 @@ export default function PromotionScreen() {
             accessibilityLiveRegion="polite"
             className="text-xs leading-4 text-slate-500"
           >
-            {pageSubtitle(statsQ.data, year)}
+            {pageSubtitle(statsQ.data, year, range(schoolClasses))}
           </Text>
           {sessionPicker()}
           {notices}
@@ -1712,12 +1718,7 @@ ${statusChange.text}`
             n={sum.failed_retained}
             color="#991b1b"
           />
-          <Tile
-            phone={small}
-            label="Left out"
-            n={planData.skipped_students.length}
-            color="#92400e"
-          />
+          <Tile phone={small} label="Left out" n={sum.skipped} color="#92400e" />
         </View>
         {small ? (
           <ClassCards moves={moves} label={label} />

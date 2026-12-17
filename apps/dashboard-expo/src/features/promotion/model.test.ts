@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { PromotionPlan, PromotionStats } from '@/lib/api';
-import { graduateLine, pageSubtitle, planByClass, promoteLine, resultChips } from './model';
+import {
+  graduateLine,
+  pageSubtitle,
+  passRulesSummary,
+  planByClass,
+  promoteLine,
+  resultChips,
+} from './model';
 
 const tally = (passed: number, failed: number, pending: number, graduated = 0) => ({
   passed,
@@ -80,5 +87,13 @@ describe('promotion page', () => {
       { from: 6, to: 7, up: 3, sections: 'A 2 · B 1', stay: 1, leftOut: '1 held', waitRoll: 1 },
       { from: 7, to: 8, up: 0, sections: '', stay: 0, leftOut: '1 no result', waitRoll: 0 },
     ]);
+  });
+});
+
+describe('passRulesSummary', () => {
+  it('joins classes in a row with the same limit', () => {
+    const rules = [6, 7, 8, 9].map((c) => ({ class: c, max_failed: 2 }));
+    assert.equal(passRulesSummary([...rules, { class: 10, max_failed: 0 }]), '6–9: 2 · 10: 0');
+    assert.equal(passRulesSummary([{ class: 6, max_failed: 1 }]), '6: 1');
   });
 });
