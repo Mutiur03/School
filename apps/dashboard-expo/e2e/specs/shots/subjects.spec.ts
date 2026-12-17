@@ -27,7 +27,7 @@ const formShots = async (page: Page, p: string) => {
     ['CQ full marks', '50'], ['CQ pass marks', '17'], ['MCQ full marks', '25'],
     ['MCQ pass marks', '30'], ['Practical full marks', '25'], ['Practical pass marks', '8'],
   ];
-  for (const [l, v] of fields) await page.getByLabel(l).fill(v).catch(() => {});
+  for (const [l, v] of fields) await page.getByLabel(l, { exact: true }).fill(v).catch(() => {});
   await page.getByTestId('subject-submit').click();
   await shot(page, `${p}-adderr`);
   await closeAll(page);
