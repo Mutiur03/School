@@ -6,7 +6,7 @@
 import { forwardRef, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { Icon, type LucideIcon } from '@/components/ui/Icon';
-import { AlertTriangle, Check, ChevronDown, Ellipsis, Eye } from '@/components/ui/icons';
+import { AlertTriangle, Check, ChevronDown, Ellipsis, Eye, Info } from '@/components/ui/icons';
 import { Text } from '@/components/ui/Text';
 import { cn } from '@/lib/utils';
 import type { ClassMove, ResultChipKey, StepTone } from './model';
@@ -226,7 +226,7 @@ export function NoteLine({
       className="flex-row gap-2.5 rounded-[10px] border px-3 py-2.5"
       style={{ backgroundColor: c.bg, borderColor: c.bd }}
     >
-      <Icon icon={AlertTriangle} size={18} rawColor={c.fg} />
+      <Icon icon={tone === 'info' ? Info : AlertTriangle} size={18} rawColor={c.fg} />
       <View className="min-w-0 flex-1 gap-2">
         <Text className="text-[13px] leading-[18px]" style={{ color: c.fg }}>
           <Text weight="bold" className="text-[13px]" style={{ color: c.fg }}>

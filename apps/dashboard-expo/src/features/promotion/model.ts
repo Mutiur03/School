@@ -21,8 +21,16 @@ import type {
 const s = (n: number, word: string, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
 
 /** "6: 0 · 7: 1 · …" */
-export const passRulesSummary = (rules: readonly PassRule[]) =>
-  rules.map((r) => `${r.class}: ${r.max_failed}`).join(' · ');
+/** "6–9: 2 · 10: 0": runs of classes in a row with the same limit share one entry. */
+export function passRulesSummary(rules: readonly PassRule[]): string {
+  const runs: { from: number; to: number; n: number }[] = [];
+  for (const r of [...rules].sort((a, b) => a.class - b.class)) {
+    const last = runs.at(-1);
+    if (last && last.n === r.max_failed && last.to + 1 === r.class) last.to = r.class;
+    else runs.push({ from: r.class, to: r.class, n: r.max_failed });
+  }
+  return runs.map((r) => `${r.from === r.to ? r.from : `${r.from}–${r.to}`}: ${r.n}`).join(' · ');
+}
 
 export const rulesByClass = (rules: readonly PassRule[]): Record<number, number> =>
   Object.fromEntries(rules.map((r) => [r.class, r.max_failed]));
@@ -454,7 +462,11 @@ export function resultChips(stats: PromotionStats | undefined) {
 }
 
 /** Under the title: "Session 2026 · 643 students · results ready, not promoted yet". */
-export function pageSubtitle(stats: PromotionStats | undefined, year: number): string {
+export function pageSubtitle(
+  stats: PromotionStats | undefined,
+  year: number,
+  classes?: string,
+): string {
   if (!stats) return `Session ${year}`;
   const st = stepState(stats);
   const n = stats.promotion.total + stats.graduation.total;
@@ -465,16 +477,18 @@ export function pageSubtitle(stats: PromotionStats | undefined, year: number): s
       : !st.finalDone
         ? `promoted to ${year + 1} · ${finalLabel(stats)} not graduated yet`
         : `promoted to ${year + 1} and graduated`;
-  return `Session ${year} · ${s(n, 'student')} · ${where}`;
+  return `Session ${year} · ${s(n, 'student')}${classes ? ` in ${classes}` : ''} · ${where}`;
 }
 
 /** Step 2's count line, before and after promotion. */
-export function promoteLine(stats: PromotionStats | undefined): string {
+export function promoteLine(stats: PromotionStats | undefined, short = false): string {
   const p = stats?.promotion;
   if (!p) return 'Loading…';
   if (stats.promoted)
     return `Promoted ${runText(stats.promotion_run)} · ${p.passed} moved up · ${p.failed} stay`;
-  return `${p.passed} move up · ${p.failed} stay in class · ${p.pending} left out (held or no result)`;
+  return short
+    ? `${p.passed} move up · ${p.failed} stay · ${p.pending} left out`
+    : `${p.passed} move up · ${p.failed} stay in class · ${p.pending} left out (held or no result)`;
 }
 
 /** Step 3's count line. */
