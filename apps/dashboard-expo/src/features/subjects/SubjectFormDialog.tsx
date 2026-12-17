@@ -84,6 +84,11 @@ export function plainError(field: Name, message: string): string {
   return message;
 }
 
+// Columns use React Native's numeric flex (basis 0), not NativeWind's flex-1 (basis 0%):
+// on Android the 0% basis was sized by content, so a right-aligned number box took the row.
+const COL = { flex: 1 } as const;
+const COL_WIDE = { flex: 1.4 } as const;
+
 function NumberField({
   control,
   name,
@@ -280,12 +285,13 @@ export function SubjectFormDialog({
                   accessibilityRole="radio"
                   accessibilityState={{ checked: on, disabled: locked && !on }}
                   disabled={locked}
+                  style={COL}
                   onPress={() => {
                     setValue('subject_type', k.value);
                     if (k.value === 'main') setValue('marking_scheme', 'TOTAL');
                   }}
                   className={cn(
-                    'flex-1 rounded-[12px] border',
+                    'min-w-0 rounded-[12px] border',
                     mobile ? 'min-h-12 items-center justify-center px-1.5' : 'gap-0.5 px-3.5 py-3',
                     on ? 'border-2 border-slate-900 bg-slate-50' : 'border-slate-300 bg-white',
                     locked && !on && 'opacity-45',
@@ -310,7 +316,7 @@ export function SubjectFormDialog({
 
         {/* Name and class */}
         <View className="flex-row gap-3">
-          <View className="min-w-0 flex-[1.4]">
+          <View className="min-w-0" style={COL_WIDE}>
             <Labeled label="Name" error={err('name')}>
               <Controller
                 control={control}
@@ -329,7 +335,7 @@ export function SubjectFormDialog({
               />
             </Labeled>
           </View>
-          <View className="min-w-0 flex-1">
+          <View className="min-w-0" style={COL}>
             <Labeled label="Class" error={err('class')}>
               <Controller
                 control={control}
@@ -490,7 +496,7 @@ export function SubjectFormDialog({
               </View>
             ) : (
               <View className="flex-row gap-3">
-                <View className="min-w-0 flex-1">
+                <View className="min-w-0" style={COL}>
                   <Labeled label="Full marks" error={err('full_mark')}>
                     <NumberField
                       control={control}
@@ -500,7 +506,7 @@ export function SubjectFormDialog({
                     />
                   </Labeled>
                 </View>
-                <View className="min-w-0 flex-1">
+                <View className="min-w-0" style={COL}>
                   <Labeled label="Pass marks" error={err('pass_mark')}>
                     <NumberField
                       control={control}
@@ -518,6 +524,7 @@ export function SubjectFormDialog({
         {cls != null && hasGroups(cls) && kind !== 'paper' ? (
           <Labeled label="Who takes it?" error={err('group')}>
             <ChoiceChips
+              fill={mobile}
               label="Who takes it?"
               testID="subject-group"
               options={[
