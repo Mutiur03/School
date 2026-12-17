@@ -91,6 +91,7 @@ export function Segment<K extends string>({
   height = 40,
   className,
   label,
+  fit,
 }: {
   items: readonly { key: K; label: string }[];
   /** null: none on (the marks table ranked by a subject). */
@@ -99,6 +100,8 @@ export function Segment<K extends string>({
   height?: number;
   className?: string;
   label: string;
+  /** Size each part to its text instead of sharing the width (the exams year switcher). */
+  fit?: boolean;
 }) {
   return (
     <View
@@ -115,7 +118,8 @@ export function Segment<K extends string>({
             accessibilityState={{ selected: on }}
             onPress={() => onChange(it.key)}
             className={cn(
-              'flex-1 items-center justify-center rounded-[9px] px-3',
+              'items-center justify-center rounded-[9px] px-3',
+              fit ? 'shrink-0' : 'flex-1',
               on && 'bg-white',
             )}
             style={{
