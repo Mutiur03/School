@@ -222,18 +222,23 @@ export const rlsTransaction = <T>(
   },
 ): Promise<T> => {
   const rls = getRlsContext();
-  return basePrisma.$transaction(async (tx) => {
-    if (rls) {
-      await tx.$executeRaw`
+  // Nested call: run on the outer transaction instead of taking a second pooled connection.
+  if (rls?.tx) return fn(rls.tx);
+  return basePrisma.$transaction(
+    async (tx) => {
+      if (rls) {
+        await tx.$executeRaw`
         SELECT
           set_config('app.is_super_admin', ${rls.isSuperAdmin ? '1' : '0'}, true),
           set_config('app.school_id', ${rls.schoolId ? String(rls.schoolId) : ''}, true)
       `;
-      // A context of its own for this transaction's async flow only. Flipping the flag on the
-      // request's shared context made parallel work in the same request (another rlsTransaction,
-      // a plain model query) see "already in a transaction" and skip RLS on a bare connection.
-      return runWithRlsContext({ ...rls, inRlsTransaction: true }, () => fn(tx));
-    }
-    return fn(tx);
-  }, options);
+        // A context of its own for this transaction's async flow only. Flipping the flag on the
+        // request's shared context made parallel work in the same request (another rlsTransaction,
+        // a plain model query) see "already in a transaction" and skip RLS on a bare connection.
+        return runWithRlsContext({ ...rls, inRlsTransaction: true, tx }, () => fn(tx));
+      }
+      return fn(tx);
+    },
+    { maxWait: RLS_TX_MAX_WAIT_MS, timeout: RLS_TX_TIMEOUT_MS, ...options },
+  );
 };

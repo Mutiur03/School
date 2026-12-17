@@ -21,14 +21,19 @@ export class DashboardService {
         this.log.warn(`Dashboard ${part} failed: ${e.message}`);
         return null;
       });
-    const [overview, attendance, attention, fees, sms] = await Promise.all([
-      this.getDashboardData(),
-      this.getAttendanceData(schoolId, days),
-      optional('attention', this.attention.get(schoolId)),
-      optional('fees', this.fees.summary(schoolId, date)),
-      optional('sms balance', SmsSettingsService.getBalance()),
-    ]);
-    return { overview, attendance, attention, fees, sms };
+    // The four database parts share one transaction (RLS setup + BEGIN/COMMIT once, one pooled
+    // connection; nested `rlsTransaction` calls reuse it). The SMS balance calls an external API,
+    // so it stays outside and runs meanwhile.
+    const sms = optional('sms balance', SmsSettingsService.getBalance());
+    const [overview, attendance, attention, fees] = await rlsTransaction(() =>
+      Promise.all([
+        this.getDashboardData(),
+        this.getAttendanceData(schoolId, days),
+        optional('attention', this.attention.get(schoolId)),
+        optional('fees', this.fees.summary(schoolId, date)),
+      ]),
+    );
+    return { overview, attendance, attention, fees, sms: await sms };
   }
 
   private formatDateKey(date: Date) {
