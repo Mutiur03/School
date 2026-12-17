@@ -4,7 +4,7 @@
  * pop-ups, the list of names in "Delete 3 students?" and the red "Fix N fields" banner.
  */
 import type { ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { Icon, type LucideIcon } from '@/components/ui/Icon';
 import { AlertCircle } from '@/components/ui/icons';
 import { Text } from '@/components/ui/Text';
@@ -90,55 +90,63 @@ export function ChoiceChips<T extends string | number>({
   onChange: (v: T) => void;
   invalid?: boolean;
   testID?: string;
-  /** One row that fills the width: chips grow from their text size and never wrap. */
+  /** One row that fills the width (chips grow from their text size); scrolls if too wide. */
   fill?: boolean;
 }) {
-  return (
+  const chips = options.map((o) => {
+    const on = o.value === value;
+    return (
+      <Pressable
+        key={String(o.value)}
+        accessibilityRole="radio"
+        accessibilityState={{ checked: on }}
+        onPress={() => onChange(o.value)}
+        testID={testID ? `${testID}-${o.value}` : undefined}
+        className={cn(
+          'min-h-10 flex-row items-center gap-1.5 rounded-[12px] border active:opacity-80',
+          fill ? 'grow justify-center px-2.5' : 'px-3.5',
+          on
+            ? 'border-slate-900 bg-slate-900'
+            : invalid
+              ? 'border-destructive bg-white'
+              : 'border-slate-300 bg-white',
+        )}
+      >
+        <Text weight="semibold" className={cn('text-sm', on ? 'text-white' : 'text-slate-900')}>
+          {o.label}
+        </Text>
+        {o.count !== undefined ? (
+          <Text
+            tabular
+            className={cn('text-xs font-medium', on ? 'text-white/70' : 'text-slate-500')}
+          >
+            {o.count.toLocaleString('en-US')}
+          </Text>
+        ) : null}
+      </Pressable>
+    );
+  });
+  // fill: one row that stretches to the width; when the text is too wide (narrow phone, large
+  // system font) it scrolls sideways instead of wrapping or cutting a label short.
+  return fill ? (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      accessibilityRole="radiogroup"
+      accessibilityLabel={label}
+      testID={testID}
+      contentContainerStyle={{ flexGrow: 1, gap: 6 }}
+    >
+      {chips}
+    </ScrollView>
+  ) : (
     <View
       accessibilityRole="radiogroup"
       accessibilityLabel={label}
-      className={cn('flex-row gap-1.5', !fill && 'flex-wrap')}
+      className="flex-row flex-wrap gap-1.5"
       testID={testID}
     >
-      {options.map((o) => {
-        const on = o.value === value;
-        return (
-          <Pressable
-            key={String(o.value)}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: on }}
-            onPress={() => onChange(o.value)}
-            testID={testID ? `${testID}-${o.value}` : undefined}
-            className={cn(
-              'min-h-10 flex-row items-center gap-1.5 rounded-[12px] border active:opacity-80',
-              fill ? 'min-w-0 shrink grow justify-center px-2' : 'px-3.5',
-              on
-                ? 'border-slate-900 bg-slate-900'
-                : invalid
-                  ? 'border-destructive bg-white'
-                  : 'border-slate-300 bg-white',
-            )}
-          >
-            <Text
-              weight="semibold"
-              numberOfLines={fill ? 1 : undefined}
-              adjustsFontSizeToFit={fill}
-              minimumFontScale={0.85}
-              className={cn('text-sm', on ? 'text-white' : 'text-slate-900')}
-            >
-              {o.label}
-            </Text>
-            {o.count !== undefined ? (
-              <Text
-                tabular
-                className={cn('text-xs font-medium', on ? 'text-white/70' : 'text-slate-500')}
-              >
-                {o.count.toLocaleString('en-US')}
-              </Text>
-            ) : null}
-          </Pressable>
-        );
-      })}
+      {chips}
     </View>
   );
 }
