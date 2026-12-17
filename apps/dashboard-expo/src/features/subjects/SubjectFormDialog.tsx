@@ -64,7 +64,7 @@ const PARTS = [
 export function plainError(field: Name, message: string): string {
   if (field === 'name')
     return /required/i.test(message)
-      ? 'Type the subject’s name.'
+      ? 'Give the subject a name.'
       : 'Use letters, numbers and spaces only.';
   if (field === 'class') return 'Pick a class.';
   if (field === 'parent_id') return 'Pick the subject this paper belongs to.';
@@ -158,6 +158,12 @@ export function SubjectFormDialog({
     const cls = parent?.class ?? preset.cls;
     const d = subjectDefaults(null, cls ?? undefined);
     d.subject_type = preset.kind;
+    d.full_mark = '100';
+    d.pass_mark = '33';
+    for (const p of PARTS) {
+      d[p.full] = '';
+      d[p.pass] = '';
+    }
     if (parent) {
       const papers = yearSubjects.filter((s) => s.parent_id === parent.id).length;
       d.parent_id = String(parent.id);
@@ -194,7 +200,11 @@ export function SubjectFormDialog({
   const errors = formState.errors;
   const errorCount = Object.keys(errors).length;
   const err = (n: Name) => errors[n]?.message ?? null;
-  const partError = PARTS.flatMap((p) => [err(p.full), err(p.pass)]).find(Boolean) ?? null;
+  const overPart = PARTS.find((p) => Number(v[p.pass] || 0) > Number(v[p.full] || 0));
+  const partError =
+    PARTS.some((p) => err(p.pass)) && overPart
+      ? `${overPart.label} pass marks (${v[overPart.pass]}) are more than its full marks (${v[overPart.full] || 0}).`
+      : (PARTS.flatMap((p) => [err(p.full), err(p.pass)]).find(Boolean) ?? null);
 
   const priorityHint =
     cls == null

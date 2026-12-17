@@ -54,8 +54,10 @@ export function PhoneSubjects({ v }: { v: SubjectsView }) {
           horizontal
           showsHorizontalScrollIndicator={false}
           className="max-h-[52px] grow-0"
-          contentContainerClassName="gap-1.5 px-4 py-2"
+          contentContainerClassName="items-center gap-1.5 px-4 py-2"
+          accessibilityLabel="Session"
         >
+          <Text className="mr-0.5 text-[13px] text-slate-500">Session</Text>
           {v.years.map((y) => {
             const on = y === v.year;
             return (

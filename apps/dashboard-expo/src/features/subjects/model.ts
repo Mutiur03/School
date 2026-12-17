@@ -138,8 +138,14 @@ export function subjectNote(s: Subject, parentName: string | null): string {
 }
 
 /** The year-header line: "2026 · 42 subjects in 9 classes". */
-export function yearSubtitle(year: number, list: readonly Subject[], loading: boolean): string {
+export function yearSubtitle(
+  year: number,
+  list: readonly Subject[],
+  loading: boolean,
+  failed = false,
+): string {
   if (loading) return 'Loading…';
+  if (failed) return String(year);
   const tops = list.filter(isTop);
   if (!tops.length) return `${year} · no subjects yet`;
   const classes = new Set(tops.map((s) => s.class)).size;

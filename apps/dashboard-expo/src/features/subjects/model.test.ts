@@ -193,5 +193,6 @@ describe('subjects page model', () => {
   it('writes the year line', () => {
     assert.equal(yearSubtitle(2026, list, false), '2026 · 4 subjects in 2 classes');
     assert.equal(yearSubtitle(2027, [], false), '2027 · no subjects yet');
+    assert.equal(yearSubtitle(2026, [], false, true), '2026');
   });
 });

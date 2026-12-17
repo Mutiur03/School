@@ -4,7 +4,8 @@
  * papers nested under their subject, the table (tablet landscape and laptop), the class column,
  * the empty class / empty year / error cards and the subject details.
  */
-import { Pressable, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, ScrollView, View } from 'react-native';
 import { Icon } from '@/components/ui/Icon';
 import {
   Copy,
@@ -103,7 +104,13 @@ export function ClassHeading({ v, search }: { v: SubjectsView; search?: boolean 
         ) : null}
       </View>
       {v.withGroups && v.hasSubjects ? (
-        <View className="flex-row flex-wrap gap-1.5" accessibilityLabel="Group">
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          className="grow-0"
+          contentContainerStyle={{ gap: 6 }}
+          accessibilityLabel="Group"
+        >
           <Chip
             label="All groups"
             on={v.group === null}
@@ -121,7 +128,7 @@ export function ClassHeading({ v, search }: { v: SubjectsView; search?: boolean 
               testID={`subject-group-${g}`}
             />
           ))}
-        </View>
+        </ScrollView>
       ) : null}
     </View>
   );
@@ -192,6 +199,10 @@ export function SubjectCard({ n, onOpen }: { n: SubjectNode; onOpen: (s: Subject
 }
 
 const COL = { how: 260, full: 72, pass: 72, act: 156 } as const;
+/** Below this table width (sidebar open on a tablet) the columns shrink and "+ Paper" loses its word. */
+const COL_NARROW = { how: 176, full: 56, pass: 56, act: 116 } as const;
+const NARROW_BELOW = 760;
+type Cols = typeof COL | typeof COL_NARROW;
 
 function IconButton({
   icon,
@@ -222,8 +233,19 @@ function IconButton({
   );
 }
 
-function TableRow({ s, papers, v }: { s: Subject; papers: number; v: SubjectsView }) {
+function TableRow({
+  s,
+  papers,
+  v,
+  col,
+}: {
+  s: Subject;
+  papers: number;
+  v: SubjectsView;
+  col: Cols;
+}) {
   const paper = s.subject_type === 'paper';
+  const narrow = col === COL_NARROW;
   return (
     <Pressable
       testID={`subject-row-${s.id}`}
@@ -235,29 +257,34 @@ function TableRow({ s, papers, v }: { s: Subject; papers: number; v: SubjectsVie
         paper && 'bg-[#fcfdfe]',
       )}
     >
-      <View className={cn('min-w-0 flex-1 flex-row items-center gap-2 py-2.5', paper && 'pl-7')}>
+      <View
+        className={cn(
+          'min-w-0 flex-1 flex-row flex-wrap items-center gap-x-2 gap-y-1 py-2.5 pr-2',
+          paper && 'pl-7',
+        )}
+      >
         {paper ? (
           <View className="mb-1.5 h-3 w-3 rounded-bl-[4px] border-b border-l border-slate-300" />
         ) : null}
         <Text
           weight={paper ? 'regular' : 'semibold'}
-          numberOfLines={1}
+          numberOfLines={2}
           className="shrink text-sm leading-[19px]"
         >
           {s.name}
         </Text>
         <SubjectBadges s={s} />
       </View>
-      <Text tabular numberOfLines={1} className="text-sm text-slate-600" style={{ width: COL.how }}>
+      <Text tabular numberOfLines={1} className="text-sm text-slate-600" style={{ width: col.how }}>
         {partsText(s, papers)}
       </Text>
-      <Text tabular weight="semibold" className="text-right text-sm" style={{ width: COL.full }}>
+      <Text tabular weight="semibold" className="text-right text-sm" style={{ width: col.full }}>
         {s.full_mark}
       </Text>
-      <Text tabular className="text-right text-sm text-slate-600" style={{ width: COL.pass }}>
+      <Text tabular className="text-right text-sm text-slate-600" style={{ width: col.pass }}>
         {s.pass_mark}
       </Text>
-      <View className="flex-row items-center justify-end gap-0.5" style={{ width: COL.act }}>
+      <View className="flex-row items-center justify-end gap-0.5" style={{ width: col.act }}>
         {s.subject_type === 'main' ? (
           <Pressable
             testID={`subject-add-paper-${s.id}`}
@@ -267,9 +294,11 @@ function TableRow({ s, papers, v }: { s: Subject; papers: number; v: SubjectsVie
             className="h-9 flex-row items-center gap-1 rounded-[9px] px-2 hover:bg-slate-100"
           >
             <Icon icon={Plus} size={15} rawColor="#0f172a" />
-            <Text weight="semibold" className="text-[13px]">
-              Paper
-            </Text>
+            {narrow ? null : (
+              <Text weight="semibold" className="text-[13px]">
+                Paper
+              </Text>
+            )}
           </Pressable>
         ) : null}
         <IconButton icon={Pencil} label={`Edit ${s.name}`} onPress={() => v.onEdit(s)} />
@@ -287,15 +316,20 @@ function TableRow({ s, papers, v }: { s: Subject; papers: number; v: SubjectsVie
 
 /** The class's subjects as a table; a row opens the edit form. */
 export function SubjectTable({ v }: { v: SubjectsView }) {
+  const [width, setWidth] = useState(0);
+  const col: Cols = width > 0 && width < NARROW_BELOW ? COL_NARROW : COL;
   return (
-    <View className="shrink-0 overflow-hidden rounded-[12px] border border-slate-200 bg-white">
+    <View
+      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+      className="shrink-0 overflow-hidden rounded-[12px] border border-slate-200 bg-white"
+    >
       <View className="min-h-10 flex-row items-center border-b border-slate-200 bg-slate-50 px-3">
         {[
           { l: 'Subject', w: undefined },
-          { l: 'How marks are entered', w: COL.how },
-          { l: 'Full', w: COL.full, r: true },
-          { l: 'Pass', w: COL.pass, r: true },
-          { l: '', w: COL.act },
+          { l: 'How marks are entered', w: col.how },
+          { l: 'Full', w: col.full, r: true },
+          { l: 'Pass', w: col.pass, r: true },
+          { l: '', w: col.act },
         ].map((c) => (
           <Text
             key={c.l || 'act'}
@@ -313,9 +347,9 @@ export function SubjectTable({ v }: { v: SubjectsView }) {
       </View>
       {v.tree.map((n) => (
         <View key={n.s.id}>
-          <TableRow s={n.s} papers={n.papers.length} v={v} />
+          <TableRow s={n.s} papers={n.papers.length} v={v} col={col} />
           {n.papers.map((p) => (
-            <TableRow key={p.id} s={p} papers={0} v={v} />
+            <TableRow key={p.id} s={p} papers={0} v={v} col={col} />
           ))}
         </View>
       ))}

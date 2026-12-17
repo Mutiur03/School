@@ -214,7 +214,7 @@ export function SubjectsScreen() {
     year,
     years,
     setYear,
-    subtitle: yearSubtitle(year, yearSubjects, q.isPending),
+    subtitle: yearSubtitle(year, yearSubjects, q.isPending, q.isError),
     state,
     retry: () => void q.refetch(),
     previousYear: previousYear ?? null,
