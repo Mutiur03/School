@@ -104,7 +104,7 @@ export function ChoiceChips<T extends string | number>({
         testID={testID ? `${testID}-${o.value}` : undefined}
         className={cn(
           'min-h-10 flex-row items-center gap-1.5 rounded-[12px] border active:opacity-80',
-          fill ? 'grow justify-center px-2.5' : 'px-3.5',
+          fill ? 'grow justify-center px-2' : 'px-3.5',
           on
             ? 'border-slate-900 bg-slate-900'
             : invalid
