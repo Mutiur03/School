@@ -82,6 +82,7 @@ export function ChoiceChips<T extends string | number>({
   onChange,
   invalid,
   testID,
+  fill,
 }: {
   label: string;
   options: readonly ChipOption<T>[];
@@ -89,12 +90,14 @@ export function ChoiceChips<T extends string | number>({
   onChange: (v: T) => void;
   invalid?: boolean;
   testID?: string;
+  /** One row that fills the width: chips grow from their text size and never wrap. */
+  fill?: boolean;
 }) {
   return (
     <View
       accessibilityRole="radiogroup"
       accessibilityLabel={label}
-      className="flex-row flex-wrap gap-1.5"
+      className={cn('flex-row gap-1.5', !fill && 'flex-wrap')}
       testID={testID}
     >
       {options.map((o) => {
@@ -107,7 +110,8 @@ export function ChoiceChips<T extends string | number>({
             onPress={() => onChange(o.value)}
             testID={testID ? `${testID}-${o.value}` : undefined}
             className={cn(
-              'min-h-10 flex-row items-center gap-1.5 rounded-[12px] border px-3.5 active:opacity-80',
+              'min-h-10 flex-row items-center gap-1.5 rounded-[12px] border active:opacity-80',
+              fill ? 'min-w-0 shrink grow justify-center px-2' : 'px-3.5',
               on
                 ? 'border-slate-900 bg-slate-900'
                 : invalid
@@ -115,7 +119,13 @@ export function ChoiceChips<T extends string | number>({
                   : 'border-slate-300 bg-white',
             )}
           >
-            <Text weight="semibold" className={cn('text-sm', on ? 'text-white' : 'text-slate-900')}>
+            <Text
+              weight="semibold"
+              numberOfLines={fill ? 1 : undefined}
+              adjustsFontSizeToFit={fill}
+              minimumFontScale={0.85}
+              className={cn('text-sm', on ? 'text-white' : 'text-slate-900')}
+            >
               {o.label}
             </Text>
             {o.count !== undefined ? (
