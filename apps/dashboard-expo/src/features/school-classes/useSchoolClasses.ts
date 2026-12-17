@@ -1,26 +1,27 @@
 /**
- * The school's classes, fetched once per tenant and shared by every screen through the
- * react-query cache. Read-only here: the super admin edits it (app/platform/classes.tsx).
+ * The school's classes, read from the same GET /api/school fetch as the branding (no request of
+ * its own) and shared by every screen through the react-query cache. Read-only here: the super
+ * admin edits it (app/platform/classes.tsx).
  */
 import { classLabel, sectionsOf, type SchoolClass } from '@school/shared-schemas';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useMemo } from 'react';
+import { parseSchoolClasses } from '@/lib/api/school-classes';
 import { useApi } from '@/session/ApiProvider';
-import { privateQueryKey } from '@/tenant/query-keys';
+import { schoolInfoQuery } from '@/tenant/school-info-query';
 import { useTenant } from '@/tenant/TenantProvider';
 import { classSectionLabel } from './model';
 
-export const SCHOOL_CLASSES_KEY = ['school-classes'] as const;
 const EMPTY: SchoolClass[] = [];
 const EMPTY_S: string[] = [];
 
 export function useSchoolClasses() {
-  const { schoolClasses } = useApi();
+  const { school } = useApi();
   const { resolution } = useTenant();
   const query = useQuery({
-    queryKey: privateQueryKey(resolution.tenantKey, ...SCHOOL_CLASSES_KEY),
-    queryFn: ({ signal }) => schoolClasses.list(signal),
-    staleTime: 10 * 60_000,
+    ...schoolInfoQuery(resolution.tenantKey, school),
+    select: (info) => parseSchoolClasses(info.classes ?? []),
+    enabled: resolution.source !== 'unresolved' && resolution.source !== 'platform',
   });
   const list = query.data ?? EMPTY;
   const classes = useMemo(() => list.map((c) => c.class), [list]);

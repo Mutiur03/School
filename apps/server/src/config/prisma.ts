@@ -1,6 +1,6 @@
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient, Prisma } from '@/generated/prisma/client.js';
-import { getRlsContext, patchRlsContext } from '@/config/rlsContextStore.js';
+import { getRlsContext, runWithRlsContext } from '@/config/rlsContextStore.js';
 import logger from '@/utils/logger.js';
 import { recordSlowQueryBreadcrumb } from '@/config/sentry.js';
 
@@ -13,6 +13,14 @@ const PRISMA_URL_PARAMS = [
   'schema',
 ] as const;
 
+/** Pool size: `connection_limit` in DATABASE_URL, else 20. Also shown by the health check. */
+export const poolMax = (() => {
+  const limit = process.env.DATABASE_URL
+    ? new URL(process.env.DATABASE_URL).searchParams.get('connection_limit')
+    : null;
+  return limit ? Number(limit) : 20;
+})();
+
 function createAdapter() {
   const raw = process.env.DATABASE_URL;
   if (!raw) {
@@ -20,7 +28,6 @@ function createAdapter() {
   }
 
   const url = new URL(raw);
-  const connectionLimit = url.searchParams.get('connection_limit');
   const connectTimeout = url.searchParams.get('connect_timeout');
   for (const key of PRISMA_URL_PARAMS) {
     url.searchParams.delete(key);
@@ -28,11 +35,11 @@ function createAdapter() {
 
   return new PrismaPg({
     connectionString: url.toString(),
-    max: connectionLimit ? Number(connectionLimit) : 20,
+    max: poolMax,
     // pg closes idle connections after 10s by default; the next request then pays a fresh
     // connect (hundreds of ms on Windows). Keep them for 5 min instead.
     idleTimeoutMillis: 300_000,
-    connectionTimeoutMillis: connectTimeout ? Number(connectTimeout) * 1000 : 5000,
+    connectionTimeoutMillis: connectTimeout ? Number(connectTimeout) * 1000 : 10_000,
   });
 }
 
@@ -87,6 +94,9 @@ if (!globalForPrisma.prisma) {
     }
   });
 }
+
+const RLS_TX_MAX_WAIT_MS = Number(process.env.PRISMA_TX_MAX_WAIT_MS || '10000');
+const RLS_TX_TIMEOUT_MS = Number(process.env.PRISMA_TX_TIMEOUT_MS || '15000');
 
 const TENANT_MODELS = new Set([
   'acc_cost_centers',
@@ -166,21 +176,22 @@ const extendedPrisma = basePrisma.$extends({
           return query(args);
         }
 
-        return basePrisma.$transaction(async (tx) => {
-          patchRlsContext({ inRlsTransaction: true });
-
-          await tx.$executeRaw`
-            SELECT
-              set_config('app.is_super_admin', ${isSuperAdmin ? '1' : '0'}, true),
-              set_config('app.school_id', ${schoolId ? String(schoolId) : ''}, true)
-          `;
-
-          try {
+        // `tx` is the base client, so queries on it never re-enter this extension: no
+        // inRlsTransaction flag needed here. (Setting it on the per-request context raced with
+        // parallel queries of the same request, which then skipped RLS on another connection.)
+        return basePrisma.$transaction(
+          async (tx) => {
+            await tx.$executeRaw`
+              SELECT
+                set_config('app.is_super_admin', ${isSuperAdmin ? '1' : '0'}, true),
+                set_config('app.school_id', ${schoolId ? String(schoolId) : ''}, true)
+            `;
             return (tx as any)[model][operation](args);
-          } finally {
-            patchRlsContext({ inRlsTransaction: false });
-          }
-        });
+          },
+          // Under load a query waits for a pooled connection: default maxWait 2s / timeout 5s
+          // turned that queueing into 500s.
+          { maxWait: RLS_TX_MAX_WAIT_MS, timeout: RLS_TX_TIMEOUT_MS },
+        );
       },
     },
   },
@@ -218,12 +229,11 @@ export const rlsTransaction = <T>(
           set_config('app.is_super_admin', ${rls.isSuperAdmin ? '1' : '0'}, true),
           set_config('app.school_id', ${rls.schoolId ? String(rls.schoolId) : ''}, true)
       `;
+      // A context of its own for this transaction's async flow only. Flipping the flag on the
+      // request's shared context made parallel work in the same request (another rlsTransaction,
+      // a plain model query) see "already in a transaction" and skip RLS on a bare connection.
+      return runWithRlsContext({ ...rls, inRlsTransaction: true }, () => fn(tx));
     }
-    patchRlsContext({ inRlsTransaction: true });
-    try {
-      return await fn(tx);
-    } finally {
-      patchRlsContext({ inRlsTransaction: false });
-    }
+    return fn(tx);
   }, options);
 };

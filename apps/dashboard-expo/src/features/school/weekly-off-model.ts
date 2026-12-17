@@ -27,9 +27,6 @@ export function weekdayOf(ymd: string): number {
   return Number.isNaN(d.getTime()) ? -1 : d.getUTCDay();
 }
 
-/** Query key parts under the private prefix; invalidate this after saving. */
-export const WEEKLY_OFF_KEY = ['weekly-off-days'] as const;
-
 /** The week as the school counts it: Saturday first (Bangladesh), Friday last. */
 export const WEEK_ORDER = [6, 0, 1, 2, 3, 4, 5] as const;
 

@@ -1,60 +1,48 @@
 /** TanStack Query hooks for the admin overview. Keys live under the tenant's private namespace. */
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import type { AttendanceRange } from '@/lib/api';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type { AttendanceRange, DashboardHome, DashboardOverview } from '@/lib/api';
 import { sessionUserId, useApi, useSession } from '@/session/ApiProvider';
 import { privateQueryKey } from '@/tenant/query-keys';
 import { useTenant } from '@/tenant/TenantProvider';
 
-function useOverviewKey() {
+/**
+ * The whole admin home from one request (GET /api/dashboard). The overview part is also written
+ * under its own key: that is the only piece the on-device cache keeps (query-persist/policy.ts),
+ * and it paints the home straight away on a cold start while the request runs. The SMS balance and
+ * fee summary are written under the keys of the SMS and Fees pages, so opening them is instant.
+ */
+export function useDashboard(days: AttendanceRange, today: string) {
+  const { dashboard } = useApi();
+  const queryClient = useQueryClient();
   const { resolution } = useTenant();
   const session = useSession();
-  return (...parts: unknown[]) =>
-    privateQueryKey(resolution.tenantKey, 'dashboard', sessionUserId(session) ?? 'anon', ...parts);
-}
-
-export function useDashboardOverview() {
-  const { dashboard } = useApi();
-  const key = useOverviewKey();
+  const tenant = resolution.tenantKey;
+  const key = (...parts: unknown[]) =>
+    privateQueryKey(tenant, 'dashboard', sessionUserId(session) ?? 'anon', ...parts);
   return useQuery({
-    queryKey: key('overview'),
-    queryFn: ({ signal }) => dashboard.overview(signal),
+    queryKey: key('home', days, today),
+    queryFn: async ({ signal }) => {
+      const home = await dashboard.get(days, today, signal);
+      queryClient.setQueryData(key('overview'), home.overview);
+      if (home.sms) queryClient.setQueryData(privateQueryKey(tenant, 'sms-balance'), home.sms);
+      if (home.fees) {
+        queryClient.setQueryData(privateQueryKey(tenant, 'fee-summary', today), home.fees);
+      }
+      return home;
+    },
+    // Switching the chart range keeps the old page on screen; a cold start shows the saved
+    // overview (the other parts fill in when the request returns).
+    placeholderData: (previous): DashboardHome | undefined => {
+      if (previous) return previous;
+      const overview = queryClient.getQueryData<DashboardOverview>(key('overview'));
+      return overview
+        ? { overview, attendance: [], attention: null, fees: null, sms: null }
+        : undefined;
+    },
   });
 }
 
-export function useDashboardAttendance(days: AttendanceRange) {
-  const { dashboard } = useApi();
-  const key = useOverviewKey();
-  return useQuery({
-    queryKey: key('attendance', days),
-    queryFn: ({ signal }) => dashboard.attendance(days, signal),
-    placeholderData: keepPreviousData,
-  });
-}
-
-/** Classes with no attendance today, today's holiday and photos waiting for review. */
-export function useDashboardAttention() {
-  const { dashboard } = useApi();
-  const key = useOverviewKey();
-  return useQuery({
-    queryKey: key('attention'),
-    queryFn: ({ signal }) => dashboard.attention(signal),
-    staleTime: 30_000,
-  });
-}
-
-// The next three share their cache with the SMS, Billing and Fee overview pages (same keys).
-// useSmsSettings shares it with the SMS page's Automatic tab.
-
-export function useSmsBalance() {
-  const { sms } = useApi();
-  const { resolution } = useTenant();
-  return useQuery({
-    queryKey: privateQueryKey(resolution.tenantKey, 'sms-balance'),
-    queryFn: ({ signal }) => sms.balance(signal),
-    staleTime: 60_000,
-  });
-}
-
+/** The subscription: one request shared with the subscription gate and the Billing page (same key). */
 export function useBillingSummary() {
   const { billing } = useApi();
   const { resolution } = useTenant();
@@ -62,16 +50,6 @@ export function useBillingSummary() {
     queryKey: privateQueryKey(resolution.tenantKey, 'billing'),
     queryFn: ({ signal }) => billing.current(signal),
     staleTime: 5 * 60_000,
-  });
-}
-
-export function useFeeSummaryToday(today: string) {
-  const { fees } = useApi();
-  const { resolution } = useTenant();
-  return useQuery({
-    queryKey: privateQueryKey(resolution.tenantKey, 'fee-summary', today),
-    queryFn: () => fees.summary(today),
-    staleTime: 30_000,
   });
 }
 

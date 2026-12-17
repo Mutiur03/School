@@ -50,7 +50,7 @@ export interface ExamInput {
   return_date?: string;
 }
 
-/** GET /api/marksheets/exams/:id/progress: students with every mark in, per class. */
+/** Per exam: marks entered, and students with every mark in per class. */
 export interface ExamProgress {
   marks: number;
   classes: { class: number; students: number; complete: number }[];
@@ -58,7 +58,7 @@ export interface ExamProgress {
 
 export const EXAM_PATHS = {
   list: '/api/exams',
-  progress: (id: number) => `/api/marksheets/exams/${id}/progress`,
+  overview: '/api/exams/overview',
   types: '/api/exam-types',
   add: '/api/exams',
   update: (id: number) => `/api/exams/${id}`,
@@ -68,10 +68,16 @@ export const EXAM_PATHS = {
   routineSave: (id: number) => `/api/exams/${id}/routine`,
   routineRemove: (id: number) => `/api/exams/${id}/routine`,
   // Nest: uploaded result PDF per exam + class (replaces individual results for students).
-  resultFiles: '/api/exam-result-files',
   resultFilePresign: '/api/exam-result-files/upload-url',
   resultFile: (id: number, cls: number) => `/api/exam-result-files/${id}/${cls}`,
 } as const;
+
+/** What GET /api/exams/overview returns. */
+export interface ExamsOverview {
+  exams: Exam[];
+  progress: Record<number, ExamProgress>;
+  resultFiles: Record<number, ExamResultFile[]>;
+}
 
 /** Classes of an exam that have an uploaded result PDF. */
 export interface ExamResultFile {
@@ -162,17 +168,33 @@ export function createExamsApi(client: ApiClient) {
     async createMany(inputs: ExamInput[]): Promise<void> {
       await client.post<unknown>(EXAM_PATHS.add, { exams: inputs.map(examBody) });
     },
-    async progress(id: number, signal?: AbortSignal): Promise<ExamProgress> {
-      const body = await client.get(EXAM_PATHS.progress(id), { signal });
+    /**
+     * The exams page in one request: every exam, plus for the exams of `year` the marks progress
+     * (once started, by `date` = the school's today) and the result PDFs, both by exam id.
+     */
+    async overview(year: number, date: string, signal?: AbortSignal): Promise<ExamsOverview> {
+      const body = await client.get(EXAM_PATHS.overview, { query: { year, date }, signal });
       const o = isObj(body) ? body : {};
-      return {
-        marks: num(o.marks),
-        classes: objArray(o.classes ?? [], EXAM_PATHS.progress(id)).map((r) => ({
+      const progress: Record<number, ExamProgress> = {};
+      for (const p of objArray(o.progress ?? [], EXAM_PATHS.overview)) {
+        progress[num(p.examId)] = {
+          marks: num(p.marks),
+          classes: objArray(p.classes ?? [], EXAM_PATHS.overview).map((r) => ({
+            class: num(r.class),
+            students: num(r.students),
+            complete: num(r.complete),
+          })),
+        };
+      }
+      const resultFiles: Record<number, ExamResultFile[]> = {};
+      for (const r of objArray(o.resultFiles ?? [], EXAM_PATHS.overview)) {
+        (resultFiles[num(r.exam_id)] ??= []).push({
           class: num(r.class),
-          students: num(r.students),
-          complete: num(r.complete),
-        })),
-      };
+          file_name: str(r.file_name),
+          key: str(r.key),
+        });
+      }
+      return { exams: parseExams(o.exams ?? []), progress, resultFiles };
     },
     async update(id: number, input: ExamInput): Promise<void> {
       await client.patch<unknown>(EXAM_PATHS.update(id), examBody(input));
@@ -205,14 +227,6 @@ export function createExamsApi(client: ApiClient) {
     },
     async removeRoutine(id: number): Promise<void> {
       await client.delete<unknown>(EXAM_PATHS.routineRemove(id));
-    },
-    async resultFiles(examId: number, signal?: AbortSignal): Promise<ExamResultFile[]> {
-      const rows = await client.get(EXAM_PATHS.resultFiles, { query: { examId }, signal });
-      return objArray(rows, EXAM_PATHS.resultFiles).map((r) => ({
-        class: num(r.class),
-        file_name: str(r.file_name),
-        key: str(r.key),
-      }));
     },
     /** Result PDF of one class: presigned PUT, then save the key (replaces an existing one). */
     async uploadResultFile(

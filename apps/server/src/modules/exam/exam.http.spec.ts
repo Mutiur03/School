@@ -51,6 +51,7 @@ describeHttp('exams (http)', () => {
       ...denied('patch', '/api/exams/1', ['adminA'], { levels: [6] }),
       ...denied('patch', '/api/exams/1/visibility', ['adminA'], { visible: true }),
       ...denied('delete', '/api/exams/1'),
+      ...denied('get', '/api/exams/overview?year=2095&date=2095-06-05'),
       ...denied('get', '/api/exams/upload-url?filename=a.pdf&contentType=application/pdf'),
       ...denied('put', '/api/exams/1/routine', ['adminA'], { key: 'x' }),
       ...denied('delete', '/api/exams/1/routine'),
@@ -137,6 +138,50 @@ describeHttp('exams (http)', () => {
         host: 'b',
         expect: 200,
         check: (b, c) => expect(find(b.data, (o) => o.id === c.exam)).toBeUndefined(),
+      },
+      // the exams page in one call: all exams + progress (once started) + result files of the year
+      {
+        method: 'get',
+        path: '/api/exams/overview?year=2095&date=2095-06-05',
+        as: 'adminA',
+        expect: 200,
+        check: (b, c) => {
+          expect(find(b.data.exams, (o) => o.id === c.exam)).toBeDefined();
+          expect(b.data.progress.find((p: any) => p.examId === c.exam)).toMatchObject({
+            marks: 0,
+            classes: [
+              { class: 6, students: 0, complete: 0 },
+              { class: 7, students: 0, complete: 0 },
+            ],
+          });
+          expect(b.data.resultFiles).toEqual([]);
+        },
+      },
+      // before the exam starts there is no progress to show
+      {
+        method: 'get',
+        path: '/api/exams/overview?year=2095&date=2095-05-01',
+        as: 'adminA',
+        expect: 200,
+        check: (b) => expect(b.data.progress).toEqual([]),
+      },
+      { method: 'get', path: '/api/exams/overview?year=2095', as: 'adminA', expect: 400 },
+      {
+        method: 'get',
+        path: '/api/exams/overview?year=2095&date=05-06-2095',
+        as: 'adminA',
+        expect: 400,
+      },
+      {
+        method: 'get',
+        path: '/api/exams/overview?year=2095&date=2095-06-05',
+        as: 'adminB',
+        host: 'b',
+        expect: 200,
+        check: (b, c) => {
+          expect(find(b.data.exams, (o) => o.id === c.exam)).toBeUndefined();
+          expect(b.data.progress).toEqual([]);
+        },
       },
       {
         method: 'patch',

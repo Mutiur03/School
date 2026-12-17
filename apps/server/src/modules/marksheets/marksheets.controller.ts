@@ -121,18 +121,6 @@ export class MarksheetsController {
     return this.summary.classResults(schoolId, cls, q.year, q.exam, user, q.section);
   }
 
-  /** The exams page: students with every mark in, per class of the exam, and marks entered. */
-  @Get('exams/:examId/progress')
-  @UseGuards(Auth('admin'))
-  @Header('Cache-Control', 'no-store')
-  async findProgress(
-    @SchoolId() schoolId: number,
-    @Param('examId', ParseIntPipe) examId: number,
-    @CurrentUser() user: AuthUser,
-  ) {
-    return this.summary.examProgress(schoolId, examId, user);
-  }
-
   /** Progress must not be cached (CDN/browser 304s freeze the UI mid-queue). */
   @Get('exams/:examId/status')
   @UseGuards(Auth('admin', 'teacher'))

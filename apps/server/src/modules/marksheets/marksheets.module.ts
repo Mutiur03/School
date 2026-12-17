@@ -25,6 +25,6 @@ import { MarksheetRenderer } from './pdf/marksheet-renderer.js';
     MarksheetProgressGateway,
     ClassSummaryService,
   ],
-  exports: [MarksheetRenderer, MarksheetCacheService, MarksheetJobsService],
+  exports: [MarksheetRenderer, MarksheetCacheService, MarksheetJobsService, ClassSummaryService],
 })
 export class MarksheetsModule {}

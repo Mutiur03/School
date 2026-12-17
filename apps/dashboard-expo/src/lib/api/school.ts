@@ -26,6 +26,8 @@ export interface PublicSchoolInfo {
   upazila: string | null;
   /** Days the school is closed every week, 0 = Sunday … 6 = Saturday. */
   weeklyOffDays?: number[];
+  /** The school's classes and sections (same rows as GET /api/school-classes). */
+  classes?: { class: number; sections?: string[] }[];
 }
 
 export const SCHOOL_PATHS = {

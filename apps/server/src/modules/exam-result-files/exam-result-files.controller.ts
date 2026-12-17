@@ -15,7 +15,6 @@ import { Auth } from '../../common/auth.guard.js';
 import { SchoolId } from '../../common/school-id.decorator.js';
 import { UploadUrlQueryDto } from '../../common/upload-url.dto.js';
 import { ZodBodyPipe } from '../../common/zod-body.pipe.js';
-import { ExamResultFilesQueryDto } from './dto/exam-result-files-query.dto.js';
 import { ExamResultFilesService } from './exam-result-files.service.js';
 
 /** Admin: upload/replace/remove the result PDF of an exam + class. PDF goes straight to R2 via `upload-url`. */
@@ -27,11 +26,6 @@ export class ExamResultFilesController {
   @Get('upload-url')
   uploadUrl(@SchoolId() schoolId: number, @Query() q: UploadUrlQueryDto) {
     return this.files.getPresignedUploadUrl(schoolId, q.filename, q.contentType);
-  }
-
-  @Get()
-  findAll(@SchoolId() schoolId: number, @Query() q: ExamResultFilesQueryDto) {
-    return this.files.findAll(schoolId, q.examId);
   }
 
   @Put(':examId/:class')

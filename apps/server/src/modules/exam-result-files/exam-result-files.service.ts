@@ -21,11 +21,12 @@ export class ExamResultFilesService {
     return { uploadUrl: await getUploadUrl(key, contentType), key };
   }
 
-  async findAll(schoolId: number, examId: number) {
+  /** Files of several exams at once (the exams page); each row says which exam it belongs to. */
+  async findAll(schoolId: number, examIds: number[]) {
     const files = await this.prisma.exam_result_files.findMany({
-      where: { school_id: schoolId, exam_id: examId },
-      select: { class: true, file_name: true, r2_key: true, created_at: true },
-      orderBy: { class: 'asc' },
+      where: { school_id: schoolId, exam_id: { in: examIds } },
+      select: { exam_id: true, class: true, file_name: true, r2_key: true, created_at: true },
+      orderBy: [{ exam_id: 'asc' }, { class: 'asc' }],
     });
     return files.map(({ r2_key, ...file }) => ({ ...file, key: r2_key }));
   }

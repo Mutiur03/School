@@ -6,6 +6,7 @@ import {
   DASHBOARD_PATHS,
   latestAttendance,
   parseAttendanceSeries,
+  parseDashboard,
   parseDashboardAttention,
   parseDashboardOverview,
   sortExams,
@@ -103,19 +104,20 @@ describe('dashboard api', () => {
     assert.equal(r.latest.name, 'b');
     assert.equal(latestAttendance(parseAttendanceSeries([{ name: 'z' }]))!.rate, null);
   });
-  it('calls the REST dashboard endpoints with days; no school id', async () => {
+  it('loads the whole home from one request with days and date; no school id', async () => {
     const urls: string[] = [];
     const api = createDashboardApi(
       createApiClient({
         baseUrl: 'https://s.test',
         fetch: (async (url: RequestInfo | URL) => {
           urls.push(String(url));
-          const u = String(url);
-          const data = u.includes('attention')
-            ? attentionBody
-            : u.includes('attendance')
-              ? []
-              : overviewBody;
+          const data = {
+            overview: overviewBody,
+            attendance: [],
+            attention: attentionBody,
+            fees: { today: 0, month: 0, year: 0, last_7_days: [], latest: [] },
+            sms: { estimatedSms: 120, message: 'ok', selfHosted: false },
+          };
           return new Response(JSON.stringify({ success: true, data }), {
             status: 200,
             headers: { 'content-type': 'application/json' },
@@ -123,16 +125,39 @@ describe('dashboard api', () => {
         }) as typeof fetch,
       }),
     );
-    assert.equal((await api.overview()).quickStats.students, 412);
-    assert.deepEqual(await api.attendance(15), []);
-    assert.equal(new URL(urls[0]!).pathname, DASHBOARD_PATHS.overview);
-    const a = new URL(urls[1]!);
-    assert.equal(a.pathname, DASHBOARD_PATHS.attendance);
-    assert.equal(a.pathname, '/api/dashboard/attendance-summary');
-    assert.equal(a.searchParams.get('days'), '15');
-    assert.equal(a.searchParams.has('school_id'), false);
-    assert.equal((await api.attention()).attendance.missing.length, 1);
-    assert.equal(new URL(urls[2]!).pathname, '/api/dashboard/attention');
+    const home = await api.get(15, '2026-12-17');
+    assert.equal(home.overview.quickStats.students, 412);
+    assert.deepEqual(home.attendance, []);
+    assert.equal(home.attention?.attendance.missing.length, 1);
+    assert.equal(home.fees?.today, 0);
+    assert.equal(home.sms?.estimatedSms, 120);
+    assert.equal(urls.length, 1);
+    const u = new URL(urls[0]!);
+    assert.equal(u.pathname, DASHBOARD_PATHS.all);
+    assert.equal(u.pathname, '/api/dashboard');
+    assert.equal(u.searchParams.get('days'), '15');
+    assert.equal(u.searchParams.get('date'), '2026-12-17');
+    assert.equal(u.searchParams.has('school_id'), false);
+  });
+
+  it('a part the server could not build (null) or that is malformed comes back null', () => {
+    const home = parseDashboard({
+      overview: overviewBody,
+      attendance: [],
+      attention: null,
+      fees: 'junk',
+      sms: undefined,
+    });
+    assert.equal(home.attention, null);
+    assert.equal(home.fees, null);
+    assert.equal(home.sms, null);
+    assert.equal(home.overview.quickStats.teachers, 23);
+  });
+
+  it('needs the overview and the attendance series', () => {
+    assert.throws(() => parseDashboard(null), ApiError);
+    assert.throws(() => parseDashboard({ attendance: [] }), ApiError);
+    assert.throws(() => parseDashboard({ overview: overviewBody }), ApiError);
   });
 
   it('maps the attention payload and rejects one without attendance', () => {

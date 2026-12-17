@@ -5,7 +5,7 @@ import type { PrismaClient } from '@/generated/prisma/client.js';
 type Fn = (...args: any[]) => Promise<any>;
 
 // No DB: fake Prisma + renderer; pdfkit renders in memory.
-jest.unstable_mockModule('@/config/prisma.js', () => ({ prisma: {} }));
+jest.unstable_mockModule('@/config/prisma.js', () => ({ prisma: {}, rlsTransaction: jest.fn() }));
 jest.unstable_mockModule('./marksheet-renderer.js', () => ({ MarksheetRenderer: class {} }));
 const yearEndByClass = jest.fn<Fn>();
 const loadSessionResults = jest.fn<Fn>();

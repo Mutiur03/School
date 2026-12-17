@@ -8,6 +8,7 @@
  *   once something changed.
  * Saves with PATCH /api/school; admin home, attendance and the calendars read the same setting.
  */
+import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Button } from '@/components/ui/Button';
@@ -24,24 +25,33 @@ import {
   WEEK_ORDER,
   WEEKDAY_NAMES,
   WEEKDAY_SHORT,
-  WEEKLY_OFF_KEY,
   useWeeklyOffDays,
 } from '@/features/school/weekly-off';
 import { useMinWidth } from '@/hooks/useBreakpoint';
 import { cn } from '@/lib/utils';
 import { useApi } from '@/session/ApiProvider';
+import { schoolInfoQuery } from '@/tenant/school-info-query';
+import { useTenant } from '@/tenant/TenantProvider';
 
 const NOTE =
   'Attendance already taken on these days stays as it is. Teachers can still take attendance on an off day if the school opens.';
 
 function useSaveWeeklyOff(onSaved: () => void) {
   const { school } = useApi();
+  const { resolution } = useTenant();
+  const queryClient = useQueryClient();
   return useAdminMutation({
     mutationFn: (next: number[]) => school.setWeeklyOffDays(next),
-    invalidate: [WEEKLY_OFF_KEY, ['dashboard']],
+    invalidate: [['dashboard']],
     success: 'Weekly off days saved',
     failure: 'Error saving weekly off days',
-    onSuccess: onSaved,
+    onSuccess: () => {
+      // The off days live in the shared school-info query (not under the private prefix).
+      void queryClient.invalidateQueries({
+        queryKey: schoolInfoQuery(resolution.tenantKey, school).queryKey,
+      });
+      onSaved();
+    },
   });
 }
 

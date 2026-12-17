@@ -1,15 +1,20 @@
 /**
- * Admin overview endpoints, exactly as the web admin dashboard calls them
- * (dashboard/src/queries/dashboard.queries.ts, pages/Admin/Dashboard.tsx), verified against
- * apps/server/src/modules/dashboard (admin only, school from the host):
+ * The admin home in one request (apps/server/src/modules/dashboard, admin only, school from the
+ * host):
  *
- *   GET /api/dashboard/overview                 quickStats, announcements, events, examSchedule
- *   GET /api/dashboard/attendance-summary?days  daily present/absent/run_awayed series (7|15|30)
- *   GET /api/dashboard/attention                classes with no attendance today, today's holiday
- *                                               or weekly off day, gallery photos waiting for review
+ *   GET /api/dashboard?days=7|15|30&date=YYYY-MM-DD
+ *     overview   quickStats, announcements, events, examSchedule
+ *     attendance daily present/absent/run_awayed series for `days`
+ *     attention  classes with no attendance today, today's holiday or weekly off day, gallery
+ *                photos waiting for review
+ *     fees       collection summary for `date`
+ *     sms        SMS balance
+ *   Only `overview` is required; a part that failed on the server is null.
  */
 import type { ApiClient } from './client';
 import { ApiError } from './errors';
+import { parseSummary, type FeeSummary } from './fees';
+import { parseBalance, type SmsBalance } from './sms';
 
 export type AttendanceRange = 7 | 15 | 30;
 export const ATTENDANCE_RANGES: readonly AttendanceRange[] = [7, 15, 30];
@@ -31,11 +36,16 @@ export interface DashboardOverview {
   examSchedule: { name: string; start_date: string; end_date: string }[];
 }
 
-export const DASHBOARD_PATHS = {
-  overview: '/api/dashboard/overview',
-  attendance: '/api/dashboard/attendance-summary',
-  attention: '/api/dashboard/attention',
-} as const;
+export const DASHBOARD_PATHS = { all: '/api/dashboard' } as const;
+
+/** What the admin home shows, from one response. */
+export interface DashboardHome {
+  overview: DashboardOverview;
+  attendance: AttendancePoint[];
+  attention: DashboardAttention | null;
+  fees: FeeSummary | null;
+  sms: SmsBalance | null;
+}
 
 export interface DashboardAttention {
   /** Today in the school's time zone, YYYY-MM-DD. */
@@ -61,7 +71,7 @@ const parseError = (path: string) =>
   new ApiError({ kind: 'parse', message: 'Unexpected dashboard response.', path });
 
 export function parseDashboardOverview(value: unknown): DashboardOverview {
-  if (!isRec(value) || !isRec(value.quickStats)) throw parseError(DASHBOARD_PATHS.overview);
+  if (!isRec(value) || !isRec(value.quickStats)) throw parseError(DASHBOARD_PATHS.all);
   const q = value.quickStats;
   return {
     quickStats: { students: num(q.students), teachers: num(q.teachers), events: num(q.events) },
@@ -86,7 +96,7 @@ export function parseDashboardOverview(value: unknown): DashboardOverview {
 }
 
 export function parseAttendanceSeries(value: unknown): AttendancePoint[] {
-  if (!Array.isArray(value)) throw parseError(DASHBOARD_PATHS.attendance);
+  if (!Array.isArray(value)) throw parseError(DASHBOARD_PATHS.all);
   return recs(value).map((p) => ({
     name: str(p.name),
     present: num(p.present),
@@ -98,7 +108,7 @@ export function parseAttendanceSeries(value: unknown): AttendancePoint[] {
 }
 
 export function parseDashboardAttention(value: unknown): DashboardAttention {
-  if (!isRec(value) || !isRec(value.attendance)) throw parseError(DASHBOARD_PATHS.attention);
+  if (!isRec(value) || !isRec(value.attendance)) throw parseError(DASHBOARD_PATHS.all);
   const a = value.attendance;
   return {
     date: str(value.date),
@@ -144,24 +154,33 @@ export function latestAttendance(series: AttendancePoint[]) {
   };
 }
 
+/** An optional part: absent (the server could not build it) or malformed → null. */
+function optionalPart<T>(value: unknown, parse: (v: unknown) => T): T | null {
+  if (value == null) return null;
+  try {
+    return parse(value);
+  } catch {
+    return null;
+  }
+}
+
+export function parseDashboard(value: unknown): DashboardHome {
+  if (!isRec(value)) throw parseError(DASHBOARD_PATHS.all);
+  return {
+    overview: parseDashboardOverview(value.overview),
+    attendance: parseAttendanceSeries(value.attendance),
+    attention: optionalPart(value.attention, parseDashboardAttention),
+    fees: optionalPart(value.fees, parseSummary),
+    sms: optionalPart(value.sms, parseBalance),
+  };
+}
+
 export function createDashboardApi(client: ApiClient) {
   return {
-    async overview(signal?: AbortSignal) {
-      return parseDashboardOverview(
-        await client.get<unknown>(DASHBOARD_PATHS.overview, { signal }),
-      );
-    },
-    async attendance(days: AttendanceRange, signal?: AbortSignal) {
-      return parseAttendanceSeries(
-        await client.get<unknown>(DASHBOARD_PATHS.attendance, {
-          query: { days },
-          signal,
-        }),
-      );
-    },
-    async attention(signal?: AbortSignal) {
-      return parseDashboardAttention(
-        await client.get<unknown>(DASHBOARD_PATHS.attention, { signal }),
+    /** `date`: the school's today (YYYY-MM-DD), for the fee summary. */
+    async get(days: AttendanceRange, date: string, signal?: AbortSignal) {
+      return parseDashboard(
+        await client.get<unknown>(DASHBOARD_PATHS.all, { query: { days, date }, signal }),
       );
     },
   };

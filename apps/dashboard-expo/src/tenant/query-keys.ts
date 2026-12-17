@@ -1,7 +1,7 @@
 /**
  * Every query that holds school data must be keyed with tenantQueryKey(), so switching schools
  * can drop everything that belongs to the previous one.
- *   ['tenant', <tenantKey>, 'branding']            public, survives sign-out
+ *   ['tenant', <tenantKey>, 'school-info']         public (branding, classes), survives sign-out
  *   ['tenant', <tenantKey>, 'private', ...rest]    session data, dropped on sign-out
  */
 import type { QueryClient } from '@tanstack/react-query';

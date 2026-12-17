@@ -1,24 +1,10 @@
-import { prisma } from '@/config/prisma.js';
+import { prisma, poolMax } from '@/config/prisma.js';
 import { recordDatabasePoolMetrics } from '@/config/sentry.js';
 
 type ConnectionStateRow = {
   state: string | null;
   count: number;
 };
-
-function getPrismaConnectionLimit(): number | null {
-  const databaseUrl = process.env.DATABASE_URL;
-  if (!databaseUrl) {
-    return null;
-  }
-
-  try {
-    const limit = new URL(databaseUrl).searchParams.get('connection_limit');
-    return limit ? Number(limit) : null;
-  } catch {
-    return null;
-  }
-}
 
 export async function getDatabasePoolStats() {
   const [connections, byState, maxConnectionsRow] = await Promise.all([
@@ -41,7 +27,7 @@ export async function getDatabasePoolStats() {
   const active = stateCounts.active ?? 0;
   const idle = stateCounts.idle ?? 0;
   const maxConnections = Number(maxConnectionsRow[0]?.max_connections ?? 0);
-  const prismaConnectionLimit = getPrismaConnectionLimit();
+  const prismaConnectionLimit = poolMax;
 
   const stats = {
     status: 'ok' as const,

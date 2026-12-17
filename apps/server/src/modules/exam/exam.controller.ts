@@ -27,16 +27,28 @@ import { Auth } from '../../common/auth.guard.js';
 import { SchoolId } from '../../common/school-id.decorator.js';
 import { UploadUrlQueryDto } from '../../common/upload-url.dto.js';
 import { ZodBodyPipe } from '../../common/zod-body.pipe.js';
+import { ExamOverviewQueryDto } from './dto/exam-overview-query.dto.js';
+import { ExamOverviewService } from './exam-overview.service.js';
 import { ExamService } from './exam.service.js';
 
 @Controller('exams')
 export class ExamController {
-  constructor(private readonly exams: ExamService) {}
+  constructor(
+    private readonly exams: ExamService,
+    private readonly overview: ExamOverviewService,
+  ) {}
 
   /** Public: the school comes from the host (student portal + public exam-routine page). */
   @Get()
   findAll(@SchoolId() schoolId: number) {
     return this.exams.findAll(schoolId);
+  }
+
+  /** The admin exams page: all exams, plus progress and result PDFs of the exams of `year`. */
+  @Get('overview')
+  @UseGuards(Auth('admin'))
+  findOverview(@SchoolId() schoolId: number, @Query() q: ExamOverviewQueryDto) {
+    return this.overview.get(schoolId, q.year, q.date);
   }
 
   @Get('upload-url')

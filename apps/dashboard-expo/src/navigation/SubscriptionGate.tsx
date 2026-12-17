@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/Button';
 import { CreditCard, Lock, LogOut } from '@/components/ui/icons';
 import { Icon } from '@/components/ui/Icon';
 import { Text } from '@/components/ui/Text';
+import type { SubscriptionAccess } from '@/lib/api/billing';
 import { useApi } from '@/session/ApiProvider';
 import { privateQueryKey } from '@/tenant/query-keys';
 import { useTenant } from '@/tenant/TenantProvider';
@@ -26,12 +27,30 @@ export function SubscriptionGate({ role, children }: { role: AppRole; children: 
   const pathname = usePathname();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { data: access } = useQuery({
-    queryKey: privateQueryKey(resolution.tenantKey, 'subscription-access'),
-    queryFn: ({ signal }) => billing.access(signal),
+  // An admin already loads the full subscription (billing, same cache key as the dashboard and
+  // the Billing page), which holds everything the gate needs; other roles can't read it.
+  const isAdmin = role === 'admin';
+  const adminAccess = useQuery({
+    queryKey: privateQueryKey(resolution.tenantKey, 'billing'),
+    queryFn: ({ signal }) => billing.current(signal),
+    select: (s): SubscriptionAccess => ({
+      status: s.status,
+      access_state: s.access_state,
+      is_locked: s.access_state === 'locked',
+      grace_days_remaining: s.grace_days_remaining,
+    }),
+    enabled: isAdmin,
     refetchInterval: 60_000,
     retry: 1,
   });
+  const otherAccess = useQuery({
+    queryKey: privateQueryKey(resolution.tenantKey, 'subscription-access'),
+    queryFn: ({ signal }) => billing.access(signal),
+    enabled: !isAdmin,
+    refetchInterval: 60_000,
+    retry: 1,
+  });
+  const access = isAdmin ? adminAccess.data : otherAccess.data;
 
   if (access?.is_locked) {
     if (role === 'admin') {

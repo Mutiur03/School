@@ -47,15 +47,7 @@ import { useTheme } from '@/theme/ThemeProvider';
 import { todayYmd } from '@/features/holidays/model';
 import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import { nextSchoolDay, offDaysText, useWeeklyOffDays } from '@/features/school/weekly-off';
-import {
-  useBillingSummary,
-  useDashboardAttendance,
-  useDashboardAttention,
-  useDashboardOverview,
-  useFeeSummaryToday,
-  useSmsBalance,
-  useSmsSettings,
-} from './hooks';
+import { useBillingSummary, useDashboard, useSmsSettings } from './hooks';
 import {
   buildKpis,
   buildNeeds,
@@ -912,26 +904,13 @@ export function OverviewScreen() {
   const now = new Date();
   const { days: offDays } = useWeeklyOffDays();
 
-  const overview = useDashboardOverview();
-  const series = useDashboardAttendance(wide ? days : 7);
-  const attention = useDashboardAttention();
-  const sms = useSmsBalance();
+  const home = useDashboard(wide ? days : 7, today);
   const schoolClasses = useSchoolClasses();
-  const needsSetup = overview.data?.quickStats.students === 0;
+  const needsSetup = home.data?.overview.quickStats.students === 0;
   const smsSettings = useSmsSettings(needsSetup);
   const billing = useBillingSummary();
-  const fees = useFeeSummaryToday(today);
 
-  const queries = [
-    overview,
-    series,
-    attention,
-    sms,
-    billing,
-    fees,
-    smsSettings,
-    schoolClasses.query,
-  ];
+  const queries = [home, billing, smsSettings, schoolClasses.query];
   const refreshing = queries.some((q) => q.isRefetching);
   const onRefresh = () => queries.forEach((q) => void q.refetch());
   const onLayout = (e: LayoutChangeEvent) => setCw(Math.round(e.nativeEvent.layout.width));
@@ -957,21 +936,21 @@ export function OverviewScreen() {
     </View>
   );
 
-  if (overview.isPending) return frame(<LoadingSkeleton wide={wide} />);
-  if (overview.isError && !overview.data) {
+  if (home.isPending) return frame(<LoadingSkeleton wide={wide} />);
+  if (!home.data) {
     return (
       <ErrorState
         title="Couldn't load the dashboard"
-        message={overview.error.message}
-        onRetry={() => void overview.refetch()}
+        message={home.error?.message ?? 'Unknown error'}
+        onRetry={() => void home.refetch()}
       />
     );
   }
 
-  const data = overview.data;
-  const points = series.data ?? [];
-  const att = attention.data ?? null;
-  const needs = buildNeeds({ attention: att, sms: sms.data, billing: billing.data });
+  const data = home.data.overview;
+  const points = home.data.attendance;
+  const att = home.data.attention;
+  const needs = buildNeeds({ attention: att, sms: home.data.sms, billing: billing.data });
   const setup = setupSteps(data, {
     classes: schoolClasses.query.data,
     sms: smsSettings.data,
@@ -980,8 +959,8 @@ export function OverviewScreen() {
     series: points,
     today,
     attention: att,
-    feeToday: fees.data?.today ?? null,
-    feeMonth: fees.data?.month ?? null,
+    feeToday: home.data.fees?.today ?? null,
+    feeMonth: home.data.fees?.month ?? null,
     overview: data,
     nextSchoolDay: nextSchoolDay(today, offDays),
   });
@@ -999,8 +978,8 @@ export function OverviewScreen() {
     students > 0
       ? `${students.toLocaleString('en-US')} students · ${teachers.toLocaleString('en-US')} teachers`
       : 'No students added yet';
-  const stale = overview.isRefetchError ? (
-    <OfflineBanner at={overview.dataUpdatedAt} onRetry={onRefresh} />
+  const stale = home.isRefetchError ? (
+    <OfflineBanner at={home.dataUpdatedAt} onRetry={onRefresh} />
   ) : null;
 
   // Waits for the attention call before choosing between the list and "All caught up".
@@ -1008,7 +987,7 @@ export function OverviewScreen() {
     <SetupCard steps={setup} wide={wide} />
   ) : needs.length > 0 ? (
     <NeedsCard needs={needs} wide={wide} twoCol={twoUp} />
-  ) : attention.isSuccess ? (
+  ) : att ? (
     <AllCaughtUp
       classes={att?.attendance.classes ?? 0}
       holiday={att?.holiday ?? null}
@@ -1037,7 +1016,7 @@ export function OverviewScreen() {
           <SectionTitle title="Attendance, last 7 days" wide={false}>
             <TextLink label="Details" to="/attendance" chevron />
           </SectionTitle>
-          {hasAttendance || series.isPending ? (
+          {hasAttendance || home.isPlaceholderData ? (
             <Bars
               bars={chartBars}
               height={118}
@@ -1093,8 +1072,8 @@ export function OverviewScreen() {
         </View>
         <RangeToggle value={days} onChange={setDays} />
       </View>
-      {hasAttendance || series.isPending ? (
-        <View className={series.isFetching ? 'opacity-60' : undefined}>
+      {hasAttendance || home.isPlaceholderData ? (
+        <View className={home.isFetching ? 'opacity-60' : undefined}>
           <Bars
             bars={chartBars}
             height={172}

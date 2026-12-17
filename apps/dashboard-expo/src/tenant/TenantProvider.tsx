@@ -33,7 +33,8 @@ import {
   type BrandingSource,
   type TenantBranding,
 } from './branding';
-import { purgeOtherTenantQueries, tenantQueryKey } from './query-keys';
+import { purgeOtherTenantQueries } from './query-keys';
+import { schoolInfoQuery } from './school-info-query';
 import type { TenantResolution } from './resolve';
 
 export interface TenantContextValue {
@@ -88,11 +89,9 @@ export function TenantProvider({
   }, [storage, tenantKey]);
 
   const query = useQuery({
-    queryKey: tenantQueryKey(tenantKey, 'branding'),
-    queryFn: async ({ signal }) =>
-      mapSchoolInfoToBranding(await school.getPublicInfo(signal), appConfig.cdnUrl, tenantKey),
+    ...schoolInfoQuery(tenantKey, school),
+    select: (info) => mapSchoolInfoToBranding(info, appConfig.cdnUrl, tenantKey),
     enabled: resolution.source !== 'unresolved' && !platformMode,
-    staleTime: 5 * 60_000,
     retry: (count, error) => count < 1 && isApiError(error) && error.isTransport,
   });
 

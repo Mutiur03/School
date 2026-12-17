@@ -20,6 +20,7 @@ import type { AuthUser } from '../../../common/current-user.decorator.js';
 import { aggregatePaperMarks, calculateGPA, fillMissingSubjectMarks } from './grading.js';
 import { buildClassResults, gradeForRow, type ClassResults } from './class-results.js';
 import { MarksheetRenderer } from './marksheet-renderer.js';
+import { examProgressByClass } from './exam-progress.query.js';
 import { MARKSHEET_FONT_PATHS } from './marksheet-draw.js';
 
 type SubjectCol =
@@ -422,30 +423,30 @@ export class ClassSummaryService {
   }
 
   /**
-   * The exams page: per class of the exam, how many students have every mark in (graded the same
-   * way as the results page), plus how many marks are entered in all. Read only.
+   * The exams page: per exam and class, how many students have every mark in (graded the same
+   * way as the results page), plus how many marks are entered in all. Read only. One call for the
+   * whole page; unknown ids (other school, deleted) are left out.
    */
-  async examProgress(schoolId: number, examId: number, user: AuthUser) {
-    const exam = await this.prisma.exams.findFirst({
-      where: { id: examId, school_id: schoolId },
-      select: { exam_name: true, exam_year: true, levels: true },
-    });
-    if (!exam) throw new NotFoundException('Exam not found');
-    const levels = [...exam.levels].sort((a, b) => a - b);
-    const [classes, marks] = await Promise.all([
-      Promise.all(
-        levels.map(async (cls) => {
-          const r = await this.classResults(schoolId, cls, exam.exam_year, exam.exam_name, user);
-          return {
-            class: cls,
-            students: r.students.length,
-            complete: r.students.filter((x) => x.state !== 'missing').length,
-          };
-        }),
-      ),
-      this.prisma.marks.count({ where: { exam_id: examId, school_id: schoolId } }),
+  async examProgress(schoolId: number, examIds: number[]) {
+    const [exams, markCounts] = await Promise.all([
+      this.prisma.exams.findMany({
+        where: { school_id: schoolId, id: { in: examIds } },
+        select: { id: true, levels: true },
+        orderBy: { id: 'asc' },
+      }),
+      this.prisma.marks.groupBy({
+        by: ['exam_id'],
+        where: { school_id: schoolId, exam_id: { in: examIds } },
+        _count: { _all: true },
+      }),
     ]);
-    return { examId, marks, classes };
+    const classes = await examProgressByClass(schoolId, exams);
+    const marks = new Map(markCounts.map((m) => [m.exam_id, m._count._all]));
+    return exams.map((e) => ({
+      examId: e.id,
+      marks: marks.get(e.id) ?? 0,
+      classes: classes.get(e.id) ?? [],
+    }));
   }
 
   /** Students of the class (teachers: their sections) with their marks for the exam. */

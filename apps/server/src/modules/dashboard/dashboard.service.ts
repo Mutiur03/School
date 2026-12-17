@@ -1,9 +1,36 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { DEFAULT_WEEKLY_OFF_DAYS, weekdayOf } from '@school/shared-schemas';
 import { rlsTransaction } from '@/config/prisma.js';
+import { FeeReportService } from '../fees/fee-report/fee-report.service.js';
+import { SmsSettingsService } from '../sms-settings/sms-settings.service.js';
+import { DashboardAttentionService, schoolToday } from './dashboard-attention.service.js';
 
 @Injectable()
 export class DashboardService {
+  private readonly log = new Logger(DashboardService.name);
+
+  constructor(
+    private readonly attention: DashboardAttentionService,
+    private readonly fees: FeeReportService,
+  ) {}
+
+  /** Everything the admin home shows. Only the overview is required; a failing part is `null`. */
+  async findAll(schoolId: number, days: number, date = schoolToday()) {
+    const optional = <T>(part: string, work: Promise<T>) =>
+      work.catch((e: Error) => {
+        this.log.warn(`Dashboard ${part} failed: ${e.message}`);
+        return null;
+      });
+    const [overview, attendance, attention, fees, sms] = await Promise.all([
+      this.getDashboardData(),
+      this.getAttendanceData(schoolId, days),
+      optional('attention', this.attention.get(schoolId)),
+      optional('fees', this.fees.summary(schoolId, date)),
+      optional('sms balance', SmsSettingsService.getBalance()),
+    ]);
+    return { overview, attendance, attention, fees, sms };
+  }
+
   private formatDateKey(date: Date) {
     const y = date.getFullYear();
     const m = String(date.getMonth() + 1).padStart(2, '0');

@@ -130,7 +130,7 @@ export default function RootLayout() {
   const [queryClient] = useState(
     () =>
       new QueryClient({
-        defaultOptions: { queries: { refetchOnWindowFocus: false } },
+        defaultOptions: { queries: { refetchOnWindowFocus: false, staleTime: 30_000 } },
       }),
   );
   const fontsReady = useAppFonts();

@@ -17,13 +17,20 @@ const make = () => {
 };
 
 describe('ExamResultFilesService', () => {
-  it('findAll scopes by school and exam', async () => {
+  it('findAll scopes by school and the given exams', async () => {
     const { db, svc } = make();
     db.exam_result_files.findMany.mockResolvedValue([
-      { class: 6, file_name: 'result.pdf', r2_key: '7/result-pdfs/result.pdf', created_at: null },
-    ]);
-    await expect(svc.findAll(7, 3)).resolves.toEqual([
       {
+        exam_id: 3,
+        class: 6,
+        file_name: 'result.pdf',
+        r2_key: '7/result-pdfs/result.pdf',
+        created_at: null,
+      },
+    ]);
+    await expect(svc.findAll(7, [3, 4])).resolves.toEqual([
+      {
+        exam_id: 3,
         class: 6,
         file_name: 'result.pdf',
         key: '7/result-pdfs/result.pdf',
@@ -31,7 +38,7 @@ describe('ExamResultFilesService', () => {
       },
     ]);
     expect(db.exam_result_files.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { school_id: 7, exam_id: 3 } }),
+      expect.objectContaining({ where: { school_id: 7, exam_id: { in: [3, 4] } } }),
     );
   });
 

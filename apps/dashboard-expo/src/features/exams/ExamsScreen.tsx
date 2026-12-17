@@ -4,11 +4,11 @@
  * last year's exams, and delete. This file holds the state, data and pop-ups; PhoneExams and
  * WideExams draw the page.
  *
- * Live data: GET /api/exams, /api/exam-types, /api/marksheets/exams/:id/progress,
- * /api/exam-result-files; POST /api/exams (one or many); PUT /api/exams/:id, …/visibility;
+ * Live data: GET /api/exams/overview (exams + progress + result files),
+ * /api/exam-types (only when the form opens); POST /api/exams (one or many); PUT /api/exams/:id, …/visibility;
  * DELETE /api/exams/:id; routine and result PDFs as before.
  */
-import { useQueries, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { CalendarPlus, WifiOff } from '@/components/ui/icons';
@@ -271,17 +271,22 @@ export function ExamsScreen() {
     toastTimer.current = setTimeout(() => setToastState(null), 4000);
   };
 
-  const examsQ = useQuery({
-    queryKey: key('exams'),
-    queryFn: ({ signal }) => exams.list(signal),
-    staleTime: 60_000,
+  // One request for the whole page: every exam, plus the marks progress and result PDFs of the
+  // selected year's exams. Switching the year refetches it and keeps the old page meanwhile.
+  const overviewQ = useQuery({
+    queryKey: key('exams', 'overview', year, today),
+    queryFn: ({ signal }) => exams.overview(year, today, signal),
+    placeholderData: keepPreviousData,
+    staleTime: 30_000,
   });
+  // Only the add/edit form needs the types (the list rows already carry exam_name/is_year_end).
   const typesQ = useQuery({
     queryKey: key('exam-types'),
     queryFn: ({ signal }) => exams.types(signal),
+    enabled: sheet === 'form',
     staleTime: 5 * 60_000,
   });
-  const all = useMemo(() => examsQ.data ?? [], [examsQ.data]);
+  const all = useMemo(() => overviewQ.data?.exams ?? [], [overviewQ.data]);
   const yearList = useMemo(
     () =>
       all
@@ -296,22 +301,6 @@ export function ExamsScreen() {
         .sort((a, b) => a.start_date.localeCompare(b.start_date) || a.id - b.id),
     [all, year],
   );
-
-  const progressQs = useQueries({
-    queries: yearList.map((e) => ({
-      queryKey: key('exam-progress', e.id),
-      queryFn: ({ signal }: { signal: AbortSignal }) => exams.progress(e.id, signal),
-      enabled: e.start_date <= today,
-      staleTime: 30_000,
-    })),
-  });
-  const filesQs = useQueries({
-    queries: yearList.map((e) => ({
-      queryKey: key('exam-result-files', e.id),
-      queryFn: ({ signal }: { signal: AbortSignal }) => exams.resultFiles(e.id, signal),
-      staleTime: 60_000,
-    })),
-  });
 
   const setYear = (y: number) => {
     setYearState(y);
@@ -328,11 +317,10 @@ export function ExamsScreen() {
 
   /* -------------------------------------------------------------- rows */
 
-  const rows: ExamRowV[] = yearList.map((e, i) => {
+  const rows: ExamRowV[] = yearList.map((e) => {
     const st = examStage(e, today);
-    const pq = progressQs[i];
-    const p = progressView(e.levels, pq?.data);
-    const files = filesQs[i]?.data ?? [];
+    const p = progressView(e.levels, overviewQ.data?.progress[e.id]);
+    const files = overviewQ.data?.resultFiles[e.id] ?? [];
     const line =
       st.k === 'marks'
         ? `Marks: ${p.done.toLocaleString('en-US')} of ${p.all.toLocaleString('en-US')} students complete`
@@ -348,7 +336,7 @@ export function ExamsScreen() {
       title: `${e.exam_name} ${e.exam_year}`,
       st,
       p,
-      hasProgress: !!pq?.data,
+      hasProgress: !!overviewQ.data?.progress[e.id],
       dates: examRange(e),
       classes: classSpan(e.levels, short),
       line,
@@ -403,7 +391,7 @@ export function ExamsScreen() {
     ? `${classSpan(gaps, short).replace(/ only$/, '')} ${gaps.length === 1 ? 'has' : 'have'} exams in ${year} but no year-end exam. Pass/fail and promotion need one.`
     : null;
   const published = rows.filter((r) => r.st.k === 'published').length;
-  const sub = examsQ.isPending
+  const sub = overviewQ.isPending
     ? 'Loading…'
     : rows.length
       ? `Session ${year} · ${plural(rows.length, 'exam')} · ${published.toLocaleString('en-US')} published`
@@ -418,15 +406,19 @@ export function ExamsScreen() {
       : null;
 
   let message: MessageView | null = null;
-  if (examsQ.isError && !examsQ.data) {
+  if (overviewQ.isError && !overviewQ.data) {
     message = {
       icon: WifiOff,
       tone: 'red',
       title: 'Couldn’t load exams',
       text: 'Check the connection and try again.',
-      button: { label: 'Try again', onPress: () => void examsQ.refetch(), testID: 'exams-retry' },
+      button: {
+        label: 'Try again',
+        onPress: () => void overviewQ.refetch(),
+        testID: 'exams-retry',
+      },
     };
-  } else if (!examsQ.isPending && rows.length === 0) {
+  } else if (!overviewQ.isPending && rows.length === 0) {
     message = {
       icon: CalendarPlus,
       tone: 'grey',
@@ -439,13 +431,7 @@ export function ExamsScreen() {
 
   /* --------------------------------------------------------- mutations */
 
-  const invalidate = [
-    ['exams'],
-    ['exam-progress'],
-    ['class-marks'],
-    ['dashboard'],
-    ['marksheet-gen-status'],
-  ] as const;
+  const invalidate = [['exams'], ['class-marks'], ['dashboard'], ['marksheet-gen-status']] as const;
   const save = useAdminMutation({
     mutationFn: (v: { id: number | null; input: ExamInput }) =>
       v.id ? exams.update(v.id, v.input) : exams.create(v.input),
@@ -521,14 +507,14 @@ export function ExamsScreen() {
   const resultUpload = useAdminMutation({
     mutationFn: (v: { id: number; cls: number; file: PickedFile }) =>
       exams.uploadResultFile(v.id, v.cls, v.file),
-    invalidate: [['exam-result-files']],
+    invalidate: [['exams']],
     success: () => null,
     failure: 'The result PDF didn’t upload',
     onSuccess: (_r, v) => showToast(`Result PDF added for ${label(v.cls)}.`),
   });
   const resultDelete = useAdminMutation({
     mutationFn: (v: { id: number; cls: number }) => exams.removeResultFile(v.id, v.cls),
-    invalidate: [['exam-result-files']],
+    invalidate: [['exams']],
     success: () => null,
     failure: 'Couldn’t delete the result PDF',
     onSuccess: () => {
@@ -554,8 +540,7 @@ export function ExamsScreen() {
   // Nothing is open until an exam is picked, on every size.
   const selRow = rows.find((r) => r.e.id === selId) ?? null;
   const cur = selRow?.e ?? null;
-  const curIdx = cur ? yearList.findIndex((e) => e.id === cur.id) : -1;
-  const curFiles = curIdx >= 0 ? (filesQs[curIdx]?.data ?? []) : [];
+  const curFiles = (cur && overviewQ.data?.resultFiles[cur.id]) || [];
   const gen = useMarksheetStatus(cur && cur.visible ? cur.id : undefined, { idlePoll: false }).data;
 
   /** Open Marks entry on this exam and class. */
@@ -927,7 +912,7 @@ export function ExamsScreen() {
     years: sessionYearChoices(all, CURRENT_YEAR),
     setYear,
     sub,
-    loading: examsQ.isPending,
+    loading: overviewQ.isPending,
     message,
     list: rows,
     shown,
