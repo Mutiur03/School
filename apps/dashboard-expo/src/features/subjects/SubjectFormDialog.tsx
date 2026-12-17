@@ -94,11 +94,13 @@ function NumberField({
   name,
   label,
   size,
+  placeholder,
 }: {
   control: Control<SubjectFormValues>;
   name: Name;
   label: string;
   size: 'md' | 'lg';
+  placeholder?: string;
 }) {
   return (
     <Controller
@@ -110,6 +112,7 @@ function NumberField({
           kind="number"
           size={size}
           accessibilityLabel={label}
+          placeholder={placeholder}
           value={String(field.value)}
           onChangeText={field.onChange}
           invalid={!!fieldState.error}
@@ -460,6 +463,7 @@ export function SubjectFormDialog({
                           control={control}
                           name={p.full}
                           label={`${p.label} full marks`}
+                          placeholder="0"
                           size={size}
                         />
                       </View>
@@ -468,6 +472,7 @@ export function SubjectFormDialog({
                           control={control}
                           name={p.pass}
                           label={`${p.label} pass marks`}
+                          placeholder="0"
                           size={size}
                         />
                       </View>
@@ -502,6 +507,7 @@ export function SubjectFormDialog({
                       control={control}
                       name="full_mark"
                       label="Full marks"
+                      placeholder="100"
                       size={size}
                     />
                   </Labeled>
@@ -512,6 +518,7 @@ export function SubjectFormDialog({
                       control={control}
                       name="pass_mark"
                       label="Pass marks"
+                      placeholder="33"
                       size={size}
                     />
                   </Labeled>
@@ -547,10 +554,10 @@ export function SubjectFormDialog({
                 size="lg"
                 accessibilityLabel="Assessed by"
                 segments={[
-                  { value: 'exam', label: 'Written exam', testID: 'subject-assess-exam' },
+                  { value: 'exam', label: 'Exam based', testID: 'subject-assess-exam' },
                   {
                     value: 'continuous',
-                    label: 'Through the year',
+                    label: 'Continuous',
                     testID: 'subject-assess-continuous',
                   },
                 ]}
@@ -567,6 +574,7 @@ export function SubjectFormDialog({
               control={control}
               name="priority"
               label="Place on the marksheet"
+              placeholder="1"
               size={size}
             />
           </Labeled>

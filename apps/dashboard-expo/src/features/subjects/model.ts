@@ -130,7 +130,7 @@ export function subjectNote(s: Subject, parentName: string | null): string {
     s.marking_scheme === 'BREAKDOWN'
       ? 'A student must pass every part.'
       : 'Teachers enter one total mark.',
-    s.assessment_type === 'continuous' ? 'Assessed through the year, not by a written exam.' : null,
+    s.assessment_type === 'continuous' ? 'Continuous assessment, not exam based.' : null,
     `Place ${s.priority} on the marksheet.`,
   ]
     .filter(Boolean)
