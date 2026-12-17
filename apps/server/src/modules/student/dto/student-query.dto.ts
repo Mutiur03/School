@@ -12,6 +12,10 @@ export const STUDENT_SORTS = [
   'merit',
 ] as const;
 
+/** Year-end result filter for the promotion page. */
+export const STUDENT_RESULTS = ['Passed', 'Failed', 'Pending', 'Held', 'Changed'] as const;
+export type StudentResultFilter = (typeof STUDENT_RESULTS)[number];
+
 /**
  * `GET /students?year=`. With no other field: the whole year (or one class with `level`).
  * Any of page/limit/search/section/religion/roll/group/levels/sections/groups/fourthSubjects/sort
@@ -42,6 +46,8 @@ export class StudentQueryDto extends YearQueryDto {
   @IsOptional() @IsIn(['studying', 'left']) status?: 'studying' | 'left';
   /** `true` = only students on stipend. */
   @IsOptional() @IsBooleanString() stipendOnly?: string;
+  /** Year-end result: Passed (incl. Graduated), Failed, Pending, Held, or Changed (by hand). */
+  @IsOptional() @IsIn(STUDENT_RESULTS) result?: StudentResultFilter;
 }
 
 /** `GET /students/attendance-overview?year&level&section` */
@@ -81,4 +87,5 @@ export const toListFilters = (q: StudentQueryDto) => ({
   activeOnly: q.activeOnly === 'true',
   status: q.status,
   stipendOnly: q.stipendOnly === 'true',
+  result: q.result,
 });

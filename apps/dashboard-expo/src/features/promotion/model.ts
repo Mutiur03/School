@@ -11,6 +11,7 @@ import type {
   GenerateResultsOutcome,
   PassRule,
   Placement,
+  PromotionPlan,
   PromotionStats,
   ResultClass,
   RunInfo,
@@ -427,4 +428,108 @@ export function correctionsMessages(
       `${s(r.placements.length, 'student')} moved next year because the result changed.`,
   ].filter((x): x is string => typeof x === 'string');
   return ['Corrections applied.', ...lines];
+}
+
+// ---- Redesigned page (mockup "Year-end promotion") ----
+
+export type StepTone = 'Done' | 'Ready' | 'Waiting' | 'Needs exam';
+export type ResultChipKey = 'all' | 'Passed' | 'Failed' | 'Pending' | 'Held' | 'Changed';
+
+/** Filter chips over the students table, counted for the whole session (still at school). */
+export function resultChips(stats: PromotionStats | undefined) {
+  const p = stats?.promotion;
+  const g = stats?.graduation;
+  const sum = (k: 'passed' | 'failed' | 'pending' | 'total' | 'graduated') =>
+    (p?.[k] ?? 0) + (g?.[k] ?? 0);
+  const changed = stats?.changed ?? [];
+  const chips: { key: ResultChipKey; label: string; count: number }[] = [
+    { key: 'all', label: 'All', count: sum('total') - sum('graduated') },
+    { key: 'Passed', label: 'Passed', count: sum('passed') },
+    { key: 'Failed', label: 'Failed', count: sum('failed') },
+    { key: 'Pending', label: 'Pending', count: sum('pending') },
+    { key: 'Held', label: 'Held', count: changed.filter((c) => c.held).length },
+    { key: 'Changed', label: 'Changed by hand', count: changed.length },
+  ];
+  return chips;
+}
+
+/** Under the title: "Session 2026 · 643 students · results ready, not promoted yet". */
+export function pageSubtitle(stats: PromotionStats | undefined, year: number): string {
+  if (!stats) return `Session ${year}`;
+  const st = stepState(stats);
+  const n = stats.promotion.total + stats.graduation.total;
+  const where = !st.passFailGenerated
+    ? 'pass/fail not generated yet'
+    : !st.promoted
+      ? 'results ready, not promoted yet'
+      : !st.finalDone
+        ? `promoted to ${year + 1} · ${finalLabel(stats)} not graduated yet`
+        : `promoted to ${year + 1} and graduated`;
+  return `Session ${year} · ${s(n, 'student')} · ${where}`;
+}
+
+/** Step 2's count line, before and after promotion. */
+export function promoteLine(stats: PromotionStats | undefined): string {
+  const p = stats?.promotion;
+  if (!p) return 'Loading…';
+  if (stats.promoted)
+    return `Promoted ${runText(stats.promotion_run)} · ${p.passed} moved up · ${p.failed} stay`;
+  return `${p.passed} move up · ${p.failed} stay in class · ${p.pending} left out (held or no result)`;
+}
+
+/** Step 3's count line. */
+export function graduateLine(stats: PromotionStats | undefined, batch: number): string {
+  const g = stats?.graduation;
+  if (!g) return 'Loading…';
+  if (g.total === 0) return `No active ${finalLabel(stats)} students this session.`;
+  if (stats.graduated || g.graduated > 0)
+    return `Graduated ${runText(stats.graduation_run)} · ${g.graduated} graduated · ${g.failed} failed are held`;
+  return `${g.passed} passed get SSC batch ${batch} · ${g.failed} failed are held`;
+}
+
+export interface ClassMove {
+  from: number;
+  to: number;
+  up: number;
+  /** "A 63 · B 63" (or groups' sections as the plan has them). */
+  sections: string;
+  stay: number;
+  /** "1 held · 1 no result" */
+  leftOut: string;
+  /** Failed entry-class students with no roll until admissions are imported. */
+  waitRoll: number;
+}
+
+/** The confirm dialog's per-class table, from the existing dry run. */
+export function planByClass(plan: PromotionPlan): ClassMove[] {
+  const classes = [
+    ...new Set([
+      ...plan.students.map((r) => r.class),
+      ...plan.skipped_students.map((r) => r.class),
+    ]),
+  ].sort((a, b) => a - b);
+  return classes.map((c) => {
+    const rows = plan.students.filter((r) => r.class === c);
+    const up = rows.filter((r) => r.new_class > r.class);
+    const stay = rows.filter((r) => r.new_class <= r.class);
+    const secs = new Map<string, number>();
+    for (const r of up) secs.set(r.new_section || '—', (secs.get(r.new_section || '—') ?? 0) + 1);
+    const skipped = plan.skipped_students.filter((r) => r.class === c);
+    const held = skipped.filter((r) => r.reason === 'held').length;
+    const none = skipped.length - held;
+    return {
+      from: c,
+      to: up[0]?.new_class ?? c + 1,
+      up: up.length,
+      sections: [...secs.entries()]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([k, n]) => `${k} ${n}`)
+        .join(' · '),
+      stay: stay.length,
+      leftOut: [held ? `${held} held` : '', none ? `${none} no result` : '']
+        .filter(Boolean)
+        .join(' · '),
+      waitRoll: stay.filter((r) => r.new_roll === null).length,
+    };
+  });
 }

@@ -194,7 +194,7 @@ export const ADMIN_NAV: readonly NavEntry[] = [
     ),
     leaf('add-marks', 'Add Marks', '/admin/result/add-marks', '/marks'),
     leaf('view-marks', 'View Result', '/admin/result/view-marks', '/results'),
-    leaf('generate-result', 'Year-End Promotion', '/admin/result/generate-result', '/promotion'),
+    leaf('generate-result', 'Year-end promotion', '/admin/result/generate-result', '/promotion'),
   ]),
   group(
     'admission',

@@ -1,28 +1,29 @@
 /**
- * Year-End Promotion, replicating dashboard/src/pages/Admin/GenerateResult.tsx (+ the promotion and
- * graduation preview dialogs): session year, the three steps (pass / fail with pass rules, merit &
- * promotion with Assign retained, final-class graduation), the missing year-end alert, and the
- * students table (merit position, status override or Held, fails / allowed, next section · roll,
- * session marksheet PDF, hold / release) with class / section / group filters and paging.
+ * Year-end promotion (mockup "Year-end promotion"): the session picker, a Download menu (all
+ * session PDFs, final result with and without fail counts) and ⋯ (Correct mistakes); three step
+ * cards (pass / fail per year-end exam with pass rules, promote every class but the last, graduate
+ * the last); and the students with result chips (All, Passed, Failed, Pending, Held, Changed by
+ * hand), class and section pickers, merit, fails / allowed, the result menu (set by hand, hold,
+ * reset to normal) and next year's section · roll. Phones split Steps and Students into tabs and
+ * open a student in a sheet. Every promotion step is a dry run first; nothing is committed
+ * without the confirm button.
  * Live data: /api/promotions/:year/*, /api/graduations/:year/*, /api/students, /api/exams,
- * /api/marksheets/students/:id/session, /api/marksheets/session. Every promotion step is a dry
- * run first; nothing is committed without the confirm button.
+ * /api/marksheets/students/:id/session, /api/marksheets/session.
  */
 import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { View } from 'react-native';
-import { PageLayout } from '@/components/layout/PageLayout';
-import { ActionButton } from '@/components/ui/ActionButton';
+import { Pressable, View } from 'react-native';
+import { PageWidth } from '@/components/layout/PageWidth';
 import { RowMenu } from '@/components/ui/RowMenu';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { DataTable, type Column } from '@/components/ui/DataTable';
-import type { TableSort } from '@/components/ui/table-sort';
 import { Dialog } from '@/components/ui/Dialog';
+import { Icon } from '@/components/ui/Icon';
 import {
-  CheckCircle2,
+  ArrowUp,
+  ChevronDown,
   Download,
   Eye,
   FileText,
@@ -32,38 +33,39 @@ import {
   RefreshCw,
   RotateCcw,
   SlidersHorizontal,
-  Trophy,
   Undo2,
+  Check,
 } from '@/components/ui/icons';
 import { Input } from '@/components/ui/Input';
-import { Pagination } from '@/components/ui/Pagination';
-import { SectionCard } from '@/components/ui/SectionCard';
-import { MultiSelect } from '@/components/ui/MultiSelect';
-import { Select } from '@/components/ui/Select';
+import { ScrollView } from '@/components/ui/ScrollView';
 import { Stat, StatStrip } from '@/components/ui/StatStrip';
-import { ErrorState, LoadingState, Notice } from '@/components/ui/states';
+import { LoadingState, Notice } from '@/components/ui/states';
 import { Text } from '@/components/ui/Text';
 import { useToast } from '@/components/ui/Toast';
 import { mutationErrorMessage } from '@/features/admin/errors';
 import { useAdminMutation } from '@/features/admin/useAdminMutation';
+import { CenterDialog } from '@/features/exams/parts';
+import { LoadingRows, PickerButton } from '@/features/marks/parts';
 import { CorrectionsDialog } from '@/features/promotion/CorrectionsDialog';
-import { PromotionBadges, PromotionStatus } from '@/features/promotion/PromotionStatus';
 import { SkippedStudents } from '@/features/promotion/SkippedStudents';
 import { SessionMarksheetDialog } from '@/features/marksheet/SessionMarksheetScreen';
 import {
   failsText,
   generateConfirmText,
   generateMessages,
+  graduateLine,
   graduateMessage,
-  graduationDetail,
   holdConfirm,
   nextSecRoll,
   notReadyReason,
+  pageSubtitle,
   passRulesSummary,
   placementText,
+  planByClass,
+  promoteLine,
   promoteMessages,
-  promotionDetail,
   promotionYears,
+  resultChips,
   ruleEffect,
   rulesByClass,
   rulesSavedText,
@@ -74,13 +76,34 @@ import {
   groupStatus,
   isRefreshing,
   resultGroups,
-  yearSummary,
+  type ResultChipKey,
   type ResultGroup,
+  type StepTone,
 } from '@/features/promotion/model';
-
-import { GROUPS } from '@/features/results/filters';
+import {
+  ClassCards,
+  ClassTable,
+  ExamRow,
+  MoreButton,
+  NoteLine,
+  Pill,
+  ResultButton,
+  ResultChips,
+  StepButton,
+  StepCard,
+  StepNote,
+  StudentCard,
+  StudentRowWide,
+  TableHead,
+  Tile,
+  type RowView,
+} from '@/features/promotion/parts';
+import { Segment } from '@/features/results/parts';
 import { MarksheetRecreateLine } from '@/features/results/MarksheetGenPanel';
-import { useBreakpoint } from '@/hooks/useBreakpoint';
+import { ListSheet, SheetButton } from '@/features/students/list/ListSheet';
+import { PopOption, PopoverCard, usePopover } from '@/features/students/list/Popover';
+import { ActionRow } from '@/features/students/list/StudentDetails';
+import { useBreakpoint, useMinWidth } from '@/hooks/useBreakpoint';
 import {
   ENROLLMENT_STATUS_OPTIONS,
   type ChangedResult,
@@ -93,15 +116,14 @@ import {
   type Placement,
   type PromotionPlan,
   type StudentRow,
-  type StudentSortKey,
 } from '@/lib/api';
 import { openPdf } from '@/lib/files/open-pdf';
 import { pdfFileName } from '@/lib/files/pdf-name';
 import { cn } from '@/lib/utils';
+import { NavbarSlot } from '@/navigation/navbar-slot';
 import { useApi } from '@/session/ApiProvider';
 import { privateQueryKey } from '@/tenant/query-keys';
 import { useTenant } from '@/tenant/TenantProvider';
-import { tw } from '@/theme/tokens';
 import {
   asNumber,
   asNumbers,
@@ -110,41 +132,20 @@ import {
 } from '@/tenant/useRememberedFilters';
 
 const CURRENT_YEAR = new Date().getFullYear();
-const PAGE_SIZES = [25, 50, 100, 200] as const;
+const PAGE_SIZE = 50;
 const INVALIDATE = [['students'], ['promotion-stats'], ['dashboard']] as const;
 
-function meritClass(m: number) {
-  if (m === 1) return 'bg-amber-500';
-  if (m === 2) return 'bg-zinc-400';
-  if (m === 3) return 'bg-amber-700';
-  return 'bg-muted';
-}
-
-function Merit({ merit }: { merit: number }) {
-  return (
-    <View className={cn('h-7 w-7 items-center justify-center rounded-full', meritClass(merit))}>
-      <Text
-        size="xs"
-        weight="bold"
-        tabular
-        className={merit >= 1 && merit <= 3 ? 'text-white' : undefined}
-      >
-        {merit || '—'}
-      </Text>
-    </View>
-  );
-}
-
-/** "Manual", "Held", "Released late": what was changed by hand. */
-function Chip({ label }: { label: string }) {
-  return (
-    <View className="self-start rounded-md border border-violet-500/40 bg-violet-500/10 px-1.5 py-0.5">
-      <Text size="xs" weight="medium" className="text-violet-800 dark:text-violet-300">
-        {label}
-      </Text>
-    </View>
-  );
-}
+type Anchor = { x: number; y: number; w: number; h: number };
+/** A popover opened from one of many buttons (the result pill on each row). */
+const fixedPop = (anchor: Anchor | null, close: () => void) =>
+  ({
+    ref: { current: null },
+    anchor,
+    isOpen: anchor !== null,
+    open: () => undefined,
+    close,
+    toggle: close,
+  }) as unknown as ReturnType<typeof usePopover>;
 
 function ResultBadge({ status }: { status: string }) {
   return (
@@ -152,41 +153,6 @@ function ResultBadge({ status }: { status: string }) {
       label={status || '—'}
       variant={status === 'Passed' ? 'default' : status === 'Failed' ? 'destructive' : 'secondary'}
     />
-  );
-}
-
-function Step({
-  n,
-  title,
-  done,
-  detail,
-  children,
-}: {
-  n: number;
-  title: string;
-  done: boolean;
-  detail: string;
-  children: ReactNode;
-}) {
-  return (
-    <View className="min-w-[260px] flex-1 gap-3 p-4">
-      <View className="gap-0.5">
-        <View className="flex-row items-center gap-1.5">
-          <Text size="sm" weight="semibold">
-            {n} · {title}
-          </Text>
-          <CheckCircle2
-            size={14}
-            color={done ? tw.emerald700 : tw.gray400}
-            accessibilityLabel={done ? 'Done' : 'Not done'}
-          />
-        </View>
-        <Text size="xs" color="mutedForeground">
-          {detail}
-        </Text>
-      </View>
-      <View className="mt-auto flex-row flex-wrap gap-2">{children}</View>
-    </View>
   );
 }
 
@@ -241,10 +207,22 @@ export default function PromotionScreen() {
   const [year, setYear] = useState(CURRENT_YEAR);
   const [cls, setCls] = useState<number[]>([]);
   const [section, setSection] = useState<string[]>([]);
-  const [group, setGroup] = useState<string[]>([]);
-  const [sort, setSort] = useState<TableSort<StudentSortKey> | null>(null);
+  const [result, setResult] = useState<ResultChipKey>('all');
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState<number>(50);
+  const [tab, setTab] = useState<'steps' | 'students'>('steps');
+  const [resultMenu, setResultMenu] = useState<{ row: StudentRow; anchor: Anchor } | null>(null);
+  const [sheetRow, setSheetRow] = useState<StudentRow | null>(null);
+  const [draft, setDraft] = useState<EnrollmentStatus>('Passed');
+  const [showMoves, setShowMoves] = useState(false);
+  const [step1Open, setStep1Open] = useState(false);
+  const [allExams, setAllExams] = useState(false);
+  const [phoneMenu, setPhoneMenu] = useState(false);
+  const resultRefs = useRef(new Map<number, View>());
+  const sessionPop = usePopover();
+  const downloadPop = usePopover();
+  const morePop = usePopover();
+  const classPop = usePopover();
+  const sectionPop = usePopover();
   const [rulesDraft, setRulesDraft] = useState<PassRule[] | null>(null);
   // Group being generated (its classes only); null = dialog closed.
   const [confirmGenerate, setConfirmGenerate] = useState<ResultGroup | null>(null);
@@ -263,14 +241,11 @@ export default function PromotionScreen() {
   const [pdfBusy, setPdfBusy] = useState<string | null>(null);
 
   // Reopen on the last session year, class / section / group filters and page size.
-  useRememberedFilters('promotion-filters', { year, cls, section, group, limit }, (v) => {
+  useRememberedFilters('promotion-filters', { year, cls, section }, (v) => {
     const y = asNumber(v.year);
     if (y !== undefined) setYear(y);
     setCls(asNumbers(v.cls) ?? []);
     setSection(asStrings(v.section) ?? []);
-    setGroup(asStrings(v.group) ?? []);
-    const l = asNumber(v.limit);
-    if (l !== undefined && l > 0) setLimit(l);
   });
   const pdfLock = useRef(false);
 
@@ -297,14 +272,13 @@ export default function PromotionScreen() {
   const params = {
     year,
     page,
-    limit,
+    limit: PAGE_SIZE,
     activeOnly: true, // inactive (TC'd) students are never part of results or promotion
     levels: cls.length ? cls : undefined,
     sections: section.length ? section : undefined,
-    groups: group.length ? group : undefined,
-    // Default: merit within each class, sorted and paged by the server (correct across pages).
-    sort: sort?.key ?? 'merit',
-    order: sort?.order,
+    result: result === 'all' ? undefined : result,
+    // Merit within each class, sorted and paged by the server (correct across pages).
+    sort: 'merit' as const,
   };
   const studentsQ = useQuery({
     queryKey: key('students', 'promotion', params),
@@ -505,160 +479,42 @@ export default function PromotionScreen() {
     );
   };
 
-  // Status plus what was changed by hand (Held already shows as the badge).
-  const statusCell = (row: StudentRow) => {
-    const c = row.enrollment_id ? changedById.get(row.enrollment_id) : undefined;
-    const chips = c ? changeLabels(c).filter((l) => l !== 'Held') : [];
-    return (
-      <View className="gap-1">
-        {statusControl(row)}
-        {chips.length ? (
-          <View className="flex-row flex-wrap gap-1">
-            {chips.map((l) => (
-              <Chip key={l} label={l.startsWith('Set ') ? 'Manual' : l} />
-            ))}
-          </View>
-        ) : null}
-      </View>
-    );
+  const live = statsQ.data?.live_fail_counts;
+  const short = (c: number) => label(c).replace(/^Class /, '');
+  const range = (cs: readonly number[]) =>
+    cs.length === 0
+      ? ''
+      : cs.length === 1
+        ? label(cs[0]!)
+        : `${label(cs[0]!)}–${short(cs.at(-1)!)}`;
+  const nextClass = (c: number) => schoolClasses[schoolClasses.indexOf(c) + 1];
+  const changedOf = (r: StudentRow) =>
+    r.enrollment_id ? changedById.get(r.enrollment_id) : undefined;
+  const rowView = (r: StudentRow, roll: boolean): RowView => {
+    const c = changedOf(r);
+    const tags = c ? changeLabels(c).filter((l) => l !== 'Held') : [];
+    const fails = failsText(r, allowed, live);
+    const [n, max] = fails.split('/').map(Number);
+    const nextCls = r.status === 'Passed' ? nextClass(r.class) : r.class;
+    return {
+      key: r.enrollment_id ?? r.id,
+      merit: r.final_merit,
+      name: r.name,
+      place: `${label(r.class)} · ${r.section || '—'} · ${roll ? 'Roll ' : ''}${r.roll || '—'}`,
+      fails,
+      over: n !== undefined && max !== undefined && Number.isFinite(n) && n > max,
+      status: r.result_held ? 'Held' : r.status || 'Pending',
+      manual: tags[0] ? (tags[0].startsWith('Set ') ? 'Manual' : tags[0]) : null,
+      next:
+        nextSecRoll(r) === '—' || nextCls === undefined
+          ? '—'
+          : `${short(nextCls)} ${nextSecRoll(r)}`,
+    };
   };
-  const statusControl = (row: StudentRow) =>
-    row.result_held ? (
-      <View className="self-start rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-0.5">
-        <Text size="xs" weight="medium" className="text-amber-800">
-          Held
-        </Text>
-      </View>
-    ) : row.enrollment_id &&
-      (ENROLLMENT_STATUS_OPTIONS as readonly string[]).includes(row.status || 'Pending') ? (
-      <Select
-        label={`Status of ${row.name}`}
-        size="sm"
-        value={(row.status || 'Pending') as EnrollmentStatus}
-        disabled={overriding === row.enrollment_id}
-        options={ENROLLMENT_STATUS_OPTIONS.map((s) => ({ value: s, label: s }))}
-        onChange={(s) => setStatus(row, s)}
-      />
-    ) : (
-      <ResultBadge status={row.status} />
-    );
-  const actions = (row: StudentRow) => (
-    <View className="flex-row gap-0.5">
-      <ActionButton
-        icon={Eye}
-        label={`Preview session marksheet of ${row.name}`}
-        tone="blue"
-        onPress={() => setPreview({ id: row.id, name: row.name })}
-      />
-      <RowMenu
-        title={row.name}
-        items={[
-          { icon: FileText, label: 'Marksheet PDF', onPress: () => sessionPdf(row) },
-          ...(row.enrollment_id && changedById.has(row.enrollment_id)
-            ? [
-                {
-                  icon: RotateCcw,
-                  label: 'Reset to normal',
-                  onPress: () => setResetTarget(changedById.get(row.enrollment_id!)!),
-                },
-              ]
-            : []),
-          ...(row.status !== 'Graduated' && row.enrollment_id
-            ? [
-                {
-                  icon: row.result_held ? PlayCircle : PauseCircle,
-                  label: row.result_held ? 'Release result' : 'Hold result',
-                  onPress: () => setHoldTarget(row),
-                },
-              ]
-            : []),
-        ]}
-      />
-    </View>
-  );
-
-  const columns: Column<StudentRow>[] = [
-    {
-      key: 'merit',
-      label: 'Rank',
-      className: 'w-[76px]',
-      render: (r) => <Merit merit={r.final_merit} />,
-    },
-    {
-      key: 'name',
-      label: 'Student',
-      sortKey: 'name',
-      // Spare width is shared: name 2 parts, group and next sec/roll 1 part each.
-      className: 'flex-[3] min-w-[160px]',
-      render: (r) => (
-        <Text size="sm" weight="medium" numberOfLines={2} className="uppercase">
-          {r.name || '—'}
-        </Text>
-      ),
-    },
-    {
-      key: 'class',
-      label: 'Class',
-      sortKey: 'class',
-      className: 'w-[72px]',
-      render: (r) => (
-        <Text size="sm" tabular>
-          {r.class}
-        </Text>
-      ),
-    },
-    {
-      key: 'sec',
-      label: 'Sec',
-      sortKey: 'section',
-      className: 'w-[64px]',
-      render: (r) => <Text size="sm">{r.section || '—'}</Text>,
-    },
-    {
-      key: 'group',
-      label: 'Group',
-      sortKey: 'group',
-      className: 'flex-1 min-w-[104px]',
-      render: (r) => (
-        <Text size="sm" color={r.group ? 'foreground' : 'mutedForeground'}>
-          {r.group || '—'}
-        </Text>
-      ),
-    },
-    {
-      key: 'roll',
-      label: 'Roll',
-      sortKey: 'roll',
-      className: 'w-[64px]',
-      render: (r) => (
-        <Text size="sm" tabular>
-          {r.roll || '—'}
-        </Text>
-      ),
-    },
-    { key: 'status', label: 'Status', className: 'w-[132px]', render: statusCell },
-    {
-      key: 'fails',
-      label: 'Fails',
-      className: 'w-[72px]',
-      render: (r) => (
-        <Text size="sm" color="mutedForeground" tabular>
-          {failsText(r, allowed, statsQ.data?.live_fail_counts)}
-        </Text>
-      ),
-    },
-    {
-      key: 'next',
-      label: 'Next sec · roll',
-      className: 'flex-1 min-w-[112px]',
-      render: (r) => (
-        <Text size="sm" weight="semibold" color="primary" tabular>
-          {nextSecRoll(r)}
-        </Text>
-      ),
-    },
-    { key: 'actions', label: ' ', className: 'w-[88px]', align: 'right', render: actions },
-  ];
+  const canSet = (r: StudentRow) =>
+    !!r.enrollment_id &&
+    !r.result_held &&
+    (ENROLLMENT_STATUS_OPTIONS as readonly string[]).includes(r.status || 'Pending');
 
   const sections = (meta?.availableSections ?? []).filter(Boolean);
   const promoteBusy = loadPlan.isPending || promote.isPending;
@@ -666,417 +522,917 @@ export default function PromotionScreen() {
   const hold = holdTarget ? holdConfirm(holdTarget.name, holdTarget.result_held, year) : null;
   const planData = plan && plan !== 'loading' ? plan : null;
   const gradData = gradPlan && gradPlan !== 'loading' ? gradPlan : null;
+  const moves = planData ? planByClass(planData) : [];
+  const chips = resultChips(statsQ.data);
+  const tablet = !useMinWidth('xl');
+  const pad = tablet ? 24 : 32;
+  const anyRows = (meta?.filtered ?? 0) > 0;
+  const finalReady = classesReady(statsQ.data, cls.length ? cls : undefined);
 
-  return (
-    <PageLayout
-      title="Year-End Promotion"
-      titleAccessory={
-        <View className="flex-row flex-wrap items-center gap-2">
-          <Select
-            label="Session year"
-            value={year}
-            options={promotionYears(CURRENT_YEAR).map((y) => ({ value: y, label: `Session ${y}` }))}
-            onChange={(y) => {
-              setYear(y);
-              setPage(1);
-            }}
-          />
-          <PromotionBadges stats={statsQ.data} />
-        </View>
+  // ---- steps ----
+  const genCount = groups.filter((g) => g.generated).length;
+  const tone1: StepTone =
+    groups.length > 0 && genCount === groups.length ? 'Done' : ready ? 'Ready' : 'Needs exam';
+  const tone2: StepTone = st.promoted
+    ? 'Done'
+    : ready && classesReady(statsQ.data, promotionClasses)
+      ? 'Ready'
+      : 'Waiting';
+  const tone3: StepTone =
+    st.finalDone && (statsQ.data?.graduation.total ?? 0) > 0
+      ? 'Done'
+      : st.promoted &&
+          ready &&
+          classesReady(statsQ.data, finalClass === undefined ? [] : [finalClass])
+        ? 'Ready'
+        : 'Waiting';
+  const line1 = groups.length
+    ? `${genCount === groups.length ? `All ${groups.length}` : `${genCount} of ${groups.length}`} year-end exam${groups.length === 1 ? '' : 's'} generated. Allowed failed subjects: ${passRulesSummary(rules)}.`
+    : 'No year-end exam yet.';
+  const warnOf = (g: ResultGroup) => !g.generated || (g.locked && g.outdated > 0);
+  const examRow = (g: ResultGroup) => (
+    <ExamRow
+      key={g.examId}
+      name={`${classesText(g.classes)} · ${g.examName}`}
+      note={groupStatus(g)}
+      warn={warnOf(g)}
+      right={
+        <StepButton
+          label={
+            generate.isPending && confirmGenerate?.examId === g.examId
+              ? 'Generating…'
+              : g.generated
+                ? 'Regenerate'
+                : 'Generate'
+          }
+          icon={RefreshCw}
+          primary={!g.generated}
+          disabled={generate.isPending}
+          onPress={() => setConfirmGenerate(g)}
+          testID={`generate-pass-fail-${g.examId}`}
+        />
       }
-      description={yearSummary(statsQ.data, year)}
-      actions={
-        <>
-          <Button
-            variant="outline"
-            icon={Undo2}
-            label="Correct mistakes"
-            onPress={() => setCorrectionsOpen(true)}
-            testID="correct-mistakes"
-          />
-          <Button
-            variant="outline"
-            icon={Download}
-            label={pdfBusy === 'all' ? 'Preparing…' : 'All session PDFs'}
-            disabled={(meta?.filtered ?? 0) === 0 || pdfBusy !== null}
-            onPress={() =>
-              void pdf(
-                'all',
-                () => promotions.allSessionPdf(year),
-                pdfFileName(['session-marksheets', year]),
-                'Failed to download all marksheets',
-              )
-            }
-          />
-          <Button
-            variant="outline"
-            icon={FileText}
-            label={
-              pdfBusy === 'final-result'
-                ? 'Preparing…'
-                : cls.length
-                  ? `Final result (${classesText([...cls].sort((a, b) => a - b))})`
-                  : 'Final result (all classes)'
-            }
-            disabled={
-              (meta?.filtered ?? 0) === 0 ||
-              pdfBusy !== null ||
-              !classesReady(statsQ.data, cls.length ? cls : undefined)
-            }
-            onPress={() =>
-              void pdf(
-                'final-result',
-                () => promotions.finalResultPdf(year, cls),
-                pdfFileName([
-                  'final-result',
-                  year,
-                  ...(cls.length ? [`class-${cls.join('-')}`] : []),
-                ]),
-                'Failed to download final result',
-              )
-            }
-          />
-          <Button
-            variant="outline"
-            icon={FileText}
-            label={
-              pdfBusy === 'final-result-no-fails' ? 'Preparing…' : 'Final result (no fail count)'
-            }
-            disabled={
-              (meta?.filtered ?? 0) === 0 ||
-              pdfBusy !== null ||
-              !classesReady(statsQ.data, cls.length ? cls : undefined)
-            }
-            onPress={() =>
-              void pdf(
-                'final-result-no-fails',
-                () => promotions.finalResultPdf(year, cls, false),
-                pdfFileName([
-                  'final-result',
-                  year,
-                  ...(cls.length ? [`class-${cls.join('-')}`] : []),
-                  'no-fails',
-                ]),
-                'Failed to download final result',
-              )
-            }
-          />
-        </>
+    />
+  );
+  const rulesButton = (
+    <StepButton
+      label="Pass rules"
+      icon={SlidersHorizontal}
+      onPress={() => setRulesDraft(rules.map((r) => ({ ...r })))}
+      testID="pass-rules"
+    />
+  );
+  const openPromote = () => {
+    if (blockIfNotReady()) return;
+    setShowMoves(false);
+    setPlan('loading');
+    loadPlan.mutate();
+  };
+  const openGraduate = () => {
+    if (blockIfNotReady()) return;
+    setGradPlan('loading');
+    loadGradPlan.mutate();
+  };
+  const phone = mobile;
+  const step1 = (grow?: boolean) => {
+    const rowsShown = phone && !allExams ? groups.filter(warnOf) : groups;
+    return (
+      <StepCard
+        n={1}
+        title="Pass / fail"
+        tone={tone1}
+        line={line1}
+        phone={phone}
+        grow={grow}
+        testID="promotion-step-1"
+        buttons={
+          <>
+            {phone && groups.length ? (
+              <StepButton
+                label={allExams ? 'Hide exams' : `Exams (${groups.length})`}
+                icon={ChevronDown}
+                onPress={() => setAllExams((o) => !o)}
+              />
+            ) : null}
+            {rulesButton}
+          </>
+        }
+      >
+        {rowsShown.map(examRow)}
+      </StepCard>
+    );
+  };
+  const step2 = (grow?: boolean) => (
+    <StepCard
+      n={2}
+      title={`Promote ${range(promotionClasses)}${phone ? '' : ` → ${year + 1}`}`}
+      tone={tone2}
+      line={promoteLine(statsQ.data)}
+      phone={phone}
+      grow={grow}
+      testID="promotion-step-2"
+      buttons={
+        <StepButton
+          label={promoteBusy ? 'Working…' : st.promoted ? 'Review again' : 'Review and promote'}
+          icon={st.promoted ? Eye : ArrowUp}
+          primary={!st.promoted}
+          full={phone}
+          disabled={promoteBusy || !ready || !classesReady(statsQ.data, promotionClasses)}
+          onPress={openPromote}
+          testID="review-promote"
+        />
       }
-      onRefresh={() => {
-        void statsQ.refetch();
-        void studentsQ.refetch();
-      }}
-      refreshing={statsQ.isRefetching || studentsQ.isRefetching}
     >
+      {!st.promoted && !phone ? (
+        <StepNote text="New rolls go by merit, sections in turn. Nothing changes until you confirm." />
+      ) : null}
+      {st.promoted && (statsQ.data?.unplaced ?? 0) > 0 ? (
+        <NoteLine
+          tone="warn"
+          title={`${statsQ.data?.unplaced} results changed since promotion.`}
+          text="Review and promote again to place them."
+        />
+      ) : null}
+      {st.awaitingRoll > 0 ? (
+        <ExamRow
+          name={`${st.awaitingRoll} ${entryName} student${st.awaitingRoll === 1 ? '' : 's'} wait for a roll`}
+          note={`Give rolls once the ${year + 1} ${entryName} admissions are imported`}
+          warn
+          right={
+            <StepButton
+              label={retained.isPending ? 'Giving…' : 'Give rolls'}
+              icon={Check}
+              primary
+              disabled={retained.isPending}
+              onPress={() => retained.mutate()}
+              testID="give-rolls"
+            />
+          }
+        />
+      ) : null}
+    </StepCard>
+  );
+  const step3 = (grow?: boolean) => (
+    <StepCard
+      n={3}
+      title={`Graduate ${finalName}`}
+      tone={tone3}
+      line={graduateLine(statsQ.data, year + 1)}
+      phone={phone}
+      grow={grow}
+      testID="promotion-step-3"
+      buttons={
+        <StepButton
+          label={gradBusy ? 'Working…' : 'Review and graduate'}
+          icon={GraduationCap}
+          primary={tone3 === 'Ready'}
+          full={phone}
+          disabled={
+            gradBusy ||
+            !ready ||
+            !classesReady(statsQ.data, finalClass === undefined ? [] : [finalClass])
+          }
+          onPress={openGraduate}
+          testID="review-graduate"
+        />
+      }
+    >
+      {!phone && tone3 !== 'Done' ? (
+        <StepNote
+          text={`Held students stay in ${finalName} until you retain them, so you can still pass some first.`}
+        />
+      ) : null}
+      {st.finalDone && st.awaitingRetain > 0 ? (
+        <ExamRow
+          name={`${st.awaitingRetain} failed ${finalName} student${st.awaitingRetain === 1 ? '' : 's'} are held`}
+          note={`Retain them to give them a ${finalName} place in ${year + 1}`}
+          warn
+          right={
+            <StepButton
+              label={retainClass10.isPending ? 'Retaining…' : 'Retain failed'}
+              primary
+              disabled={retainClass10.isPending}
+              onPress={() => retainClass10.mutate()}
+            />
+          }
+        />
+      ) : null}
+    </StepCard>
+  );
+  const notices = (
+    <>
       {!ready && examsQ.data ? (
-        <Notice title="Missing year-end exam">
-          {`No year-end exam for ${classesText(gaps)}. Pass/fail and promotion need one covering each class — create them in Exams.`}
-        </Notice>
+        <NoteLine
+          tone="warn"
+          title={`No year-end exam for ${classesText(gaps)}.`}
+          text="Pass/fail and promotion need one for each class. Add it in Exams."
+        />
       ) : null}
-
-      {notReadyText ? (
-        <Text size="xs" color="mutedForeground" testID="final-result-hint">
-          {`Final result PDF unavailable: ${notReadyText}`}
-        </Text>
+      {statsQ.isError && !statsQ.data ? (
+        <NoteLine
+          tone="error"
+          title="Couldn't load the promotion steps."
+          text="Check the connection and try again."
+        >
+          <View className="flex-row">
+            <StepButton label="Try again" icon={RefreshCw} onPress={() => void statsQ.refetch()} />
+          </View>
+        </NoteLine>
       ) : null}
+    </>
+  );
+  const recreate = groups
+    .filter((g) => g.partly)
+    .map((g) => (
+      <MarksheetRecreateLine
+        key={g.examId}
+        examId={g.examId}
+        name={`${classesText(g.classes)}`}
+        watch={refreshing}
+      />
+    ));
 
-      {groups
-        .filter((g) => g.partly)
-        .map((g) => (
-          <MarksheetRecreateLine
-            key={g.examId}
-            examId={g.examId}
-            name={`${classesText(g.classes)}`}
-            watch={refreshing}
+  // ---- menus ----
+  const sessionText = `${year} → ${year + 1}`;
+  const pdfAll = () =>
+    void pdf(
+      'all',
+      () => promotions.allSessionPdf(year),
+      pdfFileName(['session-marksheets', year]),
+      'Failed to download all marksheets',
+    );
+  const pdfFinal = (fails: boolean) =>
+    void pdf(
+      fails ? 'final-result' : 'final-result-no-fails',
+      () => promotions.finalResultPdf(year, cls, fails ? undefined : false),
+      pdfFileName([
+        'final-result',
+        year,
+        ...(cls.length ? [`class-${cls.join('-')}`] : []),
+        ...(fails ? [] : ['no-fails']),
+      ]),
+      'Failed to download final result',
+    );
+  const finalScope = cls.length ? classesText([...cls].sort((a, b) => a - b)) : 'all classes';
+  const downloads = [
+    {
+      id: 'all-pdfs',
+      label: pdfBusy === 'all' ? 'Preparing…' : 'All session marksheets',
+      hint: 'One PDF, every student this session',
+      icon: Download,
+      disabled: !anyRows || pdfBusy !== null,
+      run: pdfAll,
+    },
+    {
+      id: 'final-result',
+      label: pdfBusy === 'final-result' ? 'Preparing…' : `Final result (${finalScope})`,
+      hint: notReadyText ? `Not ready: ${notReadyText}` : 'With each student’s fail count',
+      icon: FileText,
+      disabled: !anyRows || pdfBusy !== null || !finalReady,
+      run: () => pdfFinal(true),
+    },
+    {
+      id: 'final-result-no-fails',
+      label: pdfBusy === 'final-result-no-fails' ? 'Preparing…' : 'Final result (no fail count)',
+      hint: notReadyText ? `Not ready: ${notReadyText}` : `Same list for ${finalScope}`,
+      icon: FileText,
+      disabled: !anyRows || pdfBusy !== null || !finalReady,
+      run: () => pdfFinal(false),
+    },
+  ];
+  const correctItem = {
+    id: 'correct',
+    label: 'Correct mistakes',
+    hint: 'Reset promotion, undo graduation, clear manual results',
+    icon: Undo2,
+  };
+  const setFilter = (fn: () => void) => {
+    fn();
+    setPage(1);
+  };
+
+  const sessionPicker = (w?: number) => (
+    <>
+      <PickerButton
+        ref={sessionPop.ref}
+        label="Session"
+        value={sessionText}
+        onPress={sessionPop.toggle}
+        testID="promotion-session"
+        className={w ? undefined : 'w-full'}
+      />
+      <PopoverCard pop={sessionPop} width={w ?? 220} label="Session">
+        {promotionYears(CURRENT_YEAR).map((y) => (
+          <PopOption
+            key={y}
+            label={`${y} → ${y + 1}`}
+            on={y === year}
+            onPress={() => {
+              sessionPop.close();
+              setFilter(() => setYear(y));
+            }}
           />
         ))}
-
-      <PromotionStatus stats={statsQ.data} />
-
-      {changed.length ? (
-        <SectionCard
-          title={`Changed by hand (${changed.length})`}
-          description="Results set, held or released by hand. Reset to normal puts a student back: pass/fail and rank come from marks like everyone else."
-          noPadding
-          testID="changed-results"
+      </PopoverCard>
+    </>
+  );
+  const classValue =
+    cls.length === 1 ? label(cls[0]!) : cls.length ? `${cls.length} classes` : 'All';
+  const sectionValue =
+    section.length === 1 ? section[0]! : section.length ? `${section.length}` : 'All';
+  const pickers = (grow?: boolean) => (
+    <>
+      <View style={grow ? { flex: 1 } : { width: 150 }}>
+        <PickerButton
+          ref={classPop.ref}
+          label="Class"
+          value={classValue}
+          onPress={classPop.toggle}
+          testID="promotion-class"
+        />
+      </View>
+      <View style={grow ? { flex: 1 } : { width: 120 }}>
+        <PickerButton
+          ref={sectionPop.ref}
+          label="Section"
+          value={sectionValue}
+          onPress={sectionPop.toggle}
+          disabled={!sections.length}
+          testID="promotion-section"
+        />
+      </View>
+      <PopoverCard pop={classPop} width={200} label="Class">
+        <PopOption
+          label="All classes"
+          on={!cls.length}
+          onPress={() => {
+            classPop.close();
+            setFilter(() => setCls([]));
+          }}
+        />
+        {(meta?.availableClasses?.length ? meta.availableClasses : schoolClasses).map((c) => (
+          <PopOption
+            key={c}
+            label={label(c)}
+            on={cls.length === 1 && cls[0] === c}
+            onPress={() => {
+              classPop.close();
+              setFilter(() => {
+                setCls([c]);
+                setSection([]);
+              });
+            }}
+          />
+        ))}
+      </PopoverCard>
+      <PopoverCard pop={sectionPop} width={160} align="right" label="Section">
+        <PopOption
+          label="All sections"
+          on={!section.length}
+          onPress={() => {
+            sectionPop.close();
+            setFilter(() => setSection([]));
+          }}
+        />
+        {sections.map((s) => (
+          <PopOption
+            key={s}
+            label={`Section ${s}`}
+            on={section.length === 1 && section[0] === s}
+            onPress={() => {
+              sectionPop.close();
+              setFilter(() => setSection([s]));
+            }}
+          />
+        ))}
+      </PopoverCard>
+    </>
+  );
+  const chipRow = (
+    <ResultChips chips={chips} value={result} onChange={(k) => setFilter(() => setResult(k))} />
+  );
+  const rowMenu = (r: StudentRow) => (
+    <RowMenu
+      title={r.name}
+      items={[
+        { icon: FileText, label: 'Marksheet PDF', onPress: () => sessionPdf(r) },
+        ...(changedOf(r)
+          ? [
+              {
+                icon: RotateCcw,
+                label: 'Reset to normal',
+                onPress: () => setResetTarget(changedOf(r)!),
+              },
+            ]
+          : []),
+        ...(r.status !== 'Graduated' && r.enrollment_id
+          ? [
+              {
+                icon: r.result_held ? PlayCircle : PauseCircle,
+                label: r.result_held ? 'Release result' : 'Hold result',
+                onPress: () => setHoldTarget(r),
+              },
+            ]
+          : []),
+      ]}
+    />
+  );
+  const openResult = (r: StudentRow) => {
+    const node = resultRefs.current.get(r.enrollment_id ?? r.id);
+    node?.measureInWindow((x, y, w, h) => setResultMenu({ row: r, anchor: { x, y, w, h } }));
+  };
+  const menuRow = resultMenu?.row ?? null;
+  const footerText = meta
+    ? meta.filtered === 0
+      ? 'No students'
+      : `${((meta.page - 1) * meta.limit + 1).toLocaleString()}–${Math.min(meta.page * meta.limit, meta.filtered).toLocaleString()} of ${meta.filtered.toLocaleString()}${cls.length === 1 ? ` in ${label(cls[0]!)}` : ''} · sorted by merit`
+    : '';
+  const pager = (
+    <View className="flex-row items-center justify-between gap-2 px-4 py-2.5">
+      <Text tabular className="min-w-0 flex-1 text-[13px] text-slate-500">
+        {footerText}
+      </Text>
+      <View className="flex-row gap-1.5">
+        <StepButton
+          label="Previous"
+          disabled={page <= 1 || studentsQ.isFetching}
+          onPress={() => setPage((p) => Math.max(1, p - 1))}
+        />
+        <StepButton
+          label="Next"
+          disabled={page >= (meta?.totalPages ?? 1) || studentsQ.isFetching}
+          onPress={() => setPage((p) => p + 1)}
+          testID="promotion-next-page"
+        />
+      </View>
+    </View>
+  );
+  const listState =
+    studentsQ.isError && !studentsQ.data ? (
+      <View className="p-3">
+        <NoteLine
+          tone="error"
+          title="Couldn't load students."
+          text="Check the connection and try again."
         >
-          {changed.map((c, i) => (
-            <View
-              key={c.enrollment_id}
-              className={cn(
-                'flex-row flex-wrap items-center gap-3 px-4 py-2.5',
-                i > 0 && 'border-border border-t',
-              )}
-            >
-              <View className="min-w-[180px] flex-1">
-                <Text size="sm" weight="medium" numberOfLines={1} className="uppercase">
-                  {c.name || '—'}
+          <View className="flex-row">
+            <StepButton
+              label="Try again"
+              icon={RefreshCw}
+              onPress={() => void studentsQ.refetch()}
+            />
+          </View>
+        </NoteLine>
+      </View>
+    ) : studentsQ.isPending ? (
+      <LoadingRows wide={!phone} />
+    ) : rows.length === 0 ? (
+      <Text className="px-4 py-8 text-center text-sm text-slate-500">
+        No students match these filters.
+      </Text>
+    ) : null;
+
+  const wideTable = (
+    <View
+      testID="promotion-students"
+      className={cn(studentsQ.isFetching && !studentsQ.isPending && 'opacity-60')}
+    >
+      <TableHead compact={tablet} />
+      {listState ??
+        rows.map((r) => {
+          const v = rowView(r, tablet);
+          return (
+            <StudentRowWide
+              key={v.key}
+              r={v}
+              compact={tablet}
+              onEye={() => setPreview({ id: r.id, name: r.name })}
+              more={rowMenu(r)}
+              result={
+                <ResultButton
+                  ref={(n) => {
+                    if (n) resultRefs.current.set(v.key, n);
+                  }}
+                  name={r.name}
+                  status={v.status}
+                  disabled={!r.enrollment_id || overriding === r.enrollment_id}
+                  onPress={() => openResult(r)}
+                />
+              }
+            />
+          );
+        })}
+    </View>
+  );
+
+  // ---- page ----
+  const wide = (
+    <ScrollView className="flex-1 bg-slate-50" contentContainerStyle={{ paddingBottom: 32 }}>
+      <PageWidth inset={pad}>
+        <View className="gap-4 pt-5" style={{ paddingHorizontal: pad }}>
+          <View className="z-40 flex-row flex-wrap items-end gap-x-4 gap-y-3">
+            <View className="min-w-[260px] flex-1">
+              <Text weight="bold" accessibilityRole="header" className="text-[26px] leading-8">
+                Year-end promotion
+              </Text>
+              <Text
+                tabular
+                accessibilityLiveRegion="polite"
+                className="text-sm leading-5 text-slate-500"
+              >
+                {pageSubtitle(statsQ.data, year)}
+              </Text>
+            </View>
+            <View className="flex-row items-center gap-2">
+              <View style={{ width: 180 }}>{sessionPicker(180)}</View>
+              <Pressable
+                ref={downloadPop.ref}
+                testID="promotion-download"
+                accessibilityRole="button"
+                onPress={downloadPop.toggle}
+                className="min-h-[52px] flex-row items-center gap-1.5 rounded-[12px] border border-slate-300 bg-white px-3.5 hover:bg-slate-50"
+              >
+                <Icon icon={Download} size={18} rawColor="#0f172a" />
+                <Text weight="semibold" className="text-sm">
+                  Download
                 </Text>
-                <Text size="xs" color="mutedForeground" tabular>
-                  {`${label(c.class, c.section)} · Roll ${c.roll}`}
-                </Text>
-              </View>
-              <View className="flex-row flex-wrap gap-1">
-                {changeLabels(c).map((l) => (
-                  <Chip key={l} label={l} />
-                ))}
-              </View>
-              <Button
-                size="sm"
-                variant="outline"
-                icon={RotateCcw}
-                label="Reset to normal"
-                disabled={reset.isPending}
-                onPress={() => setResetTarget(c)}
+                <Icon icon={ChevronDown} size={16} rawColor="#64748b" />
+              </Pressable>
+              <MoreButton
+                ref={morePop.ref}
+                label="More promotion actions"
+                size={52}
+                boxed
+                onPress={morePop.toggle}
+                testID="promotion-more"
               />
             </View>
-          ))}
-        </SectionCard>
-      ) : null}
-
-      <SectionCard noPadding>
-        <View
-          className={cn(
-            'flex-row flex-wrap',
-            mobile ? 'divide-border divide-y' : 'divide-border divide-x',
+          </View>
+          {notices}
+          {tablet ? (
+            <View className="gap-3">
+              {tone1 === 'Done' ? null : step1()}
+              {step2()}
+              {step3()}
+              {tone1 === 'Done' ? (
+                step1Open ? (
+                  step1()
+                ) : (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: false }}
+                    onPress={() => setStep1Open(true)}
+                    testID="promotion-step-1-closed"
+                    className="min-h-[52px] flex-row items-center justify-between rounded-[12px] border border-slate-300 bg-white px-4"
+                  >
+                    <View className="flex-row items-center gap-2.5">
+                      <View className="h-6 w-6 items-center justify-center rounded-full bg-[#16a34a]">
+                        <Icon icon={Check} size={14} rawColor="#ffffff" />
+                      </View>
+                      <Text weight="semibold" className="text-sm">
+                        Step 1 · Pass / fail done
+                      </Text>
+                    </View>
+                    <Icon icon={ChevronDown} size={18} rawColor="#64748b" />
+                  </Pressable>
+                )
+              ) : null}
+            </View>
+          ) : (
+            <View className="flex-row items-stretch gap-3">
+              {step1(true)}
+              {step2(true)}
+              {step3(true)}
+            </View>
           )}
-        >
-          <Step
-            n={1}
-            title="Pass / fail"
-            done={groups.length > 0 && groups.every((g) => g.generated)}
-            detail={`Each year-end exam's classes are generated on their own, once its marks are in. Allowed failed subjects by class — ${passRulesSummary(rules)}. Override single students in the table.`}
+          {recreate}
+          <View
+            accessibilityLabel="Students"
+            className="overflow-hidden rounded-[12px] border border-slate-200 bg-white"
           >
-            {groups.length === 0 ? (
-              <Button
-                size="sm"
-                icon={RefreshCw}
-                label="Generate pass/fail"
-                disabled
-                onPress={() => blockIfNotReady()}
-                testID="generate-pass-fail"
-              />
-            ) : (
-              groups.map((g) => (
-                <View
-                  key={g.examId}
+            <View
+              className={cn(
+                'flex-row flex-wrap items-center gap-2 border-b border-slate-200',
+                tablet ? 'px-3.5 py-3' : 'px-4 py-3.5',
+              )}
+            >
+              {tablet ? null : (
+                <Text weight="semibold" accessibilityRole="header" className="mr-2 text-base">
+                  Students
+                </Text>
+              )}
+              {chipRow}
+              <View style={{ flex: 1 }} />
+              {pickers()}
+            </View>
+            {wideTable}
+            {pager}
+          </View>
+        </View>
+      </PageWidth>
+    </ScrollView>
+  );
+
+  const phoneView = (
+    <View className="flex-1 bg-slate-50">
+      <NavbarSlot
+        more={{
+          label: 'More promotion actions',
+          onPress: () => setPhoneMenu(true),
+          testID: 'promotion-more',
+        }}
+      />
+      <Segment
+        label="Promotion"
+        className="mx-3 mt-2.5"
+        items={[
+          { key: 'steps', label: 'Steps' },
+          { key: 'students', label: 'Students' },
+        ]}
+        value={tab}
+        onChange={setTab}
+      />
+      {tab === 'steps' ? (
+        <ScrollView className="flex-1" contentContainerClassName="gap-2.5 px-3 pb-8 pt-2.5">
+          <Text
+            tabular
+            accessibilityLiveRegion="polite"
+            className="text-xs leading-4 text-slate-500"
+          >
+            {pageSubtitle(statsQ.data, year)}
+          </Text>
+          {sessionPicker()}
+          {notices}
+          {step1()}
+          {step2()}
+          {step3()}
+          {recreate}
+        </ScrollView>
+      ) : (
+        <>
+          <View className="flex-row gap-2 px-3 pt-2.5">{pickers(true)}</View>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            className="max-h-[52px] grow-0"
+            contentContainerClassName="items-center gap-1.5 px-3 pt-2.5"
+          >
+            {chipRow}
+          </ScrollView>
+          <ScrollView
+            testID="promotion-students"
+            className="flex-1"
+            contentContainerClassName="gap-2 px-3 pb-6 pt-2.5"
+          >
+            {listState ??
+              rows.map((r) => {
+                const v = rowView(r, true);
+                return (
+                  <StudentCard
+                    key={v.key}
+                    r={v}
+                    onPress={() => {
+                      setDraft(((r.status || 'Pending') as EnrollmentStatus) ?? 'Pending');
+                      setSheetRow(r);
+                    }}
+                  />
+                );
+              })}
+            {rows.length ? <View className="-mx-4">{pager}</View> : null}
+          </ScrollView>
+        </>
+      )}
+    </View>
+  );
+
+  const sheetChanged = sheetRow ? changedOf(sheetRow) : undefined;
+  const sheetView = sheetRow ? rowView(sheetRow, true) : null;
+
+  return (
+    <View className="flex-1">
+      {phone ? phoneView : wide}
+
+      {/* Wide: Download and ⋯ menus, and the result menu on a row. */}
+      <PopoverCard pop={downloadPop} width={300} align="right" label="Download" role="menu">
+        {downloads.map((d) => (
+          <ActionRow
+            key={d.id}
+            tile={false}
+            a={d}
+            disabled={d.disabled}
+            testID={`promotion-${d.id}`}
+            onPress={() => {
+              downloadPop.close();
+              d.run();
+            }}
+          />
+        ))}
+      </PopoverCard>
+      <PopoverCard
+        pop={morePop}
+        width={300}
+        align="right"
+        label="More promotion actions"
+        role="menu"
+      >
+        <ActionRow
+          tile={false}
+          a={correctItem}
+          testID="correct-mistakes"
+          onPress={() => {
+            morePop.close();
+            setCorrectionsOpen(true);
+          }}
+        />
+      </PopoverCard>
+      <PopoverCard
+        pop={fixedPop(resultMenu?.anchor ?? null, () => setResultMenu(null))}
+        width={280}
+        label={menuRow ? `Result of ${menuRow.name}` : 'Result'}
+        role="menu"
+      >
+        {menuRow ? (
+          <View testID="promotion-result-menu">
+            <Text className="px-2 pb-2 pt-1 text-xs text-slate-500">
+              {canSet(menuRow) ? 'Set result by hand' : 'Release the result to change it'}
+            </Text>
+            {ENROLLMENT_STATUS_OPTIONS.map((s) => {
+              const on = (menuRow.status || 'Pending') === s;
+              return (
+                <Pressable
+                  key={s}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on, disabled: !canSet(menuRow) }}
+                  disabled={!canSet(menuRow)}
+                  onPress={() => {
+                    setResultMenu(null);
+                    setStatus(menuRow, s);
+                  }}
                   className={cn(
-                    'border-border w-full gap-2 rounded-lg border px-3 py-2',
-                    // Phones: text then button, the same for every exam (no ragged wrapping).
-                    mobile ? 'items-start' : 'flex-row items-center',
+                    'min-h-10 flex-row items-center gap-2 rounded-[8px] px-2.5 hover:bg-slate-50',
+                    on && 'bg-slate-100',
+                    !canSet(menuRow) && 'opacity-50',
                   )}
                 >
-                  <View className={mobile ? 'w-full' : 'min-w-0 flex-1'}>
-                    <Text size="sm" weight="medium">
-                      {`${classesText(g.classes)} · ${g.examName}`}
-                    </Text>
-                    <Text
-                      size="xs"
-                      color={
-                        g.locked && g.outdated
-                          ? 'destructive'
-                          : g.generated
-                            ? 'mutedForeground'
-                            : undefined
-                      }
-                    >
-                      {groupStatus(g)}
-                    </Text>
-                  </View>
-                  <Button
-                    size="sm"
-                    variant={g.generated && !(g.locked && g.outdated) ? 'outline' : 'default'}
-                    icon={RefreshCw}
-                    label={
-                      generate.isPending && confirmGenerate?.examId === g.examId
-                        ? 'Generating…'
-                        : g.generated
-                          ? 'Regenerate'
-                          : 'Generate'
-                    }
-                    disabled={generate.isPending}
-                    onPress={() => setConfirmGenerate(g)}
-                    testID={`generate-pass-fail-${g.examId}`}
-                  />
-                </View>
-              ))
-            )}
-            <Button
-              size="sm"
-              variant="outline"
-              icon={SlidersHorizontal}
-              label="Pass rules"
-              onPress={() => setRulesDraft(rules.map((r) => ({ ...r })))}
-            />
-          </Step>
-          <Step
-            n={2}
-            title="Merit & promotion"
-            done={st.promoted}
-            detail={promotionDetail(statsQ.data, year)}
-          >
-            <Button
-              size="sm"
-              variant="outline"
-              icon={Trophy}
-              label={promoteBusy ? 'Working…' : 'Review & promote'}
-              disabled={promoteBusy || !ready || !classesReady(statsQ.data, promotionClasses)}
-              onPress={() => {
-                if (blockIfNotReady()) return;
-                setPlan('loading');
-                loadPlan.mutate();
-              }}
-            />
-            {st.awaitingRoll > 0 ? (
-              <Button
-                size="sm"
-                label={retained.isPending ? 'Assigning…' : `Assign retained (${st.awaitingRoll})`}
-                disabled={retained.isPending}
-                onPress={() => retained.mutate()}
-              />
+                  <Pill text={s} />
+                  <View style={{ flex: 1 }} />
+                  {on ? <Icon icon={Check} size={16} rawColor="#0f172a" /> : null}
+                </Pressable>
+              );
+            })}
+            <View className="my-1.5 h-px bg-slate-200" />
+            {menuRow.status !== 'Graduated' && menuRow.enrollment_id ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  setResultMenu(null);
+                  setHoldTarget(menuRow);
+                }}
+                className="min-h-10 flex-row items-center gap-2 rounded-[8px] px-2.5 hover:bg-slate-50"
+              >
+                <Pill text="Held" />
+                <Text weight="medium" className="text-sm">
+                  {menuRow.result_held ? 'Release result' : 'Hold result'}
+                </Text>
+              </Pressable>
             ) : null}
-          </Step>
-          <Step
-            n={3}
-            title={`${finalName} graduation`}
-            done={st.finalDone}
-            detail={graduationDetail(statsQ.data)}
-          >
-            <Button
-              size="sm"
-              variant="outline"
-              icon={GraduationCap}
-              label={gradBusy ? 'Working…' : 'Review & graduate'}
-              disabled={
-                gradBusy ||
-                !ready ||
-                !classesReady(statsQ.data, finalClass === undefined ? [] : [finalClass])
-              }
+            <Pressable
+              accessibilityRole="button"
+              disabled={!changedOf(menuRow)}
               onPress={() => {
-                if (blockIfNotReady()) return;
-                setGradPlan('loading');
-                loadGradPlan.mutate();
+                setResultMenu(null);
+                setResetTarget(changedOf(menuRow)!);
               }}
-            />
-            {st.finalDone && st.awaitingRetain > 0 ? (
-              <Button
-                size="sm"
-                label={
-                  retainClass10.isPending ? 'Retaining…' : `Retain failed (${st.awaitingRetain})`
-                }
-                disabled={retainClass10.isPending}
-                onPress={() => retainClass10.mutate()}
-              />
-            ) : null}
-          </Step>
-        </View>
-      </SectionCard>
-
-      <View className="flex-row flex-wrap items-center gap-2">
-        <MultiSelect
-          label="Class"
-          allLabel="All classes"
-          value={cls}
-          options={(meta?.availableClasses?.length ? meta.availableClasses : schoolClasses).map(
-            (c) => ({ value: c, label: label(c) }),
-          )}
-          testID="promotion-class"
-          onChange={(c) => {
-            setCls(c);
-            setPage(1);
-          }}
-        />
-        <MultiSelect
-          label="Section"
-          allLabel="All sections"
-          value={section}
-          options={sections.map((s) => ({ value: s, label: `Section ${s}` }))}
-          onChange={(s) => {
-            setSection(s);
-            setPage(1);
-          }}
-        />
-        <MultiSelect
-          label="Group"
-          allLabel="All groups"
-          value={group}
-          options={GROUPS.map((g) => ({ value: g as string, label: g }))}
-          onChange={(g) => {
-            setGroup(g);
-            setPage(1);
-          }}
-        />
-        <Select
-          label="Rows per page"
-          value={limit}
-          options={PAGE_SIZES.map((n) => ({ value: n, label: `${n} / page` }))}
-          onChange={(n) => {
-            setLimit(n);
-            setPage(1);
-          }}
-        />
-        {meta ? (
-          <Text size="sm" color="mutedForeground" tabular className="ml-auto">
-            {meta.filtered.toLocaleString()} students
-          </Text>
+              className={cn(
+                'min-h-10 flex-row items-center gap-2 rounded-[8px] px-2.5 hover:bg-slate-50',
+                !changedOf(menuRow) && 'opacity-50',
+              )}
+            >
+              <Icon icon={Undo2} size={16} rawColor="#475569" />
+              <Text weight="medium" className="text-sm">
+                Reset to normal
+              </Text>
+            </Pressable>
+          </View>
         ) : null}
-      </View>
+      </PopoverCard>
 
-      {studentsQ.isError && !studentsQ.data ? (
-        <ErrorState
-          title="Couldn't load students"
-          message={studentsQ.error.message}
-          onRetry={() => void studentsQ.refetch()}
-        />
-      ) : (
-        <View className={cn(studentsQ.isFetching && !studentsQ.isPending && 'opacity-60')}>
-          <DataTable
-            sort={sort}
-            onSort={(next) => {
-              setSort(next as TableSort<StudentSortKey> | null);
-              setPage(1);
+      {/* Phone: ⋯ sheet and one student's sheet. */}
+      <ListSheet open={phoneMenu} onClose={() => setPhoneMenu(false)} title="Promotion">
+        {[
+          ...downloads,
+          { ...correctItem, disabled: false, run: () => setCorrectionsOpen(true) },
+        ].map((d) => (
+          <ActionRow
+            key={d.id}
+            a={d}
+            disabled={d.disabled}
+            testID={d.id === 'correct' ? 'correct-mistakes' : `promotion-${d.id}`}
+            onPress={() => {
+              setPhoneMenu(false);
+              d.run();
             }}
-            testID="promotion-students"
-            rows={rows}
-            columns={columns}
-            rowKey={(r) => r.enrollment_id ?? r.id}
-            loading={studentsQ.isPending}
-            empty="No students match these filters."
-            renderMobile={(r) => (
-              <View className="gap-2">
-                <View className="flex-row items-center gap-3">
-                  <Merit merit={r.final_merit} />
-                  <View className="min-w-0 flex-1">
-                    <Text size="sm" weight="medium" numberOfLines={1} className="uppercase">
-                      {r.name}
-                    </Text>
-                    <Text size="xs" color="mutedForeground" tabular>
-                      Class {r.class}
-                      {r.section ? ` · ${r.section}` : ''} · Roll {r.roll || '—'}
-                      {r.group ? ` · ${r.group}` : ''} · Fails{' '}
-                      {failsText(r, allowed, statsQ.data?.live_fail_counts)}
-                    </Text>
-                  </View>
-                </View>
-                <View className="flex-row items-center justify-between gap-2">
-                  {statusCell(r)}
-                  <Text size="xs" color="primary" weight="semibold" tabular>
-                    Next {nextSecRoll(r)}
-                  </Text>
-                  {actions(r)}
-                </View>
-              </View>
-            )}
           />
-        </View>
-      )}
-      <Pagination
-        page={page}
-        totalPages={meta?.totalPages ?? 0}
-        onPage={setPage}
-        busy={studentsQ.isFetching}
-      />
+        ))}
+      </ListSheet>
+      <ListSheet
+        open={sheetRow !== null}
+        onClose={() => setSheetRow(null)}
+        testID="promotion-student-sheet"
+        header={
+          sheetRow && sheetView ? (
+            <View className="gap-3">
+              <View>
+                <Text weight="bold" numberOfLines={2} className="text-[17px] uppercase">
+                  {sheetRow.name}
+                </Text>
+                <Text tabular className="text-[13px] text-slate-500">
+                  {`${sheetView.place} · Fails ${sheetView.fails.replace('/', ' of ')} allowed`}
+                </Text>
+              </View>
+              {canSet(sheetRow) ? (
+                <>
+                  <Text weight="semibold" className="text-[13px] text-slate-600">
+                    Result
+                  </Text>
+                  <Segment
+                    label="Result"
+                    items={ENROLLMENT_STATUS_OPTIONS.map((s) => ({ key: s, label: s }))}
+                    value={draft}
+                    onChange={setDraft}
+                  />
+                  {st.promoted && draft !== (sheetRow.status || 'Pending') ? (
+                    <NoteLine
+                      title="Already promoted."
+                      text={`Saving checks where ${sheetRow.name} goes in ${year + 1} and asks you first if they move.`}
+                    />
+                  ) : null}
+                </>
+              ) : (
+                <NoteLine
+                  tone="warn"
+                  title="Result held."
+                  text="Release it to change pass or fail."
+                />
+              )}
+            </View>
+          ) : null
+        }
+        footer={
+          sheetRow ? (
+            <>
+              <SheetButton grow label="Cancel" onPress={() => setSheetRow(null)} />
+              <SheetButton
+                grow
+                primary
+                label={canSet(sheetRow) ? `Set to ${draft}` : 'Done'}
+                disabled={canSet(sheetRow) && draft === (sheetRow.status || 'Pending')}
+                onPress={() => {
+                  const r = sheetRow;
+                  setSheetRow(null);
+                  if (canSet(r)) setStatus(r, draft);
+                }}
+                testID="promotion-sheet-save"
+              />
+            </>
+          ) : null
+        }
+      >
+        {sheetRow ? (
+          <View className="flex-row flex-wrap gap-2 pb-2">
+            <StepButton
+              label="Marksheet"
+              icon={Eye}
+              onPress={() => {
+                const r = sheetRow;
+                setSheetRow(null);
+                setPreview({ id: r.id, name: r.name });
+              }}
+            />
+            <StepButton label="PDF" icon={FileText} onPress={() => sessionPdf(sheetRow)} />
+            {sheetRow.status !== 'Graduated' && sheetRow.enrollment_id ? (
+              <StepButton
+                label={sheetRow.result_held ? 'Release result' : 'Hold result'}
+                onPress={() => {
+                  const r = sheetRow;
+                  setSheetRow(null);
+                  setHoldTarget(r);
+                }}
+              />
+            ) : null}
+            {sheetChanged ? (
+              <StepButton
+                label="Reset to normal"
+                icon={RotateCcw}
+                onPress={() => {
+                  setSheetRow(null);
+                  setResetTarget(sheetChanged);
+                }}
+              />
+            ) : null}
+          </View>
+        ) : null}
+      </ListSheet>
 
       <ConfirmDialog
         open={confirmGenerate !== null}
@@ -1098,7 +1454,6 @@ export default function PromotionScreen() {
         confirmLabel={hold?.confirmLabel ?? 'OK'}
         onConfirm={() => holdTarget && holdM.mutate(holdTarget)}
       />
-
       <ConfirmDialog
         open={statusChange !== null}
         onClose={() => setStatusChange(null)}
@@ -1211,90 +1566,62 @@ ${statusChange.text}`
         ) : null}
       </Dialog>
 
-      <Dialog
-        open={plan !== null}
-        onClose={() => (promote.isPending ? undefined : setPlan(null))}
-        title={`Promotion preview · ${planData?.year ?? year} → ${planData?.newYear ?? year + 1}`}
-        description="Dry run — nothing is saved until you confirm. Odd merit → section A, even → B."
-        size="xl"
-        footer={
-          <>
-            <Button
-              variant="outline"
-              label="Cancel"
-              onPress={() => setPlan(null)}
-              disabled={promote.isPending}
-            />
-            <Button
-              variant="destructive"
+      {phone ? (
+        <ListSheet
+          open={plan !== null}
+          onClose={() => (promote.isPending ? undefined : setPlan(null))}
+          title={`Promote to ${planData?.newYear ?? year + 1}?`}
+          subtitle={`Session ${year} · ${range(promotionClasses)}`}
+          testID="promotion-preview"
+          footer={
+            <SheetButton
+              grow
+              primary
               label={
                 promote.isPending
                   ? 'Promoting…'
-                  : `Confirm promote to ${planData?.newYear ?? 'next year'}`
+                  : `Promote ${planData?.summary.passed_promoted ?? ''} students`
               }
               disabled={!planData || promote.isPending}
               onPress={() => promote.mutate()}
               testID="confirm-promote"
             />
-          </>
-        }
-      >
-        {!planData ? (
-          <LoadingState label="Calculating assignments…" />
-        ) : (
-          <>
-            <StatStrip>
-              <Stat label="Students" value={planData.summary.total} />
-              <Stat
-                label="Promoted"
-                value={planData.summary.passed_promoted}
-                dot="bg-emerald-500"
+          }
+        >
+          {previewBody(true)}
+        </ListSheet>
+      ) : (
+        <CenterDialog
+          open={plan !== null}
+          onClose={() => (promote.isPending ? undefined : setPlan(null))}
+          width={820}
+          title={`Promote to ${planData?.newYear ?? year + 1}?`}
+          testID="promotion-preview"
+          footer={
+            <>
+              <StepButton
+                label="Cancel"
+                onPress={() => setPlan(null)}
+                disabled={promote.isPending}
               />
-              <Stat label="Retained" value={planData.summary.failed_retained} dot="bg-red-500" />
-              <Stat
-                label="By section"
-                value={
-                  Object.entries(planData.summary.sections)
-                    .map(([sec, n]) => `${sec || '—'} ${n}`)
-                    .join(' · ') || '—'
+              <StepButton
+                primary
+                icon={ArrowUp}
+                label={
+                  promote.isPending
+                    ? 'Promoting…'
+                    : `Promote ${planData?.summary.passed_promoted ?? ''} students`
                 }
+                disabled={!planData || promote.isPending}
+                onPress={() => promote.mutate()}
+                testID="confirm-promote"
               />
-            </StatStrip>
-            <SkippedStudents students={planData.skipped_students} action="promoted" />
-            {planData.summary.awaiting_roll > 0 ? (
-              <Notice
-                title={`No new ${label(planData.summary.entry_class)} admissions found for ${planData.newYear}`}
-              >
-                {`${planData.summary.awaiting_roll} failed ${label(planData.summary.entry_class)} student${planData.summary.awaiting_roll === 1 ? '' : 's'} will stay in ${label(planData.summary.entry_class)} without a roll for now, so the admissions get the first rolls. After importing the admissions, tap Assign retained to number them after the admitted students.`}
-              </Notice>
-            ) : null}
-            {planData.summary.existing_next_year_enrollments > 0 ? (
-              <Notice title="Existing enrollments">
-                {`${planData.summary.existing_next_year_enrollments} enrollment${planData.summary.existing_next_year_enrollments === 1 ? '' : 's'} in ${planData.newYear} already exist. Auto-promoted students are renumbered by merit; failed, manually set and late-released students keep their order after them. Only students moving to another class lose their old row.`}
-              </Notice>
-            ) : null}
-            {planData.summary.subjects_will_clone ? (
-              <Notice tone="info" title="Subjects">
-                {`No subjects found for ${planData.newYear} — they will be cloned from ${planData.year} on confirm.`}
-              </Notice>
-            ) : null}
-            <PreviewTable
-              head={['Student', 'From', 'Status', 'Merit', '→ Next year']}
-              rows={planData.students.map((r) => [
-                r.name,
-                `${label(r.class, r.section)} · ${r.roll}`,
-                <ResultBadge key="s" status={r.status} />,
-                r.final_merit || '—',
-                `${
-                  r.new_roll === null
-                    ? `${label(r.new_class, r.new_section)} · roll after admissions`
-                    : `${label(r.new_class, r.new_section)} · ${r.new_roll}`
-                }${r.locked ? ' · kept order' : ''}`,
-              ])}
-            />
-          </>
-        )}
-      </Dialog>
+            </>
+          }
+        >
+          <View className="gap-3.5 px-5 py-4">{previewBody(false)}</View>
+        </CenterDialog>
+      )}
 
       <Dialog
         open={gradPlan !== null}
@@ -1366,6 +1693,89 @@ ${statusChange.text}`
         year={Number(year)}
         onClose={() => setPreview(null)}
       />
-    </PageLayout>
+    </View>
   );
+
+  function previewBody(small: boolean) {
+    if (!planData) return <LoadingState label="Working out who moves where…" />;
+    const sum = planData.summary;
+    return (
+      <View className="gap-3.5">
+        <View className="flex-row gap-2.5">
+          {small ? null : (
+            <Tile label={`Students in ${range(promotionClasses)}`} n={sum.total} color="#0f172a" />
+          )}
+          <Tile phone={small} label="Move up" n={sum.passed_promoted} color="#166534" />
+          <Tile
+            phone={small}
+            label={small ? 'Stay' : 'Stay in class'}
+            n={sum.failed_retained}
+            color="#991b1b"
+          />
+          <Tile
+            phone={small}
+            label="Left out"
+            n={planData.skipped_students.length}
+            color="#92400e"
+          />
+        </View>
+        {small ? (
+          <ClassCards moves={moves} label={label} />
+        ) : (
+          <ClassTable moves={moves} label={label} />
+        )}
+        {sum.awaiting_roll > 0 ? (
+          <NoteLine
+            tone="warn"
+            title={`${sum.awaiting_roll} failed ${label(sum.entry_class)} student${sum.awaiting_roll === 1 ? '' : 's'} wait for a roll.`}
+            text={`They get one after you import the ${planData.newYear} ${label(sum.entry_class)} admissions, from Step 2 on this page.`}
+          />
+        ) : null}
+        {sum.existing_next_year_enrollments > 0 ? (
+          <NoteLine
+            tone="warn"
+            title={`${sum.existing_next_year_enrollments} enrollment${sum.existing_next_year_enrollments === 1 ? '' : 's'} in ${planData.newYear} already exist.`}
+            text="Auto-promoted students are renumbered by merit; failed, manually set and late-released students keep their order after them. Only students moving to another class lose their old row."
+          />
+        ) : null}
+        {sum.subjects_will_clone ? (
+          <NoteLine
+            title="Subjects"
+            text={`for ${planData.newYear} will be copied from ${planData.year}, since ${planData.newYear} has none yet.`}
+          />
+        ) : null}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: showMoves }}
+          onPress={() => setShowMoves((o) => !o)}
+          className="min-h-8 flex-row items-center gap-1.5 self-start"
+          testID="promotion-show-moves"
+        >
+          <Icon icon={ChevronDown} size={16} rawColor="#1d4ed8" />
+          <Text weight="semibold" className="text-sm text-[#1d4ed8]">
+            {`${showMoves ? 'Hide' : 'Show'} who moves where (${planData.students.length} students)`}
+          </Text>
+        </Pressable>
+        {showMoves ? (
+          <>
+            <SkippedStudents students={planData.skipped_students} action="promoted" />
+            <PreviewTable
+              head={['Student', 'From', 'Status', 'Merit', '→ Next year']}
+              rows={planData.students.map((r) => [
+                r.name,
+                `${label(r.class, r.section)} · ${r.roll}`,
+                <ResultBadge key="s" status={r.status} />,
+                r.final_merit || '—',
+                `${
+                  r.new_roll === null
+                    ? `${label(r.new_class, r.new_section)} · roll after admissions`
+                    : `${label(r.new_class, r.new_section)} · ${r.new_roll}`
+                }${r.locked ? ' · kept order' : ''}`,
+              ])}
+            />
+          </>
+        ) : null}
+      </View>
+    );
+  }
 }

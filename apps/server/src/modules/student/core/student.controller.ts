@@ -51,6 +51,7 @@ export class StudentController {
         v?.trim(),
       ) ||
       filters.stipendOnly ||
+      !!filters.result ||
       [filters.levels, filters.sections, filters.groups, filters.fourthSubjects].some(
         (l) => l?.length,
       );
