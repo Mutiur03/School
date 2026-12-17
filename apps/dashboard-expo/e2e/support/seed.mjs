@@ -4,6 +4,7 @@
  */
 import { ADMIN, SCHOOL_SUBDOMAIN, STUDENTS } from './constants.mjs';
 import { requireFromServer } from './paths.mjs';
+import { seedSubjects } from './shots-seed.mjs';
 
 export async function seedSchool(ownerUrl) {
   const bcrypt = requireFromServer('bcrypt');
@@ -57,6 +58,7 @@ export async function seedSchool(ownerUrl) {
         [800001 + i, i + 1, year, schoolId],
       );
     }
+    await seedSubjects(db, schoolId);
   } finally {
     await db.end();
   }
