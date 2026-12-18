@@ -124,6 +124,7 @@ export { default as Undo2 } from 'lucide-react-native/icons/undo-2';
 export { default as CircleDashed } from 'lucide-react-native/icons/circle-dashed';
 export { default as RotateCcw } from 'lucide-react-native/icons/rotate-ccw';
 export { default as Menu } from 'lucide-react-native/icons/menu';
+export { default as Moon } from 'lucide-react-native/icons/moon';
 export { default as ChevronUp } from 'lucide-react-native/icons/chevron-up';
 export { default as Signature } from 'lucide-react-native/icons/signature';
 export { default as SquareCheck } from 'lucide-react-native/icons/square-check';

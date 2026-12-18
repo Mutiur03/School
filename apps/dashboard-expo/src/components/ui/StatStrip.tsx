@@ -12,10 +12,13 @@ export function Stat({
   label,
   value,
   dot,
+  sub,
 }: {
   label: string;
   value: number | string;
   dot?: string;
+  /** A short line under the number, e.g. "plus 104 Fridays and Saturdays". */
+  sub?: string;
 }) {
   return (
     <View className="min-w-[40%] flex-1 gap-0.5 sm:min-w-0">
@@ -28,6 +31,11 @@ export function Stat({
       <Text size="xl" weight="semibold" tabular>
         {typeof value === 'number' ? value.toLocaleString() : value}
       </Text>
+      {sub ? (
+        <Text size="xs" color="mutedForeground" tabular numberOfLines={2}>
+          {sub}
+        </Text>
+      ) : null}
     </View>
   );
 }

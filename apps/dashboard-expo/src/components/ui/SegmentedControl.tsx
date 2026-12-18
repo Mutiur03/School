@@ -60,10 +60,14 @@ export function SegmentedControl<T extends string>({
                 : size === 'lg'
                   ? 'min-h-[42px] rounded-[9px] px-3'
                   : 'min-h-[38px] rounded-[9px] px-4',
-              fill && 'flex-1',
               on ? 'bg-card' : 'hover:bg-card/60',
             )}
-            style={on ? { boxShadow: '0 1px 3px rgba(15, 23, 42, 0.15)' } : undefined}
+            // Numeric flex (basis 0) for equal segments: NativeWind's flex-1 sizes to content on
+            // Android.
+            style={[
+              fill ? { flex: 1 } : null,
+              on ? { boxShadow: '0 1px 3px rgba(15, 23, 42, 0.15)' } : null,
+            ]}
           >
             <Text
               size="sm"

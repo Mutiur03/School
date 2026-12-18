@@ -48,3 +48,34 @@ export function pageOf<T>(rows: readonly T[], page: number, limit: number) {
 }
 
 export const EVENT_DETAILS_MAX = 100;
+
+/** Events tabs from the redesign: Upcoming (soonest first), Past (newest first), All. */
+export type EventTab = 'upcoming' | 'past' | 'all';
+
+/** Search across title, place and details. */
+export function searchEvents(list: readonly SchoolEvent[], q: string) {
+  const s = q.trim();
+  if (!s) return [...list];
+  return list.filter((e) => has(e.title, s) || has(e.location, s) || has(e.details, s));
+}
+
+/** The rows of one tab, searched. All lists upcoming first, then past. */
+export function tabEvents(list: readonly SchoolEvent[], tab: EventTab, q: string, today: string) {
+  const { upcoming, past } = splitEvents(list, today);
+  const rows = tab === 'upcoming' ? upcoming : tab === 'past' ? past : [...upcoming, ...past];
+  return searchEvents(rows, q);
+}
+
+/** "1–25 of 41". */
+export function rangeLabel(page: number, limit: number, total: number) {
+  if (!total) return '0 of 0';
+  const from = (page - 1) * limit + 1;
+  return `${from.toLocaleString()}–${Math.min(page * limit, total).toLocaleString()} of ${total.toLocaleString()}`;
+}
+
+/** Today / Tomorrow / In N days, or null for past events. */
+export function whenLabel(date: string, today: string): string | null {
+  const n = Math.round((dayValue(date) - dayValue(today)) / 86_400_000);
+  if (Number.isNaN(n) || n < 0) return null;
+  return n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : `In ${n} days`;
+}
