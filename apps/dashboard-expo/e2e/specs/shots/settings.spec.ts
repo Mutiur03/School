@@ -45,7 +45,7 @@ const SCHOOL = {
     ...[1, 2, 3, 4, 5].map((c) => ({ class: c, sections: ['A', 'B'] })),
     ...[6, 7, 8, 9].map((c) => ({ class: c, sections: ['A', 'B', 'C'] })),
     { class: 10, sections: [] },
-  ].slice(0, 12),
+  ],
 };
 
 type Mode = 'ok' | 'loading' | 'error';
@@ -92,7 +92,7 @@ const open = async (page: Page, mode: Mode) => {
   await mock(page, mode);
   await page.goto('/settings');
   await page.getByText('Settings').first().waitFor({ state: 'attached', timeout: 45_000 }).catch(() => {});
-  await page.waitForTimeout(2500);
+  await page.waitForTimeout(mode === 'error' ? 12_000 : 2500);
 };
 
 for (const [p, w, h] of [['laptop', 1440, 1000], ['tablet', 834, 1112], ['phone', 390, 844]] as const) {
