@@ -131,5 +131,5 @@ export { default as SquareCheck } from 'lucide-react-native/icons/square-check';
 export { default as Keyboard } from 'lucide-react-native/icons/keyboard';
 export { default as Sheet } from 'lucide-react-native/icons/sheet';
 export { default as ArrowDownWideNarrow } from 'lucide-react-native/icons/arrow-down-wide-narrow';
-export { default as History } from 'lucide-react-native/icons/history';
+export { default as History } from 'lucide-react-native/icons/rotate-ccw-clock';
 export { default as Star } from 'lucide-react-native/icons/star';
