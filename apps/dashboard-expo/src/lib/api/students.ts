@@ -118,6 +118,8 @@ export interface StudentListParams {
   status?: 'studying' | 'left';
   /** Only students on stipend. */
   stipendOnly?: boolean;
+  /** Year-end result chip on the promotion page; Passed includes Graduated. */
+  result?: 'Passed' | 'Failed' | 'Pending' | 'Held' | 'Changed';
   /** Subject ids as strings, plus 'none' for students without a 4th subject. */
   fourthSubjects?: string[];
   sort?: StudentSortKey;
@@ -368,6 +370,7 @@ export function createStudentsApi(client: ApiClient) {
           ...(params.activeOnly ? { activeOnly: 'true' } : {}),
           ...(params.status ? { status: params.status } : {}),
           ...(params.stipendOnly ? { stipendOnly: 'true' } : {}),
+          ...(params.result ? { result: params.result } : {}),
           ...(params.roll ? { roll: params.roll } : {}),
           ...(params.fourthSubjects?.length
             ? { fourthSubjects: params.fourthSubjects.join(',') }

@@ -4,6 +4,7 @@ import type { updateStudentSchema } from '@school/shared-schemas';
 import type { z } from 'zod';
 import { PRISMA } from '../../../common/prisma.module.js';
 import { sanitizeStudent, toRosterRow } from '../student.shared.js';
+import type { StudentResultFilter } from '../dto/student-query.dto.js';
 
 export type StudentSort = 'name' | 'roll' | 'class' | 'section' | 'group' | 'fourth' | 'merit';
 
@@ -32,7 +33,18 @@ export interface StudentListParams {
   status?: 'studying' | 'left';
   /** Only students who receive a stipend. */
   stipendOnly?: boolean;
+  /** Year-end result (promotion page chips). */
+  result?: StudentResultFilter;
 }
+
+/** Enrollment filter for each result chip. Changed = pass/fail set, withheld, or released late. */
+const RESULT_WHERE: Record<StudentResultFilter, Prisma.student_enrollmentsWhereInput> = {
+  Passed: { status: { in: ['Passed', 'Graduated'] } },
+  Failed: { status: 'Failed' },
+  Pending: { status: { notIn: ['Passed', 'Graduated', 'Failed'] } },
+  Held: { result_held: true },
+  Changed: { OR: [{ result_manual: true }, { result_held: true }, { release_batch: { gt: 0 } }] },
+};
 
 const orderBy = (
   sort: StudentSort | undefined,
@@ -124,6 +136,7 @@ export class StudentService {
       ...(params.activeOnly ? [{ student: { available: true } }] : []),
       ...(params.status ? [{ student: { available: params.status === 'studying' } }] : []),
       ...(params.stipendOnly ? [{ student: { has_stipend: true } }] : []),
+      ...(params.result ? [RESULT_WHERE[params.result]] : []),
       // A short number in the search box also matches the roll.
       ...(searchWhere
         ? [
