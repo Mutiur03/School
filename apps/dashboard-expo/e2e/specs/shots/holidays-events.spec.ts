@@ -61,7 +61,6 @@ function events() {
 }
 
 async function mock(page: Page) {
-  await page.clock.setFixedTime(new Date('2026-12-18T10:00:00+06:00'));
   await page.route('https://shots.example.com/**', (r) => r.fulfill({ status: 200, contentType: 'image/png', body: PNG }));
   await page.route(/\/api\/holidays(\?|$)/, (r) =>
     r.request().method() === 'GET'
