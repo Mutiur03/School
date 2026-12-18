@@ -26,7 +26,8 @@ export function PageLayout({
   title: string;
   /** Rendered inline after the title (e.g. the Session selector on Student List). */
   titleAccessory?: ReactNode;
-  description?: string;
+  /** A line under the title; a node (e.g. a loading bar) is shown as is. */
+  description?: ReactNode;
   actions?: ReactNode;
   badge?: ReactNode;
   children: ReactNode;
@@ -54,10 +55,12 @@ export function PageLayout({
               <QuietSelectContext.Provider value>{titleAccessory}</QuietSelectContext.Provider>
               {badge}
             </View>
-            {description ? (
+            {typeof description === 'string' && description ? (
               <Text size="sm" color="mutedForeground" tabular className="mt-1">
                 {description}
               </Text>
+            ) : description ? (
+              <View className="mt-1 min-h-5 justify-center">{description}</View>
             ) : null}
           </View>
           {/* max-w-full: without a width cap the row sizes to its content and never wraps. */}
