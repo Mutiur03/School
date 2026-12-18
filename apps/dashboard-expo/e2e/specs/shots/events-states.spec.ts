@@ -72,11 +72,6 @@ async function mock(page: Page) {
   await page.route(/\/api\/events(\?|$)/, (r) => (r.request().method() === 'GET' ? json(r, events()) : r.continue()));
 }
 
-const go = async (page: Page, path: string, wait: string) => {
-  await mock(page);
-  await page.goto(path);
-  await page.getByText(wait).first().waitFor({ state: 'attached', timeout: 45_000 }).catch(() => {});
-  await page.waitForTimeout(1500);
 
 // Events states: loading (never answers), none, only past, only upcoming, search with no match.
 type Mode = 'loading' | 'none' | 'past' | 'upcoming' | 'all';
