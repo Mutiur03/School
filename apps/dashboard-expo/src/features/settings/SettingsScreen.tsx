@@ -204,7 +204,7 @@ function ProfileCard({ info, compact }: { info: PublicSchoolInfo; compact: boole
         </View>
       </View>
       <View className={cn2(compact)}>
-        <View style={compact ? undefined : { flex: 1 }}>
+        <View style={compact ? undefined : { flex: 1.2 }}>
           {rows.map((r) => (
             <KV key={r.label} width={130} label={r.label} value={r.value} />
           ))}
