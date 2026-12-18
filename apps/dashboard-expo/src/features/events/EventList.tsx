@@ -27,6 +27,7 @@ import { dayName, isOffDay, shortDay } from '@/features/holidays/model';
 import { fileUrl } from '@/features/student/components';
 import type { SchoolEvent } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { Bone } from './EventStates';
 import { whenLabel, type EventTab } from './model';
 
 /** "Thu 24 Dec", with the year when it isn't this year's. */
@@ -47,11 +48,14 @@ export function EventTabs({
   counts,
   onChange,
   compact,
+  loading,
 }: {
   tab: EventTab;
   counts: Record<EventTab, number>;
   onChange: (t: EventTab) => void;
   compact?: boolean;
+  /** Counts not known yet: grey bars in their place. */
+  loading?: boolean;
 }) {
   const tabs: { value: EventTab; label: string }[] = [
     { value: 'upcoming', label: 'Upcoming' },
@@ -83,9 +87,13 @@ export function EventTabs({
             >
               {t.label}
             </Text>
-            <Text tabular className="text-sm text-slate-500">
-              {counts[t.value].toLocaleString()}
-            </Text>
+            {loading ? (
+              <Bone width={16} height={10} strong className="rounded-[5px]" />
+            ) : (
+              <Text tabular className="text-sm text-slate-500">
+                {counts[t.value].toLocaleString()}
+              </Text>
+            )}
           </Pressable>
         );
       })}

@@ -25,6 +25,16 @@ import { Text } from '@/components/ui/Text';
 import { useAdminMutation } from '@/features/admin/useAdminMutation';
 import { EventForm } from '@/features/events/EventForm';
 import {
+  Bone,
+  EventDetailSkeleton,
+  EventListSkeleton,
+  NoEvents,
+  NoMatch,
+  NoPast,
+  NoUpcoming,
+  SearchSkeleton,
+} from '@/features/events/EventStates';
+import {
   EventDetail,
   EventRow,
   EventTabs,
@@ -37,6 +47,7 @@ import { useWeeklyOffDays } from '@/features/school/weekly-off';
 import { MONTHS } from '@/features/student/format';
 import { useBreakpoint, useMinWidth } from '@/hooks/useBreakpoint';
 import type { EventInput, SchoolEvent } from '@/lib/api';
+import { cn } from '@/lib/utils';
 import { useApi } from '@/session/ApiProvider';
 import { privateQueryKey } from '@/tenant/query-keys';
 import { useTenant } from '@/tenant/TenantProvider';
@@ -135,9 +146,16 @@ export default function EventsScreen() {
     },
   });
 
-  const description = q.isPending
-    ? 'Loading…'
-    : `${upcoming.length.toLocaleString()} upcoming · ${past.length.toLocaleString()} past`;
+  const loading = q.isPending;
+  const none = !loading && !q.isError && all.length === 0;
+  const query = search.trim();
+  const description = loading ? (
+    <Bone width={120} height={12} strong />
+  ) : none ? (
+    'No events yet'
+  ) : (
+    `${upcoming.length.toLocaleString()} upcoming · ${past.length.toLocaleString()} past`
+  );
 
   const rowProps = {
     today,
@@ -161,19 +179,26 @@ export default function EventsScreen() {
     />
   );
 
-  const empty = (
-    <View className="px-4 py-10">
-      <Text className="text-center text-sm text-slate-500">
-        {search.trim()
-          ? 'No events match this search.'
-          : tab === 'upcoming'
-            ? 'No upcoming events.'
-            : tab === 'past'
-              ? 'No past events.'
-              : 'No events yet.'}
-      </Text>
-    </View>
+  const clearSearch = () => {
+    setSearch('');
+    setPage(1);
+  };
+  const lastPast = past[0];
+  const empty = none ? (
+    <NoEvents onNew={openNew} />
+  ) : query ? (
+    <NoMatch query={query} total={all.length} onClear={clearSearch} />
+  ) : tab === 'upcoming' ? (
+    <NoUpcoming
+      last={lastPast ? { title: lastPast.title, day: shortDay(lastPast.date) } : null}
+      onNew={openNew}
+      onPast={() => changeTab('past')}
+    />
+  ) : (
+    <NoPast onUpcoming={() => changeTab('upcoming')} />
   );
+  // Rows (or their loading shapes) to show; otherwise one of the messages above.
+  const hasRows = loading || paged.rows.length > 0;
 
   const pager =
     rows.length > LIMIT ? (
@@ -201,9 +226,8 @@ export default function EventsScreen() {
       </View>
     ) : null;
 
-  const lastPast = past[0];
   const upcomingFoot =
-    tab === 'upcoming' && !search.trim() && lastPast ? (
+    tab === 'upcoming' && !query && lastPast && paged.rows.length ? (
       <View className="flex-row flex-wrap border-t border-slate-100 px-4 py-3.5 dark:border-slate-800">
         <Text className="text-[13px] text-slate-500">
           {`Last event: ${lastPast.title}, ${shortDay(lastPast.date)}. `}
@@ -235,14 +259,20 @@ export default function EventsScreen() {
 
   const listCard = (
     <View testID="events" className="border-border bg-card overflow-hidden rounded-[14px] border">
-      <EventTabs tab={tab} counts={counts} onChange={changeTab} />
-      <View className="px-4 py-3">{searchBox}</View>
-      {q.isPending ? (
-        <Text className="px-4 py-6 text-sm text-slate-500">Loading…</Text>
+      {none ? null : (
+        <>
+          <EventTabs tab={tab} counts={counts} onChange={changeTab} loading={loading} />
+          <View className="px-4 py-3">{loading ? <SearchSkeleton /> : searchBox}</View>
+        </>
+      )}
+      {loading ? (
+        <EventListSkeleton />
       ) : paged.rows.length ? (
         listRows
       ) : (
-        empty
+        <View className={cn(!none && 'border-t border-slate-100 dark:border-slate-800')}>
+          {empty}
+        </View>
       )}
       {upcomingFoot}
       {pager}
@@ -252,12 +282,14 @@ export default function EventsScreen() {
   const phoneGroups = grouped ?? [{ key: 'all', month: -1, year: 0, items: paged.rows }];
   const phoneList = (
     <>
-      <View className="border-border bg-card overflow-hidden rounded-[14px] border">
-        <EventTabs tab={tab} counts={counts} onChange={changeTab} compact />
-        {searchOpen ? <View className="p-3">{searchBox}</View> : null}
-      </View>
-      {q.isPending ? (
-        <Text className="py-6 text-sm text-slate-500">Loading…</Text>
+      {none ? null : (
+        <View className="border-border bg-card overflow-hidden rounded-[14px] border">
+          <EventTabs tab={tab} counts={counts} onChange={changeTab} compact loading={loading} />
+          {searchOpen ? <View className="p-3">{searchBox}</View> : null}
+        </View>
+      )}
+      {loading ? (
+        <EventListSkeleton phone />
       ) : paged.rows.length ? (
         <View testID="events" className="gap-3">
           {phoneGroups.map((g) => (
@@ -274,7 +306,7 @@ export default function EventsScreen() {
           ))}
         </View>
       ) : (
-        empty
+        <View className="border-border bg-card overflow-hidden rounded-[14px] border">{empty}</View>
       )}
       {upcomingFoot ? (
         <View className="border-border bg-card overflow-hidden rounded-[14px] border">
@@ -318,7 +350,7 @@ export default function EventsScreen() {
           />
         </View>
       </View>
-    ) : laptop ? (
+    ) : laptop && hasRows ? (
       <View className="flex-row items-start gap-6">
         <View className="min-w-0" style={{ flex: 3 }}>
           {listCard}
@@ -327,7 +359,9 @@ export default function EventsScreen() {
           className="border-border bg-card min-w-0 overflow-hidden rounded-[14px] border"
           style={{ flex: 2 }}
         >
-          {picked ? (
+          {loading ? (
+            <EventDetailSkeleton />
+          ) : picked ? (
             <EventDetail
               e={picked}
               today={today}
@@ -353,16 +387,18 @@ export default function EventsScreen() {
       <RowMenu title={viewing.title} items={eventMenu(viewing, openEdit, setDeleteTarget)} />
     ) : null
   ) : phone ? (
-    <Button
-      variant="ghost"
-      icon={searchOpen ? XIcon : Search}
-      accessibilityLabel={searchOpen ? 'Close search' : 'Search events'}
-      onPress={() => {
-        if (searchOpen) setSearch('');
-        setSearchOpen(!searchOpen);
-      }}
-      testID="events-search-toggle"
-    />
+    none ? null : (
+      <Button
+        variant="ghost"
+        icon={searchOpen ? XIcon : Search}
+        accessibilityLabel={searchOpen ? 'Close search' : 'Search events'}
+        onPress={() => {
+          if (searchOpen) setSearch('');
+          setSearchOpen(!searchOpen);
+        }}
+        testID="events-search-toggle"
+      />
+    )
   ) : (
     <Button label="New event" icon={Plus} onPress={openNew} testID="new-event" />
   );
@@ -399,7 +435,9 @@ export default function EventsScreen() {
           message={`Delete "${deleteTarget?.title ?? 'this event'}"? Its photo and notice are removed too. This can't be undone.`}
         />
       </PageLayout>
-      {phone && !viewing ? <Fab label="New event" onPress={openNew} testID="new-event" /> : null}
+      {phone && !viewing && !none ? (
+        <Fab label="New event" onPress={openNew} testID="new-event" />
+      ) : null}
     </View>
   );
 }
