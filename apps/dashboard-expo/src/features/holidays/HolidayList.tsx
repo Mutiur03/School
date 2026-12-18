@@ -9,6 +9,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
+import { useControlTouch } from '@/components/ui/control';
 import { Moon, Pencil, Trash2 } from '@/components/ui/icons';
 import { RowMenu } from '@/components/ui/RowMenu';
 import { SearchInput } from '@/components/ui/SearchInput';
@@ -30,6 +31,8 @@ const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT
 const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 /** Date tile: red month, big day, weekday (grey when past). */
+const COL = { flex: 1 } as const;
+
 export function DateTile({
   ymd,
   muted,
@@ -236,6 +239,7 @@ export function AllHolidays({
 }) {
   const [q, setQ] = useState('');
   const [moon, setMoon] = useState(false);
+  const touch = useControlTouch();
   const rows = useMemo(
     () =>
       filterHolidays(holidays, q, moon ? ['optional'] : []).sort(
@@ -263,7 +267,7 @@ export function AllHolidays({
         >
           All holidays in {year}
         </Text>
-        <View className={cn(compact ? 'min-w-0 flex-1' : 'w-72')}>
+        <View className={cn(compact ? 'min-w-0' : 'w-72')} style={compact ? COL : undefined}>
           <SearchInput
             value={q}
             onChangeText={setQ}
@@ -274,8 +278,8 @@ export function AllHolidays({
         </View>
         <Button
           variant={moon ? 'default' : 'outline'}
-          size="sm"
           icon={Moon}
+          className={touch ? 'h-12' : undefined}
           label={compact ? 'Moon dates' : 'Moon dates only'}
           onPress={() => setMoon(!moon)}
           testID="holiday-moon-only"
