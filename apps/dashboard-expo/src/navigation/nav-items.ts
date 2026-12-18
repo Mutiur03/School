@@ -22,10 +22,10 @@ import {
   Landmark,
   MessageSquare,
   PartyPopper,
-  Activity,
   QrCode,
   ScrollText,
   Settings,
+  CreditCard,
   TreePalm,
   UserPlus,
   Wallet,
@@ -311,12 +311,12 @@ export const ADMIN_NAV: readonly NavEntry[] = [
     '/admin/citizencharter',
     '/citizen-charter',
   ),
-  link('billing', 'Billing', Settings, '/admin/settings/billing', '/billing', 'System'),
+  link('billing', 'Billing', CreditCard, '/admin/settings/billing', '/billing', 'System'),
   link('school-codes', 'School Codes', QrCode, '/admin/settings/school-codes', '/school-codes'),
   // Active sessions lives in the account menu (UserMenu), not in the role menus.
-  // Expo-only diagnostics page (not in the web dashboard).
+  // Expo-only school settings hub (not in the web dashboard); app diagnostics sit under About.
   {
-    ...link('system-status', 'System status', Activity, '', '/settings'),
+    ...link('settings', 'Settings', Settings, '', '/settings'),
     webPath: null,
     expoOnly: true,
   },

@@ -114,7 +114,7 @@ function DraftSummary({ draft, size = 'sm' }: { draft: number[]; size?: 'sm' | '
   );
 }
 
-function SavedLine() {
+export function SavedLine() {
   return (
     <View
       accessibilityRole="alert"
@@ -129,8 +129,12 @@ function SavedLine() {
   );
 }
 
-/** Phone and tablet: the summary card with a Change sheet. */
-export function WeeklyOffDaysCard() {
+/**
+ * The Change sheet (dialog on wider screens): `open()` starts a draft from the saved days,
+ * `dialog` is rendered by the caller, `saved` turns true after a save. Used by the card below
+ * and by the Settings page.
+ */
+export function useWeeklyOffChange() {
   const { days, query } = useWeeklyOffDays();
   const [draft, setDraft] = useState<number[] | null>(null);
   const [saved, setSaved] = useState(false);
@@ -141,6 +145,69 @@ export function WeeklyOffDaysCard() {
 
   const allOff = (draft?.length ?? 0) === 7;
   const close = () => (save.isPending ? undefined : setDraft(null));
+
+  const dialog = (
+    <Dialog
+      open={draft !== null}
+      onClose={close}
+      size="md"
+      title="Weekly off days"
+      description="Pick the days the school is closed every week."
+      testID="weekly-off-form"
+      footer={
+        <>
+          <Button variant="outline" label="Cancel" onPress={close} disabled={save.isPending} />
+          <Button
+            label={save.isPending ? 'Saving…' : 'Save'}
+            onPress={() => draft && save.mutate(draft)}
+            disabled={save.isPending || allOff}
+            testID="weekly-off-save"
+          />
+        </>
+      }
+    >
+      {draft ? (
+        <>
+          {/* The mockup's 4-column grid: Sat Sun Mon Tue, then Wed Thu Fri. */}
+          <View className="-m-1 flex-row flex-wrap">
+            {WEEK_ORDER.map((d) => (
+              <View key={d} className="w-1/4 p-1">
+                <DayToggle
+                  day={d}
+                  on={draft.includes(d)}
+                  label={WEEKDAY_SHORT[d]!}
+                  onPress={() => setDraft(toggleDay(draft, d))}
+                />
+              </View>
+            ))}
+          </View>
+          <DraftSummary draft={draft} />
+          <View className="bg-muted rounded-[10px] px-3 py-2.5">
+            <Text size="xs" color="mutedForeground">
+              {NOTE}
+            </Text>
+          </View>
+        </>
+      ) : null}
+    </Dialog>
+  );
+
+  return {
+    days,
+    query,
+    saved,
+    ready: !query.isPending,
+    open: () => {
+      setSaved(false);
+      setDraft([...days]);
+    },
+    dialog,
+  };
+}
+
+/** Phone and tablet: the summary card with a Change sheet. */
+export function WeeklyOffDaysCard() {
+  const { days, query, saved, open, dialog } = useWeeklyOffChange();
 
   return (
     <>
@@ -170,60 +237,14 @@ export function WeeklyOffDaysCard() {
             variant="outline"
             size="sm"
             label="Change"
-            onPress={() => {
-              setSaved(false);
-              setDraft([...days]);
-            }}
+            onPress={open}
             disabled={query.isPending}
             testID="weekly-off-change"
           />
         </View>
         {saved ? <SavedLine /> : null}
       </View>
-
-      <Dialog
-        open={draft !== null}
-        onClose={close}
-        size="md"
-        title="Weekly off days"
-        description="Pick the days the school is closed every week."
-        testID="weekly-off-form"
-        footer={
-          <>
-            <Button variant="outline" label="Cancel" onPress={close} disabled={save.isPending} />
-            <Button
-              label={save.isPending ? 'Saving…' : 'Save'}
-              onPress={() => draft && save.mutate(draft)}
-              disabled={save.isPending || allOff}
-              testID="weekly-off-save"
-            />
-          </>
-        }
-      >
-        {draft ? (
-          <>
-            {/* The mockup's 4-column grid: Sat Sun Mon Tue, then Wed Thu Fri. */}
-            <View className="-m-1 flex-row flex-wrap">
-              {WEEK_ORDER.map((d) => (
-                <View key={d} className="w-1/4 p-1">
-                  <DayToggle
-                    day={d}
-                    on={draft.includes(d)}
-                    label={WEEKDAY_SHORT[d]!}
-                    onPress={() => setDraft(toggleDay(draft, d))}
-                  />
-                </View>
-              ))}
-            </View>
-            <DraftSummary draft={draft} />
-            <View className="bg-muted rounded-[10px] px-3 py-2.5">
-              <Text size="xs" color="mutedForeground">
-                {NOTE}
-              </Text>
-            </View>
-          </>
-        ) : null}
-      </Dialog>
+      {dialog}
     </>
   );
 }

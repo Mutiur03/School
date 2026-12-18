@@ -3,7 +3,7 @@
  * Public (no auth). The school is resolved from the request host by the tenant middleware, so
  * the caller never passes a school id. `{ success, data }`; the payload is the `select` in
  * SchoolService.getSchoolInfo. Only the fields the dashboard needs are typed; the response
- * contains more (address, seo, descriptions, ...).
+ * contains more (seo, descriptions, ...).
  *
  * `logo` / `headerLogo` are R2 keys (or absolute URLs) resolved against the public CDN, exactly
  * like getFileUrl() in dashboard/src/lib/backend.ts and client-next/lib/cdn.ts.
@@ -28,6 +28,18 @@ export interface PublicSchoolInfo {
   weeklyOffDays?: number[];
   /** The school's classes and sections (same rows as GET /api/school-classes). */
   classes?: { class: number; sections?: string[] }[];
+  /** Profile, set by the platform team; shown read-only on Settings. */
+  eiin?: string | null;
+  schoolCode?: string | null;
+  centerCode?: string | null;
+  board?: string | null;
+  medium?: string | null;
+  ownership?: string | null;
+  gender?: string | null;
+  establishedIn?: number | null;
+  phone?: string | null;
+  email?: string | null;
+  address?: string | null;
 }
 
 export const SCHOOL_PATHS = {
