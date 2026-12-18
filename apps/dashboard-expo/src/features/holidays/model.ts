@@ -151,3 +151,136 @@ export function schoolDaysInMonth(
   }
   return count;
 }
+
+// ---- Redesign (holidays and events mockup) ----
+
+const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const ymdOf = (t: number) => new Date(t).toISOString().slice(0, 10);
+const weekday = (ymd: string) => new Date(dayValue(ymd)).getUTCDay();
+
+/** "Tue 17 Mar" (no year). */
+export function shortDay(ymd: string): string {
+  if (!isoDay.test(ymd)) return ymd || '—';
+  return `${WD[weekday(ymd)]} ${Number(ymd.slice(8, 10))} ${MONTHS[Number(ymd.slice(5, 7)) - 1]}`;
+}
+
+/** "Tue 17 Mar – Wed 25 Mar", or one day. */
+export const shortRange = (h: Pick<Holiday, 'start_date' | 'end_date'>) =>
+  dayCount(h) > 1 ? `${shortDay(h.start_date)} – ${shortDay(h.end_date)}` : shortDay(h.start_date);
+
+/** Days of a date range that are not weekly off days (0 = Sunday … 6 = Saturday). */
+export function schoolDaysOff(
+  h: Pick<Holiday, 'start_date' | 'end_date'>,
+  offDays: readonly number[],
+): number {
+  const a = dayValue(h.start_date);
+  const b = dayValue(h.end_date || h.start_date);
+  if (Number.isNaN(a) || Number.isNaN(b) || b < a) return 0;
+  let n = 0;
+  for (let t = a; t <= b; t += DAY_MS) if (!offDays.includes(new Date(t).getUTCDay())) n++;
+  return n;
+}
+
+/** "9 days · 6 school days off", "1 school day off", "Weekly off day already". */
+export function offLine(
+  h: Pick<Holiday, 'start_date' | 'end_date'>,
+  offDays: readonly number[],
+): string {
+  const n = dayCount(h);
+  const s = schoolDaysOff(h, offDays);
+  if (n === 1) return s === 0 ? 'Weekly off day already' : '1 school day off';
+  return `${n} days · ${s} school ${s === 1 ? 'day' : 'days'} off`;
+}
+
+/** Distinct school days (not weekly off days) inside the year's holidays. */
+export function yearSchoolDaysOff(
+  list: readonly Holiday[],
+  year: number,
+  offDays: readonly number[],
+): number {
+  const days = new Set<string>();
+  const lo = dayValue(`${year}-01-01`);
+  const hi = dayValue(`${year}-12-31`);
+  for (const h of list) {
+    const a = dayValue(h.start_date);
+    const b = dayValue(h.end_date || h.start_date);
+    if (Number.isNaN(a) || Number.isNaN(b)) continue;
+    for (let t = Math.max(a, lo); t <= Math.min(b, hi); t += DAY_MS) {
+      if (!offDays.includes(new Date(t).getUTCDay())) days.add(ymdOf(t));
+    }
+  }
+  return days.size;
+}
+
+/** How many weekly off days the year has (104 Fridays and Saturdays in 2026). */
+export function offDaysInYear(year: number, offDays: readonly number[]): number {
+  let n = 0;
+  for (let t = dayValue(`${year}-01-01`); t <= dayValue(`${year}-12-31`); t += DAY_MS) {
+    if (offDays.includes(new Date(t).getUTCDay())) n++;
+  }
+  return n;
+}
+
+/** "Fridays and Saturdays". */
+export function offDaysPlural(offDays: readonly number[]): string {
+  const names = [...offDays].sort().map((d) => `${DAY_NAMES[d]}s`);
+  return names.length <= 1
+    ? (names[0] ?? '')
+    : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+}
+
+/** "Fri/Sat". */
+export const offDaysShort = (offDays: readonly number[]) =>
+  [...offDays]
+    .sort()
+    .map((d) => WD[d])
+    .join('/');
+
+/** Whole days from today to `ymd` (negative when past). */
+export const daysUntil = (ymd: string, today: string) =>
+  Math.round((dayValue(ymd) - dayValue(today)) / DAY_MS);
+
+/** "Friday" for a date. */
+export const dayName = (ymd: string) => (isoDay.test(ymd) ? DAY_NAMES[weekday(ymd)]! : '');
+
+export const isOffDay = (ymd: string, offDays: readonly number[]) =>
+  isoDay.test(ymd) && offDays.includes(weekday(ymd));
+
+/** Holidays grouped by the month they start in, in list order. */
+export function byMonth<T extends { start_date?: string; date?: string }>(
+  list: readonly T[],
+): { key: string; month: number; year: number; items: T[] }[] {
+  const out: { key: string; month: number; year: number; items: T[] }[] = [];
+  for (const h of list) {
+    const d = h.start_date ?? h.date ?? '';
+    const key = d.slice(0, 7);
+    let g = out.at(-1);
+    if (!g || g.key !== key) {
+      g = { key, year: Number(key.slice(0, 4)), month: Number(key.slice(5, 7)) - 1, items: [] };
+      out.push(g);
+    }
+    g.items.push(h);
+  }
+  return out;
+}
+
+/** The same holiday a year on: same day and month (29 Feb becomes 28 Feb). */
+export function nextYearDates(h: Pick<Holiday, 'start_date' | 'end_date'>) {
+  const shift = (ymd: string) => {
+    const y = Number(ymd.slice(0, 4)) + 1;
+    let md = ymd.slice(5);
+    if (md === '02-29') md = '02-28';
+    return `${y}-${md}`;
+  };
+  return { start_date: shift(h.start_date), end_date: shift(h.end_date || h.start_date) };
+}
+
+/** The holiday that is on today, or else the next one. */
+export function nowOrNext(list: readonly Holiday[], today: string) {
+  const sorted = [...list].sort((a, b) => a.start_date.localeCompare(b.start_date));
+  const now = sorted.find((h) => h.start_date <= today && (h.end_date || h.start_date) >= today);
+  if (now) return { holiday: now, now: true };
+  const next = sorted.find((h) => h.start_date > today);
+  return next ? { holiday: next, now: false } : null;
+}

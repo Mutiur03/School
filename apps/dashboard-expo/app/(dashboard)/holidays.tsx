@@ -1,86 +1,75 @@
 /**
- * Holidays, replicating dashboard/src/pages/Admin/Holidays.tsx: title + Year selector, "N
- * holidays · N days off in YYYY", Add holiday, a 4-up stats strip, the holiday table (Holiday /
- * Dates / Days / Type / actions) and the add/edit dialog (title, dates, description, Optional).
- * Under the stats, laid out as in the weekly off day mockup:
- * - phone and tablet: the weekly off days card (Change sheet), then the month calendar, then the
- *   holiday list;
- * - laptop: a large calendar under the inline weekly off day editor on the left, and the month's
- *   holidays and school days on the right; the full holiday table follows.
- * The calendar's month drives "This month" and School days.
+ * Holidays (holidays and events mockup, Dec 18): title + Year, "12 holidays · 33 school days off
+ * in 2026", Copy to next year (when it has none yet) and Add holiday; stats (Holidays, School days
+ * off plus the weekly off days, Upcoming with what is on now or next, Moon dates).
+ * - laptop: the inline weekly off day editor and a large calendar on the left; the month's
+ *   holidays and school days on the right; then "All holidays in 2026" grouped by month.
+ * - tablet: weekly off days card, calendar, then the holiday list.
+ * - phone: the same with compact rows and a floating Add holiday button.
+ * A year with no holidays shows an empty card offering to copy last year's.
+ * Moon dates are holidays whose date depends on the moon sighting (is_optional).
  * Live data: GET/POST/PATCH/DELETE /api/holidays, GET/PATCH /api/school (weekly off days).
  */
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { PageLayout } from '@/components/layout/PageLayout';
-import { RowMenu } from '@/components/ui/RowMenu';
 import { Button } from '@/components/ui/Button';
-import { Checkbox } from '@/components/ui/Checkbox';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { DataTable, type Column } from '@/components/ui/DataTable';
-import { sortRows, type TableSort } from '@/components/ui/table-sort';
-import { DateInput } from '@/components/ui/DateInput';
-import { Dialog } from '@/components/ui/Dialog';
-import { Field, FieldRow } from '@/components/ui/Field';
-import { Pencil, Plus, Trash2 } from '@/components/ui/icons';
-import { Input } from '@/components/ui/Input';
+import { Fab } from '@/components/ui/Fab';
+import { Copy, Plus } from '@/components/ui/icons';
+import { RowMenu } from '@/components/ui/RowMenu';
 import { Select } from '@/components/ui/Select';
 import { Stat, StatStrip } from '@/components/ui/StatStrip';
 import { ErrorState } from '@/components/ui/states';
-import { Text } from '@/components/ui/Text';
+import { useToast } from '@/components/ui/Toast';
 import { plural } from '@/features/admin/errors';
 import { useAdminMutation } from '@/features/admin/useAdminMutation';
+import { CopyHolidays, EmptyYear } from '@/features/holidays/CopyHolidays';
 import { HolidayCalendar } from '@/features/holidays/HolidayCalendar';
+import { HolidayForm } from '@/features/holidays/HolidayForm';
+import { AllHolidays } from '@/features/holidays/HolidayList';
 import { MonthHolidays, SchoolDays } from '@/features/holidays/MonthPanel';
 import { WeeklyOffDaysCard, WeeklyOffDaysEditor } from '@/features/holidays/WeeklyOffDays';
-import { useWeeklyOffDays } from '@/features/school/weekly-off';
 import {
-  dayCount,
-  formatRange,
-  holidayStats,
   inYear,
+  nextYearDates,
+  nowOrNext,
+  offDaysInYear,
+  offDaysPlural,
+  shortDay,
   todayYmd,
-  validateHoliday,
   yearOptions,
+  yearSchoolDaysOff,
 } from '@/features/holidays/model';
-import { useMinWidth } from '@/hooks/useBreakpoint';
+import { useWeeklyOffDays } from '@/features/school/weekly-off';
+import { useBreakpoint, useMinWidth } from '@/hooks/useBreakpoint';
 import type { Holiday, HolidayInput } from '@/lib/api';
 import { useApi } from '@/session/ApiProvider';
 import { privateQueryKey } from '@/tenant/query-keys';
 import { useTenant } from '@/tenant/TenantProvider';
 
-const EMPTY: HolidayInput = {
-  title: '',
-  start_date: '',
-  end_date: '',
-  description: '',
-  is_optional: false,
-};
-
-function TypeCell({ h }: { h: Holiday }) {
-  return h.is_optional ? (
-    <View className="flex-row items-center gap-1.5">
-      <View className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-      <Text size="sm">Optional</Text>
-    </View>
-  ) : (
-    <Text size="sm">Mandatory</Text>
-  );
-}
+const startsIn = (list: readonly Holiday[], year: number) =>
+  list
+    .filter((h) => h.start_date.startsWith(`${year}-`))
+    .sort((a, b) => a.start_date.localeCompare(b.start_date));
 
 export default function HolidaysScreen() {
   const { holidays } = useApi();
   const { resolution } = useTenant();
+  const qc = useQueryClient();
+  const toast = useToast();
   const { days: offDays } = useWeeklyOffDays();
   const today = todayYmd();
   const laptop = useMinWidth('lg');
+  const phone = useBreakpoint() === 'mobile';
   const [year, setYear] = useState(new Date().getFullYear());
   const [month, setMonth] = useState(new Date().getMonth());
-  const [form, setForm] = useState<HolidayInput | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Holiday | null>(null);
-  const [errors, setErrors] = useState<Partial<Record<keyof HolidayInput, string>>>({});
   const [deleteTarget, setDeleteTarget] = useState<Holiday | null>(null);
+  const [copyFrom, setCopyFrom] = useState<number | null>(null);
+  const [copying, setCopying] = useState(false);
 
   const q = useQuery({
     queryKey: privateQueryKey(resolution.tenantKey, 'holidays'),
@@ -88,124 +77,79 @@ export default function HolidaysScreen() {
     staleTime: 60_000,
   });
   const all = useMemo(() => q.data ?? [], [q.data]);
-  // Same default as the web page: by date, oldest first.
-  const [sort, setSort] = useState<TableSort | null>({ key: 'start', order: 'asc' });
-  const rows = useMemo(
-    () =>
-      sortRows(inYear(all, year), sort, {
-        title: (h) => h.title,
-        start: (h) => h.start_date,
-        days: (h) => dayCount(h),
-      }),
-    [all, year, sort],
+  const list = useMemo(() => inYear(all, year), [all, year]);
+  const offInYear = offDaysInYear(year, offDays);
+  const schoolOff = yearSchoolDaysOff(list, year, offDays);
+  const upcoming = list.filter((h) => (h.end_date || h.start_date) >= today).length;
+  const moon = list.filter((h) => h.is_optional).length;
+  const next = nowOrNext(list, today);
+  const canCopyNext = startsIn(all, year).length > 0 && startsIn(all, year + 1).length === 0;
+  const canCopyPrev = startsIn(all, year - 1).length > 0;
+  const copyList = useMemo(
+    () => (copyFrom === null ? [] : startsIn(all, copyFrom)),
+    [all, copyFrom],
   );
-  const stats = holidayStats(inYear(all, year), year, today);
 
   const close = () => {
-    setForm(null);
+    setFormOpen(false);
     setEditing(null);
-    setErrors({});
   };
   const save = useAdminMutation({
     mutationFn: (v: { id: number | null; input: HolidayInput }) =>
       v.id ? holidays.update(v.id, v.input) : holidays.create(v.input),
     invalidate: [['holidays']],
-    success: () => (editing ? 'Holiday updated successfully' : 'Holiday added successfully'),
+    success: () => (editing ? 'Holiday updated' : 'Holiday added'),
     failure: editing ? 'Error updating holiday' : 'Error adding holiday',
     onSuccess: close,
   });
   const remove = useAdminMutation({
     mutationFn: (id: number) => holidays.remove(id),
     invalidate: [['holidays']],
-    success: 'Holiday deleted successfully',
+    success: 'Holiday deleted',
     failure: 'Error deleting holiday',
     onSuccess: () => setDeleteTarget(null),
   });
 
   const openAdd = () => {
     setEditing(null);
-    setErrors({});
-    setForm({ ...EMPTY });
+    setFormOpen(true);
   };
   const openEdit = (h: Holiday) => {
     setEditing(h);
-    setErrors({});
-    setForm({
-      title: h.title,
-      start_date: h.start_date,
-      end_date: h.end_date,
-      description: h.description,
-      is_optional: h.is_optional,
-    });
+    setFormOpen(true);
   };
-  const submit = () => {
-    if (!form) return;
-    const input = { ...form, end_date: form.end_date || form.start_date };
-    const e = validateHoliday(input);
-    setErrors(e);
-    if (Object.keys(e).length === 0) save.mutate({ id: editing?.id ?? null, input });
+  const askDelete = (h: Holiday) => {
+    close();
+    setDeleteTarget(h);
   };
 
-  const actions = (h: Holiday) => (
-    <RowMenu
-      title={h.title}
-      items={[
-        { icon: Pencil, label: 'Edit', onPress: () => openEdit(h) },
-        { icon: Trash2, label: 'Delete', destructive: true, onPress: () => setDeleteTarget(h) },
-      ]}
-    />
-  );
-
-  const columns: Column<Holiday>[] = [
-    {
-      key: 'title',
-      label: 'Holiday',
-      sortKey: 'title',
-      className: 'min-w-0 flex-1',
-      render: (h) => (
-        <Pressable onPress={() => openEdit(h)} accessibilityRole="button">
-          <Text
-            size="sm"
-            weight="medium"
-            numberOfLines={1}
-            color={h.end_date < today ? 'mutedForeground' : 'foreground'}
-            className="hover:underline"
-          >
-            {h.title}
-          </Text>
-          {h.description ? (
-            <Text size="xs" color="mutedForeground" numberOfLines={1}>
-              {h.description}
-            </Text>
-          ) : null}
-        </Pressable>
-      ),
-    },
-    {
-      key: 'dates',
-      label: 'Dates',
-      sortKey: 'start',
-      className: 'w-60',
-      render: (h) => (
-        <Text size="sm" color="mutedForeground" tabular numberOfLines={1}>
-          {formatRange(h)}
-        </Text>
-      ),
-    },
-    {
-      key: 'days',
-      label: 'Days',
-      sortKey: 'days',
-      className: 'w-20',
-      render: (h) => (
-        <Text size="sm" tabular>
-          {dayCount(h)}
-        </Text>
-      ),
-    },
-    { key: 'type', label: 'Type', className: 'w-32', render: (h) => <TypeCell h={h} /> },
-    { key: 'actions', label: ' ', className: 'w-16', align: 'right', render: actions },
-  ];
+  // One POST per ticked holiday; no new endpoint.
+  const copy = async (picked: Holiday[]) => {
+    const from = copyFrom ?? year;
+    setCopying(true);
+    let done = 0;
+    try {
+      for (const h of picked) {
+        await holidays.create({
+          title: h.title,
+          ...nextYearDates(h),
+          description: h.description ?? '',
+          is_optional: h.is_optional,
+        });
+        done++;
+      }
+      toast.success(`${plural(done, 'holiday')} copied to ${from + 1}`);
+      setYear(from + 1);
+      setCopyFrom(null);
+    } catch (e) {
+      toast.error(
+        `Copied ${done} of ${picked.length}. ${e instanceof Error ? e.message : 'Try again.'}`,
+      );
+    } finally {
+      setCopying(false);
+      void qc.invalidateQueries({ queryKey: privateQueryKey(resolution.tenantKey, 'holidays') });
+    }
+  };
 
   const calendar = (
     <HolidayCalendar
@@ -222,182 +166,168 @@ export default function HolidaysScreen() {
       onEdit={openEdit}
     />
   );
+  const empty = !q.isPending && !q.isError && list.length === 0;
+
+  const headerActions = phone ? (
+    canCopyNext ? (
+      <RowMenu
+        title="Holidays"
+        items={[{ icon: Copy, label: `Copy to ${year + 1}`, onPress: () => setCopyFrom(year) }]}
+      />
+    ) : undefined
+  ) : (
+    <View className="flex-row flex-wrap gap-2">
+      {canCopyNext ? (
+        <Button
+          variant="outline"
+          label={`Copy to ${year + 1}`}
+          icon={Copy}
+          onPress={() => setCopyFrom(year)}
+          testID="copy-next-year"
+        />
+      ) : null}
+      <Button label="Add holiday" icon={Plus} onPress={openAdd} testID="add-holiday" />
+    </View>
+  );
 
   return (
-    <PageLayout
-      title="Holidays"
-      titleAccessory={
-        <Select
-          label="Year"
-          value={year}
-          onChange={setYear}
-          options={yearOptions(all, new Date().getFullYear()).map((y) => ({
-            value: y,
-            label: String(y),
-          }))}
-        />
-      }
-      description={
-        q.isPending
-          ? 'Loading…'
-          : `${plural(rows.length, 'holiday')} · ${plural(stats.daysOff, 'day')} off in ${year}`
-      }
-      actions={<Button label="Add holiday" icon={Plus} onPress={openAdd} testID="add-holiday" />}
-      onRefresh={() => void q.refetch()}
-      refreshing={q.isRefetching}
-    >
-      {q.isError && !q.data ? (
-        <ErrorState
-          title="Couldn't load holidays"
-          message={q.error.message}
-          onRetry={() => void q.refetch()}
-        />
-      ) : (
-        <>
-          <StatStrip>
-            <Stat label="Holidays" value={stats.holidays} />
-            <Stat label="Days off" value={stats.daysOff} />
-            <Stat label="Upcoming" value={stats.upcoming} dot="bg-emerald-500" />
-            <Stat label="Optional" value={stats.optional} dot="bg-amber-500" />
-          </StatStrip>
-          {laptop ? (
-            <View className="flex-row items-start gap-6">
-              <View className="min-w-0 gap-5" style={{ flex: 2 }}>
-                <WeeklyOffDaysEditor />
-                {calendar}
-              </View>
-              <View className="min-w-0 flex-1 gap-4">
-                <MonthHolidays
-                  holidays={all}
-                  year={year}
-                  month={month}
-                  current={today.startsWith(`${year}-${String(month + 1).padStart(2, '0')}`)}
-                  onEdit={openEdit}
-                />
-                <SchoolDays holidays={all} year={year} month={month} offDays={offDays} />
-              </View>
-            </View>
-          ) : (
-            <>
-              <WeeklyOffDaysCard />
-              {calendar}
-            </>
-          )}
-          {laptop ? (
-            <Text size="base" weight="semibold" accessibilityRole="header">
-              All holidays in {year}
-            </Text>
-          ) : null}
-          <DataTable
-            testID="holidays"
-            sort={sort}
-            onSort={setSort}
-            rows={rows}
-            columns={columns}
-            rowKey={(h) => h.id}
-            loading={q.isPending}
-            empty={`No holidays in ${year} yet.`}
-            onRowPress={openEdit}
-            renderMobile={(h) => (
-              <View className="flex-row items-center gap-3">
-                <View className="min-w-0 flex-1">
-                  <Text size="sm" weight="medium" numberOfLines={1}>
-                    {h.title}
-                  </Text>
-                  <Text size="xs" color="mutedForeground" tabular>
-                    {formatRange(h)} · {plural(dayCount(h), 'day')}
-                  </Text>
-                </View>
-                <TypeCell h={h} />
-              </View>
-            )}
+    <View className="flex-1">
+      <PageLayout
+        title="Holidays"
+        titleAccessory={
+          <Select
+            label="Year"
+            testID="holiday-year"
+            value={year}
+            onChange={setYear}
+            options={yearOptions(all, new Date().getFullYear()).map((y) => ({
+              value: y,
+              label: String(y),
+            }))}
           />
-        </>
-      )}
-
-      <Dialog
-        open={form !== null}
-        onClose={() => (save.isPending ? undefined : close())}
-        title={editing ? 'Edit holiday' : 'Add holiday'}
-        testID="holiday-form"
-        footer={
-          <>
-            {editing ? (
-              <Button
-                variant="ghost"
-                label="Delete"
-                icon={Trash2}
-                className="mr-auto"
-                onPress={() => {
-                  setDeleteTarget(editing);
-                  close();
-                }}
-              />
-            ) : null}
-            <Button variant="outline" label="Cancel" onPress={close} disabled={save.isPending} />
-            <Button
-              label={save.isPending ? 'Saving…' : editing ? 'Save changes' : 'Add holiday'}
-              onPress={submit}
-              disabled={save.isPending}
-              testID="holiday-submit"
-            />
-          </>
         }
+        description={
+          q.isPending
+            ? 'Loading…'
+            : empty
+              ? `No holidays in ${year} yet`
+              : `${plural(list.length, 'holiday')} · ${plural(schoolOff, 'school day')} off in ${year}`
+        }
+        actions={headerActions}
+        onRefresh={() => void q.refetch()}
+        refreshing={q.isRefetching}
       >
-        {form ? (
+        {q.isError && !q.data ? (
+          <ErrorState
+            title="Couldn't load holidays"
+            message={q.error.message}
+            onRetry={() => void q.refetch()}
+          />
+        ) : empty ? (
+          <EmptyYear
+            year={year}
+            canCopy={canCopyPrev}
+            onCopy={() => setCopyFrom(year - 1)}
+            onAdd={openAdd}
+          />
+        ) : (
           <>
-            <Field label="Title" required error={errors.title}>
-              <Input
-                value={form.title}
-                onChangeText={(title) => setForm({ ...form, title })}
-                accessibilityLabel="Title"
-                placeholder="e.g. Eid-ul-Fitr"
+            <StatStrip>
+              <Stat label="Holidays" value={list.length} />
+              <Stat
+                label="School days off"
+                value={schoolOff}
+                sub={offDays.length ? `plus ${offInYear} ${offDaysPlural(offDays)}` : undefined}
               />
-            </Field>
-            <FieldRow>
-              <Field label="Start date" required error={errors.start_date}>
-                <DateInput
-                  label="Start date"
-                  value={form.start_date}
-                  invalid={!!errors.start_date}
-                  onChange={(start_date) => setForm({ ...form, start_date })}
-                />
-              </Field>
-              <Field label="End date" hint="Empty = same day" error={errors.end_date}>
-                <DateInput
-                  label="End date"
-                  value={form.end_date}
-                  invalid={!!errors.end_date}
-                  onChange={(end_date) => setForm({ ...form, end_date })}
-                />
-              </Field>
-            </FieldRow>
-            <Field label="Description">
-              <Input
-                value={form.description}
-                onChangeText={(description) => setForm({ ...form, description })}
-                accessibilityLabel="Description"
+              <Stat
+                label="Upcoming"
+                value={upcoming}
+                dot="bg-emerald-500"
+                sub={
+                  next
+                    ? next.now
+                      ? `${next.holiday.title} is on now`
+                      : `Next: ${next.holiday.title}, ${shortDay(next.holiday.start_date)}`
+                    : undefined
+                }
               />
-            </Field>
-            <Checkbox
-              boxed
-              checked={form.is_optional}
-              onChange={(is_optional) => setForm({ ...form, is_optional })}
-              label="Optional"
-              description="Date depends on the moon sighting."
+              <Stat
+                label="Moon dates"
+                value={moon}
+                dot="bg-amber-500"
+                sub={moon ? 'Check when announced' : undefined}
+              />
+            </StatStrip>
+            {laptop ? (
+              <View className="flex-row items-start gap-6">
+                <View className="min-w-0 gap-4" style={{ flex: 2 }}>
+                  <WeeklyOffDaysEditor />
+                  {calendar}
+                </View>
+                <View className="min-w-0 gap-4" style={{ flex: 1 }}>
+                  <MonthHolidays
+                    holidays={all}
+                    year={year}
+                    month={month}
+                    current={today.startsWith(`${year}-${String(month + 1).padStart(2, '0')}`)}
+                    today={today}
+                    offDays={offDays}
+                    onEdit={openEdit}
+                    onDelete={askDelete}
+                  />
+                  <SchoolDays holidays={all} year={year} month={month} offDays={offDays} />
+                </View>
+              </View>
+            ) : (
+              <>
+                <WeeklyOffDaysCard />
+                {calendar}
+              </>
+            )}
+            <AllHolidays
+              year={year}
+              holidays={list}
+              today={today}
+              offDays={offDays}
+              compact={phone}
+              loading={q.isPending}
+              onEdit={openEdit}
+              onDelete={askDelete}
             />
+            {phone ? <View className="h-16" /> : null}
           </>
-        ) : null}
-      </Dialog>
+        )}
 
-      <ConfirmDialog
-        open={deleteTarget !== null}
-        onClose={() => setDeleteTarget(null)}
-        busy={remove.isPending}
-        onConfirm={() => deleteTarget && remove.mutate(deleteTarget.id)}
-        confirmLabel="Delete holiday"
-        message={`Delete "${deleteTarget?.title ?? 'this holiday'}"? This cannot be undone.`}
-      />
-    </PageLayout>
+        <HolidayForm
+          open={formOpen}
+          editing={editing}
+          year={year}
+          offDays={offDays}
+          busy={save.isPending}
+          onClose={close}
+          onSave={(input) => save.mutate({ id: editing?.id ?? null, input })}
+          onDelete={askDelete}
+        />
+
+        <CopyHolidays
+          open={copyFrom !== null}
+          from={copyFrom ?? year}
+          holidays={copyList}
+          busy={copying}
+          onClose={() => setCopyFrom(null)}
+          onCopy={(picked) => void copy(picked)}
+        />
+
+        <ConfirmDialog
+          open={deleteTarget !== null}
+          onClose={() => setDeleteTarget(null)}
+          busy={remove.isPending}
+          onConfirm={() => deleteTarget && remove.mutate(deleteTarget.id)}
+          confirmLabel="Delete holiday"
+          message={`Delete "${deleteTarget?.title ?? 'this holiday'}"? This cannot be undone.`}
+        />
+      </PageLayout>
+      {phone && !empty ? <Fab label="Add holiday" onPress={openAdd} testID="add-holiday" /> : null}
+    </View>
   );
 }
