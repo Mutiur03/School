@@ -157,6 +157,7 @@ export default function EventsScreen() {
       placeholder="Search title, place or details"
       label="Search events"
       testID="events-search"
+      full
     />
   );
 

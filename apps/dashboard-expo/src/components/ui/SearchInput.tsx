@@ -14,12 +14,15 @@ export function SearchInput({
   placeholder,
   label,
   testID,
+  full,
 }: {
   value: string;
   onChangeText: (v: string) => void;
   placeholder: string;
   label: string;
   testID?: string;
+  /** Fill the row instead of stopping at 420px. */
+  full?: boolean;
 }) {
   return (
     <Input
@@ -31,7 +34,7 @@ export function SearchInput({
       testID={testID}
       returnKeyType="search"
       onSubmitEditing={() => Keyboard.dismiss()}
-      containerClassName="max-w-[420px]"
+      containerClassName={full ? undefined : 'max-w-[420px]'}
       leading={<Icon icon={Search} size={16} color="mutedForeground" />}
       trailing={
         value ? (
