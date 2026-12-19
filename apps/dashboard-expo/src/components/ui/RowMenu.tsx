@@ -26,11 +26,14 @@ export function RowMenu({
   title,
   items,
   testID,
+  buttonClassName,
 }: {
   /** What the menu is for, shown as its heading and in the button's label. */
   title: string;
   items: readonly RowMenuItem[];
   testID?: string;
+  /** Replaces the 32px table-row button (e.g. a 40px bordered page-header button). */
+  buttonClassName?: string;
 }) {
   const [open, setOpen] = useState(false);
   const { colors, shadows } = useTheme();
@@ -45,9 +48,15 @@ export function RowMenu({
         accessibilityLabel={`More actions for ${title}`}
         accessibilityState={{ expanded: open }}
         onPress={() => setOpen(true)}
-        className="hover:bg-accent h-8 w-8 items-center justify-center rounded-md"
+        className={
+          buttonClassName ?? 'hover:bg-accent h-8 w-8 items-center justify-center rounded-md'
+        }
       >
-        <Icon icon={Ellipsis} size={16} rawColor={colors.mutedForeground} />
+        <Icon
+          icon={Ellipsis}
+          size={buttonClassName ? 18 : 16}
+          rawColor={buttonClassName ? '#0f172a' : colors.mutedForeground}
+        />
       </Pressable>
       <AnimatedModal
         visible={open}

@@ -23,17 +23,19 @@ import { BILLING_STATUS_LABELS, formatBillingDate } from '@/features/billing/mod
 import { SUBSCRIPTION_STATUS_FIELDS } from '@school/shared-schemas';
 import type { SubscriptionStatus } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { Card } from './kit';
 import { usePlatformApi } from '@/session/ApiProvider';
 import {
   BILLING_DATE_LABELS,
-  END_DATE_FIELDS,
+  extendTrial,
+  startPaidYear,
+  type BillingForm,
   accessSummary,
   applyStatusDefaults,
   billingConfirm,
   billingPayload,
   toBillingForm,
   updateBillingField,
-  type BillingForm,
 } from './model';
 import { platformSchemas } from './schemas';
 import { FadeSlideIn, usePlatformKey, type useConfirmGate } from './ui';
@@ -116,128 +118,149 @@ export function BillingEditor({
     });
   };
 
+  const prefill = (next: BillingForm) => {
+    setError(null);
+    setForm(next);
+  };
+  const live = q.data?.status ?? form.status;
+  const tone = summary.locksNow
+    ? { bg: 'bg-red-50', fg: '#b91c1c' }
+    : live === 'active'
+      ? { bg: 'bg-green-50', fg: '#166534' }
+      : { bg: 'bg-blue-50', fg: '#1e40af' };
+
   return (
     <View className="gap-6" testID="platform-billing">
-      <View
-        className={cn(
-          'flex-row items-start gap-3 rounded-xl border p-4',
-          summary.locksNow ? 'border-red-200 bg-red-50' : 'border-indigo-200 bg-indigo-50',
-        )}
-      >
-        <Icon icon={CalendarClock} size={20} rawColor={summary.locksNow ? '#b91c1c' : '#312e81'} />
-        <View className="min-w-0 flex-1 gap-1">
-          <Text size="sm" className={summary.locksNow ? 'text-red-900' : 'text-indigo-950'}>
-            <Text
-              size="sm"
-              weight="bold"
-              className={summary.locksNow ? 'text-red-900' : 'text-indigo-950'}
-            >
+      <Card testID="billing-summary">
+        <View className="flex-row flex-wrap items-center gap-4">
+          <View className={cn('h-12 w-12 items-center justify-center rounded-[12px]', tone.bg)}>
+            <Icon icon={CalendarClock} size={22} rawColor={tone.fg} />
+          </View>
+          <View className="min-w-[220px] flex-1">
+            <Text weight="bold" className="text-[17px] leading-6">
               {summary.headline}
             </Text>
-            {summary.detail ? ` ${summary.detail}` : ''}
-          </Text>
-          <Text size="xs" className="text-indigo-950/80">
-            Changing status fills the dates that status needs. Active auto-becomes past due when the
-            period ends, then expired after the 10-day grace. Cancelled and suspended stay manual.
-          </Text>
-        </View>
-      </View>
-
-      <FieldRow>
-        <Field label="Status">
-          <Select
-            label="Status"
-            value={form.status}
-            options={STATUS_OPTIONS}
-            onChange={(s) => setForm(applyStatusDefaults(form, s, platformSchemas))}
-            testID="billing-status"
-          />
-        </Field>
-        <Field label="Plan">
-          <View className="border-control h-10 justify-center rounded-lg border bg-gray-50 px-3">
-            <Text size="sm">Annual</Text>
+            {summary.detail ? (
+              <Text tabular className="text-[14px] leading-5 text-slate-500">
+                {summary.detail}
+              </Text>
+            ) : null}
           </View>
-        </Field>
-        <Field label="Annual price">
-          <Input
-            value={form.annual_price}
-            placeholder="Not set"
-            keyboardType="decimal-pad"
-            accessibilityLabel="Annual price"
-            onChangeText={(v) =>
-              setForm(updateBillingField(form, 'annual_price', v.replace(/[^\d.]/g, '')))
-            }
-          />
-        </Field>
-        <Field label="Currency">
-          <Input
-            value={form.currency}
-            maxLength={3}
-            autoCapitalize="characters"
-            accessibilityLabel="Currency"
-            onChangeText={(v) => setForm(updateBillingField(form, 'currency', v.toUpperCase()))}
-          />
-        </Field>
-        {fields.visible.map((f) => (
-          <FadeSlideIn key={f}>
-            <Field label={BILLING_DATE_LABELS[f]} required={required.has(f)}>
-              <DateInput
-                label={BILLING_DATE_LABELS[f]}
-                value={form[f]}
-                onChange={(v) => setForm(updateBillingField(form, f, v))}
+          {live !== 'active' ? (
+            <View className="flex-row gap-2">
+              <Button
+                variant="outline"
+                testID="billing-extend"
+                label="Extend trial"
+                disabled={busy}
+                onPress={() => prefill(extendTrial(form, platformSchemas))}
+              />
+              <Button
+                testID="billing-paid-year"
+                label="Start paid year"
+                disabled={busy}
+                onPress={() => prefill(startPaidYear(form, platformSchemas))}
+              />
+            </View>
+          ) : null}
+        </View>
+      </Card>
+
+      <Card
+        title="Billing details"
+        sub="Annual plan. The school sees its plan and dates on its Subscription page."
+        footer={
+          <>
+            <Button
+              variant="outline"
+              icon={RefreshCw}
+              label="Reset"
+              disabled={busy}
+              onPress={() => {
+                setError(null);
+                if (q.data) setForm(toBillingForm(q.data));
+                void q.refetch();
+              }}
+            />
+            <Button
+              testID="billing-save"
+              icon={Save}
+              label={busy ? 'Saving…' : 'Save billing'}
+              disabled={busy}
+              onPress={save}
+            />
+          </>
+        }
+      >
+        <View className="gap-5">
+          <FieldRow cols={3}>
+            <Field label="Status">
+              <Select
+                label="Status"
+                value={form.status}
+                options={STATUS_OPTIONS}
+                onChange={(s) => setForm(applyStatusDefaults(form, s, platformSchemas))}
+                testID="billing-status"
               />
             </Field>
-          </FadeSlideIn>
-        ))}
-      </FieldRow>
-      {fields.visible.some((f) => END_DATE_FIELDS.has(f)) ? (
-        <FadeSlideIn>
-          <Text size="xs" color="mutedForeground">
-            End dates include the full selected day. Period end must be on/after period start
-            {form.status === 'expired'
-              ? ', and before today for expired.'
-              : form.status === 'past_due'
-                ? ', and today or earlier for past due.'
-                : '.'}
+            <Field label="Yearly price" hint="Before any discount.">
+              <Input
+                value={form.annual_price}
+                placeholder="Not set"
+                keyboardType="decimal-pad"
+                accessibilityLabel="Yearly price"
+                onChangeText={(v) =>
+                  setForm(updateBillingField(form, 'annual_price', v.replace(/[^\d.]/g, '')))
+                }
+              />
+            </Field>
+            <Field label="Currency">
+              <Input
+                value={form.currency}
+                maxLength={3}
+                autoCapitalize="characters"
+                accessibilityLabel="Currency"
+                onChangeText={(v) => setForm(updateBillingField(form, 'currency', v.toUpperCase()))}
+              />
+            </Field>
+          </FieldRow>
+          {fields.visible.length ? (
+            <FieldRow cols={3}>
+              {fields.visible.map((f) => (
+                <FadeSlideIn key={f}>
+                  <Field label={BILLING_DATE_LABELS[f]} required={required.has(f)}>
+                    <DateInput
+                      label={BILLING_DATE_LABELS[f]}
+                      value={form[f]}
+                      onChange={(v) => setForm(updateBillingField(form, f, v))}
+                    />
+                  </Field>
+                </FadeSlideIn>
+              ))}
+            </FieldRow>
+          ) : null}
+          <Text className="text-[13px] leading-5 text-slate-500">
+            Changing the status fills in the dates it needs. A paid year turns to payment due when
+            it ends, then locks after 10 days. Cancelled and suspended only change by hand.
           </Text>
-        </FadeSlideIn>
-      ) : null}
-      <Field label="Internal notes" hint="Visible only to superadmins.">
-        <Input
-          multiline
-          rows={4}
-          maxLength={2000}
-          value={form.notes}
-          accessibilityLabel="Internal notes"
-          placeholder="Renewal terms, contact history, or manual payment notes…"
-          onChangeText={(v) => setForm(updateBillingField(form, 'notes', v))}
-        />
-      </Field>
-      {error ? (
-        <FadeSlideIn>
-          <ErrorMessage message={error} />
-        </FadeSlideIn>
-      ) : null}
-      <View className="border-border flex-row justify-end gap-2 border-t pt-4">
-        <Button
-          variant="outline"
-          icon={RefreshCw}
-          label="Reset"
-          disabled={busy}
-          onPress={() => {
-            setError(null);
-            if (q.data) setForm(toBillingForm(q.data));
-            void q.refetch();
-          }}
-        />
-        <Button
-          testID="billing-save"
-          icon={Save}
-          label={busy ? 'Saving…' : 'Save billing'}
-          disabled={busy}
-          onPress={save}
-        />
-      </View>
+          <Field label="Internal notes" hint="Only super admins see this.">
+            <Input
+              multiline
+              rows={3}
+              maxLength={2000}
+              value={form.notes}
+              accessibilityLabel="Internal notes"
+              placeholder="Renewal terms, contact history or payment notes"
+              onChangeText={(v) => setForm(updateBillingField(form, 'notes', v))}
+            />
+          </Field>
+          {error ? (
+            <FadeSlideIn>
+              <ErrorMessage message={error} />
+            </FadeSlideIn>
+          ) : null}
+        </View>
+      </Card>
     </View>
   );
 }

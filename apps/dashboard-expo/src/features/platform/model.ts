@@ -1208,3 +1208,31 @@ export function paidEndingSoon(
     return d !== null && d >= 0 && d <= 31;
   }).length;
 }
+
+/** "Extend trial" on the billing summary: trial again, ending 14 days after today or the old end. */
+export function extendTrial(
+  form: BillingForm,
+  schemas: Pick<PlatformSchemas, 'SUBSCRIPTION_STATUS_FIELDS'>,
+  days = 14,
+  now = new Date(),
+): BillingForm {
+  const base = applyStatusDefaults(form, 'trialing', schemas, now);
+  const today = todayInput(now);
+  const from = form.trial_ends_at && form.trial_ends_at > today ? form.trial_ends_at : today;
+  return { ...base, trial_ends_at: shiftDateInput(from, days) };
+}
+
+/** "Start paid year" on the billing summary: active, this year from today to a year on. */
+export function startPaidYear(
+  form: BillingForm,
+  schemas: Pick<PlatformSchemas, 'SUBSCRIPTION_STATUS_FIELDS'>,
+  now = new Date(),
+): BillingForm {
+  const today = todayInput(now);
+  const base = applyStatusDefaults(form, 'active', schemas, now);
+  return {
+    ...base,
+    current_period_started_at: today,
+    current_period_ends_at: shiftYearInput(today, 1),
+  };
+}
