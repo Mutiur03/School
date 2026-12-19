@@ -13,18 +13,33 @@ const shot = async (page: Page, name: string) => {
 };
 const t = (p: Promise<unknown>) => p.catch((e) => console.log('STEPFAIL', String(e).slice(0, 200)));
 const ok = (r: Route, data: unknown = {}) =>
-  r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data, message: 'Code sent' }) });
+  r.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ success: true, data, message: 'Code sent' }),
+  });
 const fail = (r: Route, status: number, message: string) =>
-  r.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ success: false, message }) });
+  r.fulfill({
+    status,
+    contentType: 'application/json',
+    body: JSON.stringify({ success: false, message }),
+  });
 
 async function open(page: Page) {
   await page.goto('/login');
-  await page.getByTestId('login-submit').waitFor({ timeout: 45_000 }).catch(() => {});
+  await page
+    .getByTestId('login-submit')
+    .waitFor({ timeout: 45_000 })
+    .catch(() => {});
   await page.waitForTimeout(1500);
 }
 const id = (page: Page, s: string) => page.getByTestId(s).first();
 
-for (const [p, w, h] of [['laptop', 1440, 900], ['tablet', 834, 1194], ['phone', 390, 844]] as const) {
+for (const [p, w, h] of [
+  ['laptop', 1440, 900],
+  ['tablet', 834, 1194],
+  ['phone', 390, 844],
+] as const) {
   test.describe(p, () => {
     test.use({ viewport: { width: w, height: h } });
     test(`${p} sign in`, async ({ page }) => {
@@ -32,7 +47,9 @@ for (const [p, w, h] of [['laptop', 1440, 900], ['tablet', 834, 1194], ['phone',
       await page.route(/password-reset\/request/, (r) => ok(r));
       let codeTries = 0;
       await page.route(/password-reset\/check-code/, (r) =>
-        codeTries++ === 0 ? fail(r, 400, 'That code has expired. Codes work for 10 minutes.') : ok(r),
+        codeTries++ === 0
+          ? fail(r, 400, 'That code has expired. Codes work for 10 minutes.')
+          : ok(r),
       );
       await page.route(/password-reset\/verify/, (r) => ok(r));
       await open(page);
@@ -50,7 +67,10 @@ for (const [p, w, h] of [['laptop', 1440, 900], ['tablet', 834, 1194], ['phone',
       await t(id(page, 'login-identifier').fill('headoffice'));
       await t(id(page, 'login-password').fill('wrong-password'));
       await t(id(page, 'login-submit').click());
-      await page.getByText("Those details didn't match").waitFor({ timeout: 15_000 }).catch(() => {});
+      await page
+        .getByText("Those details didn't match")
+        .waitFor({ timeout: 15_000 })
+        .catch(() => {});
       await shot(page, `${p}-3-admin-wrong`);
       // student, signing in (never answers)
       await page.route(/student\/sessions/, () => new Promise<void>(() => {}));
