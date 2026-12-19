@@ -6,7 +6,7 @@
  * and in a dialog below that. Selected rows get a floating bar.
  */
 import { useMemo, useState, type ReactNode } from 'react';
-import { PageWidth } from '@/components/layout/PageWidth';
+import { PageWidth, usePagePad } from '@/components/layout/PageWidth';
 import { FlatList, Image, Pressable, useWindowDimensions, View } from 'react-native';
 import { AnimatedModal } from '@/components/ui/AnimatedModal';
 import { Icon } from '@/components/ui/Icon';
@@ -54,7 +54,7 @@ import type { TeachersView } from './view';
 export function WideTeachers({ v }: { v: TeachersView }) {
   const table = useMinWidth('lg');
   const laptop = useMinWidth('xl');
-  const pad = laptop ? 28 : 24;
+  const pad = usePagePad();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const sel = v.selection;
   const showBulk = table && sel.count > 0;

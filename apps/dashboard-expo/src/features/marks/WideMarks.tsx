@@ -7,7 +7,7 @@
  * student in a dialog.
  */
 import { useEffect, useRef, useState } from 'react';
-import { PageWidth } from '@/components/layout/PageWidth';
+import { PageWidth, usePagePad } from '@/components/layout/PageWidth';
 import { Pressable, useWindowDimensions, View, type TextInput } from 'react-native';
 import { AnimatedModal } from '@/components/ui/AnimatedModal';
 import { Icon } from '@/components/ui/Icon';
@@ -40,7 +40,7 @@ import type { MarkRowView } from './view';
 export function WideMarks({ v }: { v: MarksV }) {
   const { width } = useWindowDimensions();
   const panel = width >= 1300;
-  const pad = width >= 1300 ? 24 : width >= 1024 ? 20 : 16;
+  const pad = usePagePad();
   const statusW = width < 1000 ? 120 : 150;
   const examPop = usePopover();
   const classPop = usePopover();

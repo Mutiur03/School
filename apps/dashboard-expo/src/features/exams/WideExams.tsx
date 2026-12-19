@@ -6,7 +6,7 @@
  * result PDFs are dialogs.
  */
 import { ActivityIndicator, Pressable, useWindowDimensions, View } from 'react-native';
-import { PageWidth } from '@/components/layout/PageWidth';
+import { PageWidth, usePagePad } from '@/components/layout/PageWidth';
 import { Icon } from '@/components/ui/Icon';
 import { AlertTriangle, Check, ChevronDown, Copy, Plus, XIcon } from '@/components/ui/icons';
 import { ScrollView } from '@/components/ui/ScrollView';
@@ -17,7 +17,6 @@ import { PopOption, PopoverCard, usePopover } from '@/features/students/list/Pop
 import { cn } from '@/lib/utils';
 import type { ExamRowV, ExamsV } from './ExamsScreen';
 import {
-  AddFab,
   Bar,
   BigButton,
   CenterDialog,
@@ -36,7 +35,7 @@ import {
 export function WideExams({ v }: { v: ExamsV }) {
   const { width } = useWindowDimensions();
   const panel = width >= 1300;
-  const pad = width >= 1300 ? 24 : width >= 1024 ? 20 : 16;
+  const pad = usePagePad();
   const clsPop = usePopover();
   const empty = !v.loading && v.message && !v.message.button;
   const showList = !v.loading && !v.message;

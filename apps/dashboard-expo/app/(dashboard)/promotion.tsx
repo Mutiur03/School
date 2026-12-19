@@ -14,7 +14,7 @@ import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
-import { PageWidth } from '@/components/layout/PageWidth';
+import { PageWidth, usePagePad } from '@/components/layout/PageWidth';
 import { RowMenu } from '@/components/ui/RowMenu';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -531,7 +531,7 @@ export default function PromotionScreen() {
   const moves = planData ? planByClass(planData) : [];
   const chips = resultChips(statsQ.data);
   const tablet = !useMinWidth('xl');
-  const pad = tablet ? 24 : 32;
+  const pad = usePagePad();
   const anyRows = (meta?.filtered ?? 0) > 0;
   const finalReady = classesReady(statsQ.data, cls.length ? cls : undefined);
 
