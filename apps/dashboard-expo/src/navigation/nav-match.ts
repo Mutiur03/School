@@ -12,7 +12,7 @@ export function isActive(pathname: string, href: NavHref, exact = false): boolea
 }
 
 /**
- * Page title for the phone navbar: the label of the menu link that holds `pathname` (a dropdown
+ * Page title for the navbar: the title (else the label) of the menu link that holds `pathname` (a dropdown
  * child wins over its group), or null when the route is not in the menu (e.g. Active sessions).
  * The home route only matches exactly, since every role route sits under it.
  */
@@ -23,8 +23,9 @@ export function titleForPath(
 ): string | null {
   for (const entry of entries) {
     const child = entry.items?.find((item) => isActive(pathname, item.href));
-    if (child) return child.label;
-    if (!entry.items && isActive(pathname, entry.href, entry.href === homeHref)) return entry.label;
+    if (child) return child.title ?? child.label;
+    if (!entry.items && isActive(pathname, entry.href, entry.href === homeHref))
+      return entry.title ?? entry.label;
   }
   return null;
 }

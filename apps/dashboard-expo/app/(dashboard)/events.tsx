@@ -1,568 +1,443 @@
 /**
- * Events, replicating dashboard/src/pages/Admin/Events.tsx: "N events · N upcoming", New event,
- * Total / Upcoming / Past stats, the table (Event / Date / Location / actions) and the New/Edit
- * dialog (Title, Date, Location, Details, Photo, Attachment).
- * Live data: GET/POST/PATCH/DELETE /api/events. Photos and attachments upload to R2 through a
- * presigned URL; picking them needs the file picker (web now, phones with the next native
- * build). Events themselves can be created and edited on phones.
+ * Events (holidays and events mockup, Dec 18): "3 upcoming · 41 past", New event, Upcoming / Past
+ * / All tabs with counts and one search over title, place and details.
+ * - laptop: the list beside the picked event (the first upcoming one by default).
+ * - tablet: the list; tapping an event opens it as its own view with a back button.
+ * - phone: each event a card (under its photo when it has one), a floating New event button and
+ *   the same event view.
+ * Upcoming ends with the last past event and a link to Past; Past is grouped by month; Past and
+ * All are paged 25 at a time.
+ * Live data: GET/POST/PATCH/DELETE /api/events. Photos and notices upload to R2 through a
+ * presigned URL.
  */
-import { uploadLabel, useUploadPercent } from '@/hooks/useUploadPercent';
 import { useQuery } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
-import { Image, Pressable, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { BackHandler, Pressable, View } from 'react-native';
 import { PageLayout } from '@/components/layout/PageLayout';
-import { ActionButton } from '@/components/ui/ActionButton';
-import { RowMenu } from '@/components/ui/RowMenu';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { DataTable, type Column } from '@/components/ui/DataTable';
-import { sortRows, type TableSort } from '@/components/ui/table-sort';
-import { DateInput } from '@/components/ui/DateInput';
-import { Dialog } from '@/components/ui/Dialog';
-import { Field, FieldRow } from '@/components/ui/Field';
-import { FilePicker } from '@/components/ui/FilePicker';
-import { Icon } from '@/components/ui/Icon';
-import {
-  ExternalLink,
-  Eye,
-  FileText,
-  MapPin,
-  PartyPopper,
-  Pencil,
-  Plus,
-  Trash2,
-  XIcon,
-} from '@/components/ui/icons';
-import { Input } from '@/components/ui/Input';
-import { MultiSelect } from '@/components/ui/MultiSelect';
-import { Pagination } from '@/components/ui/Pagination';
+import { Fab } from '@/components/ui/Fab';
+import { ArrowLeft, ChevronLeft, ChevronRight, Plus, Search, XIcon } from '@/components/ui/icons';
+import { RowMenu } from '@/components/ui/RowMenu';
 import { SearchInput } from '@/components/ui/SearchInput';
-import { Select } from '@/components/ui/Select';
-import { Stat, StatStrip } from '@/components/ui/StatStrip';
 import { ErrorState } from '@/components/ui/states';
 import { Text } from '@/components/ui/Text';
-import { useToast } from '@/components/ui/Toast';
-import { plural } from '@/features/admin/errors';
-import { openStoredFile } from '@/features/admin/open-file';
 import { useAdminMutation } from '@/features/admin/useAdminMutation';
+import { EventForm } from '@/features/events/EventForm';
 import {
-  EVENT_DETAILS_MAX,
-  eventsFiltered,
-  filterEvents,
-  pageOf,
-  splitEvents,
-  validateEvent,
-  type EventWhen,
-} from '@/features/events/model';
-import { formatDay, todayYmd } from '@/features/holidays/model';
-import { fileUrl } from '@/features/student/components';
-import type { EventInput, PickedFile, SchoolEvent } from '@/lib/api';
+  Bone,
+  EventDetailSkeleton,
+  EventListSkeleton,
+  NoEvents,
+  NoMatch,
+  NoPast,
+  NoUpcoming,
+  SearchSkeleton,
+} from '@/features/events/EventStates';
+import {
+  EventDetail,
+  EventRow,
+  EventTabs,
+  PhoneEventCard,
+  eventMenu,
+} from '@/features/events/EventList';
+import { pageOf, rangeLabel, splitEvents, tabEvents, type EventTab } from '@/features/events/model';
+import { byMonth, shortDay, todayYmd } from '@/features/holidays/model';
+import { useWeeklyOffDays } from '@/features/school/weekly-off';
+import { MONTHS } from '@/features/student/format';
+import { useBreakpoint, useMinWidth } from '@/hooks/useBreakpoint';
+import type { EventInput, SchoolEvent } from '@/lib/api';
+import { cn } from '@/lib/utils';
 import { useApi } from '@/session/ApiProvider';
 import { privateQueryKey } from '@/tenant/query-keys';
 import { useTenant } from '@/tenant/TenantProvider';
 
-const EMPTY: EventInput = {
-  title: '',
-  date: '',
-  details: '',
-  location: '',
-  image: null,
-  file: null,
-};
+const LIMIT = 25;
 
-function Thumb({ e }: { e: SchoolEvent }) {
-  const url = fileUrl(e.image);
-  return url ? (
-    <Image source={{ uri: url }} accessibilityLabel="" className="bg-muted h-9 w-12 rounded" />
-  ) : (
-    <View className="bg-muted h-9 w-12 items-center justify-center rounded">
-      <Icon icon={PartyPopper} size={16} color="mutedForeground" />
+function MonthBand({ month, year }: { month: number; year: number }) {
+  return (
+    <View className="border-border border-t bg-slate-50 px-4 pb-1.5 pt-3 dark:bg-slate-900">
+      <Text weight="bold" accessibilityRole="header" className="text-sm">
+        {`${MONTHS[month]} ${year}`}
+      </Text>
     </View>
   );
 }
 
 export default function EventsScreen() {
-  const pct = useUploadPercent();
   const { events } = useApi();
   const { resolution } = useTenant();
-  const toast = useToast();
+  const { days: offDays } = useWeeklyOffDays();
   const today = todayYmd();
-  const [form, setForm] = useState<EventInput | null>(null);
-  const [editing, setEditing] = useState<SchoolEvent | null>(null);
-  const [errors, setErrors] = useState<{ title?: string; date?: string }>({});
-  const [deleteTarget, setDeleteTarget] = useState<SchoolEvent | null>(null);
-  const [viewing, setViewing] = useState<SchoolEvent | null>(null);
+  const laptop = useMinWidth('lg');
+  const phone = useBreakpoint() === 'mobile';
+  const [tab, setTab] = useState<EventTab>('upcoming');
   const [search, setSearch] = useState('');
-  const [location, setLocation] = useState('');
-  const [when, setWhen] = useState<EventWhen[]>([]);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(25);
+  const [pickedId, setPickedId] = useState<number | null>(null);
+  const [viewId, setViewId] = useState<number | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<SchoolEvent | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<SchoolEvent | null>(null);
 
   const q = useQuery({
     queryKey: privateQueryKey(resolution.tenantKey, 'events'),
     queryFn: ({ signal }) => events.list(signal),
     staleTime: 30_000,
   });
-  const { upcoming, past } = useMemo(() => splitEvents(q.data ?? [], today), [q.data, today]);
-  const [sort, setSort] = useState<TableSort | null>(null);
-  const filtered = eventsFiltered({ q: search, location, when });
-  const rows = useMemo(
-    () =>
-      sortRows(filterEvents([...upcoming, ...past], { q: search, location, when }, today), sort, {
-        title: (e) => e.title,
-        date: (e) => e.date,
-      }),
-    [upcoming, past, sort, search, location, when, today],
-  );
-  const paged = pageOf(rows, page, limit);
-  const clearFilters = () => {
-    setSearch('');
-    setLocation('');
-    setWhen([]);
-    setPage(1);
-  };
+  const all = useMemo(() => q.data ?? [], [q.data]);
+  const { upcoming, past } = useMemo(() => splitEvents(all, today), [all, today]);
+  const rows = useMemo(() => tabEvents(all, tab, search, today), [all, tab, search, today]);
+  const paged = pageOf(rows, page, LIMIT);
+  const counts = { upcoming: upcoming.length, past: past.length, all: all.length };
+  const grouped = tab === 'past' ? byMonth(paged.rows) : null;
 
-  const close = () => {
-    setForm(null);
-    setEditing(null);
-    setErrors({});
+  // Laptop: the picked event, or the first upcoming one on the Upcoming tab.
+  const picked =
+    all.find((e) => e.id === pickedId) ?? (tab === 'upcoming' ? (paged.rows[0] ?? null) : null);
+  const viewing = laptop ? null : (all.find((e) => e.id === viewId) ?? null);
+
+  // Android back closes the event view first.
+  useEffect(() => {
+    if (!viewing) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setViewId(null);
+      return true;
+    });
+    return () => sub.remove();
+  }, [viewing]);
+
+  const changeTab = (t: EventTab) => {
+    setTab(t);
+    setPage(1);
+    setPickedId(null);
   };
+  const openNew = () => {
+    setEditing(null);
+    setFormOpen(true);
+  };
+  const openEdit = (e: SchoolEvent) => {
+    setEditing(e);
+    setFormOpen(true);
+  };
+  const press = (e: SchoolEvent) => (laptop ? setPickedId(e.id) : setViewId(e.id));
+
   const save = useAdminMutation({
     mutationFn: (v: { id: number | null; input: EventInput }) =>
       v.id ? events.update(v.id, v.input) : events.create(v.input),
     invalidate: [['events'], ['dashboard']],
-    success: () => (editing ? 'Event updated successfully' : 'Event created successfully'),
-    failure: editing ? 'Error updating event' : 'Error adding event',
-    onSuccess: close,
+    success: () => (editing ? 'Event saved' : 'Event created'),
+    failure: editing ? 'Couldn’t save the event' : 'Couldn’t create the event',
+    onSuccess: () => {
+      setFormOpen(false);
+      setEditing(null);
+    },
   });
   const remove = useAdminMutation({
     mutationFn: (id: number) => events.remove(id),
     invalidate: [['events'], ['dashboard']],
-    success: 'Event deleted successfully',
-    failure: 'Error deleting event',
-    onSuccess: () => setDeleteTarget(null),
+    success: 'Event deleted',
+    failure: 'Couldn’t delete the event',
+    onSuccess: () => {
+      if (deleteTarget?.id === viewId) setViewId(null);
+      if (deleteTarget?.id === pickedId) setPickedId(null);
+      setDeleteTarget(null);
+    },
   });
 
-  const openCreate = () => {
-    setEditing(null);
-    setErrors({});
-    setForm({ ...EMPTY });
-  };
-  const openEdit = (e: SchoolEvent) => {
-    setEditing(e);
-    setErrors({});
-    setForm({
-      title: e.title,
-      date: e.date,
-      details: e.details,
-      location: e.location,
-      image: null,
-      file: null,
-    });
-  };
-  const submit = () => {
-    if (!form) return;
-    const e = validateEvent(form);
-    setErrors(e);
-    if (!e.title && !e.date) save.mutate({ id: editing?.id ?? null, input: form });
-  };
-  const pickImage = (image: PickedFile | null) => {
-    if (!form) return;
-    if (image && !image.type.startsWith('image/')) return toast.error('Choose an image file');
-    setForm({ ...form, image });
-  };
-
-  const actions = (e: SchoolEvent) => (
-    <View className="flex-row gap-0.5">
-      <ActionButton
-        icon={Eye}
-        label={`View ${e.title}`}
-        tone="blue"
-        onPress={() => setViewing(e)}
-      />
-      <RowMenu
-        title={e.title}
-        items={[
-          { icon: Eye, label: 'View details', onPress: () => setViewing(e) },
-          { icon: Pencil, label: 'Edit', onPress: () => openEdit(e) },
-          ...(e.file
-            ? [
-                {
-                  icon: FileText,
-                  label: 'Open notice PDF',
-                  onPress: () => void openStoredFile(e.file),
-                },
-              ]
-            : []),
-          { icon: Trash2, label: 'Delete', destructive: true, onPress: () => setDeleteTarget(e) },
-        ]}
-      />
-    </View>
+  const loading = q.isPending;
+  const none = !loading && !q.isError && all.length === 0;
+  const query = search.trim();
+  const description = loading ? (
+    <Bone width={120} height={12} strong />
+  ) : none ? (
+    'No events yet'
+  ) : (
+    `${upcoming.length.toLocaleString()} upcoming · ${past.length.toLocaleString()} past`
   );
-  const columns: Column<SchoolEvent>[] = [
-    {
-      key: 'event',
-      label: 'Event',
-      sortKey: 'title',
-      className: 'min-w-0 flex-1',
-      render: (e) => (
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => setViewing(e)}
-          className="flex-row items-center gap-3"
-        >
-          <Thumb e={e} />
-          <View className="min-w-0 flex-1">
-            <Text
-              size="sm"
-              weight="medium"
-              numberOfLines={1}
-              color={e.date < today ? 'mutedForeground' : 'foreground'}
-              className="hover:underline"
-            >
-              {e.title}
-            </Text>
-            {e.details ? (
-              <Text size="xs" color="mutedForeground" numberOfLines={1}>
-                {e.details}
-              </Text>
-            ) : null}
-          </View>
-        </Pressable>
-      ),
-    },
-    {
-      key: 'date',
-      label: 'Date',
-      sortKey: 'date',
-      className: 'w-36',
-      render: (e) => (
-        <View>
-          <Text size="sm" color="mutedForeground" tabular>
-            {formatDay(e.date)}
-          </Text>
-          <Text
-            size="xs"
-            color={e.date >= today ? undefined : 'mutedForeground'}
-            className={e.date >= today ? 'text-emerald-700' : undefined}
-          >
-            {e.date >= today ? 'Upcoming' : 'Past'}
-          </Text>
-        </View>
-      ),
-    },
-    {
-      key: 'location',
-      label: 'Location',
-      className: 'w-48',
-      render: (e) => (
-        <Text size="sm" numberOfLines={1}>
-          {e.location || '—'}
-        </Text>
-      ),
-    },
-    {
-      key: 'notice',
-      label: 'Notice',
-      className: 'w-28',
-      render: (e) =>
-        e.file ? (
-          <Pressable
-            accessibilityRole="link"
-            accessibilityLabel={`Open notice PDF of ${e.title}`}
-            onPress={() => void openStoredFile(e.file)}
-            className="flex-row items-center gap-1 self-start hover:underline"
-          >
-            <Icon icon={FileText} size={14} color="primary" />
-            <Text size="sm" color="primary">
-              PDF
-            </Text>
-          </Pressable>
-        ) : (
-          <Text size="sm" color="mutedForeground">
-            —
-          </Text>
-        ),
-    },
-    { key: 'actions', label: ' ', className: 'w-[88px]', align: 'right', render: actions },
-  ];
 
-  return (
-    <PageLayout
-      title="Events"
-      description={
-        q.isPending
-          ? 'Loading…'
-          : `${plural(q.data?.length ?? 0, 'event')} · ${upcoming.length.toLocaleString()} upcoming`
-      }
-      actions={<Button label="New event" icon={Plus} onPress={openCreate} testID="new-event" />}
-      onRefresh={() => void q.refetch()}
-      refreshing={q.isRefetching}
-    >
-      {q.isError && !q.data ? (
-        <ErrorState
-          title="Couldn't load events"
-          message={q.error.message}
-          onRetry={() => void q.refetch()}
-        />
-      ) : (
-        <>
-          {(q.data?.length ?? 0) > 0 ? (
-            <StatStrip className="sm:max-w-md">
-              <Stat label="Total" value={q.data?.length ?? 0} />
-              <Stat label="Upcoming" value={upcoming.length} dot="bg-emerald-500" />
-              <Stat label="Past" value={past.length} dot="bg-slate-400" />
-            </StatStrip>
-          ) : null}
-          <View className="flex-row flex-wrap items-center gap-2">
-            <SearchInput
-              value={search}
-              onChangeText={(v) => {
-                setSearch(v);
-                setPage(1);
-              }}
-              placeholder="Search title or details"
-              label="Search events"
-            />
-            <SearchInput
-              value={location}
-              onChangeText={(v) => {
-                setLocation(v);
-                setPage(1);
-              }}
-              placeholder="Location"
-              label="Filter by location"
-            />
-            <MultiSelect
-              label="When"
-              allLabel="Upcoming & past"
-              value={when}
-              options={[
-                { value: 'upcoming' as EventWhen, label: 'Upcoming' },
-                { value: 'past' as EventWhen, label: 'Past' },
-              ]}
-              onChange={(v) => {
-                setWhen(v);
-                setPage(1);
-              }}
-            />
-            {filtered ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                icon={XIcon}
-                label="Clear filters"
-                onPress={clearFilters}
-              />
-            ) : null}
-          </View>
-          <DataTable
-            testID="events"
-            sort={sort}
-            onSort={setSort}
-            rows={paged.rows}
-            columns={columns}
-            rowKey={(e) => e.id}
-            loading={q.isPending}
-            empty={filtered ? 'No events match these filters.' : 'No events yet.'}
-            onRowPress={setViewing}
-            renderMobile={(e) => (
-              <View className="flex-row items-center gap-3">
-                <Thumb e={e} />
-                <View className="min-w-0 flex-1">
-                  <Text size="sm" weight="medium" numberOfLines={1}>
-                    {e.title}
-                  </Text>
-                  <View className="flex-row items-center gap-1">
-                    <Text size="xs" color="mutedForeground" tabular>
-                      {formatDay(e.date)}
-                    </Text>
-                    {e.location ? (
-                      <>
-                        <Icon icon={MapPin} size={12} color="mutedForeground" />
-                        <Text
-                          size="xs"
-                          color="mutedForeground"
-                          numberOfLines={1}
-                          className="shrink"
-                        >
-                          {e.location}
-                        </Text>
-                      </>
-                    ) : null}
-                  </View>
-                </View>
-              </View>
-            )}
+  const rowProps = {
+    today,
+    offDays,
+    onPress: press,
+    onEdit: openEdit,
+    onDelete: setDeleteTarget,
+  };
+
+  const searchBox = (
+    <SearchInput
+      value={search}
+      onChangeText={(v) => {
+        setSearch(v);
+        setPage(1);
+      }}
+      placeholder="Search title, place or details"
+      label="Search events"
+      testID="events-search"
+      full
+    />
+  );
+
+  const clearSearch = () => {
+    setSearch('');
+    setPage(1);
+  };
+  const lastPast = past[0];
+  const empty = none ? (
+    <NoEvents onNew={openNew} />
+  ) : query ? (
+    <NoMatch query={query} total={all.length} onClear={clearSearch} />
+  ) : tab === 'upcoming' ? (
+    <NoUpcoming
+      last={lastPast ? { title: lastPast.title, day: shortDay(lastPast.date) } : null}
+      onNew={openNew}
+      onPast={() => changeTab('past')}
+    />
+  ) : (
+    <NoPast onUpcoming={() => changeTab('upcoming')} />
+  );
+  // Rows (or their loading shapes) to show; otherwise one of the messages above.
+  const hasRows = loading || paged.rows.length > 0;
+
+  const pager =
+    rows.length > LIMIT ? (
+      <View className="border-border flex-row items-center justify-between gap-2 border-t px-4 py-3">
+        <Text tabular className="text-[13px] text-slate-500">
+          {rangeLabel(paged.page, LIMIT, rows.length)}
+        </Text>
+        <View className="flex-row gap-2">
+          <Button
+            variant="outline"
+            icon={ChevronLeft}
+            label="Previous"
+            disabled={paged.page <= 1}
+            onPress={() => setPage(paged.page - 1)}
           />
-          <View className="flex-row flex-wrap items-center justify-between gap-2">
-            <Select
-              label="Rows per page"
-              value={limit}
-              options={[25, 50, 100].map((n) => ({ value: n, label: `${n} / page` }))}
-              onChange={(n) => {
-                setLimit(n);
-                setPage(1);
-              }}
+          <Button
+            variant="outline"
+            icon={ChevronRight}
+            iconPosition="end"
+            label="Next"
+            disabled={paged.page >= paged.totalPages}
+            onPress={() => setPage(paged.page + 1)}
+          />
+        </View>
+      </View>
+    ) : null;
+
+  const upcomingFoot =
+    tab === 'upcoming' && !query && lastPast && paged.rows.length ? (
+      <View className="flex-row flex-wrap border-t border-slate-100 px-4 py-3.5 dark:border-slate-800">
+        <Text className="text-[13px] text-slate-500">
+          {`Last event: ${lastPast.title}, ${shortDay(lastPast.date)}. `}
+        </Text>
+        <Pressable accessibilityRole="link" onPress={() => changeTab('past')}>
+          <Text className="text-[13px] text-blue-700 underline">See past events</Text>
+        </Pressable>
+      </View>
+    ) : null;
+
+  const listRows = grouped
+    ? grouped.map((g) => (
+        <View key={g.key}>
+          <MonthBand month={g.month} year={g.year} />
+          {g.items.map((e) => (
+            <EventRow
+              key={e.id}
+              e={e}
+              first
+              selected={laptop && picked?.id === e.id}
+              {...rowProps}
             />
-            <Pagination page={paged.page} totalPages={paged.totalPages} onPage={setPage} />
-          </View>
+          ))}
+        </View>
+      ))
+    : paged.rows.map((e) => (
+        <EventRow key={e.id} e={e} selected={laptop && picked?.id === e.id} {...rowProps} />
+      ));
+
+  const listCard = (
+    <View testID="events" className="border-border bg-card overflow-hidden rounded-[14px] border">
+      {none ? null : (
+        <>
+          <EventTabs tab={tab} counts={counts} onChange={changeTab} loading={loading} />
+          <View className="px-4 py-3">{loading ? <SearchSkeleton /> : searchBox}</View>
         </>
       )}
+      {loading ? (
+        <EventListSkeleton />
+      ) : paged.rows.length ? (
+        listRows
+      ) : (
+        <View className={cn(!none && 'border-t border-slate-100 dark:border-slate-800')}>
+          {empty}
+        </View>
+      )}
+      {upcomingFoot}
+      {pager}
+    </View>
+  );
 
-      <Dialog
-        open={viewing !== null}
-        onClose={() => setViewing(null)}
-        title={viewing?.title ?? ''}
-        description={viewing ? formatDay(viewing.date) : undefined}
-        testID="event-details"
-        footer={
-          viewing ? (
-            <>
-              <Button
-                variant="outline"
-                icon={Trash2}
-                label="Delete"
-                onPress={() => {
-                  setDeleteTarget(viewing);
-                  setViewing(null);
-                }}
-              />
-              <Button
-                icon={Pencil}
-                label="Edit event"
-                onPress={() => {
-                  openEdit(viewing);
-                  setViewing(null);
-                }}
-              />
-            </>
-          ) : null
-        }
-      >
-        {viewing ? (
-          <View className="gap-3">
-            {fileUrl(viewing.image) ? (
-              <Image
-                source={{ uri: fileUrl(viewing.image)! }}
-                accessibilityLabel={viewing.title}
-                resizeMode="cover"
-                className="bg-muted h-48 w-full rounded-lg"
-              />
-            ) : null}
-            <Text size="sm" color="mutedForeground">
-              {viewing.date >= today ? 'Upcoming' : 'Past'}
-              {viewing.location ? ` · ${viewing.location}` : ''}
-            </Text>
-            {viewing.details ? <Text size="sm">{viewing.details}</Text> : null}
-            {viewing.file ? (
-              <Button
-                variant="outline"
-                size="sm"
-                icon={ExternalLink}
-                label="Notice PDF"
-                className="self-start"
-                onPress={() => void openStoredFile(viewing.file)}
-              />
-            ) : null}
-          </View>
-        ) : null}
-      </Dialog>
+  const phoneGroups = grouped ?? [{ key: 'all', month: -1, year: 0, items: paged.rows }];
+  const phoneList = (
+    <>
+      {none ? null : (
+        <View className="border-border bg-card overflow-hidden rounded-[14px] border">
+          <EventTabs tab={tab} counts={counts} onChange={changeTab} compact loading={loading} />
+          {searchOpen ? <View className="p-3">{searchBox}</View> : null}
+        </View>
+      )}
+      {loading ? (
+        <EventListSkeleton phone />
+      ) : paged.rows.length ? (
+        <View testID="events" className="gap-3">
+          {phoneGroups.map((g) => (
+            <View key={g.key} className="gap-3">
+              {g.month >= 0 ? (
+                <Text weight="bold" accessibilityRole="header" className="text-sm">
+                  {`${MONTHS[g.month]} ${g.year}`}
+                </Text>
+              ) : null}
+              {g.items.map((e) => (
+                <PhoneEventCard key={e.id} e={e} {...rowProps} />
+              ))}
+            </View>
+          ))}
+        </View>
+      ) : (
+        <View className="border-border bg-card overflow-hidden rounded-[14px] border">{empty}</View>
+      )}
+      {upcomingFoot ? (
+        <View className="border-border bg-card overflow-hidden rounded-[14px] border">
+          {upcomingFoot}
+        </View>
+      ) : null}
+      {pager ? (
+        <View className="border-border bg-card overflow-hidden rounded-[14px] border">{pager}</View>
+      ) : null}
+      {/* Room for the floating New event button. */}
+      <View className="h-16" />
+    </>
+  );
 
-      <Dialog
-        open={form !== null}
-        onClose={() => (save.isPending ? undefined : close())}
-        title={editing ? 'Edit event' : 'New event'}
-        testID="event-form"
-        footer={
-          <>
-            <Button variant="outline" label="Cancel" onPress={close} disabled={save.isPending} />
-            <Button
-              label={
-                save.isPending
-                  ? uploadLabel(pct, 'Saving…')
-                  : editing
-                    ? 'Save changes'
-                    : 'Create event'
-              }
-              onPress={submit}
-              disabled={save.isPending}
-              testID="event-submit"
-            />
-          </>
-        }
-      >
-        {form ? (
-          <>
-            <Field label="Title" required error={errors.title}>
-              <Input
-                value={form.title}
-                onChangeText={(title) => setForm({ ...form, title })}
-                accessibilityLabel="Title"
-              />
-            </Field>
-            <FieldRow>
-              <Field label="Date" required error={errors.date}>
-                <DateInput
-                  label="Date"
-                  value={form.date}
-                  invalid={!!errors.date}
-                  onChange={(date) => setForm({ ...form, date })}
-                />
-              </Field>
-              <Field label="Location" hint="Optional">
-                <Input
-                  value={form.location}
-                  onChangeText={(location) => setForm({ ...form, location })}
-                  accessibilityLabel="Location"
-                />
-              </Field>
-            </FieldRow>
-            <Field label="Details" hint={`Optional · ${form.details.length}/${EVENT_DETAILS_MAX}`}>
-              <Input
-                value={form.details}
-                maxLength={EVENT_DETAILS_MAX}
-                onChangeText={(details) => setForm({ ...form, details })}
-                accessibilityLabel="Details"
-                multiline
-                numberOfLines={4}
-                rows={4}
-              />
-            </Field>
-            <Field label="Photo" hint="Optional">
-              <FilePicker
-                label="Photo"
-                accept="image/*"
-                value={form.image}
-                onChange={pickImage}
-                currentLabel={editing?.image ? 'Current photo' : undefined}
-                onOpenCurrent={
-                  editing?.image ? () => void openStoredFile(editing.image) : undefined
-                }
-              />
-            </Field>
-            <Field label="Attachment" hint="Optional (PDF or document)">
-              <FilePicker
-                label="Attachment"
-                accept="application/pdf,.pdf,.doc,.docx"
-                value={form.file}
-                onChange={(file) => setForm({ ...form, file })}
-                currentLabel={editing?.file ? 'Current attachment' : undefined}
-                onOpenCurrent={editing?.file ? () => void openStoredFile(editing.file) : undefined}
-              />
-            </Field>
-          </>
-        ) : null}
-      </Dialog>
-
-      <ConfirmDialog
-        open={deleteTarget !== null}
-        onClose={() => setDeleteTarget(null)}
-        busy={remove.isPending}
-        onConfirm={() => deleteTarget && remove.mutate(deleteTarget.id)}
-        confirmLabel="Delete event"
-        message={`Delete "${deleteTarget?.title ?? 'this event'}"? Its photo and attachment are removed too. This cannot be undone.`}
+  const body =
+    q.isError && !q.data ? (
+      <ErrorState
+        title="Couldn't load events"
+        message={q.error.message}
+        onRetry={() => void q.refetch()}
       />
-    </PageLayout>
+    ) : viewing ? (
+      <View className="gap-3">
+        <View className="flex-row">
+          <Button
+            variant="ghost"
+            icon={ArrowLeft}
+            label="Events"
+            onPress={() => setViewId(null)}
+            testID="event-back"
+          />
+        </View>
+        <View className="border-border bg-card overflow-hidden rounded-[14px] border">
+          <EventDetail
+            e={viewing}
+            today={today}
+            offDays={offDays}
+            phone={phone}
+            onEdit={openEdit}
+            onDelete={setDeleteTarget}
+          />
+        </View>
+      </View>
+    ) : laptop && hasRows ? (
+      <View className="flex-row items-start gap-6">
+        <View className="min-w-0" style={{ flex: 3 }}>
+          {listCard}
+        </View>
+        <View
+          className="border-border bg-card min-w-0 overflow-hidden rounded-[14px] border"
+          style={{ flex: 2 }}
+        >
+          {loading ? (
+            <EventDetailSkeleton />
+          ) : picked ? (
+            <EventDetail
+              e={picked}
+              today={today}
+              offDays={offDays}
+              onEdit={openEdit}
+              onDelete={setDeleteTarget}
+            />
+          ) : (
+            <Text className="px-6 py-10 text-center text-sm text-slate-500">
+              Pick an event to see its photo, details and notice.
+            </Text>
+          )}
+        </View>
+      </View>
+    ) : phone ? (
+      phoneList
+    ) : (
+      listCard
+    );
+
+  const actions = viewing ? (
+    phone ? (
+      <RowMenu title={viewing.title} items={eventMenu(viewing, openEdit, setDeleteTarget)} />
+    ) : null
+  ) : phone ? (
+    none ? null : (
+      <Button
+        variant="ghost"
+        icon={searchOpen ? XIcon : Search}
+        accessibilityLabel={searchOpen ? 'Close search' : 'Search events'}
+        onPress={() => {
+          if (searchOpen) setSearch('');
+          setSearchOpen(!searchOpen);
+        }}
+        testID="events-search-toggle"
+      />
+    )
+  ) : (
+    <Button label="New event" icon={Plus} onPress={openNew} testID="new-event" />
+  );
+
+  return (
+    <View className="flex-1">
+      <PageLayout
+        title={viewing ? 'Event' : 'Events'}
+        description={viewing ? undefined : description}
+        actions={actions}
+        onRefresh={() => void q.refetch()}
+        refreshing={q.isRefetching}
+      >
+        {body}
+
+        <EventForm
+          open={formOpen}
+          editing={editing}
+          today={today}
+          offDays={offDays}
+          busy={save.isPending}
+          onClose={() => {
+            setFormOpen(false);
+            setEditing(null);
+          }}
+          onSave={(input) => save.mutate({ id: editing?.id ?? null, input })}
+        />
+        <ConfirmDialog
+          open={deleteTarget !== null}
+          onClose={() => setDeleteTarget(null)}
+          busy={remove.isPending}
+          onConfirm={() => deleteTarget && remove.mutate(deleteTarget.id)}
+          confirmLabel="Delete event"
+          message={`Delete "${deleteTarget?.title ?? 'this event'}"? Its photo and notice are removed too. This can't be undone.`}
+        />
+      </PageLayout>
+      {phone && !viewing && !none ? (
+        <Fab label="New event" onPress={openNew} testID="new-event" />
+      ) : null}
+    </View>
   );
 }

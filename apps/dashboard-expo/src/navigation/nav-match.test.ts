@@ -31,6 +31,13 @@ describe('titleForPath', () => {
     assert.equal(titleForPath('/teacher/marks', ENTRIES, '/teacher'), 'Add Marks');
   });
 
+  it("uses a link's page title over its menu label", () => {
+    const titled = [
+      { id: 'staff', label: 'Staff List', title: 'Staff', href: '/staff', webPath: null },
+    ] as unknown as NavEntry[];
+    assert.equal(titleForPath('/staff', titled, '/'), 'Staff');
+  });
+
   it('matches nested routes of a top-level link', () => {
     assert.equal(titleForPath('/teacher/students/12', ENTRIES, '/teacher'), "Students' Info");
   });

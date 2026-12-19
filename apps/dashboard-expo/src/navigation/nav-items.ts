@@ -22,10 +22,10 @@ import {
   Landmark,
   MessageSquare,
   PartyPopper,
-  Activity,
   QrCode,
   ScrollText,
   Settings,
+  CreditCard,
   TreePalm,
   UserPlus,
   Wallet,
@@ -129,6 +129,8 @@ export interface NavLink {
   /** Path in the web dashboard (dashboard/src/components/Sidebar.tsx). Null for Expo-only items. */
   webPath: string | null;
   href: NavHref;
+  /** Page title in the navbar when it differs from the menu label (the redesigned page's own name). */
+  title?: string;
 }
 
 export interface NavEntry extends NavLink {
@@ -140,12 +142,13 @@ export interface NavEntry extends NavLink {
 }
 
 const soon = (id: string): NavHref => `/soon/${id}`;
-const leaf = (id: string, label: string, webPath: string, href: NavHref = soon(id)): NavLink => ({
-  id,
-  label,
-  webPath,
-  href,
-});
+const leaf = (
+  id: string,
+  label: string,
+  webPath: string,
+  href: NavHref = soon(id),
+  title?: string,
+): NavLink => ({ id, label, webPath, href, ...(title ? { title } : {}) });
 const group = (
   id: string,
   label: string,
@@ -160,7 +163,8 @@ const link = (
   webPath: string,
   href: NavHref = soon(id),
   section?: string,
-): NavEntry => ({ id, label, icon, webPath, href, section });
+  title?: string,
+): NavEntry => ({ id, label, icon, webPath, href, section, ...(title ? { title } : {}) });
 
 export const ADMIN_NAV: readonly NavEntry[] = [
   link('dashboard', 'Dashboard', Home, '/admin/dashboard', '/'),
@@ -169,14 +173,14 @@ export const ADMIN_NAV: readonly NavEntry[] = [
     'Students',
     GraduationCap,
     [
-      leaf('student-list', 'Student List', '/admin/students/student-list', '/students'),
+      leaf('student-list', 'Student List', '/admin/students/student-list', '/students', 'Students'),
       leaf('alumni-list', 'Alumni List', '/admin/students/alumni-list', '/alumni'),
     ],
     'People',
   ),
   group('administration', 'Staff', Briefcase, [
-    leaf('teachers', 'Teacher List', '/admin/administration/teacher-list', '/teachers'),
-    leaf('staff-list', 'Staff List', '/admin/administration/staff-list', '/staff'),
+    leaf('teachers', 'Teacher List', '/admin/administration/teacher-list', '/teachers', 'Teachers'),
+    leaf('staff-list', 'Staff List', '/admin/administration/staff-list', '/staff', 'Staff'),
     leaf('head-message', 'Message From Head', '/admin/administration/head', '/head-message'),
   ]),
   link('attendance', 'Attendance', CalendarCheck, '/admin/attendance', '/attendance', 'Academics'),
@@ -184,7 +188,7 @@ export const ADMIN_NAV: readonly NavEntry[] = [
   link('class-routine', 'Class Routine', CalendarClock, '/admin/classRoutine', '/class-routine'),
   link('syllabus', 'Syllabus', BookOpen, '/admin/syllabus', '/syllabus'),
   group('reports', 'Results', ClipboardList, [
-    leaf('add-exam', 'Exam Setup', '/admin/settings/add-exam', '/exams'),
+    leaf('add-exam', 'Exam Setup', '/admin/settings/add-exam', '/exams', 'Exams'),
     leaf('add-subject', 'Subjects', '/admin/result/add-subject', '/subjects'),
     leaf(
       'assignments',
@@ -192,9 +196,9 @@ export const ADMIN_NAV: readonly NavEntry[] = [
       '/admin/result/assigned-teachers',
       '/assigned-teachers',
     ),
-    leaf('add-marks', 'Add Marks', '/admin/result/add-marks', '/marks'),
-    leaf('view-marks', 'View Result', '/admin/result/view-marks', '/results'),
-    leaf('generate-result', 'Year-End Promotion', '/admin/result/generate-result', '/promotion'),
+    leaf('add-marks', 'Add Marks', '/admin/result/add-marks', '/marks', 'Marks entry'),
+    leaf('view-marks', 'View Result', '/admin/result/view-marks', '/results', 'Results'),
+    leaf('generate-result', 'Year-end promotion', '/admin/result/generate-result', '/promotion'),
   ]),
   group(
     'admission',
@@ -287,10 +291,18 @@ export const ADMIN_NAV: readonly NavEntry[] = [
       '/accounts/reports/cost-center',
     ),
   ]),
-  link('notice', 'Notice', Bell, '/admin/notice', '/notices', 'Communication'),
-  link('sms-management', 'SMS Management', MessageSquare, '/admin/sms-management', '/sms'),
+  link('notice', 'Notice', Bell, '/admin/notice', '/notices', 'Communication', 'Notices'),
+  link(
+    'sms-management',
+    'SMS Management',
+    MessageSquare,
+    '/admin/sms-management',
+    '/sms',
+    undefined,
+    'SMS',
+  ),
   link('events', 'Events', PartyPopper, '/admin/events', '/events'),
-  link('holiday', 'Holiday', TreePalm, '/admin/holiday', '/holidays'),
+  link('holiday', 'Holiday', TreePalm, '/admin/holiday', '/holidays', undefined, 'Holidays'),
   group('gallery', 'Gallery', ImageIcon, [
     leaf('upload-image', 'Upload Image', '/admin/gallery/upload', '/gallery/upload'),
     leaf('approve-image', 'Approve Image', '/admin/gallery/pending', '/gallery/pending'),
@@ -311,12 +323,12 @@ export const ADMIN_NAV: readonly NavEntry[] = [
     '/admin/citizencharter',
     '/citizen-charter',
   ),
-  link('billing', 'Billing', Settings, '/admin/settings/billing', '/billing', 'System'),
+  link('billing', 'Billing', CreditCard, '/admin/settings/billing', '/billing', 'System'),
   link('school-codes', 'School Codes', QrCode, '/admin/settings/school-codes', '/school-codes'),
   // Active sessions lives in the account menu (UserMenu), not in the role menus.
-  // Expo-only diagnostics page (not in the web dashboard).
+  // Expo-only school settings hub (not in the web dashboard); app diagnostics sit under About.
   {
-    ...link('system-status', 'System status', Activity, '', '/settings'),
+    ...link('settings', 'Settings', Settings, '', '/settings'),
     webPath: null,
     expoOnly: true,
   },

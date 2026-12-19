@@ -89,6 +89,18 @@ describe('StudentService.getStudentsPaginated', () => {
     ]);
   });
 
+  it('result filter: one chip per year-end result', async () => {
+    await service.getStudentsPaginated(7, { year: 2026, result: 'Pending' });
+    expect(enrollments.findMany.mock.calls[0][0].where.AND).toEqual([
+      { status: { notIn: ['Passed', 'Graduated', 'Failed'] } },
+    ]);
+    enrollments.findMany.mockClear();
+    await service.getStudentsPaginated(7, { year: 2026, result: 'Changed' });
+    expect(enrollments.findMany.mock.calls[0][0].where.AND).toEqual([
+      { OR: [{ result_manual: true }, { result_held: true }, { release_batch: { gt: 0 } }] },
+    ]);
+  });
+
   it('classCounts counts students per class and section this session', async () => {
     enrollments.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([
       { class: 9, section: 'B', roll: 1, fourth_subject: null },

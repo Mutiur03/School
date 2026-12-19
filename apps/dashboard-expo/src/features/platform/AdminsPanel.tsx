@@ -7,7 +7,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { Button } from '@/components/ui/Button';
-import { Field, FieldRow } from '@/components/ui/Field';
+import { Field } from '@/components/ui/Field';
 import { Icon } from '@/components/ui/Icon';
 import { Plus, Trash2, UserCog } from '@/components/ui/icons';
 import { Input } from '@/components/ui/Input';
@@ -17,6 +17,7 @@ import { Text } from '@/components/ui/Text';
 import { useToast } from '@/components/ui/Toast';
 import { mutationErrorMessage } from '@/features/admin/errors';
 import { cn } from '@/lib/utils';
+import { Card, Grid } from './kit';
 import { usePlatformApi } from '@/session/ApiProvider';
 import { validateAdminForm, type FieldErrors } from './model';
 import { platformSchemas } from './schemas';
@@ -96,81 +97,88 @@ export function AdminsPanel({
     );
 
   return (
-    <View className="gap-4" testID="platform-admins">
-      <View className="flex-row items-center gap-2">
-        <Icon icon={UserCog} size={16} color="primary" />
-        <Text size="sm" weight="semibold">
-          School Admins ({admins.length})
-        </Text>
-      </View>
-      {q.isLoading ? (
-        <LoadingState label="Loading admins…" />
-      ) : admins.length === 0 ? (
-        <Text size="sm" color="mutedForeground">
-          {q.isError ? 'Failed to load school admins.' : 'No admins for this school yet.'}
-        </Text>
-      ) : (
-        <View className="border-border rounded-lg border">
-          {admins.map((a, i) => (
+    <View className="gap-6" testID="platform-admins">
+      <Card
+        title="Admins"
+        sub={
+          q.isLoading
+            ? 'Loading…'
+            : `${admins.length} ${admins.length === 1 ? 'admin' : 'admins'} can sign in to this school`
+        }
+        flush
+      >
+        {q.isLoading ? (
+          <LoadingState label="Loading admins…" />
+        ) : admins.length === 0 ? (
+          <Text className="px-5 py-6 text-[14px] text-slate-500">
+            {q.isError ? "Couldn't load this school's admins." : 'No admins for this school yet.'}
+          </Text>
+        ) : (
+          admins.map((a, i) => (
             <View
               key={a.id}
+              testID={`admin-row-${a.id}`}
               className={cn(
-                'flex-row items-center justify-between gap-3 px-4 py-3',
-                i > 0 && 'border-border border-t',
+                'h-16 flex-row items-center gap-3 px-5',
+                i > 0 && 'border-t border-slate-100',
               )}
             >
+              <View className="h-9 w-9 items-center justify-center rounded-full bg-slate-100">
+                <Icon icon={UserCog} size={16} rawColor="#475569" />
+              </View>
               <View className="min-w-0 flex-1">
-                <Text weight="medium" numberOfLines={1}>
+                <Text weight="semibold" numberOfLines={1} className="text-[15px]">
                   {a.username}
                 </Text>
-                <Text size="xs" color="mutedForeground" className="capitalize">
-                  {a.role}
-                </Text>
+                <Text className="text-[13px] capitalize text-slate-500">{a.role}</Text>
               </View>
               <Button
                 variant="outline"
                 size="sm"
                 icon={Trash2}
-                label="Delete"
+                label="Remove"
                 disabled={busy}
                 onPress={() => remove(a)}
               />
             </View>
-          ))}
-        </View>
-      )}
-      <View className="border-border gap-3 border-t pt-4">
-        <FieldRow cols={3}>
-          <Field label="Username" error={errors.username}>
+          ))
+        )}
+      </Card>
+      <Card
+        title="Add an admin"
+        sub="They sign in with this username and password, then can change the password."
+      >
+        <Grid cols={3}>
+          <Field label="Username" error={errors.username} hint="Letters, numbers and dots.">
             <Input
               value={username}
               onChangeText={setUsername}
-              placeholder="e.g. admin@school…"
+              placeholder="e.g. office.school"
               autoCapitalize="none"
               autoCorrect={false}
               autoComplete="username"
               accessibilityLabel="Username"
             />
           </Field>
-          <Field label="Password" error={errors.password}>
+          <Field label="Password" error={errors.password} hint="At least 6 characters.">
             <PasswordInput
               value={password}
               onChangeText={setPassword}
               show={show}
               onToggle={() => setShow((v) => !v)}
-              placeholder="Min 6 characters…"
+              placeholder="At least 6 characters"
             />
           </Field>
-          <View className="justify-end pt-6">
+          <View className="justify-start pt-6">
             <Button
               icon={Plus}
-              label={busy ? 'Working…' : 'Add Admin'}
+              label={busy ? 'Adding…' : 'Add admin'}
               disabled={busy || q.isLoading}
               onPress={add}
             />
           </View>
-        </FieldRow>
-      </View>
+        </Grid>
+      </Card>
     </View>
   );
 }

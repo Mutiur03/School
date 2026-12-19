@@ -6,7 +6,7 @@
  * side panel from 1280px and in a dialog below that. Selected rows get a floating bar.
  */
 import { useMemo, useState, type ReactNode } from 'react';
-import { PageWidth } from '@/components/layout/PageWidth';
+import { PageWidth, usePagePad } from '@/components/layout/PageWidth';
 import { FlatList, Pressable, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AnimatedModal } from '@/components/ui/AnimatedModal';
@@ -63,7 +63,7 @@ const COLS = {
 export function WideStudents({ v }: { v: StudentsView }) {
   const table = useMinWidth('lg');
   const laptop = useMinWidth('xl');
-  const pad = laptop ? 28 : 24;
+  const pad = usePagePad();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const sel = v.selection;
   const showBulk = !v.readOnly && sel.count > 0;

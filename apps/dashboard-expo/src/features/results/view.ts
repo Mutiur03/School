@@ -469,7 +469,7 @@ export const yearNote = (m: SessionMarksheet): NoteView | null =>
     ? null
     : {
         tone: 'grey',
-        text: `The year result and position are made on Year-End Promotion, after the ${m.yearEndExam} marks are in.`,
+        text: `The year result and position are made on Year-end promotion, after the ${m.yearEndExam} marks are in.`,
       };
 
 /* ------------------------------------------------------------ marks table */

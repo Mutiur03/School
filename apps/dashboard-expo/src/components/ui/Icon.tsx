@@ -10,12 +10,14 @@ export function Icon({
   size = 16,
   color = 'foreground',
   rawColor,
+  strokeWidth,
 }: {
   icon: LucideIcon;
   size?: number;
   color?: keyof ThemeColors;
   rawColor?: string;
+  strokeWidth?: number;
 }) {
   const { colors } = useTheme();
-  return <IconComponent size={size} color={rawColor ?? colors[color]} />;
+  return <IconComponent size={size} color={rawColor ?? colors[color]} strokeWidth={strokeWidth} />;
 }

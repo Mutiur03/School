@@ -32,12 +32,14 @@ export const TEACHER_LINKS = {
   addMarks: {
     id: 'add-marks',
     label: 'Add Marks',
+    title: 'Marks entry',
     webPath: '/teacher/mark-management',
     href: '/teacher/marks',
   },
   viewMarks: {
     id: 'view-marks',
     label: 'View Result',
+    title: 'Results',
     webPath: '/teacher/result/view-marks',
     href: '/teacher/results',
   },

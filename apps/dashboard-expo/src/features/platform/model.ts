@@ -655,47 +655,47 @@ export const FIELD_TAB: Record<string, EditorTab> = {
 };
 
 export const FIELD_LABELS: Record<string, string> = {
-  name: 'School Name',
-  nameBn: 'Bengali Name',
-  shortName: 'Short Name',
+  name: 'School name',
+  nameBn: 'School name (Bangla)',
+  shortName: 'Short name',
   eiin: 'EIIN',
-  centerCode: 'Center Code',
-  schoolCode: 'School Code',
-  establishedIn: 'Established In',
-  nationalizedYear: 'Nationalized Year',
+  centerCode: 'Centre code',
+  schoolCode: 'School code',
+  establishedIn: 'Established in',
+  nationalizedYear: 'Nationalised in',
   phone: 'Phone',
   email: 'Email',
   district: 'District',
   upazila: 'Upazila',
-  address: 'Address',
-  mapEmbedUrl: 'Map Embed URL',
+  address: 'Postal address',
+  mapEmbedUrl: 'Google Maps embed link',
   subdomain: 'Subdomain',
-  customDomain: 'Custom Domain',
-  resultsUrl: 'Results URL',
-  teacherLoginUrl: 'Teacher Login URL',
-  studentLoginUrl: 'Student Login URL',
-  gaMeasurementId: 'GA Measurement ID',
-  logo: 'Main Logo',
-  headerLogo: 'Header Logo',
+  customDomain: 'Custom domain',
+  resultsUrl: 'Results page',
+  teacherLoginUrl: 'Teacher sign-in page',
+  studentLoginUrl: 'Student sign-in page',
+  gaMeasurementId: 'Google Analytics ID',
+  logo: 'School logo',
+  headerLogo: 'Website header logo',
   bannerUrls: 'Banners',
   subjectGroups: 'Groups',
   medium: 'Medium',
   board: 'Board',
   ownership: 'Ownership',
-  gender: 'School For',
-  promotionVersion: 'Promotion system version',
-  'initialAdmin.username': 'Initial admin username',
-  'initialAdmin.password': 'Initial admin password',
+  gender: 'School for',
+  promotionVersion: 'Promotion rules',
+  'initialAdmin.username': 'Admin username',
+  'initialAdmin.password': 'Admin password',
   trialEndsAt: 'Free trial ends',
   'academicProfile.grades': 'Grades',
-  'academicProfile.ageRange': 'Age Range',
-  'academicProfile.enrollment': 'Enrollment',
-  'academicProfile.studentTeacherRatio': 'Student-Teacher Ratio',
-  'academicProfile.colors': 'Uniform Colors',
-  'academicProfile.campusArea': 'Campus Area',
-  'academicProfile.playgroundArea': 'Playground Area',
-  'descriptions.main': 'Main Description',
-  'descriptions.sub': 'Sub Description',
+  'academicProfile.ageRange': 'Ages',
+  'academicProfile.enrollment': 'Students',
+  'academicProfile.studentTeacherRatio': 'Students per teacher',
+  'academicProfile.colors': 'Uniform colours',
+  'academicProfile.campusArea': 'Campus area',
+  'academicProfile.playgroundArea': 'Playground area',
+  'descriptions.main': 'Main description',
+  'descriptions.sub': 'Short description',
 };
 
 export const fieldLabel = (path: string) =>
@@ -1010,3 +1010,229 @@ export function schoolTypesDiff(before: readonly number[], after: readonly numbe
 
 export const safeFileName = (name: string, fallback = 'school') =>
   (name || fallback).replace(/[^a-zA-Z0-9-_]/g, '_');
+
+// ─── Redesigned overview and schools list (mockup "Super admin panel redesign") ─────
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** "Fri 25 Dec" in the current year, "2 Feb 2027" otherwise (local time). */
+export function shortDate(iso: string | null | undefined, now = Date.now()): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const sameYear = d.getFullYear() === new Date(now).getFullYear();
+  return sameYear
+    ? `${WEEKDAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`
+    : `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+export type PlanTone = 'green' | 'blue' | 'amber' | 'grey';
+export type PlanKind = 'trial' | 'paid' | 'due' | 'locked' | 'none';
+
+export interface PlanInfo {
+  kind: PlanKind;
+  label: string;
+  tone: PlanTone;
+}
+
+/** The Plan pill on the schools list and the school header. */
+export function planInfo(
+  sub: Pick<PlatformSchool, 'subscription'>['subscription'],
+  now = Date.now(),
+): PlanInfo {
+  const status = sub?.status ?? null;
+  if (status === 'trialing') {
+    const days = daysUntil(sub?.trial_ends_at, now);
+    const on = shortDate(sub?.trial_ends_at, now);
+    if (days !== null && days < 0) return { kind: 'locked', label: 'Trial ended', tone: 'grey' };
+    return { kind: 'trial', label: on ? `Trial ends ${on}` : 'On free trial', tone: 'blue' };
+  }
+  if (status === 'active') {
+    const till = shortDate(sub?.current_period_ends_at, now);
+    return { kind: 'paid', label: till ? `Paid till ${till}` : 'Paid', tone: 'green' };
+  }
+  if (status === 'past_due') return { kind: 'due', label: 'Payment due', tone: 'amber' };
+  if (status === 'expired') return { kind: 'locked', label: 'Locked: expired', tone: 'grey' };
+  if (status === 'suspended') return { kind: 'locked', label: 'Locked: suspended', tone: 'grey' };
+  if (status === 'cancelled') return { kind: 'locked', label: 'Cancelled', tone: 'grey' };
+  return { kind: 'none', label: 'No plan', tone: 'grey' };
+}
+
+export type NeedKind = 'trial-ending' | 'payment-due' | 'locked' | 'sms-off' | 'sms-low';
+
+export interface NeedItem {
+  schoolId: number;
+  kind: NeedKind;
+  label: string;
+  text: string;
+  tone: 'amber' | 'grey';
+  /** Which school section the button opens. */
+  tab: 'billing' | 'sms';
+}
+
+const NEED_ORDER: Record<NeedKind, number> = {
+  locked: 0,
+  'payment-due': 1,
+  'trial-ending': 2,
+  'sms-off': 3,
+  'sms-low': 4,
+};
+
+/**
+ * What needs the super admin, one line per problem: trials ending within 14 days, payment due,
+ * locked or cancelled schools, schools with no SMS set up and shared-account schools under 200
+ * texts. Locked first, then by school name.
+ */
+export function needsList(
+  schools: readonly Pick<PlatformSchool, 'id' | 'name' | 'subscription'>[],
+  sms: readonly Pick<
+    SmsOverviewRow,
+    'school_id' | 'configured' | 'self_hosted' | 'estimated_sms'
+  >[],
+  now = Date.now(),
+): NeedItem[] {
+  const out: (NeedItem & { name: string })[] = [];
+  const byId = new Map(schools.map((s) => [s.id, s]));
+  for (const s of schools) {
+    const sub = s.subscription;
+    const status = sub?.status ?? null;
+    if (status === 'trialing') {
+      const days = daysUntil(sub?.trial_ends_at, now);
+      const on = shortDate(sub?.trial_ends_at, now);
+      if (days !== null && days < 0) {
+        out.push({
+          schoolId: s.id,
+          name: s.name,
+          kind: 'locked',
+          label: 'Trial ended',
+          text: `The trial ended${on ? ` on ${on}` : ''}. Start a paid year or extend the trial.`,
+          tone: 'grey',
+          tab: 'billing',
+        });
+      } else if (days !== null && days <= SOON_DAYS) {
+        out.push({
+          schoolId: s.id,
+          name: s.name,
+          kind: 'trial-ending',
+          label:
+            days === 0
+              ? 'Trial ends today'
+              : `Trial ends in ${days} ${days === 1 ? 'day' : 'days'}`,
+          text: `Ends ${on}. Start a paid year or extend the trial.`,
+          tone: 'amber',
+          tab: 'billing',
+        });
+      }
+    } else if (status === 'past_due') {
+      out.push({
+        schoolId: s.id,
+        name: s.name,
+        kind: 'payment-due',
+        label: 'Payment due',
+        text: 'Update billing once the school has paid.',
+        tone: 'amber',
+        tab: 'billing',
+      });
+    } else if (status === 'expired' || status === 'suspended' || status === 'cancelled') {
+      out.push({
+        schoolId: s.id,
+        name: s.name,
+        kind: 'locked',
+        label: status === 'cancelled' ? 'Cancelled' : 'Locked',
+        text: 'The school is locked until billing is updated.',
+        tone: 'grey',
+        tab: 'billing',
+      });
+    }
+  }
+  for (const r of sms) {
+    const s = byId.get(r.school_id);
+    if (!s) continue;
+    if (!r.configured) {
+      out.push({
+        schoolId: s.id,
+        name: s.name,
+        kind: 'sms-off',
+        label: 'SMS not set up',
+        text: "This school can't send texts yet.",
+        tone: 'amber',
+        tab: 'sms',
+      });
+    } else if (!r.self_hosted && isLowBalance(r.estimated_sms)) {
+      out.push({
+        schoolId: s.id,
+        name: s.name,
+        kind: 'sms-low',
+        label: 'Low on texts',
+        text: `${r.estimated_sms} texts left. Add texts from the shared account.`,
+        tone: 'amber',
+        tab: 'sms',
+      });
+    }
+  }
+  return out
+    .sort((a, b) => NEED_ORDER[a.kind] - NEED_ORDER[b.kind] || a.name.localeCompare(b.name))
+    .map(({ name: _name, ...rest }) => rest);
+}
+
+export type SchoolFilter = 'all' | 'trial' | 'paid' | 'needs';
+
+export const SCHOOL_FILTERS: readonly { id: SchoolFilter; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'trial', label: 'On trial' },
+  { id: 'paid', label: 'Paid' },
+  { id: 'needs', label: 'Needs you' },
+];
+
+export function matchesSchoolFilter(
+  school: Pick<PlatformSchool, 'id' | 'subscription'>,
+  filter: SchoolFilter,
+  needIds: ReadonlySet<number>,
+  now = Date.now(),
+): boolean {
+  if (filter === 'all') return true;
+  if (filter === 'needs') return needIds.has(school.id);
+  const kind = planInfo(school.subscription, now).kind;
+  return filter === 'trial' ? kind === 'trial' : kind === 'paid';
+}
+
+/** "Paid" schools whose paid year ends within 31 days. */
+export function paidEndingSoon(
+  schools: readonly Pick<PlatformSchool, 'subscription'>[],
+  now = Date.now(),
+): number {
+  return schools.filter((s) => {
+    if (s.subscription?.status !== 'active') return false;
+    const d = daysUntil(s.subscription.current_period_ends_at, now);
+    return d !== null && d >= 0 && d <= 31;
+  }).length;
+}
+
+/** "Extend trial" on the billing summary: trial again, ending 14 days after today or the old end. */
+export function extendTrial(
+  form: BillingForm,
+  schemas: Pick<PlatformSchemas, 'SUBSCRIPTION_STATUS_FIELDS'>,
+  days = 14,
+  now = new Date(),
+): BillingForm {
+  const base = applyStatusDefaults(form, 'trialing', schemas, now);
+  const today = todayInput(now);
+  const from = form.trial_ends_at && form.trial_ends_at > today ? form.trial_ends_at : today;
+  return { ...base, trial_ends_at: shiftDateInput(from, days) };
+}
+
+/** "Start paid year" on the billing summary: active, this year from today to a year on. */
+export function startPaidYear(
+  form: BillingForm,
+  schemas: Pick<PlatformSchemas, 'SUBSCRIPTION_STATUS_FIELDS'>,
+  now = new Date(),
+): BillingForm {
+  const today = todayInput(now);
+  const base = applyStatusDefaults(form, 'active', schemas, now);
+  return {
+    ...base,
+    current_period_started_at: today,
+    current_period_ends_at: shiftYearInput(today, 1),
+  };
+}
