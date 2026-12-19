@@ -62,91 +62,93 @@ export function WideStaff({ v }: { v: StaffView }) {
 
   return (
     <View testID="staff-wide" className="flex-1 flex-row bg-slate-50">
-      <PageWidth inset={pad} className="min-w-0 flex-1">
-        <View
-          className="z-40 flex-row flex-wrap items-end gap-x-4 gap-y-3 pb-4 pt-6"
-          style={{ paddingHorizontal: pad }}
-        >
-          <View className="min-w-[240px] flex-1">
-            <Text weight="bold" accessibilityRole="header" className="text-[26px] leading-8">
-              Staff
-            </Text>
-            <Text
-              accessibilityLiveRegion="polite"
-              tabular
-              className="text-sm leading-5 text-slate-500"
-            >
-              {v.subtitle}
-            </Text>
-          </View>
-          <Pressable
-            testID="add-staff"
-            accessibilityRole="button"
-            onPress={v.onAdd}
-            className="min-h-11 flex-row items-center gap-2 rounded-[10px] bg-slate-900 px-4 hover:bg-slate-800"
+      <View className="min-w-0 flex-1">
+        <PageWidth inset={pad} className="flex-1">
+          <View
+            className="z-40 flex-row flex-wrap items-end gap-x-4 gap-y-3 pb-4 pt-6"
+            style={{ paddingHorizontal: pad }}
           >
-            <Icon icon={Plus} size={16} rawColor="#ffffff" />
-            <Text weight="semibold" className="text-sm text-white">
-              Add staff
-            </Text>
-          </Pressable>
-        </View>
-
-        {tools ? (
-          table ? (
-            <View
-              className="z-30 flex-row flex-wrap items-center gap-2.5 pb-4"
-              style={{ paddingHorizontal: pad }}
-            >
-              <View className="min-w-[220px] max-w-[420px] flex-1 justify-center">
-                <Search v={v} />
-              </View>
-              <MultiSelect
-                label="Designation"
-                allLabel="Designation: All"
-                value={v.designations}
-                onChange={v.setDesignations}
-                options={v.designationCounts.map((d) => ({ value: d.value, label: d.value }))}
-                className="w-52"
-                testID="staff-designation"
-              />
-              <View className="ml-auto flex-row gap-2">
-                <ShowChips v={v} />
-              </View>
+            <View className="min-w-[240px] flex-1">
+              <Text weight="bold" accessibilityRole="header" className="text-[26px] leading-8">
+                Staff
+              </Text>
+              <Text
+                accessibilityLiveRegion="polite"
+                tabular
+                className="text-sm leading-5 text-slate-500"
+              >
+                {v.subtitle}
+              </Text>
             </View>
-          ) : (
-            <View className="gap-3 pb-4" style={{ paddingHorizontal: pad }}>
-              <View className="flex-row items-center gap-2.5">
-                <View className="min-w-0 flex-1 justify-center">
+            <Pressable
+              testID="add-staff"
+              accessibilityRole="button"
+              onPress={v.onAdd}
+              className="min-h-11 flex-row items-center gap-2 rounded-[10px] bg-slate-900 px-4 hover:bg-slate-800"
+            >
+              <Icon icon={Plus} size={16} rawColor="#ffffff" />
+              <Text weight="semibold" className="text-sm text-white">
+                Add staff
+              </Text>
+            </Pressable>
+          </View>
+
+          {tools ? (
+            table ? (
+              <View
+                className="z-30 flex-row flex-wrap items-center gap-2.5 pb-4"
+                style={{ paddingHorizontal: pad }}
+              >
+                <View className="min-w-[220px] max-w-[420px] flex-1 justify-center">
                   <Search v={v} />
                 </View>
-                <Pressable
-                  testID="staff-filter"
-                  accessibilityRole="button"
-                  onPress={() => setFilterOpen(true)}
-                  className={cn(
-                    'min-h-11 flex-row items-center gap-2 rounded-[10px] border bg-white px-3.5',
-                    v.designations.length ? 'border-slate-900' : 'border-slate-300',
-                  )}
-                >
-                  <Icon icon={SlidersHorizontal} size={16} rawColor="#0f172a" />
-                  <Text weight="semibold" className="text-sm">
-                    Designation
-                  </Text>
-                  <CountBadge n={v.designations.length} />
-                </Pressable>
+                <MultiSelect
+                  label="Designation"
+                  allLabel="Designation: All"
+                  value={v.designations}
+                  onChange={v.setDesignations}
+                  options={v.designationCounts.map((d) => ({ value: d.value, label: d.value }))}
+                  className="w-52"
+                  testID="staff-designation"
+                />
+                <View className="ml-auto flex-row gap-2">
+                  <ShowChips v={v} />
+                </View>
               </View>
-              <View className="flex-row gap-2">
-                <ShowChips v={v} />
+            ) : (
+              <View className="gap-3 pb-4" style={{ paddingHorizontal: pad }}>
+                <View className="flex-row items-center gap-2.5">
+                  <View className="min-w-0 flex-1 justify-center">
+                    <Search v={v} />
+                  </View>
+                  <Pressable
+                    testID="staff-filter"
+                    accessibilityRole="button"
+                    onPress={() => setFilterOpen(true)}
+                    className={cn(
+                      'min-h-11 flex-row items-center gap-2 rounded-[10px] border bg-white px-3.5',
+                      v.designations.length ? 'border-slate-900' : 'border-slate-300',
+                    )}
+                  >
+                    <Icon icon={SlidersHorizontal} size={16} rawColor="#0f172a" />
+                    <Text weight="semibold" className="text-sm">
+                      Designation
+                    </Text>
+                    <CountBadge n={v.designations.length} />
+                  </Pressable>
+                </View>
+                <View className="flex-row gap-2">
+                  <ShowChips v={v} />
+                </View>
               </View>
-            </View>
-          )
-        ) : null}
+            )
+          ) : null}
 
-        <View className="min-h-0 flex-1" style={{ paddingHorizontal: pad, paddingBottom: 20 }}>
-          {body}
-        </View>
-      </PageWidth>
+          <View className="min-h-0 flex-1" style={{ paddingHorizontal: pad, paddingBottom: 20 }}>
+            {body}
+          </View>
+        </PageWidth>
+      </View>
       {panel ? <SidePanel v={v} s={panel} /> : null}
       {!laptop ? <StaffDialog v={v} /> : null}
       {!table ? (
