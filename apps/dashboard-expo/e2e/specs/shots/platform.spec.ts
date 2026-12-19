@@ -145,6 +145,43 @@ async function mock(page: Page, mode: Mode = 'ok') {
       { id: 2, username: 'head.ags', role: 'admin' },
     ]),
   );
+  const ET: [string, number, boolean, boolean, number[], number][] = [
+    ['Half yearly', 1, false, true, [1, 2, 3, 4, 5, 6, 7, 8, 9], 27],
+    ['Pre-test', 2, false, false, [1, 2, 3, 4], 4],
+    ['Test', 3, false, true, [1, 2, 3, 4, 5, 6, 7, 8], 8],
+    ['Annual', 4, true, true, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 30],
+    ['Model test', 5, false, false, [3, 6, 8], 6],
+    ['Class test', 6, false, false, [], 0],
+  ];
+  await page.route(/\/api\/platform\/exam-types(\?|$)/, (r) =>
+    ok(
+      r,
+      ET.map(
+        ([name, sort_order, is_year_end, assign_to_new_schools, school_ids, exam_count], i) => ({
+          id: i + 1,
+          name,
+          sort_order,
+          is_year_end,
+          assign_to_new_schools,
+          school_ids,
+          exam_count,
+          used_by: [],
+        }),
+      ),
+    ),
+  );
+  await page.route(/\/api\/platform\/schools\/\d+\/classes/, (r) =>
+    ok(r, [
+      { class: 3, sections: ['A', 'B'], students: { A: 31, B: 31 } },
+      { class: 4, sections: [], students: { '': 70 } },
+      { class: 5, sections: [], students: { '': 81 } },
+      { class: 6, sections: ['A', 'B', 'C'], students: { A: 30, B: 30 } },
+      { class: 7, sections: [], students: { '': 92 } },
+      { class: 8, sections: [], students: { '': 85 } },
+      { class: 9, sections: ['Science', 'Humanities'], students: { Science: 48, Humanities: 42 } },
+      { class: 10, sections: [], students: {} },
+    ]),
+  );
   await page.route(/\/api\/platform\/schools\/\d+\/sms-credentials/, (r) =>
     ok(r, {
       api_key_masked: null,
@@ -228,8 +265,8 @@ test('school laptop sections', async ({ page }) => {
   await page.setViewportSize(LAPTOP);
   await open(page, `${SCHOOL}&tab=identity`, 'ok', 'Azimpur Girls School');
   await shot(page, 'school-identity');
-  await t(page.getByLabel('School name (Bangla)').fill('আজিমপুর বালিকা বিদ্যালয়'));
-  await t(page.getByLabel('Short name').fill('AGS2'));
+  await t(page.locator('input').nth(1).fill('আজিমপুর বালিকা বিদ্যালয়'));
+  await t(page.locator('input').nth(2).fill('AGS2'));
   await shot(page, 'school-identity-unsaved');
   for (const tab of [
     'contact',
@@ -280,4 +317,43 @@ test('school tablet and phone', async ({ page }) => {
     await page.waitForTimeout(2500);
     await shot(page, `school-phone-${tab}`);
   }
+});
+
+test('exam types', async ({ page }) => {
+  await page.setViewportSize({ ...LAPTOP, height: 1340 });
+  await open(page, '/platform/exam-types', 'ok', 'Catalogue');
+  await shot(page, 'exam-types');
+  await t(page.getByTestId('type-school-2').click());
+  await page.setViewportSize(LAPTOP);
+  await shot(page, 'exam-types-school');
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ ...PHONE, height: 1400 });
+  await page.waitForTimeout(800);
+  await shot(page, 'exam-types-phone');
+});
+
+test('classes', async ({ page }) => {
+  await page.setViewportSize({ ...LAPTOP, height: 1120 });
+  await open(page, '/platform/classes', 'ok', 'Classes and sections');
+  await t(page.getByText('Azimpur Girls School').first().click());
+  await page.waitForTimeout(1500);
+  await shot(page, 'classes');
+  await t(page.getByTestId('classes-toggle-2').click());
+  await shot(page, 'classes-unsaved');
+  await page.setViewportSize({ ...PHONE, height: 1400 });
+  await shot(page, 'classes-phone');
+});
+
+test('sms page', async ({ page }) => {
+  await page.setViewportSize({ ...LAPTOP, height: 1260 });
+  await open(page, '/platform/sms', 'ok', 'Shared account');
+  await shot(page, 'sms');
+  await t(page.getByText('Add 2,000').first().click());
+  await page.setViewportSize(LAPTOP);
+  await shot(page, 'sms-approve');
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 834, height: 1300 });
+  await shot(page, 'sms-tablet');
+  await page.setViewportSize({ ...PHONE, height: 1500 });
+  await shot(page, 'sms-phone');
 });
