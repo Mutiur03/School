@@ -269,7 +269,7 @@ export function SchoolPage({
             Fill in the steps, then create. You can change all of it later.
           </Text>
         </View>
-      ) : school ? (
+      ) : school && !(phone && tabChosen) ? (
         <View className="min-h-14 flex-row items-center gap-4">
           <Logo logo={school.logo} name={school.name} size={phone ? 48 : 56} />
           <View className="min-w-0 flex-1">

@@ -15,10 +15,11 @@ import { ErrorState, Skeleton } from '@/components/ui/states';
 import { Text } from '@/components/ui/Text';
 import { useToast } from '@/components/ui/Toast';
 import { mutationErrorMessage } from '@/features/admin/errors';
+import { Card as KitCard, Logo } from './kit';
 import { usePlatformKey } from '@/features/platform/ui';
-import { Card, Pill, type PillTone } from '@/features/sms/look';
+import { Pill, type PillTone } from '@/features/sms/look';
 import { displayDate } from '@/features/sms/model';
-import { TOPUP_STATUS_LABELS, initials } from '@/features/sms/overview-model';
+import { TOPUP_STATUS_LABELS } from '@/features/sms/overview-model';
 import type { PlatformTopupRequest } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { usePlatformApi } from '@/session/ApiProvider';
@@ -66,24 +67,25 @@ export function SmsTopupRequests() {
   const waiting = rows.filter((r) => r.status === 'pending').length;
 
   return (
-    <Card tone={waiting ? 'amber' : 'plain'} className="gap-3 p-5" testID="platform-sms-topups">
-      <View className="flex-row flex-wrap items-center justify-between gap-2">
-        <View className="min-w-0 flex-1 flex-row items-center gap-2">
-          <Text size="base" weight="semibold">
-            Requests from schools
-          </Text>
-          {waiting && !showAll ? <Pill label={`${waiting} waiting`} tone="amber" /> : null}
-        </View>
+    <KitCard
+      testID="platform-sms-topups"
+      title="Requests for more texts"
+      sub={showAll ? 'The last 100' : waiting ? `${waiting} waiting` : 'None waiting'}
+      right={
         <Button
-          variant="link"
+          variant="ghost"
           size="sm"
-          label={showAll ? 'Show waiting only' : 'Show handled too'}
+          label={showAll ? 'Waiting only' : 'Show handled'}
           onPress={() => setShowAll((s) => !s)}
           testID="platform-topups-toggle"
         />
-      </View>
+      }
+      flush
+    >
       {q.isPending ? (
-        <Skeleton height={64} />
+        <View className="p-5">
+          <Skeleton height={48} />
+        </View>
       ) : q.isError ? (
         <ErrorState
           title="Couldn't load requests."
@@ -91,7 +93,7 @@ export function SmsTopupRequests() {
           onRetry={() => void q.refetch()}
         />
       ) : rows.length === 0 ? (
-        <Text size="sm" color="mutedForeground">
+        <Text className="px-5 py-6 text-[14px] text-slate-500">
           {showAll ? 'No requests yet.' : 'No school is waiting for texts.'}
         </Text>
       ) : (
@@ -100,21 +102,17 @@ export function SmsTopupRequests() {
             <View
               key={r.id}
               className={cn(
-                'flex-row flex-wrap items-center gap-3 py-3',
-                i > 0 && 'border-border border-t',
+                'min-h-[72px] flex-row flex-wrap items-center gap-4 px-5 py-3',
+                i > 0 && 'border-t border-slate-100',
               )}
               testID={`platform-topup-${r.id}`}
             >
-              <View className="bg-muted h-10 w-10 items-center justify-center rounded-full">
-                <Text size="sm" weight="bold">
-                  {initials(r.school.name)}
-                </Text>
-              </View>
+              <Logo logo={r.school.logo} name={r.school.name} />
               <View className="min-w-[180px] flex-1 gap-0.5">
-                <Text size="sm" weight="semibold" numberOfLines={2}>
-                  {`${r.school.name} asks for ${r.amount.toLocaleString()} texts`}
+                <Text weight="semibold" numberOfLines={2} className="text-[15px] leading-[22px]">
+                  {`${r.school.name} asked for ${r.amount.toLocaleString()} texts`}
                 </Text>
-                <Text size="xs" color="mutedForeground" numberOfLines={2}>
+                <Text numberOfLines={2} className="text-[13px] leading-5 text-slate-500">
                   {[
                     displayDate(r.created_at),
                     r.requested_by_name,
@@ -139,7 +137,6 @@ export function SmsTopupRequests() {
               {r.status === 'pending' ? (
                 <View className="flex-row gap-2">
                   <Button
-                    size="sm"
                     variant="outline"
                     label="Decline"
                     disabled={decide.isPending}
@@ -147,7 +144,6 @@ export function SmsTopupRequests() {
                     testID={`platform-topup-decline-${r.id}`}
                   />
                   <Button
-                    size="sm"
                     label={`Add ${r.amount.toLocaleString()}`}
                     disabled={decide.isPending || r.school.self_hosted}
                     onPress={() => setApproving(r)}
@@ -212,6 +208,6 @@ export function SmsTopupRequests() {
           onChangeText={setNote}
         />
       </Dialog>
-    </Card>
+    </KitCard>
   );
 }

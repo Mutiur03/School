@@ -8,7 +8,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Button } from '@/components/ui/Button';
-import { Field, FieldRow } from '@/components/ui/Field';
+import { Field } from '@/components/ui/Field';
 import { Plus, Save } from '@/components/ui/icons';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
@@ -17,7 +17,7 @@ import { Text } from '@/components/ui/Text';
 import { useToast } from '@/components/ui/Toast';
 import { mutationErrorMessage } from '@/features/admin/errors';
 import type { SmsCredentials } from '@/lib/api';
-import { Cap, Card } from './kit';
+import { Cap, Card, Grid } from './kit';
 import { usePlatformApi } from '@/session/ApiProvider';
 import { PasswordInput } from './AdminsPanel';
 import {
@@ -185,7 +185,7 @@ export function SmsPanel({
         />
       ) : (
         <Card title="Add texts" sub="Taken from the shared platform account.">
-          <FieldRow cols={3}>
+          <Grid cols={3}>
             <Field label="Texts to add" error={amountError ?? undefined}>
               <Input
                 value={amount}
@@ -204,7 +204,7 @@ export function SmsPanel({
                 onPress={addBalance}
               />
             </View>
-          </FieldRow>
+          </Grid>
         </Card>
       )}
       <Card
@@ -223,7 +223,7 @@ export function SmsPanel({
           />
         }
       >
-        <FieldRow>
+        <Grid>
           <Field label="Provider">
             <Select
               label="Provider"
@@ -258,7 +258,7 @@ export function SmsPanel({
               placeholder={own ? 'Paste a new key to replace it' : 'Paste a key to switch'}
             />
           </Field>
-        </FieldRow>
+        </Grid>
       </Card>
     </View>
   );

@@ -26,7 +26,7 @@ import {
 import { Button } from '@/components/ui/Button';
 import { Checkbox } from '@/components/ui/Checkbox';
 import { DateInput } from '@/components/ui/DateInput';
-import { Field, FieldRow } from '@/components/ui/Field';
+import { Field } from '@/components/ui/Field';
 import { Icon } from '@/components/ui/Icon';
 import { ChevronLeft, ChevronRight, Image as ImageIcon, Plus, Trash2 } from '@/components/ui/icons';
 import { Input } from '@/components/ui/Input';
@@ -42,7 +42,7 @@ import { usePlatformApi } from '@/session/ApiProvider';
 import { resolveFileUrl } from '@/tenant/branding';
 import { AdminsPanel, PasswordInput } from './AdminsPanel';
 import { BillingEditor } from './BillingEditor';
-import { Card } from './kit';
+import { Card, Grid } from './kit';
 import { checkImage, previewUri, releasePreview } from './image-file';
 import {
   IMAGE_RULES,
@@ -459,7 +459,7 @@ export function SchoolEditor({
                     title="First admin and trial"
                     sub="The admin can sign in straight away. Billing, SMS and more admins come after the school exists."
                   >
-                    <FieldRow>
+                    <Grid>
                       <TextInputField
                         label="Admin username"
                         value={admin.username}
@@ -485,7 +485,7 @@ export function SchoolEditor({
                           onChange={setTrialEndsAt}
                         />
                       </Field>
-                    </FieldRow>
+                    </Grid>
                   </Card>
                 ) : null}
                 <Card
@@ -507,7 +507,7 @@ export function SchoolEditor({
                       onChange={(v) => set('nameBn', v)}
                       error={errors.nameBn}
                     />
-                    <FieldRow cols={3}>
+                    <Grid cols={3}>
                       <TextInputField
                         label="Short name"
                         value={values.shortName}
@@ -548,7 +548,7 @@ export function SchoolEditor({
                         onChange={(v) => set('nationalizedYear', v)}
                         error={errors.nationalizedYear}
                       />
-                    </FieldRow>
+                    </Grid>
                   </View>
                 </Card>
               </View>
@@ -557,7 +557,7 @@ export function SchoolEditor({
             {tab === 'contact' ? (
               <Card title="Contact" sub="Shown in the website footer and on its contact page.">
                 <View className="gap-5">
-                  <FieldRow>
+                  <Grid>
                     <TextInputField
                       label="Phone"
                       value={values.phone}
@@ -603,7 +603,7 @@ export function SchoolEditor({
                         onChange={(u) => set('upazila', u)}
                       />
                     </Field>
-                  </FieldRow>
+                  </Grid>
                   <TextInputField
                     label="Postal address"
                     value={values.address}
@@ -629,7 +629,7 @@ export function SchoolEditor({
                 sub="Where the school's website and app open, and the sign-in links on its site. Leave a link empty to hide it."
               >
                 <View className="gap-5">
-                  <FieldRow>
+                  <Grid>
                     <TextInputField
                       label="Subdomain"
                       value={values.subdomain}
@@ -682,7 +682,7 @@ export function SchoolEditor({
                       placeholder="e.g. G-XXXXXXXXXX…"
                       noCaps
                     />
-                  </FieldRow>
+                  </Grid>
                 </View>
               </Card>
             ) : null}
@@ -690,7 +690,7 @@ export function SchoolEditor({
             {tab === 'branding' ? (
               <View className="gap-6">
                 <Card title="Logos">
-                  <FieldRow>
+                  <Grid>
                     <Field
                       label="School logo"
                       error={errors.logo}
@@ -721,7 +721,7 @@ export function SchoolEditor({
                         onPick={() => void pickImage('header')}
                       />
                     </Field>
-                  </FieldRow>
+                  </Grid>
                 </Card>
                 <Card
                   title="Website banners"
@@ -843,7 +843,7 @@ export function SchoolEditor({
                   sub="These change how results and promotion work for this school."
                 >
                   <View className="gap-5">
-                    <FieldRow cols={3}>
+                    <Grid cols={3}>
                       <Field label="Medium" error={errors.medium}>
                         <Select
                           label="Medium"
@@ -891,7 +891,7 @@ export function SchoolEditor({
                           onChange={(v) => set('promotionVersion', v)}
                         />
                       </Field>
-                    </FieldRow>
+                    </Grid>
                     <Field label="Groups in classes 9 and 10" error={errors.subjectGroups}>
                       <View className="flex-row flex-wrap gap-4">
                         {VALID_GROUPS.map((g) => {
@@ -915,7 +915,7 @@ export function SchoolEditor({
                   </View>
                 </Card>
                 <Card title="At a glance" sub="Shown on the website's About page. Free text.">
-                  <FieldRow cols={3}>
+                  <Grid cols={3}>
                     {ACADEMIC_FIELDS.map(([k, label, placeholder]) => (
                       <TextInputField
                         key={k}
@@ -926,7 +926,7 @@ export function SchoolEditor({
                         placeholder={placeholder}
                       />
                     ))}
-                  </FieldRow>
+                  </Grid>
                 </Card>
               </View>
             ) : null}
