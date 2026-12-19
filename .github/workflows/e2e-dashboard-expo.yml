@@ -37,25 +37,6 @@ jobs:
     permissions:
       contents: read
     # Throwaway Postgres + Redis (job-local). http-global-setup creates and migrates school_ci_test.
-    services:
-      postgres:
-        image: public.ecr.aws/docker/library/postgres:17
-        env:
-          POSTGRES_USER: ci_owner
-          POSTGRES_PASSWORD: ci_owner
-          POSTGRES_DB: school_ci
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U ci_owner -d school_ci"
-          --health-interval 5s --health-timeout 5s --health-retries 20
-      redis:
-        image: public.ecr.aws/docker/library/redis:7
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 5s --health-timeout 5s --health-retries 20
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4

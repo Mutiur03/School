@@ -56,6 +56,11 @@ function exportWeb() {
 }
 
 export async function startStack() {
+  // Shots branch: the API is mocked in the browser, so only the web build is served.
+  exportWeb();
+  const shotsWeb = await serveWeb();
+  return async () => shotsWeb.close();
+  // eslint-disable-next-line no-unreachable
   // Mutates process.env (DATABASE_URL, REDIS_DB, ...) for the API child below.
   const setup = await import(
     pathToFileURL(path.join(serverDir, 'scripts/test/http-global-setup.mjs')).href
