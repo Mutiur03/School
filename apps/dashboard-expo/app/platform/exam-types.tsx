@@ -17,13 +17,7 @@ import { Checkbox } from '@/components/ui/Checkbox';
 import { Dialog } from '@/components/ui/Dialog';
 import { Field, FieldRow } from '@/components/ui/Field';
 import { Icon } from '@/components/ui/Icon';
-import {
-  ChevronRight,
-  Lock,
-  Pencil,
-  Plus,
-  Trash2,
-} from '@/components/ui/icons';
+import { ChevronRight, Lock, Pencil, Plus, Trash2 } from '@/components/ui/icons';
 import { Input } from '@/components/ui/Input';
 import { SearchInput } from '@/components/ui/SearchInput';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
@@ -46,11 +40,7 @@ import {
 import { Card, Logo, Pill } from '@/features/platform/kit';
 import { platformSchemas } from '@/features/platform/schemas';
 import { StudentSearch } from '@/features/students/list/SearchBox';
-import {
-  useConfirmGate,
-  usePlatformKey,
-  usePlatformSchools,
-} from '@/features/platform/ui';
+import { useConfirmGate, usePlatformKey, usePlatformSchools } from '@/features/platform/ui';
 import { useMinWidth } from '@/hooks/useBreakpoint';
 import type { PlatformExamType, PlatformSchool } from '@/lib/api';
 import { cn } from '@/lib/utils';

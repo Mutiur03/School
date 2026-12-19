@@ -15,15 +15,7 @@ import { ActionButton } from '@/components/ui/ActionButton';
 import { Button } from '@/components/ui/Button';
 import { FieldError } from '@/components/ui/Field';
 import { Icon } from '@/components/ui/Icon';
-import {
-  Building2,
-  Check,
-  Copy,
-  Layers,
-  Lock,
-  Plus,
-  XIcon,
-} from '@/components/ui/icons';
+import { Building2, Check, Copy, Layers, Lock, Plus, XIcon } from '@/components/ui/icons';
 import { Input } from '@/components/ui/Input';
 import { RowMenu } from '@/components/ui/RowMenu';
 import { Select } from '@/components/ui/Select';
