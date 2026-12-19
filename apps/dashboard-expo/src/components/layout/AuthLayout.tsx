@@ -5,7 +5,7 @@
  *    bordered card holding the form, and the footer link under the card.
  *  - phone: plain white page, the same column without a card, footer at the bottom.
  */
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { Image, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SplashReady } from '@/boot/splash';
@@ -344,7 +344,7 @@ export function StepDots({ labels, current }: { labels: readonly string[]; curre
         const n = i + 1;
         const on = n <= current;
         return (
-          <View key={l} className="flex-row items-center gap-2" style={i > 0 ? { flex: 1 } : null}>
+          <Fragment key={l}>
             {i > 0 ? <View className="bg-border h-[1.5px] min-w-2.5" style={{ flex: 1 }} /> : null}
             <View className="flex-row items-center gap-1.5">
               <View
@@ -373,7 +373,7 @@ export function StepDots({ labels, current }: { labels: readonly string[]; curre
                 {l}
               </Text>
             </View>
-          </View>
+          </Fragment>
         );
       })}
     </View>
