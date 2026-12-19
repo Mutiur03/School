@@ -7,7 +7,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { Button } from '@/components/ui/Button';
-import { Field, FieldRow } from '@/components/ui/Field';
+import { Field } from '@/components/ui/Field';
 import { Icon } from '@/components/ui/Icon';
 import { Plus, Trash2, UserCog } from '@/components/ui/icons';
 import { Input } from '@/components/ui/Input';
@@ -17,7 +17,7 @@ import { Text } from '@/components/ui/Text';
 import { useToast } from '@/components/ui/Toast';
 import { mutationErrorMessage } from '@/features/admin/errors';
 import { cn } from '@/lib/utils';
-import { Card } from './kit';
+import { Card, Grid } from './kit';
 import { usePlatformApi } from '@/session/ApiProvider';
 import { validateAdminForm, type FieldErrors } from './model';
 import { platformSchemas } from './schemas';
@@ -148,7 +148,7 @@ export function AdminsPanel({
         title="Add an admin"
         sub="They sign in with this username and password, then can change the password."
       >
-        <FieldRow cols={3}>
+        <Grid cols={3}>
           <Field label="Username" error={errors.username} hint="Letters, numbers and dots.">
             <Input
               value={username}
@@ -177,7 +177,7 @@ export function AdminsPanel({
               onPress={add}
             />
           </View>
-        </FieldRow>
+        </Grid>
       </Card>
     </View>
   );

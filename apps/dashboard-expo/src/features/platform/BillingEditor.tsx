@@ -10,7 +10,7 @@ import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Button } from '@/components/ui/Button';
 import { DateInput } from '@/components/ui/DateInput';
-import { Field, FieldRow } from '@/components/ui/Field';
+import { Field } from '@/components/ui/Field';
 import { Icon } from '@/components/ui/Icon';
 import { CalendarClock, RefreshCw, Save } from '@/components/ui/icons';
 import { Input } from '@/components/ui/Input';
@@ -23,7 +23,7 @@ import { BILLING_STATUS_LABELS, formatBillingDate } from '@/features/billing/mod
 import { SUBSCRIPTION_STATUS_FIELDS } from '@school/shared-schemas';
 import type { SubscriptionStatus } from '@/lib/api';
 import { cn } from '@/lib/utils';
-import { Card } from './kit';
+import { Card, Grid } from './kit';
 import { usePlatformApi } from '@/session/ApiProvider';
 import {
   BILLING_DATE_LABELS,
@@ -193,7 +193,7 @@ export function BillingEditor({
         }
       >
         <View className="gap-5">
-          <FieldRow cols={3}>
+          <Grid cols={3}>
             <Field label="Status">
               <Select
                 label="Status"
@@ -223,9 +223,9 @@ export function BillingEditor({
                 onChangeText={(v) => setForm(updateBillingField(form, 'currency', v.toUpperCase()))}
               />
             </Field>
-          </FieldRow>
+          </Grid>
           {fields.visible.length ? (
-            <FieldRow cols={3}>
+            <Grid cols={3}>
               {fields.visible.map((f) => (
                 <FadeSlideIn key={f}>
                   <Field label={BILLING_DATE_LABELS[f]} required={required.has(f)}>
@@ -237,7 +237,7 @@ export function BillingEditor({
                   </Field>
                 </FadeSlideIn>
               ))}
-            </FieldRow>
+            </Grid>
           ) : null}
           <Text className="text-[13px] leading-5 text-slate-500">
             Changing the status fills in the dates it needs. A paid year turns to payment due when
