@@ -18,7 +18,6 @@ import { Icon } from '@/components/ui/Icon';
 import {
   Building2,
   Check,
-  ChevronRight,
   Copy,
   Layers,
   Lock,
@@ -27,15 +26,13 @@ import {
 } from '@/components/ui/icons';
 import { Input } from '@/components/ui/Input';
 import { RowMenu } from '@/components/ui/RowMenu';
-import { SearchInput } from '@/components/ui/SearchInput';
-import { SectionCard } from '@/components/ui/SectionCard';
 import { Select } from '@/components/ui/Select';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { Text } from '@/components/ui/Text';
 import { mutationErrorMessage, plural } from '@/features/admin/errors';
 import { useAdminMutation } from '@/features/admin/useAdminMutation';
 import { filterByName } from '@/features/platform/model';
-import { SchoolLogo, usePlatformKey, usePlatformSchools } from '@/features/platform/ui';
+import { usePlatformKey, usePlatformSchools } from '@/features/platform/ui';
 import {
   addClass,
   CLASS_BANDS,
@@ -55,6 +52,8 @@ import type { PlatformSchool } from '@/lib/api';
 import type { PlatformSchoolClass } from '@/lib/api/school-classes';
 import { cn } from '@/lib/utils';
 import { useLeaveGuard } from '@/navigation/LeaveGuard';
+import { Card, Logo } from '@/features/platform/kit';
+import { StudentSearch } from '@/features/students/list/SearchBox';
 import { usePlatformApi } from '@/session/ApiProvider';
 
 const NONE: PlatformSchoolClass[] = [];
@@ -138,7 +137,7 @@ export default function PlatformClassesScreen() {
     ) : (
       <>
         {errors[-1] ? <FieldError message={errors[-1] ?? ''} testID="classes-error" /> : null}
-        <ClassPicker rows={rows} counts={counts} onChange={edit} />
+        <ClassPicker rows={rows} counts={counts} onChange={edit} wide={wide} />
         <SectionsCard
           rows={rows}
           counts={counts}
@@ -151,7 +150,7 @@ export default function PlatformClassesScreen() {
 
   return (
     <PageLayout
-      title="Classes & Sections"
+      title="Classes and sections"
       description={
         school
           ? `${school.name} · ${plural(rows.length, 'class', 'classes')} · ${plural(sectionCount, 'section')} · ${plural(studentTotal, 'student')} this year`
@@ -248,22 +247,25 @@ function SchoolList({
   const [query, setQuery] = useState('');
   const visible = filterByName(schools, query, (s) => [s.name, s.shortName ?? '']);
   return (
-    <SectionCard
-      title="Schools"
-      description={locked ? 'Save or discard changes to switch school.' : undefined}
+    <Card
+      title="School"
+      sub={locked ? 'Save or discard changes to switch school.' : undefined}
+      flush
     >
-      <View className="gap-3">
-        <SearchInput
+      <View className="border-b border-slate-100 px-4 py-3">
+        <StudentSearch
           value={query}
-          onChangeText={setQuery}
+          onChange={setQuery}
+          onClear={() => setQuery('')}
           placeholder="Search schools"
           label="Search schools"
+          testID="classes-school-search"
         />
+      </View>
+      <View className="py-1">
         {loading ? <LoadingState /> : null}
         {!loading && !visible.length ? (
-          <Text size="sm" color="mutedForeground">
-            No school matches “{query}”.
-          </Text>
+          <Text className="px-4 py-3 text-[14px] text-slate-500">No school matches “{query}”.</Text>
         ) : null}
         {visible.map((s) => {
           const active = s.id === selected;
@@ -276,28 +278,24 @@ function SchoolList({
               disabled={locked && !active}
               onPress={() => onPick(s.id)}
               className={cn(
-                'flex-row items-center gap-3 rounded-lg border p-3',
-                active ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/40',
+                'mx-2 h-14 flex-row items-center gap-3 rounded-[10px] px-2',
+                active ? 'bg-slate-100' : 'hover:bg-slate-50',
                 locked && !active && 'opacity-50',
               )}
             >
-              <SchoolLogo logo={s.logo} size={32} />
-              <View className="min-w-0 flex-1">
-                <Text weight="medium" numberOfLines={1}>
-                  {s.name}
-                </Text>
-                {s.shortName ? (
-                  <Text size="xs" color="mutedForeground" numberOfLines={1}>
-                    {s.shortName}
-                  </Text>
-                ) : null}
-              </View>
-              <Icon icon={ChevronRight} size={16} color="mutedForeground" />
+              <Logo logo={s.logo} name={s.name} size={32} />
+              <Text
+                weight={active ? 'semibold' : 'medium'}
+                numberOfLines={1}
+                className="min-w-0 flex-1 text-[14px]"
+              >
+                {s.name}
+              </Text>
             </Pressable>
           );
         })}
       </View>
-    </SectionCard>
+    </Card>
   );
 }
 
@@ -306,27 +304,45 @@ function ClassPicker({
   rows,
   counts,
   onChange,
+  wide,
 }: {
   rows: readonly SchoolClass[];
   counts: StudentCounts;
   onChange: (rows: SchoolClass[]) => void;
+  wide: boolean;
 }) {
   const has = (c: number) => rows.some((r) => r.class === c);
   return (
-    <SectionCard
+    <Card
       title="Classes"
-      description="Tap a class to add or remove it. Classes with students this year are locked."
-      icon={<Icon icon={Layers} size={18} color="mutedForeground" />}
+      sub="Tap a class to turn it on or off. Locked classes have students this year."
+      flush
     >
-      <View className="gap-4">
-        {CLASS_BANDS.map((band) => {
+      <View>
+        {CLASS_BANDS.map((band, bi) => {
           const all = band.classes.every(has);
+          const on = band.classes.filter(has).length;
           return (
-            <View key={band.id} className="gap-2">
-              <View className="flex-row items-center justify-between gap-2">
-                <Text size="sm" weight="medium" color="mutedForeground">
-                  {band.label}
-                </Text>
+            <View
+              key={band.id}
+              className={cn(
+                'gap-3 px-5 py-4',
+                wide && 'flex-row',
+                bi > 0 && 'border-t border-slate-100',
+              )}
+            >
+              <View
+                style={wide ? { width: 144 } : undefined}
+                className={cn('gap-0.5', wide ? 'pt-1' : 'flex-row items-center justify-between')}
+              >
+                <View>
+                  <Text weight="semibold" className="text-[14px]">
+                    {band.label}
+                  </Text>
+                  <Text tabular className="text-[13px] text-slate-500">
+                    {`${on} of ${band.classes.length} on`}
+                  </Text>
+                </View>
                 <Button
                   variant="ghost"
                   size="sm"
@@ -335,7 +351,7 @@ function ClassPicker({
                   testID={`classes-band-${band.id}`}
                 />
               </View>
-              <View className="flex-row flex-wrap gap-2">
+              <View style={{ flex: 1 }} className="flex-row flex-wrap content-start gap-2">
                 {band.classes.map((c) => {
                   const on = has(c);
                   const students = studentsInClass(counts, c);
@@ -355,22 +371,23 @@ function ClassPicker({
                         onChange(on ? rows.filter((r) => r.class !== c) : addClass(rows, c))
                       }
                       className={cn(
-                        'h-9 flex-row items-center gap-1.5 rounded-full border px-3.5',
+                        'h-10 flex-row items-center gap-1.5 rounded-[10px] border px-3.5',
                         on
-                          ? 'border-primary bg-primary'
-                          : 'border-border hover:border-primary/40 border-dashed',
+                          ? 'border-slate-900 bg-slate-900'
+                          : 'border-slate-300 bg-white hover:bg-slate-50',
                       )}
                       testID={`classes-toggle-${c}`}
                     >
                       {on ? (
-                        <Icon icon={locked ? Lock : Check} size={13} color="primaryForeground" />
-                      ) : (
-                        <Icon icon={Plus} size={13} color="mutedForeground" />
-                      )}
+                        <Icon
+                          icon={locked ? Lock : Check}
+                          size={14}
+                          rawColor={locked ? '#cbd5e1' : '#ffffff'}
+                        />
+                      ) : null}
                       <Text
-                        size="sm"
-                        weight="medium"
-                        color={on ? 'primaryForeground' : 'foreground'}
+                        weight="semibold"
+                        className={cn('text-[14px]', on ? 'text-white' : 'text-slate-600')}
                       >
                         {classLabel(c)}
                       </Text>
@@ -382,7 +399,7 @@ function ClassPicker({
           );
         })}
       </View>
-    </SectionCard>
+    </Card>
   );
 }
 
@@ -410,10 +427,10 @@ function SectionsCard({
     );
   }
   return (
-    <SectionCard
-      noPadding
+    <Card
+      flush
       title="Sections"
-      description="Leave a class without sections when all its students study together. Sections with students are locked."
+      sub="Leave a class without sections when all its students study together. Sections with students are locked."
     >
       {rows.map((r, i) => {
         const students = studentsInClass(counts, r.class);
@@ -428,16 +445,18 @@ function SectionsCard({
         return (
           <View
             key={r.class}
-            className="border-border gap-2 border-t px-6 py-4"
+            className={cn('gap-3 px-5 py-4', i > 0 && 'border-t border-slate-100')}
             testID={`classes-row-${r.class}`}
           >
             <View className="flex-row items-center justify-between gap-2">
               <View className="min-w-0 flex-1">
-                <Text size="sm" weight="semibold">
+                <Text weight="semibold" className="text-[14px]">
                   {label}
                 </Text>
-                <Text size="xs" color="mutedForeground">
-                  {r.sections.length ? plural(r.sections.length, 'section') : 'No sections'}
+                <Text tabular className="text-[13px] text-slate-500">
+                  {r.sections.length
+                    ? plural(r.sections.length, 'section')
+                    : 'No sections, all students together'}
                   {students ? ` · ${plural(students, 'student')} this year` : ''}
                 </Text>
               </View>
@@ -474,7 +493,7 @@ function SectionsCard({
                     <View
                       key={k}
                       accessibilityLabel={`Section ${s}, ${plural(n, 'student')}, locked`}
-                      className="border-border bg-muted h-9 w-32 flex-row items-center justify-between rounded-md border px-3"
+                      className="h-9 w-32 flex-row items-center justify-between rounded-[10px] border border-slate-200 bg-slate-50 px-3"
                     >
                       <Text size="sm" weight="medium" numberOfLines={1}>
                         {s}
@@ -538,6 +557,6 @@ function SectionsCard({
           </View>
         );
       })}
-    </SectionCard>
+    </Card>
   );
 }
