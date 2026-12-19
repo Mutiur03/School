@@ -121,7 +121,7 @@ function SchoolsList({ onOpen }: { onOpen: (id: number | 'new') => void }) {
     <StudentSearch
       testID="school-search"
       label="Search schools"
-      placeholder={phone ? 'Search schools' : 'Search name, short name, EIIN or web address'}
+      placeholder={phone ? 'Search schools' : 'Search name, EIIN or web address'}
       value={search}
       onChange={setSearch}
       onClear={() => setSearch('')}
