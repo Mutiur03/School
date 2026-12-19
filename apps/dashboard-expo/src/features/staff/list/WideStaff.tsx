@@ -5,7 +5,7 @@
  */
 import { useState, type ReactNode } from 'react';
 import { FlatList, Pressable, useWindowDimensions, View } from 'react-native';
-import { PageWidth } from '@/components/layout/PageWidth';
+import { PageWidth, usePagePad } from '@/components/layout/PageWidth';
 import { AnimatedModal } from '@/components/ui/AnimatedModal';
 import { Icon } from '@/components/ui/Icon';
 import { Plus, SlidersHorizontal } from '@/components/ui/icons';
@@ -42,7 +42,7 @@ const COL = { phone: 140, email: 220 } as const;
 export function WideStaff({ v }: { v: StaffView }) {
   const table = useMinWidth('lg');
   const laptop = useMinWidth('xl');
-  const pad = laptop ? 32 : 20;
+  const pad = usePagePad();
   const [filterOpen, setFilterOpen] = useState(false);
   const panel = laptop && v.viewing ? v.viewing : null;
   const tools = v.state !== 'empty';

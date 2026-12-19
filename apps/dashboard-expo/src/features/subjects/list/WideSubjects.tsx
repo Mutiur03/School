@@ -5,7 +5,7 @@
  * class chips and cards, and a subject opens in a dialog.
  */
 import { Pressable, View } from 'react-native';
-import { PageWidth } from '@/components/layout/PageWidth';
+import { PageWidth, usePagePad } from '@/components/layout/PageWidth';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { Icon } from '@/components/ui/Icon';
@@ -37,7 +37,7 @@ import type { SubjectsView } from './view';
 export function WideSubjects({ v }: { v: SubjectsView }) {
   const table = useMinWidth('lg');
   const laptop = useMinWidth('xl');
-  const pad = laptop ? 28 : 24;
+  const pad = usePagePad();
   const s = v.viewing;
 
   const classBody = !v.hasSubjects ? (

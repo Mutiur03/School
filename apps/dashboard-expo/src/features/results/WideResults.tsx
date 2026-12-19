@@ -6,7 +6,7 @@
  * open); tablets show a student in a dialog.
  */
 import { useEffect, useRef, useState } from 'react';
-import { PageWidth } from '@/components/layout/PageWidth';
+import { PageWidth, usePagePad } from '@/components/layout/PageWidth';
 import {
   ActivityIndicator,
   type NativeScrollEvent,
@@ -89,7 +89,7 @@ const BAR: Record<string, string> = { F: '#fb2c36', D: '#f59e0b' };
 export function WideResults({ v }: { v: ResultsV }) {
   const { width, height } = useWindowDimensions();
   const panel = width >= 1300;
-  const pad = width >= 1300 ? 24 : width >= 1024 ? 20 : 16;
+  const pad = usePagePad();
   const narrow = width < 1000;
   const [view, setView] = useState<'summary' | 'subjects'>('summary');
   /** Marks by subject: the subject the class is ranked by (its id), or the usual order. */
