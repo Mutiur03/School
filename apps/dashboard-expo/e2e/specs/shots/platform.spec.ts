@@ -12,7 +12,11 @@ const shot = async (page: Page, name: string) => {
 };
 const t = (p: Promise<unknown>) => p.catch((e) => console.log('STEPFAIL', String(e).slice(0, 200)));
 const ok = (r: Route, data: unknown) =>
-  r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data }) });
+  r.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ success: true, data }),
+  });
 
 const DAY = 86_400_000;
 const at = (days: number) => new Date(Date.now() + days * DAY).toISOString();
@@ -69,33 +73,97 @@ const SMS = {
   })),
 };
 const TOPUPS = [
-  { id: 1, amount: 2000, note: 'Results SMS next week', status: 'pending', created_at: at(-1), school: { id: 1, name: SCHOOLS[0]!.name, logo: null, sms_balance: 3120, self_hosted: false } },
-  { id: 2, amount: 1000, note: null, status: 'pending', created_at: at(-2), school: { id: 9, name: SCHOOLS[8]!.name, logo: null, sms_balance: 900, self_hosted: false } },
+  {
+    id: 1,
+    amount: 2000,
+    note: 'Results SMS next week',
+    status: 'pending',
+    created_at: at(-1),
+    school: { id: 1, name: SCHOOLS[0]!.name, logo: null, sms_balance: 3120, self_hosted: false },
+  },
+  {
+    id: 2,
+    amount: 1000,
+    note: null,
+    status: 'pending',
+    created_at: at(-2),
+    school: { id: 9, name: SCHOOLS[8]!.name, logo: null, sms_balance: 900, self_hosted: false },
+  },
 ];
 
 type Mode = 'ok' | 'loading' | 'error' | 'empty';
 async function mock(page: Page, mode: Mode = 'ok') {
   await page.route(/\/api\//, (r) =>
-    r.fulfill({ status: 404, contentType: 'application/json', body: '{"success":false,"message":"Not found"}' }),
+    r.fulfill({
+      status: 404,
+      contentType: 'application/json',
+      body: '{"success":false,"message":"Not found"}',
+    }),
   );
   await page.route(/\/api\/auth\/sessions\/refresh/, (r) =>
-    ok(r, { accessToken: 'shots', user: { id: 1, role: 'super_admin', name: 'Mutiur Rahman', email: 'admin@example.com' } }),
+    ok(r, {
+      accessToken: 'shots',
+      user: { id: 1, role: 'super_admin', name: 'Mutiur Rahman', email: 'admin@example.com' },
+    }),
   );
   await page.route(/\/api\/platform\/schools(\?|$)/, (r) =>
     mode === 'loading'
       ? new Promise<void>(() => {})
       : mode === 'error'
-        ? r.fulfill({ status: 500, contentType: 'application/json', body: '{"success":false,"message":"boom"}' })
+        ? r.fulfill({
+            status: 500,
+            contentType: 'application/json',
+            body: '{"success":false,"message":"boom"}',
+          })
         : ok(r, mode === 'empty' ? [] : SCHOOLS),
   );
-  await page.route(/\/api\/platform\/sms-overview/, (r) => ok(r, mode === 'empty' ? { ...SMS, schools: [] } : SMS));
+  await page.route(/\/api\/platform\/sms-overview/, (r) =>
+    ok(r, mode === 'empty' ? { ...SMS, schools: [] } : SMS),
+  );
   await page.route(/\/api\/platform\/sms\/topup-requests(\?|$)/, (r) => ok(r, TOPUPS));
   await page.route(/\/api\/platform\/access-code/, (r) => ok(r, { code: 'PLT-7K4Q' }));
+  await page.route(/\/api\/platform\/schools\/\d+\/billing/, (r) =>
+    ok(r, {
+      status: 'trialing',
+      plan_name: 'Annual',
+      annual_price: 12000,
+      currency: 'BDT',
+      trial_started_at: at(-24),
+      trial_ends_at: at(6),
+      subscription_started_at: null,
+      current_period_started_at: null,
+      current_period_ends_at: null,
+      cancelled_at: null,
+      notes: "Head teacher asked for one more week to get the board's approval.",
+      access_state: 'active',
+      grace_ends_at: null,
+    }),
+  );
+  await page.route(/\/api\/platform\/schools\/\d+\/admins(\?|$)/, (r) =>
+    ok(r, [
+      { id: 1, username: 'ags.admin', role: 'admin' },
+      { id: 2, username: 'head.ags', role: 'admin' },
+    ]),
+  );
+  await page.route(/\/api\/platform\/schools\/\d+\/sms-credentials/, (r) =>
+    ok(r, {
+      api_key_masked: null,
+      api_url: '',
+      sender_id: 'AGS School',
+      service_type: 'onecode',
+      estimated_sms: 1240,
+      balance_message: null,
+    }),
+  );
 }
 async function open(page: Page, path: string, mode: Mode = 'ok', text = 'Overview') {
   await mock(page, mode);
   await page.goto(path);
-  await page.getByText(text).first().waitFor({ state: 'attached', timeout: 45_000 }).catch(() => {});
+  await page
+    .getByText(text)
+    .first()
+    .waitFor({ state: 'attached', timeout: 45_000 })
+    .catch(() => {});
   await page.waitForTimeout(1500);
 }
 
@@ -153,4 +221,63 @@ test('school opens', async ({ page }) => {
   await open(page, '/platform/schools', 'ok', 'Schools');
   await t(page.getByTestId('school-row-2').click());
   await shot(page, 'school-open');
+});
+
+const SCHOOL = '/platform/schools?school=2';
+test('school laptop sections', async ({ page }) => {
+  await page.setViewportSize(LAPTOP);
+  await open(page, `${SCHOOL}&tab=identity`, 'ok', 'Azimpur Girls School');
+  await shot(page, 'school-identity');
+  await t(page.getByLabel('School name (Bangla)').fill('আজিমপুর বালিকা বিদ্যালয়'));
+  await t(page.getByLabel('Short name').fill('AGS2'));
+  await shot(page, 'school-identity-unsaved');
+  for (const tab of [
+    'contact',
+    'domains',
+    'branding',
+    'academic',
+    'about',
+    'admins',
+    'billing',
+    'sms',
+  ]) {
+    await t(page.getByTestId(`school-tab-${tab}`).first().click());
+    await page.setViewportSize({
+      ...LAPTOP,
+      height: tab === 'billing' || tab === 'academic' || tab === 'sms' ? 1240 : 1000,
+    });
+    await shot(page, `school-${tab}`);
+  }
+  await t(page.getByTestId('billing-extend').click());
+  await shot(page, 'school-billing-extended');
+  await page.setViewportSize(LAPTOP);
+  await t(page.getByTestId('school-more').click());
+  await shot(page, 'school-more');
+  await t(page.getByText('New passwords for all students').click());
+  await shot(page, 'school-new-passwords');
+});
+
+test('new school', async ({ page }) => {
+  await page.setViewportSize({ ...LAPTOP, height: 1040 });
+  await open(page, '/platform/schools?school=new&tab=identity', 'ok', 'New school');
+  await shot(page, 'new-school');
+  await t(page.getByTestId('school-save').click());
+  await shot(page, 'new-school-errors');
+  await page.setViewportSize(PHONE);
+  await shot(page, 'new-school-phone');
+});
+
+test('school tablet and phone', async ({ page }) => {
+  await page.setViewportSize({ width: 834, height: 1112 });
+  await open(page, `${SCHOOL}&tab=identity`, 'ok', 'Azimpur Girls School');
+  await shot(page, 'school-tablet');
+  await page.setViewportSize({ ...PHONE, height: 900 });
+  await page.goto(SCHOOL);
+  await page.waitForTimeout(2500);
+  await shot(page, 'school-phone');
+  for (const tab of ['contact', 'admins', 'billing', 'sms']) {
+    await page.goto(`${SCHOOL}&tab=${tab}`);
+    await page.waitForTimeout(2500);
+    await shot(page, `school-phone-${tab}`);
+  }
 });
