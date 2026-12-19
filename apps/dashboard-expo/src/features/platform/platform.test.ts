@@ -16,6 +16,11 @@ import {
 import { createConfirmGate } from './confirm-gate';
 import {
   applyStatusDefaults,
+  matchesSchoolFilter,
+  needsList,
+  paidEndingSoon,
+  planInfo,
+  shortDate,
   billingConfirm,
   billingPayload,
   cascadeMessage,
@@ -373,5 +378,70 @@ describe('round trips with the shared schemas', () => {
         sort_order: 0,
         assign_to_new_schools: true,
       });
+  });
+});
+
+describe('redesigned overview and schools list', () => {
+  const now = new Date(2026, 11, 19, 12).getTime();
+  const iso = (y: number, m: number, d: number) => new Date(y, m, d, 12).toISOString();
+  const sub = (status: string | null, trial: string | null = null, end: string | null = null) =>
+    ({ status, trial_ends_at: trial, current_period_ends_at: end }) as never;
+
+  it('shortDate keeps the weekday this year and the year otherwise', () => {
+    assert.equal(shortDate(iso(2026, 11, 25), now), 'Fri 25 Dec');
+    assert.equal(shortDate(iso(2027, 1, 2), now), '2 Feb 2027');
+    assert.equal(shortDate(null, now), null);
+  });
+
+  it('planInfo names each plan state', () => {
+    assert.deepEqual(planInfo(sub('trialing', iso(2026, 11, 25)), now), {
+      kind: 'trial',
+      label: 'Trial ends Fri 25 Dec',
+      tone: 'blue',
+    });
+    assert.equal(planInfo(sub('trialing', iso(2026, 11, 1)), now).label, 'Trial ended');
+    assert.equal(
+      planInfo(sub('active', null, iso(2027, 5, 30)), now).label,
+      'Paid till 30 Jun 2027',
+    );
+    assert.equal(planInfo(sub('past_due'), now).kind, 'due');
+    assert.equal(planInfo(sub('expired'), now).label, 'Locked: expired');
+    assert.equal(planInfo(null, now).label, 'No plan');
+  });
+
+  it('needsList lists billing and SMS problems, locked first', () => {
+    const schools = [
+      { id: 1, name: 'B school', subscription: sub('trialing', iso(2026, 11, 25)) },
+      { id: 2, name: 'A school', subscription: sub('expired') },
+      { id: 3, name: 'C school', subscription: sub('active', null, iso(2027, 5, 1)) },
+      { id: 4, name: 'D school', subscription: sub('trialing', iso(2027, 2, 1)) },
+    ];
+    const sms = [
+      { school_id: 3, configured: false, self_hosted: false, estimated_sms: null },
+      { school_id: 4, configured: true, self_hosted: false, estimated_sms: 150 },
+      { school_id: 1, configured: true, self_hosted: true, estimated_sms: 10 },
+    ];
+    const out = needsList(schools, sms, now);
+    assert.deepEqual(
+      out.map((n) => [n.schoolId, n.kind, n.tab]),
+      [
+        [2, 'locked', 'billing'],
+        [1, 'trial-ending', 'billing'],
+        [3, 'sms-off', 'sms'],
+        [4, 'sms-low', 'sms'],
+      ],
+    );
+    assert.equal(out[1]!.label, 'Trial ends in 6 days');
+  });
+
+  it('school filters and paid years ending soon', () => {
+    const paid = { id: 1, subscription: sub('active', null, iso(2026, 11, 31)) };
+    const trial = { id: 2, subscription: sub('trialing', iso(2027, 0, 9)) };
+    const needs = new Set([2]);
+    assert.equal(matchesSchoolFilter(paid, 'paid', needs, now), true);
+    assert.equal(matchesSchoolFilter(paid, 'trial', needs, now), false);
+    assert.equal(matchesSchoolFilter(trial, 'needs', needs, now), true);
+    assert.equal(matchesSchoolFilter(paid, 'all', needs, now), true);
+    assert.equal(paidEndingSoon([paid, trial], now), 1);
   });
 });

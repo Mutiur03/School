@@ -27,7 +27,7 @@ export const PLATFORM_LINKS = {
   // Expo-only: the web dashboard has no classes page.
   classes: {
     id: 'platform-classes',
-    label: 'Classes & sections',
+    label: 'Classes and sections',
     webPath: null,
     href: '/platform/classes',
   },
