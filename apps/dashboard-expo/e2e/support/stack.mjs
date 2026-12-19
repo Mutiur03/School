@@ -47,6 +47,7 @@ function exportWeb() {
         EXPO_PUBLIC_DIRECTORY_URL: '',
         EXPO_PUBLIC_DEV_TENANT_HOST: SCHOOL_HOST,
         EXPO_PUBLIC_CDN_URL: 'http://cdn.local',
+        EXPO_PUBLIC_APP_ROLE: 'super_admin',
         CI: '1',
       },
     },
