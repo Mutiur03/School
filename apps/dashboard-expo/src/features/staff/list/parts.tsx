@@ -318,7 +318,13 @@ export function StaffSkeletons({ count = 9 }: { count?: number }) {
   );
 }
 
-type Btn = { label: string; onPress: () => void; primary?: boolean; testID: string };
+type Btn = {
+  label: string;
+  onPress: () => void;
+  primary?: boolean;
+  icon?: LucideIcon;
+  testID: string;
+};
 
 /** Empty, no-match or error message with its buttons; `wide` puts it in a bordered card. */
 export function StaffStateMessage({
@@ -366,10 +372,13 @@ export function StaffStateMessage({
             accessibilityRole="button"
             onPress={b.onPress}
             className={cn(
-              'min-h-12 flex-row items-center justify-center rounded-[10px] px-5 active:opacity-80',
+              'min-h-12 flex-row items-center justify-center gap-2 rounded-[10px] px-5 active:opacity-80',
               b.primary ? 'bg-slate-900' : 'border border-slate-300 bg-white',
             )}
           >
+            {b.icon ? (
+              <Icon icon={b.icon} size={18} rawColor={b.primary ? '#ffffff' : '#0f172a'} />
+            ) : null}
             <Text
               weight="semibold"
               className="text-[15px]"

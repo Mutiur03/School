@@ -140,7 +140,9 @@ export function PhoneStaff({ v }: { v: StaffView }) {
         {v.state === 'loading' ? (
           <StaffSkeletons />
         ) : v.state !== 'list' ? (
-          <ScrollView contentContainerClassName="grow">
+          <ScrollView
+            contentContainerClassName={cn('grow', v.state === 'empty' && 'justify-center pb-16')}
+          >
             <StaffStateMessage kind={v.state} {...stateText(v)} buttons={stateButtons(v)} />
           </ScrollView>
         ) : (

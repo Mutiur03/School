@@ -1,4 +1,5 @@
 /** What the staff list screens get from StaffScreen: the data, the text and the handlers. */
+import { Plus } from '@/components/ui/icons';
 import type { StaffRow } from '@/lib/api';
 import type { StaffListItem, StaffShow } from '../model';
 import type { StaffActionId } from './parts';
@@ -40,7 +41,15 @@ export function stateButtons(v: StaffView) {
   if (v.state === 'error')
     return [{ label: 'Try again', onPress: v.retry, primary: true, testID: 'staff-retry' }];
   if (v.state === 'empty')
-    return [{ label: 'Add staff', onPress: v.onAdd, primary: true, testID: 'staff-empty-add' }];
+    return [
+      {
+        label: 'Add staff',
+        onPress: v.onAdd,
+        primary: true,
+        icon: Plus,
+        testID: 'staff-empty-add',
+      },
+    ];
   const b = [];
   if (v.query.trim())
     b.push({ label: 'Clear search', onPress: v.clearSearch, testID: 'staff-clear-search' });
