@@ -8,11 +8,17 @@ import { useMutation } from '@tanstack/react-query';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Platform, View } from 'react-native';
-import { AuthLayout, FieldLabel } from '@/components/layout/AuthLayout';
+import {
+  AuthAlert,
+  AuthFooterLink,
+  AuthLayout,
+  FieldHint,
+  FieldLabel,
+  RoundIcon,
+} from '@/components/layout/AuthLayout';
 import { Button } from '@/components/ui/Button';
-import { ScanLine } from '@/components/ui/icons';
+import { ScanLine, School } from '@/components/ui/icons';
 import { Input } from '@/components/ui/Input';
-import { ErrorMessage } from '@/components/ui/states';
 import { Text } from '@/components/ui/Text';
 import { lookupErrorMessage, resolveCodeLookup, submittableCode } from '@/features/join/join-form';
 import { formatCodeInput } from '@/lib/api';
@@ -60,24 +66,46 @@ export default function JoinScreen() {
     return <Redirect href="/login" />;
   }
 
+  const native = Platform.OS !== 'web';
   return (
     <AuthLayout
       testID="join-screen"
       title="Find your school"
-      description="Enter the school code from your school office, or scan its QR code."
+      description={
+        native
+          ? 'Scan the QR code from your school office, or type the school code.'
+          : 'Type the school code from your school office.'
+      }
+      top={<RoundIcon icon={School} />}
       footer={
-        <View className="items-center gap-1">
-          {selection ? (
-            <Button
-              variant="link"
-              label={`Back to ${selection.name}`}
-              onPress={() => router.replace('/login')}
-            />
-          ) : null}
-        </View>
+        selection ? (
+          <AuthFooterLink
+            label={`Back to ${selection.name}`}
+            onPress={() => router.replace('/login')}
+          />
+        ) : null
       }
     >
-      <View className="gap-2">
+      {native ? (
+        <>
+          <Button
+            testID="school-code-scan"
+            size="lg"
+            variant="outline"
+            icon={ScanLine}
+            label="Scan QR code"
+            onPress={() => router.push('/scan')}
+          />
+          <View className="flex-row items-center gap-3" aria-hidden>
+            <View className="bg-border h-px" style={{ flex: 1 }} />
+            <Text size="sm" color="mutedForeground">
+              or type it
+            </Text>
+            <View className="bg-border h-px" style={{ flex: 1 }} />
+          </View>
+        </>
+      ) : null}
+      <View className="gap-1.5">
         <FieldLabel nativeID="school-code-label">School code</FieldLabel>
         <Input
           testID="school-code-input"
@@ -95,11 +123,9 @@ export default function JoinScreen() {
           onSubmitEditing={submit}
           variant="code"
         />
-        <Text size="xs" color="mutedForeground">
-          7 letters and numbers, like ABC-7K4Q.
-        </Text>
+        <FieldHint>7 letters and numbers, like ABC-7K4Q.</FieldHint>
       </View>
-      {lookup.isError ? <ErrorMessage message={lookupErrorMessage(lookup.error)} /> : null}
+      {lookup.isError ? <AuthAlert message={lookupErrorMessage(lookup.error)} /> : null}
       <Button
         testID="school-code-submit"
         size="lg"
@@ -107,16 +133,6 @@ export default function JoinScreen() {
         disabled={!code || lookup.isPending}
         onPress={submit}
       />
-      {Platform.OS !== 'web' ? (
-        <Button
-          testID="school-code-scan"
-          size="lg"
-          variant="outline"
-          icon={ScanLine}
-          label="Scan QR code"
-          onPress={() => router.push('/scan')}
-        />
-      ) : null}
     </AuthLayout>
   );
 }

@@ -2,9 +2,8 @@
 import { Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
-import { AuthLayout, SchoolMark } from '@/components/layout/AuthLayout';
+import { AuthAlert, AuthLayout, SchoolMark } from '@/components/layout/AuthLayout';
 import { Button } from '@/components/ui/Button';
-import { ErrorMessage } from '@/components/ui/states';
 import { Text } from '@/components/ui/Text';
 import { appConfig } from '@/config/env';
 import { ROLE_LABEL } from '@/features/auth/login-form';
@@ -28,27 +27,39 @@ export default function ConfirmSchoolScreen() {
   return (
     <AuthLayout
       testID="confirm-screen"
-      title={`You're joining ${school.name}`}
+      title="Is this your school?"
       description={
         roleHint
           ? `This code is for ${ROLE_LABEL[roleHint].toLowerCase()} sign-in.`
           : 'Check this is your school before you sign in.'
       }
-      header={<SchoolMark logoUrl={resolveFileUrl(school.logo, appConfig.cdnUrl)} />}
     >
-      <View className="border-border bg-muted gap-1 rounded-lg border p-3">
-        <Text size="sm" weight="medium" testID="confirm-school-name">
+      <View className="border-border items-center gap-3 rounded-2xl border px-4 py-6">
+        <SchoolMark logoUrl={resolveFileUrl(school.logo, appConfig.cdnUrl)} size={72} />
+        <Text size="lg" weight="bold" className="text-center" testID="confirm-school-name">
           {school.name}
         </Text>
-        <Text size="xs" color="mutedForeground" testID="confirm-school-host">
+        <Text
+          size="sm"
+          color="mutedForeground"
+          className="text-center"
+          testID="confirm-school-host"
+        >
           {tenant.host}
         </Text>
+        {roleHint ? (
+          <View className="bg-muted rounded-full px-3 py-1">
+            <Text size="xs" weight="semibold">
+              {`${ROLE_LABEL[roleHint]} sign-in`}
+            </Text>
+          </View>
+        ) : null}
       </View>
-      {error ? <ErrorMessage message={error} /> : null}
+      {error ? <AuthAlert message={error} /> : null}
       <Button
         testID="confirm-school"
         size="lg"
-        label={busy ? 'Saving…' : 'Continue'}
+        label={busy ? 'Saving…' : 'Yes, continue'}
         disabled={busy}
         onPress={async () => {
           setError(null);
@@ -64,7 +75,7 @@ export default function ConfirmSchoolScreen() {
       <Button
         variant="outline"
         size="lg"
-        label="Not your school? Enter another code"
+        label="No, enter another code"
         onPress={() => {
           setPending(null);
           router.replace('/join');
