@@ -655,47 +655,47 @@ export const FIELD_TAB: Record<string, EditorTab> = {
 };
 
 export const FIELD_LABELS: Record<string, string> = {
-  name: 'School Name',
-  nameBn: 'Bengali Name',
-  shortName: 'Short Name',
+  name: 'School name',
+  nameBn: 'School name (Bangla)',
+  shortName: 'Short name',
   eiin: 'EIIN',
-  centerCode: 'Center Code',
-  schoolCode: 'School Code',
-  establishedIn: 'Established In',
-  nationalizedYear: 'Nationalized Year',
+  centerCode: 'Centre code',
+  schoolCode: 'School code',
+  establishedIn: 'Established in',
+  nationalizedYear: 'Nationalised in',
   phone: 'Phone',
   email: 'Email',
   district: 'District',
   upazila: 'Upazila',
-  address: 'Address',
-  mapEmbedUrl: 'Map Embed URL',
+  address: 'Postal address',
+  mapEmbedUrl: 'Google Maps embed link',
   subdomain: 'Subdomain',
-  customDomain: 'Custom Domain',
-  resultsUrl: 'Results URL',
-  teacherLoginUrl: 'Teacher Login URL',
-  studentLoginUrl: 'Student Login URL',
-  gaMeasurementId: 'GA Measurement ID',
-  logo: 'Main Logo',
-  headerLogo: 'Header Logo',
+  customDomain: 'Custom domain',
+  resultsUrl: 'Results page',
+  teacherLoginUrl: 'Teacher sign-in page',
+  studentLoginUrl: 'Student sign-in page',
+  gaMeasurementId: 'Google Analytics ID',
+  logo: 'School logo',
+  headerLogo: 'Website header logo',
   bannerUrls: 'Banners',
   subjectGroups: 'Groups',
   medium: 'Medium',
   board: 'Board',
   ownership: 'Ownership',
-  gender: 'School For',
-  promotionVersion: 'Promotion system version',
-  'initialAdmin.username': 'Initial admin username',
-  'initialAdmin.password': 'Initial admin password',
+  gender: 'School for',
+  promotionVersion: 'Promotion rules',
+  'initialAdmin.username': 'Admin username',
+  'initialAdmin.password': 'Admin password',
   trialEndsAt: 'Free trial ends',
   'academicProfile.grades': 'Grades',
-  'academicProfile.ageRange': 'Age Range',
-  'academicProfile.enrollment': 'Enrollment',
-  'academicProfile.studentTeacherRatio': 'Student-Teacher Ratio',
-  'academicProfile.colors': 'Uniform Colors',
-  'academicProfile.campusArea': 'Campus Area',
-  'academicProfile.playgroundArea': 'Playground Area',
-  'descriptions.main': 'Main Description',
-  'descriptions.sub': 'Sub Description',
+  'academicProfile.ageRange': 'Ages',
+  'academicProfile.enrollment': 'Students',
+  'academicProfile.studentTeacherRatio': 'Students per teacher',
+  'academicProfile.colors': 'Uniform colours',
+  'academicProfile.campusArea': 'Campus area',
+  'academicProfile.playgroundArea': 'Playground area',
+  'descriptions.main': 'Main description',
+  'descriptions.sub': 'Short description',
 };
 
 export const fieldLabel = (path: string) =>
@@ -1207,4 +1207,32 @@ export function paidEndingSoon(
     const d = daysUntil(s.subscription.current_period_ends_at, now);
     return d !== null && d >= 0 && d <= 31;
   }).length;
+}
+
+/** "Extend trial" on the billing summary: trial again, ending 14 days after today or the old end. */
+export function extendTrial(
+  form: BillingForm,
+  schemas: Pick<PlatformSchemas, 'SUBSCRIPTION_STATUS_FIELDS'>,
+  days = 14,
+  now = new Date(),
+): BillingForm {
+  const base = applyStatusDefaults(form, 'trialing', schemas, now);
+  const today = todayInput(now);
+  const from = form.trial_ends_at && form.trial_ends_at > today ? form.trial_ends_at : today;
+  return { ...base, trial_ends_at: shiftDateInput(from, days) };
+}
+
+/** "Start paid year" on the billing summary: active, this year from today to a year on. */
+export function startPaidYear(
+  form: BillingForm,
+  schemas: Pick<PlatformSchemas, 'SUBSCRIPTION_STATUS_FIELDS'>,
+  now = new Date(),
+): BillingForm {
+  const today = todayInput(now);
+  const base = applyStatusDefaults(form, 'active', schemas, now);
+  return {
+    ...base,
+    current_period_started_at: today,
+    current_period_ends_at: shiftYearInput(today, 1),
+  };
 }

@@ -4,11 +4,12 @@
  * slate-100 rule, 20px inside, footer buttons on the right. Stat tiles, plan pills, filter chips,
  * the "Needs you" row and centred state messages.
  */
-import type { ReactNode } from 'react';
+import { Children, isValidElement, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { Icon, type LucideIcon } from '@/components/ui/Icon';
 import { Text } from '@/components/ui/Text';
 import { appConfig } from '@/config/env';
+import { useMinWidth } from '@/hooks/useBreakpoint';
 import { cn } from '@/lib/utils';
 import { resolveFileUrl } from '@/tenant/branding';
 import type { PlanTone } from './model';
@@ -303,5 +304,32 @@ export function Logo({
       className="border border-slate-200"
       fallback={<Initials name={name} size={size} />}
     />
+  );
+}
+
+/**
+ * Form grid: fields in rows of `cols` equal columns (16px apart, 20px between rows), so a
+ * short last row keeps the same column widths instead of stretching. One column below 640px.
+ */
+export function Grid({ cols = 2, children }: { cols?: 2 | 3; children: ReactNode }) {
+  const wide = useMinWidth('sm');
+  const n = wide ? cols : 1;
+  const items = Children.toArray(children).filter(
+    (c) => isValidElement(c) || typeof c === 'string',
+  );
+  const rows: ReactNode[][] = [];
+  for (let i = 0; i < items.length; i += n) rows.push(items.slice(i, i + n));
+  return (
+    <View className="gap-5">
+      {rows.map((row, r) => (
+        <View key={r} className="flex-row gap-4">
+          {Array.from({ length: n }, (_, c) => (
+            <View key={c} style={{ flex: 1 }} className="min-w-0">
+              {row[c] ?? null}
+            </View>
+          ))}
+        </View>
+      ))}
+    </View>
   );
 }

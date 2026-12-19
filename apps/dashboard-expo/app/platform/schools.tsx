@@ -7,7 +7,7 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { PageLayout } from '@/components/layout/PageLayout';
 import { Button } from '@/components/ui/Button';
@@ -15,20 +15,17 @@ import { Fab } from '@/components/ui/Fab';
 import { Icon } from '@/components/ui/Icon';
 import {
   Building2,
-  ChevronLeft,
   ChevronRight,
   Plus,
   RefreshCw,
   Search,
   TriangleAlert,
 } from '@/components/ui/icons';
-import { SectionCard } from '@/components/ui/SectionCard';
 import { Text } from '@/components/ui/Text';
 import { StudentSearch } from '@/features/students/list/SearchBox';
 import { useBreakpoint, useMinWidth } from '@/hooks/useBreakpoint';
 import { Card, FilterChips, Logo, Pill, StateMessage } from '@/features/platform/kit';
 import {
-  CREATE_TABS,
   SCHOOL_FILTERS,
   filterByName,
   matchesSchoolFilter,
@@ -36,18 +33,15 @@ import {
   parseEditorTab,
   parseSchoolParam,
   planInfo,
-  type EditorTab,
   type SchoolFilter,
   type SelectedSchool,
 } from '@/features/platform/model';
-import { SchoolEditor } from '@/features/platform/SchoolEditor';
-import { useConfirmGate, usePlatformKey, usePlatformSchools } from '@/features/platform/ui';
+import { SchoolPage, webAddress as domainLabel } from '@/features/platform/SchoolPage';
+import { usePlatformKey, usePlatformSchools } from '@/features/platform/ui';
 import type { PlatformSchool, SmsOverviewRow } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { usePlatformApi } from '@/session/ApiProvider';
 
-const domainLabel = (s: PlatformSchool) =>
-  s.customDomain || (s.subdomain ? `${s.subdomain} (subdomain)` : 'No web address');
 const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
 export default function PlatformSchoolsScreen() {
@@ -55,9 +49,11 @@ export default function PlatformSchoolsScreen() {
   const params = useLocalSearchParams<{ school?: string; tab?: string }>();
   const selected: SelectedSchool = parseSchoolParam(params.school);
   return selected === null ? (
-    <SchoolsList onOpen={(id) => router.setParams({ school: String(id), tab: 'identity' })} />
+    <SchoolsList
+      onOpen={(id) => router.setParams({ school: String(id), tab: id === 'new' ? 'identity' : '' })}
+    />
   ) : (
-    <SchoolPage selected={selected} tab={parseEditorTab(params.tab)} />
+    <SchoolPage selected={selected} tab={parseEditorTab(params.tab)} tabChosen={!!params.tab} />
   );
 }
 
@@ -385,98 +381,5 @@ function Skeletons({ phone }: { phone: boolean }) {
         </View>
       ))}
     </View>
-  );
-}
-
-// ─── One school (the editor; redesigned in the next change) ─────────────────
-
-function SchoolPage({
-  selected,
-  tab,
-}: {
-  selected: Exclude<SelectedSchool, null>;
-  tab: EditorTab;
-}) {
-  const router = useRouter();
-  const q = usePlatformSchools();
-  const confirm = useConfirmGate();
-  const dirty = useRef(false);
-  const onDirtyChange = useCallback((d: boolean) => {
-    dirty.current = d;
-  }, []);
-  const school =
-    typeof selected === 'number' ? (q.data?.find((s) => s.id === selected) ?? null) : null;
-  const missing = typeof selected === 'number' && !q.isPending && !school;
-
-  const go = useCallback(
-    (next: SelectedSchool, nextTab: EditorTab) =>
-      router.setParams({ school: next === null ? '' : String(next), tab: nextTab }),
-    [router],
-  );
-  const back = () => {
-    if (!dirty.current) {
-      go(null, 'identity');
-      return;
-    }
-    confirm.ask(
-      {
-        title: 'Discard unsaved changes?',
-        message: 'You have unsaved changes to this school. Leave without saving?',
-        confirmLabel: 'Discard',
-        tone: 'destructive',
-      },
-      async () => {
-        dirty.current = false;
-        go(null, 'identity');
-      },
-    );
-  };
-
-  return (
-    <PageLayout
-      title={selected === 'new' ? 'New school' : (school?.name ?? 'School')}
-      description={
-        selected === 'new'
-          ? 'Create a school with its first admin and a free trial.'
-          : school
-            ? domainLabel(school)
-            : undefined
-      }
-      onRefresh={() => void q.refetch()}
-      refreshing={q.isRefetching}
-    >
-      <Pressable
-        accessibilityRole="link"
-        onPress={back}
-        className="-mt-4 flex-row items-center gap-1 self-start py-1"
-        testID="school-back"
-      >
-        <Icon icon={ChevronLeft} size={16} rawColor="#475569" />
-        <Text className="text-[14px] text-slate-600">All schools</Text>
-      </Pressable>
-      {missing ? (
-        <SectionCard title="School not found">
-          <Text size="sm" color="mutedForeground">
-            This school no longer exists or you can&apos;t open it.
-          </Text>
-        </SectionCard>
-      ) : selected === 'new' || school ? (
-        <SectionCard>
-          <SchoolEditor
-            key={String(selected)}
-            school={selected === 'new' ? null : school}
-            tab={selected === 'new' && !CREATE_TABS.has(tab) ? 'identity' : tab}
-            onTab={(t) => go(selected, t)}
-            confirm={confirm}
-            onCreated={(id) => {
-              dirty.current = false;
-              go(id, 'billing');
-            }}
-            onDirtyChange={onDirtyChange}
-          />
-        </SectionCard>
-      ) : null}
-      {confirm.dialog}
-    </PageLayout>
   );
 }

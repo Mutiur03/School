@@ -22,6 +22,7 @@ export function PageLayout({
   onRefresh,
   refreshing = false,
   footer,
+  hideHeader = false,
 }: {
   title: string;
   /** Rendered inline after the title (e.g. the Session selector on Student List). */
@@ -36,6 +37,8 @@ export function PageLayout({
   refreshing?: boolean;
   /** Pinned under the scroll area (e.g. the "N unsaved" bar on Marks entry). */
   footer?: ReactNode;
+  /** The page draws its own header (e.g. a school's page with its logo and actions). */
+  hideHeader?: boolean;
 }) {
   const page = (
     <KeyboardAwareScrollView
@@ -46,28 +49,30 @@ export function PageLayout({
       }
     >
       <PageWidth className="gap-6">
-        <View className="mb-2 flex-row flex-wrap items-start justify-between gap-4">
-          <View className="shrink">
-            <View className="flex-row flex-wrap items-center gap-3">
-              <Text size="2xl" weight="bold" color="heading" accessibilityRole="header">
-                {title}
-              </Text>
-              <QuietSelectContext.Provider value>{titleAccessory}</QuietSelectContext.Provider>
-              {badge}
+        {hideHeader ? null : (
+          <View className="mb-2 flex-row flex-wrap items-start justify-between gap-4">
+            <View className="shrink">
+              <View className="flex-row flex-wrap items-center gap-3">
+                <Text size="2xl" weight="bold" color="heading" accessibilityRole="header">
+                  {title}
+                </Text>
+                <QuietSelectContext.Provider value>{titleAccessory}</QuietSelectContext.Provider>
+                {badge}
+              </View>
+              {typeof description === 'string' && description ? (
+                <Text size="sm" color="mutedForeground" tabular className="mt-1">
+                  {description}
+                </Text>
+              ) : description ? (
+                <View className="mt-1 min-h-5 justify-center">{description}</View>
+              ) : null}
             </View>
-            {typeof description === 'string' && description ? (
-              <Text size="sm" color="mutedForeground" tabular className="mt-1">
-                {description}
-              </Text>
-            ) : description ? (
-              <View className="mt-1 min-h-5 justify-center">{description}</View>
+            {/* max-w-full: without a width cap the row sizes to its content and never wraps. */}
+            {actions ? (
+              <View className="max-w-full shrink flex-row flex-wrap gap-2">{actions}</View>
             ) : null}
           </View>
-          {/* max-w-full: without a width cap the row sizes to its content and never wraps. */}
-          {actions ? (
-            <View className="max-w-full shrink flex-row flex-wrap gap-2">{actions}</View>
-          ) : null}
-        </View>
+        )}
         <FormChain>{children}</FormChain>
       </PageWidth>
     </KeyboardAwareScrollView>
