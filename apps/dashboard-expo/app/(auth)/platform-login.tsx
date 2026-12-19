@@ -8,15 +8,19 @@ import { useMutation } from '@tanstack/react-query';
 import { Redirect, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
-import { AuthLayout, FieldLabel } from '@/components/layout/AuthLayout';
+import {
+  AuthAlert,
+  AuthFooterLink,
+  AuthLayout,
+  FieldLabel,
+  RoundIcon,
+  SigningAs,
+} from '@/components/layout/AuthLayout';
 import { Button } from '@/components/ui/Button';
-import { Icon } from '@/components/ui/Icon';
-import { LogIn, ShieldCheck } from '@/components/ui/icons';
+import { Loader2, LogIn, ShieldCheck } from '@/components/ui/icons';
 import { Input } from '@/components/ui/Input';
 import { FormChain } from '@/components/ui/form-chain';
 import { PasswordInput } from '@/components/ui/PasswordInput';
-import { ErrorMessage } from '@/components/ui/states';
-import { Text } from '@/components/ui/Text';
 import {
   buildSuperAdminLoginBody,
   platformLoginErrorMessage,
@@ -84,41 +88,27 @@ export default function PlatformLoginScreen() {
       testID="platform-login-screen"
       title="Sign in"
       description="Platform administration"
-      header={
-        <View className="bg-primary/10 h-12 w-12 items-center justify-center rounded-xl">
-          <Icon icon={ShieldCheck} size={24} color="primary" />
-        </View>
-      }
+      top={<RoundIcon icon={ShieldCheck} size={72} />}
       footer={
-        <Button
+        <AuthFooterLink
           testID="platform-login-use-code"
-          variant="link"
           label="Use a school code instead"
           disabled={login.isPending}
           onPress={() => void switchSchool()}
         />
       }
     >
-      <View
-        testID="platform-login-role"
-        accessibilityLabel="Signing in as super admin"
-        className="border-border bg-muted flex-row items-center justify-center rounded-lg border p-1"
-      >
-        <View className="bg-primary rounded-md px-6 py-2">
-          <Text size="sm" weight="semibold" color="primaryForeground">
-            Super Admin
-          </Text>
-        </View>
-      </View>
+      <SigningAs testID="platform-login-role" icon={ShieldCheck} role="super admin" />
       <FormChain onSubmit={submit}>
-        <View className="gap-2">
+        <View className="gap-1.5">
           <FieldLabel nativeID="platform-email-label">Email</FieldLabel>
           <Input
             testID="platform-login-email"
             accessibilityLabel="Email"
+            size="lg"
             value={email}
             onChangeText={setEmail}
-            placeholder="e.g., superadmin@example.com…"
+            placeholder="superadmin@example.com"
             keyboardType="email-address"
             autoComplete="email"
             autoCapitalize="none"
@@ -126,22 +116,23 @@ export default function PlatformLoginScreen() {
             maxLength={254}
           />
         </View>
-        <View className="gap-2">
+        <View className="gap-1.5">
           <FieldLabel nativeID="platform-password-label">Password</FieldLabel>
           <PasswordInput
             testID="platform-login-password"
             label="Password"
+            size="lg"
             value={password}
             onChangeText={setPassword}
             autoCapitalize="none"
           />
         </View>
       </FormChain>
-      {error ? <ErrorMessage message={error} /> : null}
+      {error ? <AuthAlert message={error} /> : null}
       <Button
         testID="platform-login-submit"
         size="lg"
-        icon={LogIn}
+        icon={login.isPending ? Loader2 : LogIn}
         label={login.isPending ? 'Signing in…' : 'Sign in as super admin'}
         disabled={login.isPending}
         onPress={submit}

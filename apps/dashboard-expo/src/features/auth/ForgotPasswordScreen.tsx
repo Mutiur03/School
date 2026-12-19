@@ -2,7 +2,7 @@
  * Forgot access details, for teachers (email) and students (login ID):
  *   1 Account  → send a 6-digit code
  *   2 Code     → six boxes, checked automatically on the last digit, resend after a cooldown
- *   3 Password → new password with show/hide, strength meter and a live "matches" check
+ *   3 Password → new password with show/hide, a live rules checklist and a "matches" check
  * then a success screen with a Sign in button. Every step can go back, keeps what was typed,
  * guards double taps, and explains failures in place (wrong code, expired code, rate limit,
  * offline). The identifier can arrive prefilled from the sign-in screen (`?id=`).
@@ -11,35 +11,40 @@ import { useMutation } from '@tanstack/react-query';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
-import { AuthLayout, FieldLabel, SchoolMark } from '@/components/layout/AuthLayout';
+import {
+  AuthAlert,
+  AuthFooterLink,
+  AuthLayout,
+  FieldError,
+  FieldLabel,
+  RoundIcon,
+  RuleList,
+  SchoolBrand,
+  StepDots,
+  TextLink,
+} from '@/components/layout/AuthLayout';
 import { Button } from '@/components/ui/Button';
 import { FormChain } from '@/components/ui/form-chain';
 import { Icon } from '@/components/ui/Icon';
-import { ArrowLeft, CheckCircle2, KeyRound, Mail } from '@/components/ui/icons';
+import { Check, KeyRound, LogIn, Mail } from '@/components/ui/icons';
 import { Input } from '@/components/ui/Input';
 import { OtpInput } from '@/components/ui/OtpInput';
 import { PasswordInput } from '@/components/ui/PasswordInput';
-import { ErrorMessage } from '@/components/ui/states';
 import { Text } from '@/components/ui/Text';
 import type { ResetRole, ResetStep } from '@/lib/api';
-import { cn } from '@/lib/utils';
 import { useApi } from '@/session/ApiProvider';
 import { useTenant } from '@/tenant/TenantProvider';
 import {
   buildResetBody,
   checkIdentifier,
   cleanCode,
-  FLOW_STEPS,
   isCodeRejected,
   maskIdentifier,
+  MIN_NEW_PASSWORD,
   passwordProblem,
-  passwordRulesProblem,
-  passwordScore,
   RESEND_SECONDS,
   RESET_IDENTIFIER,
-  resendLabel,
   resetErrorMessage,
-  SCORE_LABEL,
   secondsLeft,
   stepNumber,
   type FlowStep,
@@ -49,50 +54,20 @@ const TITLE: Record<FlowStep, string> = {
   request: 'Reset your password',
   code: 'Enter the code',
   password: 'Choose a new password',
-  done: 'Password updated',
+  done: 'Password changed',
 };
 
-function Progress({ step }: { step: FlowStep }) {
-  const n = stepNumber(step);
-  return (
-    <View className="gap-1.5" accessibilityLabel={`Step ${n} of ${FLOW_STEPS.length}`}>
-      <View className="flex-row gap-1.5">
-        {FLOW_STEPS.map((s, i) => (
-          <View
-            key={s}
-            className={cn('h-1.5 flex-1 rounded-full', i < n ? 'bg-primary' : 'bg-muted')}
-          />
-        ))}
-      </View>
-      <Text size="xs" color="mutedForeground">
-        {`Step ${n} of ${FLOW_STEPS.length}`}
-      </Text>
-    </View>
-  );
-}
+const STEP_LABELS = ['Account', 'Code', 'New password'] as const;
 
-const METER = ['bg-muted', 'bg-red-500', 'bg-amber-500', 'bg-blue-500', 'bg-emerald-500'] as const;
+/** The server's rules as a live checklist (same checks as passwordRulesProblem). */
+const newPasswordRules = (pw: string) => [
+  { label: `At least ${MIN_NEW_PASSWORD} characters`, ok: pw.length >= MIN_NEW_PASSWORD },
+  { label: 'An uppercase and a lowercase letter', ok: /[A-Z]/.test(pw) && /[a-z]/.test(pw) },
+  { label: 'A number', ok: /\d/.test(pw) },
+];
 
-function StrengthMeter({ password }: { password: string }) {
-  const score = passwordScore(password);
-  const rulesProblem = passwordRulesProblem(password);
-  if (!password) return null;
-  return (
-    <View className="gap-1" testID="strength-meter">
-      <View className="flex-row gap-1">
-        {[1, 2, 3, 4].map((i) => (
-          <View
-            key={i}
-            className={cn('h-1.5 flex-1 rounded-full', i <= score ? METER[score] : 'bg-muted')}
-          />
-        ))}
-      </View>
-      <Text size="xs" color={rulesProblem ? 'destructive' : 'mutedForeground'}>
-        {rulesProblem ?? `Strength: ${SCORE_LABEL[score]}`}
-      </Text>
-    </View>
-  );
-}
+/** "0:42" for the resend countdown. */
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 export default function ForgotPasswordScreen() {
   const { auth } = useApi();
@@ -112,6 +87,7 @@ export default function ForgotPasswordScreen() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [codeDead, setCodeDead] = useState(false);
+  const [codeRejected, setCodeRejected] = useState(false); // code step: wrong or expired code
   const [resendAt, setResendAt] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const busy = useRef(false); // synchronous double-tap guard
@@ -170,6 +146,7 @@ export default function ForgotPasswordScreen() {
     setCode('');
     setCodeKey((k) => k + 1);
     setCodeDead(false);
+    setCodeRejected(false);
     setResendAt(Date.now() + RESEND_SECONDS * 1000);
     setNow(Date.now());
     setNotice(resend ? 'A new code is on its way.' : (r.data?.message ?? null));
@@ -180,9 +157,11 @@ export default function ForgotPasswordScreen() {
     const r = await run('check-code', { ...form, code: value });
     if (!r) return;
     if ('error' in r) {
+      const rejected = isCodeRejected(r.error);
+      setCodeRejected(rejected);
       setError(
-        isCodeRejected(r.error)
-          ? `${resetErrorMessage(r.error)} Check the digits or request a new code.`
+        rejected
+          ? `${resetErrorMessage(r.error)} Check the digits or send a new code.`
           : resetErrorMessage(r.error),
       );
       setCode('');
@@ -213,43 +192,52 @@ export default function ForgotPasswordScreen() {
     setPassword('');
     setConfirm('');
     setCodeDead(false);
+    setCodeRejected(false);
     setStep('request');
   };
 
   const pwProblem = passwordProblem(password, confirm);
   const mismatch = confirm.length > 0 && password !== confirm;
+  const idWord = field.label.toLowerCase();
+  const DESCRIPTION: Record<FlowStep, string> = {
+    request: `We will send a 6-digit code to ${role === 'teacher' ? 'the email your school has on file' : 'reset the password for this login ID'}.`,
+    code: `We sent a 6-digit code for ${maskIdentifier(role, identifier)}. It is checked as soon as you type the last digit.`,
+    password: 'Code checked. Choose a new password.',
+    done: 'Sign in with your new password.',
+  };
 
   return (
     <AuthLayout
-      testID="forgot-password-screen"
       title={TITLE[step]}
-      description={step === 'done' ? undefined : branding.displayName}
+      description={DESCRIPTION[step]}
+      top={
+        <SchoolBrand
+          logoUrl={branding.logoUrl}
+          name={branding.displayName}
+          host={resolution.host}
+        />
+      }
+      topOnPhone={false}
       header={
-        <View className="gap-4">
-          <SchoolMark logoUrl={branding.logoUrl} size={48} />
-          {step !== 'done' ? <Progress step={step} /> : null}
-        </View>
+        step === 'done' ? (
+          <RoundIcon icon={Check} size={72} />
+        ) : (
+          <StepDots labels={STEP_LABELS} current={stepNumber(step)} />
+        )
       }
       footer={
-        <Button
-          variant="link"
-          label="Back to sign in"
-          href="/login"
-          onPress={() => router.replace('/login')}
-          testID="reset-back-to-login"
-        />
+        step === 'done' ? null : (
+          <AuthFooterLink label="Back to sign in" onPress={() => router.replace('/login')} />
+        )
       }
     >
       {step === 'request' ? (
         <FormChain onSubmit={() => void sendCode()}>
-          <Text size="sm" color="mutedForeground">
-            {`${field.hint} We will send a 6-digit code to reset your password.`}
-          </Text>
-          <View className="gap-2">
+          <View className="gap-1.5">
             <FieldLabel nativeID="reset-id-label">{field.label}</FieldLabel>
             <Input
-              testID="reset-identifier"
               accessibilityLabel={field.label}
+              size="lg"
               value={identifier}
               onChangeText={(v) => {
                 setIdentifier(role === 'student' ? v.replace(/\D/g, '').slice(0, 6) : v);
@@ -261,9 +249,8 @@ export default function ForgotPasswordScreen() {
               maxLength={role === 'student' ? 6 : 254}
             />
           </View>
-          {error ? <ErrorMessage message={error} /> : null}
+          {error ? <AuthAlert message={error} /> : null}
           <Button
-            testID="reset-send"
             size="lg"
             icon={Mail}
             label={working ? 'Sending…' : 'Send code'}
@@ -275,17 +262,13 @@ export default function ForgotPasswordScreen() {
 
       {step === 'code' ? (
         <View className="gap-4">
-          <Text size="sm" color="mutedForeground">
-            {`We sent a 6-digit code for ${maskIdentifier(role, identifier)}. It is checked automatically when you enter the last digit.`}
-          </Text>
           {notice ? (
-            <Text size="sm" weight="medium" testID="reset-notice">
+            <Text size="sm" weight="medium" className="text-center" testID="reset-notice">
               {notice}
             </Text>
           ) : null}
           <OtpInput
             key={codeKey}
-            testID="reset-code"
             value={code}
             onChange={(v) => {
               setCode(cleanCode(v));
@@ -297,47 +280,47 @@ export default function ForgotPasswordScreen() {
             autoFocus
           />
           {working ? (
-            <Text size="sm" color="mutedForeground" testID="reset-checking">
+            <Text size="sm" color="mutedForeground" className="text-center" testID="reset-checking">
               Checking the code…
             </Text>
           ) : null}
-          {error ? <ErrorMessage message={error} /> : null}
-          <View className="flex-row flex-wrap items-center justify-between gap-2">
+          {error ? <AuthAlert message={error} /> : null}
+          {codeRejected ? (
             <Button
-              variant="ghost"
-              size="sm"
-              label={resendLabel(left)}
+              size="lg"
+              icon={Mail}
+              label={left > 0 ? `Send a new code in ${clock(left)}` : 'Send a new code'}
               disabled={left > 0 || working}
               onPress={() => void sendCode(true)}
-              testID="reset-resend"
             />
-            <Button
-              variant="ghost"
-              size="sm"
-              icon={ArrowLeft}
-              label={`Change ${field.label.toLowerCase()}`}
-              disabled={working}
-              onPress={startOver}
-              testID="reset-change"
-            />
+          ) : null}
+          <View className="flex-row flex-wrap items-center justify-between gap-2">
+            {codeRejected ? (
+              <View />
+            ) : left > 0 ? (
+              <Text size="sm" color="mutedForeground" className="tabular-nums">
+                {`Resend code in ${clock(left)}`}
+              </Text>
+            ) : (
+              <TextLink
+                label="Resend code"
+                disabled={working}
+                onPress={() => void sendCode(true)}
+              />
+            )}
+            <TextLink label={`Change ${idWord}`} disabled={working} onPress={startOver} />
           </View>
         </View>
       ) : null}
 
       {step === 'password' ? (
         <FormChain onSubmit={() => void savePassword()}>
-          <View className="flex-row items-center gap-2" testID="reset-verified">
-            <Icon icon={CheckCircle2} size={16} color="primary" />
-            <Text size="sm" color="mutedForeground">
-              Code verified. Choose a new password.
-            </Text>
-          </View>
-          <View className="gap-2">
+          <View className="gap-1.5">
             <FieldLabel nativeID="reset-new-label">New password</FieldLabel>
             <PasswordInput
               kind="new-password"
-              testID="reset-new-password"
               label="New password"
+              size="lg"
               value={password}
               onChangeText={(v) => {
                 setPassword(v);
@@ -348,14 +331,14 @@ export default function ForgotPasswordScreen() {
               autoCapitalize="none"
               autoFocus
             />
-            <StrengthMeter password={password} />
           </View>
-          <View className="gap-2">
+          <RuleList rules={newPasswordRules(password)} />
+          <View className="gap-1.5">
             <FieldLabel nativeID="reset-confirm-label">Confirm password</FieldLabel>
             <PasswordInput
               kind="new-password"
-              testID="reset-confirm-password"
               label="Confirm password"
+              size="lg"
               value={confirm}
               onChangeText={(v) => {
                 setConfirm(v);
@@ -364,31 +347,25 @@ export default function ForgotPasswordScreen() {
               shown={showPw}
               onToggleShown={() => setShowPw((s) => !s)}
               autoCapitalize="none"
+              invalid={mismatch}
             />
             {mismatch ? (
-              <Text size="xs" color="destructive" testID="reset-mismatch">
-                The two passwords do not match.
-              </Text>
+              <FieldError testID="reset-mismatch">The two passwords do not match.</FieldError>
             ) : confirm.length > 0 ? (
-              <Text size="xs" color="mutedForeground">
-                Passwords match.
-              </Text>
+              <View className="flex-row items-center gap-1.5">
+                <Icon icon={Check} size={14} color="foreground" strokeWidth={2.5} />
+                <Text size="sm">Passwords match</Text>
+              </View>
             ) : null}
           </View>
-          {error ? <ErrorMessage message={error} /> : null}
+          {error ? <AuthAlert message={error} /> : null}
           {codeDead ? (
-            <Button
-              variant="outline"
-              label="Request a new code"
-              onPress={startOver}
-              testID="reset-new-code"
-            />
+            <Button variant="outline" size="lg" label="Request a new code" onPress={startOver} />
           ) : null}
           <Button
-            testID="reset-submit"
             size="lg"
             icon={KeyRound}
-            label={working ? 'Saving…' : 'Reset password'}
+            label={working ? 'Saving…' : 'Save new password'}
             disabled={working || pwProblem !== null}
             onPress={() => void savePassword()}
           />
@@ -396,22 +373,14 @@ export default function ForgotPasswordScreen() {
       ) : null}
 
       {step === 'done' ? (
-        <View className="items-center gap-4 py-2" testID="reset-done">
-          <View className="h-14 w-14 items-center justify-center rounded-full bg-emerald-100">
-            <Icon icon={CheckCircle2} size={28} rawColor="#059669" />
-          </View>
-          <Text size="sm" color="mutedForeground" className="text-center">
-            Your password was changed. Sign in with your new password.
-          </Text>
-          <Button
-            testID="reset-sign-in"
-            size="lg"
-            label="Sign in"
-            href="/login"
-            className="self-stretch"
-            onPress={() => router.replace('/login')}
-          />
-        </View>
+        <Button
+          testID="reset-done"
+          size="lg"
+          icon={LogIn}
+          label="Sign in"
+          href="/login"
+          onPress={() => router.replace('/login')}
+        />
       ) : null}
     </AuthLayout>
   );
