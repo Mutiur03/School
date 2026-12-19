@@ -12,14 +12,13 @@ import { useState } from 'react';
 import { Platform, Share, View } from 'react-native';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
-import { Copy, Eye, EyeOff, KeyRound, Share2 } from '@/components/ui/icons';
-import { Icon } from '@/components/ui/Icon';
-import { SectionCard } from '@/components/ui/SectionCard';
+import { Copy, Eye, EyeOff, Share2 } from '@/components/ui/icons';
 import { Skeleton } from '@/components/ui/states';
 import { ErrorState } from '@/components/ui/states';
 import { Text } from '@/components/ui/Text';
 import { CodeQr } from '@/features/school-codes/SchoolCodesScreen';
 import { usePlatformApi } from '@/session/ApiProvider';
+import { Card } from './kit';
 import { usePlatformKey } from './ui';
 
 function usePlatformCode(enabled: boolean) {
@@ -54,56 +53,56 @@ function usePlatformCode(enabled: boolean) {
 
 const SHARE_ICON = Platform.OS === 'web' ? Copy : Share2;
 
-/** Overview card: code hidden until revealed; QR shown with it. */
-export function PlatformCodeCard() {
+/** Overview card (mockup "Super admin panel redesign"): code hidden until shown; QR with it. */
+export function CodeCard() {
   const { q, code, copied, share } = usePlatformCode(true);
   const [shown, setShown] = useState(false);
 
   return (
-    <SectionCard
-      title="App sign-in code"
-      icon={<Icon icon={KeyRound} size={20} color="primary" />}
+    <Card
       testID="platform-code-card"
+      title="App sign-in code"
+      sub="Type it in the app's school code box to open this panel."
     >
-      <Text size="sm" color="mutedForeground" className="mb-4">
-        Enter or scan this in the mobile app&apos;s school-code screen to open super-admin sign-in.
-        It only opens the sign-in screen; your email and password are still required.
-      </Text>
       {q.isPending ? (
-        <Skeleton height={36} width={160} />
+        <Skeleton height={44} width="100%" />
       ) : q.isError ? (
         <ErrorState message="Couldn't load the code." onRetry={() => void q.refetch()} />
       ) : code ? (
         <View className="gap-4">
-          <View className="flex-row flex-wrap items-center gap-2">
-            <View className="bg-muted rounded px-3 py-1.5">
-              <Text size="lg" selectable={shown} className="font-mono tracking-widest">
+          <View className="flex-row items-center gap-2">
+            <View className="h-11 min-w-0 flex-1 justify-center rounded-[10px] border border-slate-300 bg-white px-3">
+              <Text
+                testID="platform-code-value"
+                weight="semibold"
+                selectable={shown}
+                numberOfLines={1}
+                className="font-mono text-[15px] tracking-[3px]"
+              >
                 {shown ? code : '•••-••••'}
               </Text>
             </View>
             <Button
               variant="outline"
-              size="sm"
               icon={shown ? EyeOff : Eye}
               label={shown ? 'Hide' : 'Show'}
               onPress={() => setShown((s) => !s)}
             />
             <Button
               variant="outline"
-              size="sm"
               icon={SHARE_ICON}
               label={Platform.OS === 'web' ? (copied ? 'Copied' : 'Copy') : 'Share'}
               onPress={() => void share()}
             />
           </View>
-          {shown ? <CodeQr code={code} size={200} /> : null}
+          {shown ? <CodeQr code={code} size={180} /> : null}
         </View>
       ) : (
-        <Text size="sm" color="mutedForeground">
-          Not configured. Set PLATFORM_ACCESS_CODE on the server to enable it.
+        <Text className="text-[14px] leading-5 text-slate-500">
+          Not set up. Set PLATFORM_ACCESS_CODE on the server to turn it on.
         </Text>
       )}
-    </SectionCard>
+    </Card>
   );
 }
 
