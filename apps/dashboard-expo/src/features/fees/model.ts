@@ -15,6 +15,7 @@ import type {
 import {
   addPaisa,
   formatMoney,
+  fromPaisaInt,
   moneyText,
   parseMoneyInput,
   parsePercentInput,
@@ -81,7 +82,7 @@ export const feeYears = (thisYear = new Date().getFullYear()) => [
 ];
 
 export const frequencyLabel = (f: FeeHead['frequency']) =>
-  f === 'monthly' ? 'Every month' : 'Once';
+  f === 'monthly' ? 'Every month' : 'Once a year';
 
 // ---- Collect fees -------------------------------------------------------------------------
 
@@ -265,14 +266,51 @@ export function structureItems(
   return { items, errors };
 }
 
-/** Did the fields change against what the server has? */
-export function structureDirty(
+/** How many fees differ from what is saved (changed, added or taken away). */
+export function structureChanges(
   saved: readonly { fee_head_id: number; amount: Paisa }[],
   items: readonly { fee_head_id: number; amount: Paisa }[],
-): boolean {
-  if (saved.length !== items.length) return true;
-  const m = new Map(saved.map((s) => [s.fee_head_id, s.amount]));
-  return items.some((i) => m.get(i.fee_head_id) !== i.amount);
+): number {
+  const a = new Map(saved.map((s) => [s.fee_head_id, s.amount]));
+  const b = new Map(items.map((i) => [i.fee_head_id, i.amount]));
+  return [...new Set([...a.keys(), ...b.keys()])].filter((id) => a.get(id) !== b.get(id)).length;
+}
+
+/** What an amount comes to in a year: twelve times for a monthly fee. */
+export const inAYear = (frequency: FeeHead['frequency'], amount: Paisa): Paisa =>
+  fromPaisaInt(frequency === 'monthly' ? amount * 12 : amount);
+
+/** What one student pays in a year, from a class's rows. */
+export const yearTotal = (
+  rows: readonly { frequency: FeeHead['frequency']; amount: Paisa }[],
+): Paisa => sumPaisa(rows, (r) => inAYear(r.frequency, r.amount));
+
+/** "Class Four", "Class Four and Class Five", "A, B and C". */
+export const andList = (names: readonly string[]): string =>
+  names.length < 2
+    ? (names[0] ?? '')
+    : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+
+// ---- First use ----------------------------------------------------------------------------
+
+export type SetupStep = 'accounts' | 'heads' | 'structure' | 'waivers' | 'collect';
+export const SETUP_STEPS: readonly SetupStep[] = [
+  'accounts',
+  'heads',
+  'structure',
+  'waivers',
+  'collect',
+];
+
+/** Which steps are done, and the one to do next (waivers are optional, so never next). */
+export function setupProgress(done: Readonly<Record<SetupStep, boolean>>): {
+  done: number;
+  next: SetupStep | null;
+} {
+  return {
+    done: SETUP_STEPS.filter((s) => done[s]).length,
+    next: SETUP_STEPS.find((s) => s !== 'waivers' && !done[s]) ?? null,
+  };
 }
 
 // ---- Waivers ------------------------------------------------------------------------------
@@ -302,6 +340,43 @@ export function waiverInput(p: {
   };
 }
 
+type WaiverCut = Pick<FeeWaiver, 'fee_head_id' | 'percent' | 'value'>;
+
+const cutOf = (charge: Paisa, w: WaiverCut): number =>
+  w.percent ? Math.round((charge * w.value) / 10_000) : w.value;
+
+/**
+ * What a waiver does to this student's fees, from their statement: "Tuition Fee goes from 600.00
+ * to 450.00 each month." `old` is the waiver being edited (its own cut is taken out first).
+ */
+export function waiverPreview(p: {
+  rows: readonly DueRow[];
+  /** Fee heads that allow waivers. */
+  waivable: ReadonlySet<number>;
+  next: WaiverCut;
+  old?: WaiverCut | null;
+}): string | null {
+  const rows = p.rows.filter(
+    (r) =>
+      p.waivable.has(r.fee_head_id) &&
+      (!p.next.fee_head_id || r.fee_head_id === p.next.fee_head_id),
+  );
+  if (!rows.length) return null;
+  const priced = rows.map((r) => {
+    const mine = p.old && (!p.old.fee_head_id || p.old.fee_head_id === r.fee_head_id);
+    const others = Math.max(0, r.waiver - (mine ? cutOf(r.charge, p.old!) : 0));
+    const before = Math.max(0, r.charge - others);
+    return { before, after: Math.max(0, before - cutOf(r.charge, p.next)) };
+  });
+  const text = (n: number) => formatMoney(fromPaisaInt(n));
+  if (p.next.fee_head_id) {
+    const { before, after } = priced[0]!;
+    return `${rows[0]!.fee_head} goes from ${text(before)} to ${text(after)}${rows[0]!.month ? ' each month' : ' for the year'}.`;
+  }
+  const sum = (k: 'before' | 'after') => text(priced.reduce((t, x) => t + x[k], 0));
+  return `Fees for the year go from ${sum('before')} to ${sum('after')}.`;
+}
+
 /** "12.5%" or "1,200.00" (percent values are stored in hundredths, like paisa). */
 export const waiverValueLabel = (w: Pick<FeeWaiver, 'percent' | 'value'>) =>
   w.percent ? `${amountText(w.value)}%` : formatMoney(w.value);
@@ -320,34 +395,6 @@ export function finderQuery(
   if (/^\d{1,4}$/.test(t)) return cls === null ? null : { roll: Number(t) };
   if (t.length >= 2) return { search: t };
   return cls === null ? null : {};
-}
-
-// ---- Student picker (class → section → search) --------------------------------------------
-
-export interface PickerStudent {
-  id: number;
-  name: string;
-  roll: number;
-  section: string;
-  class: number;
-}
-
-export const sectionsOf = (list: readonly PickerStudent[]) =>
-  [...new Set(list.map((s) => s.section))].filter(Boolean).sort();
-
-export function filterPicker(
-  list: readonly PickerStudent[],
-  section: string,
-  search: string,
-): PickerStudent[] {
-  const q = search.trim().toLowerCase();
-  return list
-    .filter(
-      (s) =>
-        (!section || s.section === section) &&
-        (!q || s.name.toLowerCase().includes(q) || String(s.roll) === q),
-    )
-    .sort((a, b) => a.section.localeCompare(b.section) || a.roll - b.roll);
 }
 
 // ---- Receipts -----------------------------------------------------------------------------
@@ -400,6 +447,16 @@ export function barHeights(days: readonly { total: Paisa }[]): number[] {
   const peak = Math.max(1, ...days.map((d) => d.total));
   return days.map((d) => Math.max(2, (d.total / peak) * 100));
 }
+
+/** "Fri 9", or "Today" for the last bar. */
+export function barDay(ymd: string, today: string): string {
+  if (ymd === today) return 'Today';
+  const [y, m, d] = ymd.split('-').map(Number) as [number, number, number];
+  return `${WEEKDAYS[new Date(y, m - 1, d).getDay()]} ${d}`;
+}
+
+/** Whole taka when there are no paisa: "14,200", "14,200.50". */
+export const shortMoney = (p: Paisa) => formatMoney(p).replace(/\.00$/, '');
 
 export const monthStartYmd = (now = new Date()) =>
   `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;

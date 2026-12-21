@@ -34,6 +34,7 @@ import {
   FinanceDialog,
   FinancePage,
   ListRow,
+  MENU_BUTTON,
   Note,
   TableGroup,
   TableHead,
@@ -169,7 +170,7 @@ export function FeeReceiptsScreen() {
       <RowMenu
         title={`Receipt #${r.receipt_no}`}
         testID={`fee-receipt-menu-${r.id}`}
-        buttonClassName="h-9 w-9 items-center justify-center rounded-[10px] hover:bg-slate-100 active:bg-slate-100"
+        buttonClassName={MENU_BUTTON}
         items={[
           { icon: Eye, label: 'Open receipt', onPress: () => setOpenId(r.id) },
           { icon: Printer, label: 'Print', onPress: () => void print(ref) },
