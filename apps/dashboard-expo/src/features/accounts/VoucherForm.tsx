@@ -271,24 +271,26 @@ function VoucherEditor({
     </View>
   );
   const addLine = (
-    <Button
-      variant={phone ? 'ghost' : 'outline'}
-      size="sm"
-      icon={Plus}
-      label="Add line"
-      disabled={busy}
-      testID="voucher-add-line"
-      onPress={() => {
-        // Phones open the next empty line in the sheet; wider screens add a row to type in.
-        const blank = useGrid
-          ? grid.findIndex((r) => !r.head_id && !r.debit && !r.credit)
-          : rows.findIndex((r) => !r.head_id && !r.amount);
-        if (phone && blank >= 0) return setLine(blank);
-        if (phone) setLine(useGrid ? grid.length : rows.length);
-        if (useGrid) setGrid((g) => [...g, blankGrid()]);
-        else setRows((r) => [...r, blankRow()]);
-      }}
-    />
+    <View className="flex-row self-start">
+      <Button
+        variant={phone ? 'ghost' : 'outline'}
+        size="sm"
+        icon={Plus}
+        label="Add line"
+        disabled={busy}
+        testID="voucher-add-line"
+        onPress={() => {
+          // Phones open the next empty line in the sheet; wider screens add a row to type in.
+          const blank = useGrid
+            ? grid.findIndex((r) => !r.head_id && !r.debit && !r.credit)
+            : rows.findIndex((r) => !r.head_id && !r.amount);
+          if (phone && blank >= 0) return setLine(blank);
+          if (phone) setLine(useGrid ? grid.length : rows.length);
+          if (useGrid) setGrid((g) => [...g, blankGrid()]);
+          else setRows((r) => [...r, blankRow()]);
+        }}
+      />
+    </View>
   );
 
   const row = cn('gap-4', !phone && 'flex-row items-start');
@@ -350,6 +352,15 @@ function VoucherEditor({
     </View>
   );
 
+  const offNote = off ? (
+    <Note
+      tone="error"
+      title={off.title}
+      text={phone ? 'The two totals must match before you can save.' : off.text}
+      testID="voucher-off"
+    />
+  ) : null;
+
   let body;
   if (useGrid) {
     body = phone ? (
@@ -379,6 +390,7 @@ function VoucherEditor({
           <View className="border-t border-slate-100" />
           {total('Credit', built.credit, built.credit < built.debit)}
         </Card>
+        {offNote}
         {referenceField('Reference')}
         {whatFor()}
       </>
@@ -610,7 +622,7 @@ function VoucherEditor({
     );
   }
 
-  const about = VOUCHER_ABOUT[type];
+  const about = phone && type === 'journal' ? 'corrections and other entries' : VOUCHER_ABOUT[type];
   const editingRow = line === null ? undefined : rows[line];
   const editingGrid = line === null ? undefined : grid[line];
   const lineSide = editingGrid?.credit ? 'credit' : 'debit';
@@ -638,7 +650,7 @@ function VoucherEditor({
         >
           {phone && sentence ? (
             <Text className="text-center text-[13px] leading-[18px] text-slate-500">
-              {sentence}
+              {sentence.split('. ')[0]}
             </Text>
           ) : null}
         </FormFooter>
@@ -661,9 +673,9 @@ function VoucherEditor({
         />
       )}
       {body}
-      {off ? (
-        <Note tone="error" title={off.title} text={off.text} testID="voucher-off" />
-      ) : tried && issue ? (
+      {offNote && !phone ? (
+        offNote
+      ) : tried && issue && !off ? (
         <Note tone="error" text={`${issue}.`} testID="voucher-issue" />
       ) : sentence && !phone ? (
         <Note text={sentence} testID="voucher-sentence" />
