@@ -1,4 +1,4 @@
-import * as Brevo from '@getbrevo/brevo';
+import { BrevoClient } from '@getbrevo/brevo';
 import { env } from '@/config/env.js';
 import logger from '@/utils/logger.js';
 import { sendToMailpit } from '@/utils/mailpit.js';
@@ -9,7 +9,7 @@ interface Attachment {
 }
 
 class EmailService {
-  static client: Brevo.TransactionalEmailsApi | null = null;
+  static client: BrevoClient | null = null;
 
   /** When MAILPIT_URL is set, capture the message locally and skip Brevo. */
   private static async capture(message: {
@@ -31,14 +31,14 @@ class EmailService {
     return result.ok;
   }
 
-  static getClient(): Brevo.TransactionalEmailsApi | null {
+  static getClient(): BrevoClient | null {
     if (!this.client) {
       if (!env.BREVO_API_KEY) {
         logger.warn('Brevo API key not configured.');
         return null;
       }
-      this.client = new Brevo.TransactionalEmailsApi();
-      this.client.setApiKey(Brevo.TransactionalEmailsApiApiKeys.apiKey, env.BREVO_API_KEY);
+      // Retries are ours (`sendEmail`), so the client makes one attempt per call.
+      this.client = new BrevoClient({ apiKey: env.BREVO_API_KEY, maxRetries: 0 });
     }
     return this.client;
   }
@@ -67,18 +67,17 @@ class EmailService {
 
     for (let attempt = 1; attempt <= retries; attempt++) {
       try {
-        const sendSmtpEmail = new Brevo.SendSmtpEmail();
-        sendSmtpEmail.sender = {
-          email: from || env.FROM_EMAIL,
-          name: 'School System',
-        };
-        sendSmtpEmail.to = [{ email: to }];
-        sendSmtpEmail.subject = subject;
-        sendSmtpEmail.textContent = body;
+        const { messageId } = await client.transactionalEmails.sendTransacEmail({
+          sender: {
+            email: from || env.FROM_EMAIL,
+            name: 'School System',
+          },
+          to: [{ email: to }],
+          subject: subject,
+          textContent: body,
+        });
 
-        const data = await client.sendTransacEmail(sendSmtpEmail);
-
-        logger.info(`Email sent: ${data.body.messageId}`);
+        logger.info(`Email sent: ${messageId}`);
         return true;
       } catch (error) {
         logger.error(`Error sending email (attempt ${attempt}/${retries}):`, error);
@@ -118,24 +117,23 @@ class EmailService {
     }
 
     try {
-      const sendSmtpEmail = new Brevo.SendSmtpEmail();
-      sendSmtpEmail.sender = {
-        email: from || env.FROM_EMAIL,
-        name: 'School System',
-      };
-      sendSmtpEmail.to = [{ email: to }];
-      sendSmtpEmail.subject = subject;
-      sendSmtpEmail.textContent = body;
-      sendSmtpEmail.attachment = [
-        {
-          name: attachment.filename,
-          content: attachment.content.toString('base64'),
+      const { messageId } = await client.transactionalEmails.sendTransacEmail({
+        sender: {
+          email: from || env.FROM_EMAIL,
+          name: 'School System',
         },
-      ];
+        to: [{ email: to }],
+        subject: subject,
+        textContent: body,
+        attachment: [
+          {
+            name: attachment.filename,
+            content: attachment.content.toString('base64'),
+          },
+        ],
+      });
 
-      const data = await client.sendTransacEmail(sendSmtpEmail);
-
-      logger.info(`Email sent: ${data.body.messageId}`);
+      logger.info(`Email sent: ${messageId}`);
       return true;
     } catch (error) {
       logger.error('Error sending email with attachment:', error);
@@ -163,18 +161,17 @@ class EmailService {
     }
 
     try {
-      const sendSmtpEmail = new Brevo.SendSmtpEmail();
-      sendSmtpEmail.sender = {
-        email: env.FROM_EMAIL,
-        name: 'School System',
-      };
-      sendSmtpEmail.to = [{ email: to }];
-      sendSmtpEmail.subject = 'Setup Token';
-      sendSmtpEmail.textContent = `Setup Token: ${token} for ${role}. This token will expire in 15 minutes.`;
+      const { messageId } = await client.transactionalEmails.sendTransacEmail({
+        sender: {
+          email: env.FROM_EMAIL,
+          name: 'School System',
+        },
+        to: [{ email: to }],
+        subject: 'Setup Token',
+        textContent: `Setup Token: ${token} for ${role}. This token will expire in 15 minutes.`,
+      });
 
-      const data = await client.sendTransacEmail(sendSmtpEmail);
-
-      logger.info(`Email sent: ${data.body.messageId}`);
+      logger.info(`Email sent: ${messageId}`);
       return true;
     } catch (error) {
       logger.error('Error sending email:', error);
@@ -197,18 +194,17 @@ class EmailService {
     }
 
     try {
-      const sendSmtpEmail = new Brevo.SendSmtpEmail();
-      sendSmtpEmail.sender = {
-        email: env.FROM_EMAIL,
-        name: 'School System',
-      };
-      sendSmtpEmail.to = [{ email: 'mutiur5bb@gmail.com' }];
-      sendSmtpEmail.subject = 'Super Admin Setup';
-      sendSmtpEmail.textContent = `Super Admin Setup: Email: ${email}, Password: ${password}`;
+      const { messageId } = await client.transactionalEmails.sendTransacEmail({
+        sender: {
+          email: env.FROM_EMAIL,
+          name: 'School System',
+        },
+        to: [{ email: 'mutiur5bb@gmail.com' }],
+        subject: 'Super Admin Setup',
+        textContent: `Super Admin Setup: Email: ${email}, Password: ${password}`,
+      });
 
-      const data = await client.sendTransacEmail(sendSmtpEmail);
-
-      logger.info(`Email sent: ${data.body.messageId}`);
+      logger.info(`Email sent: ${messageId}`);
       return true;
     } catch (error) {
       logger.error('Error sending super admin setup email:', error);
