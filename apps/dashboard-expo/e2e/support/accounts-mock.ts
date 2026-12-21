@@ -267,18 +267,27 @@ const AMOUNTS: Record<number, [number, number, number, number, number]> = {
   10: [850, 50, 1000, 1700, 300],
 };
 const structures = (year: number) =>
-  Object.entries(year === 2025 ? { ...AMOUNTS, 4: AMOUNTS[6]!, 5: AMOUNTS[6]! } : year === 2026 ? AMOUNTS : {}).flatMap(
-    ([c, a]) =>
-      a.map((amount, i) => ({
-        id: Number(c) * 10 + i,
-        year,
-        class: Number(c),
-        fee_head_id: i + 1,
-        amount,
-        fee_head: { id: i + 1, name: HEADS[i]!.name, frequency: HEADS[i]!.frequency },
-      })),
+  Object.entries(
+    year === 2025 ? { ...AMOUNTS, 4: AMOUNTS[6]!, 5: AMOUNTS[6]! } : year === 2026 ? AMOUNTS : {},
+  ).flatMap(([c, a]) =>
+    a.map((amount, i) => ({
+      id: Number(c) * 10 + i,
+      year,
+      class: Number(c),
+      fee_head_id: i + 1,
+      amount,
+      fee_head: { id: i + 1, name: HEADS[i]!.name, frequency: HEADS[i]!.frequency },
+    })),
   );
-const waiver = (id: number, name: string, login: number, head: number | null, percent: boolean, value: number, note: string | null) => ({
+const waiver = (
+  id: number,
+  name: string,
+  login: number,
+  head: number | null,
+  percent: boolean,
+  value: number,
+  note: string | null,
+) => ({
   id,
   student_id: id,
   year: 2026,
@@ -295,12 +304,23 @@ const WAIVERS = [
   waiver(3, 'Mitu Akter', 266121, null, true, 50, 'Approved by head teacher'),
   waiver(4, 'Rakib Hossain', 2610009, 3, false, 200, null),
 ];
-const day = (d: number, total: number) => ({ date: `2026-10-${String(d).padStart(2, '0')}`, total });
+const day = (d: number, total: number) => ({
+  date: `2026-10-${String(d).padStart(2, '0')}`,
+  total,
+});
 const SUMMARY = {
   today: 8300,
   month: 84350,
   year: 1543750,
-  last_7_days: [day(9, 0), day(10, 0), day(11, 9850), day(12, 14200), day(13, 11600), day(14, 4050), day(15, 8300)],
+  last_7_days: [
+    day(9, 0),
+    day(10, 0),
+    day(11, 9850),
+    day(12, 14200),
+    day(13, 11600),
+    day(14, 4050),
+    day(15, 8300),
+  ],
   latest: RECEIPTS.slice(0, 6).map((r) => ({ ...r })),
 };
 const COLLECTION = {
@@ -326,7 +346,11 @@ const COLLECTION = {
     { deposit_head_id: 1, name: 'Cash in hand', total: 612400 },
     { deposit_head_id: 2, name: 'Sonali Bank', total: 931350 },
   ],
-  by_day: Array.from({ length: 12 }, (_, i) => ({ date: `2026-10-${String(i + 4).padStart(2, '0')}`, count: i + 2, total: 4050 + i * 700 })),
+  by_day: Array.from({ length: 12 }, (_, i) => ({
+    date: `2026-10-${String(i + 4).padStart(2, '0')}`,
+    count: i + 2,
+    total: 4050 + i * 700,
+  })),
 };
 const owe = (id: number, roll: number, section: string, name: string, w: number, paid: number) => ({
   student_id: id,
@@ -394,7 +418,12 @@ export async function mock(page: Page, mode: Mode = 'ok') {
       if (r.request().method() !== 'GET') return ok(r, { id: 1284, receipt_no: 1284 });
       if (mode === 'loading') return new Promise<void>(() => {});
       if (mode === 'error') return fail(r, "The server didn't answer.", 500);
-      return ok(r, mode === 'empty' || (mode === 'setup' && !/acc-heads/.test(r.request().url())) ? empty : data(r));
+      return ok(
+        r,
+        mode === 'empty' || (mode === 'setup' && !/acc-heads/.test(r.request().url()))
+          ? empty
+          : data(r),
+      );
     });
   const param = (r: Route, k: string) => new URL(r.request().url()).searchParams.get(k);
   await page.route(/\/api\/students\?/, (r) => {
@@ -411,7 +440,6 @@ export async function mock(page: Page, mode: Mode = 'ok') {
       data,
       meta: { total: data.length, filtered: data.length, page: 1, limit: 50, totalPages: 1 },
     });
-  });
   });
   await get(/\/api\/fee-heads(\?|$)/, () => HEADS);
   await get(/\/api\/acc-heads(\?|$)/, () => (mode === 'none' ? [] : ACC));
