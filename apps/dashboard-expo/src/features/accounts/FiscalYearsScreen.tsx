@@ -1,33 +1,60 @@
 /**
- * Fiscal Years, replicating dashboard/src/pages/Admin/Accounts/FiscalYears.tsx: Year, Income,
- * Expense, Surplus / deficit, Status (Closed + date / Open), Close year / Reopen. Both go through
- * a confirm that states what happens, are disabled when the server says they can't run
- * (can_close / can_reopen) and can't be sent twice.
+ * Fiscal Years (mockup "Accounts and fees redesign", Fiscal years): what came in, went out and was
+ * left over each year, with Close year or Reopen. Closing the running year warns first and offers
+ * "Keep it open". Where the server's order rule blocks a button, it says which year goes first.
  * Live data: GET /api/acc-years, PUT /api/acc-years/:year, DELETE /api/acc-years/:year.
  */
 import { useState } from 'react';
 import { View } from 'react-native';
-import { PageLayout } from '@/components/layout/PageLayout';
 import { Button } from '@/components/ui/Button';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { DataTable, type Column } from '@/components/ui/DataTable';
 import { Icon } from '@/components/ui/Icon';
-import { Lock, LockOpen } from '@/components/ui/icons';
-import { ErrorState } from '@/components/ui/states';
+import { CalendarDays, Lock, LockOpen, TriangleAlert } from '@/components/ui/icons';
+import { Skeleton } from '@/components/ui/states';
 import { Text } from '@/components/ui/Text';
+import { reopenYearMessage, yearHold, yearRunning } from '@/features/accounts/model';
 import { useAdminMutation } from '@/features/admin/useAdminMutation';
 import { useSingleFlight } from '@/features/admin/useSingleFlight';
-import { closeYearMessage, reopenYearMessage, surplusLabel } from '@/features/accounts/model';
+import {
+  Amount,
+  DangerButton,
+  FinanceDialog,
+  FinancePage,
+  FormFooter,
+  Note,
+  TableFoot,
+  TableHead,
+  TableRow,
+  type Col,
+} from '@/features/finance/kit';
 import { MONEY_KEYS, useAccYears } from '@/features/finance/queries';
-import { Money } from '@/features/finance/ui';
+import { todayYmd } from '@/features/holidays/model';
+import { Card, Pill, StateMessage } from '@/features/platform/kit';
 import { formatDate } from '@/features/student/format';
+import { useBreakpoint } from '@/hooks/useBreakpoint';
 import type { AccYear } from '@/lib/api';
+import { ZERO } from '@/lib/money/money';
+import { cn } from '@/lib/utils';
 import { useApi } from '@/session/ApiProvider';
+
+const COLS: readonly Col[] = [
+  { label: 'Year', w: 12 },
+  { label: 'Income', w: 18, right: true },
+  { label: 'Expense', w: 18, right: true },
+  { label: 'Left over', w: 18, right: true },
+  { label: 'Status', w: 18 },
+  { label: '', w: 16, right: true },
+];
+const CLOSE_COLS: readonly Col[] = [
+  { label: '', w: 60 },
+  { label: '', w: 40, right: true },
+];
 
 export function FiscalYearsScreen() {
   const { accounts } = useApi();
+  const phone = useBreakpoint() === 'mobile';
   const flight = useSingleFlight();
   const q = useAccYears();
+  const years = q.data ?? [];
   const [closing, setClosing] = useState<AccYear | null>(null);
   const [reopening, setReopening] = useState<AccYear | null>(null);
   const close = useAdminMutation({
@@ -45,144 +72,226 @@ export function FiscalYearsScreen() {
     onSuccess: () => setReopening(null),
   });
   const busy = close.isPending || reopen.isPending;
+  const early = closing ? yearRunning(closing.year, todayYmd()) : false;
+  const sendClose = () =>
+    closing && void flight.run(() => close.mutateAsync(closing.year)).catch(() => {});
 
   const status = (y: AccYear) =>
     y.closed ? (
-      <View className="bg-secondary flex-row items-center gap-1 self-start rounded-full px-2 py-0.5">
-        <Icon icon={Lock} size={12} color="secondaryForeground" />
-        <Text size="xs" weight="medium" color="secondaryForeground">
-          {`Closed${y.closed_at ? ` ${formatDate(y.closed_at)}` : ''}`}
+      <View className="h-6 flex-row items-center gap-1 self-start rounded-full bg-slate-100 px-2.5">
+        <Icon icon={Lock} size={12} rawColor="#475569" />
+        <Text weight="semibold" numberOfLines={1} className="text-[12px] leading-4 text-slate-600">
+          {`Closed${y.closed_at && !phone ? ` ${formatDate(y.closed_at)}` : ''}`}
         </Text>
       </View>
     ) : (
-      <Text size="sm" color="mutedForeground">
-        Open
-      </Text>
+      <Pill label="Open" tone="green" />
     );
-  const action = (y: AccYear) =>
-    y.closed ? (
+  const action = (y: AccYear) => {
+    const hold = yearHold(y, years);
+    if (hold)
+      return (
+        <Text
+          className={cn('text-[13px] leading-[18px] text-slate-500', phone && 'py-2 text-center')}
+        >
+          {hold}
+        </Text>
+      );
+    return (
       <Button
-        size="sm"
         variant="outline"
-        icon={LockOpen}
-        label="Reopen"
-        disabled={!y.can_reopen || busy}
-        accessibilityHint={y.can_reopen ? undefined : 'Reopen the later closed year first'}
-        onPress={() => setReopening(y)}
-        testID={`reopen-${y.year}`}
-      />
-    ) : (
-      <Button
-        size="sm"
-        icon={Lock}
-        label="Close year"
-        disabled={!y.can_close || busy}
-        accessibilityHint={y.can_close ? undefined : 'Close the earlier open year first'}
-        onPress={() => setClosing(y)}
-        testID={`close-${y.year}`}
+        size={phone ? 'lg' : 'default'}
+        icon={y.closed ? LockOpen : Lock}
+        label={y.closed ? 'Reopen' : 'Close year'}
+        disabled={busy}
+        onPress={() => (y.closed ? setReopening(y) : setClosing(y))}
+        testID={`${y.closed ? 'reopen' : 'close'}-${y.year}`}
       />
     );
-  const columns: Column<AccYear>[] = [
-    {
-      key: 'year',
-      label: 'Year',
-      className: 'w-28',
-      render: (y) => (
-        <Text size="sm" weight="medium" tabular>
-          {y.year}
-        </Text>
-      ),
-    },
-    {
-      key: 'income',
-      label: 'Income',
-      className: 'w-36',
-      align: 'right',
-      render: (y) => <Money value={y.income} />,
-    },
-    {
-      key: 'expense',
-      label: 'Expense',
-      className: 'w-36',
-      align: 'right',
-      render: (y) => <Money value={y.expense} />,
-    },
-    {
-      key: 'net',
-      label: 'Surplus / deficit',
-      className: 'w-44',
-      align: 'right',
-      render: (y) => (
-        <Text size="sm" tabular color={y.net < 0 ? 'destructive' : undefined}>
-          {surplusLabel(y.net)}
-        </Text>
-      ),
-    },
-    { key: 'status', label: 'Status', className: 'min-w-0 flex-1', render: status },
-    { key: 'actions', label: 'Actions', className: 'w-[130px]', align: 'right', render: action },
-  ];
+  };
 
   return (
-    <PageLayout
-      title="Fiscal Years"
-      description="Close a year when its books are final. Results move into Retained Earnings and the year is locked."
+    <FinancePage
+      title="Fiscal years"
+      description="January to December. Close a year when nothing in it will change."
       onRefresh={() => void q.refetch()}
       refreshing={q.isRefetching}
     >
       {q.isError && !q.data ? (
-        <ErrorState
-          title="Couldn't load fiscal years"
-          message={q.error.message}
-          onRetry={() => void q.refetch()}
-        />
-      ) : (
-        <DataTable
-          testID="acc-years"
-          rows={q.data ?? []}
-          columns={columns}
-          rowKey={(y) => y.year}
-          loading={q.isPending}
-          empty="No years yet."
-          renderMobile={(y) => (
-            <View className="flex-row items-center gap-3">
-              <View className="min-w-0 flex-1 gap-1">
-                <Text size="sm" weight="semibold" tabular>
-                  {y.year}
-                </Text>
-                <Text size="xs" color={y.net < 0 ? 'destructive' : 'mutedForeground'} tabular>
-                  {surplusLabel(y.net)}
-                </Text>
-                {status(y)}
-              </View>
-              {action(y)}
+        <Card>
+          <StateMessage
+            icon={TriangleAlert}
+            tone="red"
+            title="Couldn't load the years"
+            text={q.error.message}
+            action={<Button label="Try again" onPress={() => void q.refetch()} />}
+          />
+        </Card>
+      ) : q.isPending ? (
+        <Card flush>
+          {[0, 1].map((i) => (
+            <View
+              key={i}
+              className={cn('h-[72px] justify-center px-5', i > 0 && 'border-t border-slate-100')}
+            >
+              <Skeleton height={18} />
             </View>
-          )}
-        />
+          ))}
+        </Card>
+      ) : years.length === 0 ? (
+        <Card>
+          <StateMessage
+            icon={CalendarDays}
+            title="No years yet"
+            text="The first year shows here once something is recorded."
+          />
+        </Card>
+      ) : phone ? (
+        years.map((y) => (
+          <Card key={y.year} flush testID={`year-${y.year}`}>
+            <View className="flex-row items-center px-4 pb-2 pt-3.5">
+              <Text weight="bold" tabular className="min-w-0 flex-1 text-[18px] leading-6">
+                {String(y.year)}
+              </Text>
+              {status(y)}
+            </View>
+            {[
+              { label: 'Income', value: y.income },
+              { label: 'Expense', value: y.expense },
+              { label: 'Left over', value: y.net, strong: true },
+            ].map((l) => (
+              <View key={l.label} className="h-8 flex-row items-center px-4">
+                <Text
+                  weight={l.strong ? 'bold' : 'regular'}
+                  className="min-w-0 flex-1 text-[14px] text-slate-700"
+                >
+                  {l.label}
+                </Text>
+                <Amount value={l.value} strong={l.strong} />
+              </View>
+            ))}
+            <View className="p-4">{action(y)}</View>
+          </Card>
+        ))
+      ) : (
+        <Card flush testID="acc-years">
+          <TableHead cols={COLS} />
+          {years.map((y) => (
+            <TableRow
+              key={y.year}
+              cols={COLS}
+              height={72}
+              testID={`year-${y.year}`}
+              cells={[
+                <Text key="y" weight="bold" tabular className="text-[16px] leading-6">
+                  {String(y.year)}
+                </Text>,
+                <Amount key="i" value={y.income} />,
+                <Amount key="e" value={y.expense} />,
+                <Amount key="n" value={y.net} strong />,
+                status(y),
+                action(y),
+              ]}
+            />
+          ))}
+        </Card>
       )}
-      <ConfirmDialog
+      {years.length ? (
+        <Note text="Closing moves what is left over into Retained Earnings and locks the year. You can reopen it later." />
+      ) : null}
+
+      <FinanceDialog
         open={closing !== null}
-        tone="default"
-        title={`Close ${closing?.year ?? ''}?`}
-        message={closing ? closeYearMessage(closing) : ''}
-        confirmLabel={close.isPending ? 'Closing…' : 'Close year'}
-        busy={close.isPending}
         onClose={() => setClosing(null)}
-        onConfirm={() =>
-          closing && void flight.run(() => close.mutateAsync(closing.year)).catch(() => {})
+        busy={close.isPending}
+        width={520}
+        title={`Close ${closing?.year ?? ''}?`}
+        testID="close-year"
+        footer={
+          early ? (
+            <>
+              <DangerButton
+                label={close.isPending ? 'Closing…' : `Close ${closing?.year ?? ''} anyway`}
+                onPress={() => sendClose()}
+                disabled={close.isPending}
+                testID="close-year-confirm"
+              />
+              <Button
+                size={phone ? 'lg' : 'default'}
+                label="Keep it open"
+                onPress={() => setClosing(null)}
+                disabled={close.isPending}
+                testID="close-year-keep"
+              />
+            </>
+          ) : (
+            <FormFooter
+              label={`Close ${closing?.year ?? ''}`}
+              busy={close.isPending}
+              onSubmit={() => sendClose()}
+              onCancel={() => setClosing(null)}
+              testID="close-year-confirm"
+            />
+          )
         }
-      />
-      <ConfirmDialog
+      >
+        {early ? (
+          <Note
+            tone="warn"
+            title="The year isn't over"
+            text={`${closing?.year} ends on 31 December. If you close it now, no more fees or vouchers can be added this year.`}
+          />
+        ) : (
+          <Text className="text-[14px] leading-5 text-slate-700">
+            {`No fee or voucher dated in ${closing?.year ?? ''} can be added or changed until you reopen it.`}
+          </Text>
+        )}
+        <Card flush>
+          <TableRow
+            first
+            cols={CLOSE_COLS}
+            height={44}
+            cells={['Income', <Amount key="i" value={closing?.income ?? ZERO} />]}
+          />
+          <TableRow
+            cols={CLOSE_COLS}
+            height={44}
+            cells={['Expense', <Amount key="e" value={closing?.expense ?? ZERO} />]}
+          />
+          <TableFoot
+            cols={CLOSE_COLS}
+            cells={[
+              (closing?.net ?? 0) < 0
+                ? 'Comes out of Retained Earnings'
+                : 'Goes to Retained Earnings',
+              <Amount key="n" value={closing?.net ?? ZERO} strong />,
+            ]}
+          />
+        </Card>
+      </FinanceDialog>
+      <FinanceDialog
         open={reopening !== null}
-        tone="default"
-        title={`Reopen ${reopening?.year ?? ''}?`}
-        message={reopening ? reopenYearMessage(reopening) : ''}
-        confirmLabel={reopen.isPending ? 'Reopening…' : 'Reopen year'}
-        busy={reopen.isPending}
         onClose={() => setReopening(null)}
-        onConfirm={() =>
-          reopening && void flight.run(() => reopen.mutateAsync(reopening.year)).catch(() => {})
+        busy={reopen.isPending}
+        width={480}
+        title={`Reopen ${reopening?.year ?? ''}?`}
+        testID="reopen-year"
+        footer={
+          <FormFooter
+            label={`Reopen ${reopening?.year ?? ''}`}
+            busy={reopen.isPending}
+            onSubmit={() =>
+              reopening && void flight.run(() => reopen.mutateAsync(reopening.year)).catch(() => {})
+            }
+            onCancel={() => setReopening(null)}
+            testID="reopen-year-confirm"
+          />
         }
-      />
-    </PageLayout>
+      >
+        <Text className="text-[14px] leading-5 text-slate-700">
+          {reopening ? reopenYearMessage(reopening) : ''}
+        </Text>
+      </FinanceDialog>
+    </FinancePage>
   );
 }
