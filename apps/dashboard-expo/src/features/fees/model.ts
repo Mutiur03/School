@@ -155,7 +155,9 @@ export function settledSummary(rows: readonly DueRow[]): string {
 /** One line per fee for the confirm: "Tuition Fee, Aug to Oct" and what it adds up to. */
 export function feeLines(rows: readonly DueRow[]): { label: string; amount: Paisa }[] {
   const byHead = new Map<number, DueRow[]>();
-  for (const r of rows) byHead.set(r.fee_head_id, [...(byHead.get(r.fee_head_id) ?? []), r]);
+  // Once-a-year fees first, as on the page.
+  for (const r of [...rows].sort((a, b) => a.month - b.month))
+    byHead.set(r.fee_head_id, [...(byHead.get(r.fee_head_id) ?? []), r]);
   return [...byHead.values()].map((g) => {
     const months = g.filter((r) => r.month > 0).map((r) => r.month);
     return {
