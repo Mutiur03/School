@@ -15,5 +15,6 @@
 # Grafana (observability stack). Unset GRAFANA_HOST = plain-HTTP placeholder, so no certificate is
 # requested and nothing is exposed.
 {$GRAFANA_HOST:http://grafana.localhost} {
+	header Strict-Transport-Security "max-age=31536000"
 	reverse_proxy grafana:3000
 }
