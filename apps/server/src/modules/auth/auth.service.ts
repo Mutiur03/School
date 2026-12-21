@@ -6,7 +6,6 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
-import bcrypt from 'bcrypt';
 import type { AuthSessionItem } from '@school/shared-schemas';
 import type { PrismaClient } from '@/generated/prisma/client.js';
 import { PRISMA } from '../../common/prisma.module.js';
@@ -20,6 +19,7 @@ import {
 import { AuthSessionStore, type SessionOwner } from './auth-sessions.js';
 import type { ClientInfo } from './client-info.js';
 import { LoginAlertService } from './login-alert.service.js';
+import { LOGIN_FAILED, passwordMatches } from './password-check.js';
 
 export type AuthUser = {
   id: number;
@@ -62,10 +62,8 @@ export class AuthService {
     info: ClientInfo,
   ): Promise<AuthSession> {
     const user = await this.prisma.admin.findFirst({ where: { username, school_id: schoolId } });
-    if (!user) throw new UnauthorizedException('Admin not found');
-    if (!user.password) throw new UnauthorizedException('Invalid credentials (no password set)');
-    if (!(await bcrypt.compare(password, user.password))) {
-      throw new UnauthorizedException('Invalid credentials');
+    if (!(await passwordMatches(password, user?.password)) || !user) {
+      throw new UnauthorizedException(LOGIN_FAILED);
     }
 
     const tokens = await this.issueTokens(
@@ -82,8 +80,8 @@ export class AuthService {
     info: ClientInfo,
   ): Promise<AuthSession> {
     const user = await this.prisma.superAdmin.findUnique({ where: { email } });
-    if (!user || !(await bcrypt.compare(password, user.password))) {
-      throw new UnauthorizedException('Invalid credentials');
+    if (!(await passwordMatches(password, user?.password)) || !user) {
+      throw new UnauthorizedException(LOGIN_FAILED);
     }
 
     const tokens = await this.issueTokens(
@@ -106,10 +104,8 @@ export class AuthService {
     const student = await this.prisma.students.findFirst({
       where: { login_id: loginIdInt, school_id: schoolId },
     });
-    if (!student) throw new UnauthorizedException('Invalid login id');
-    if (!student.password) throw new UnauthorizedException('Invalid credentials');
-    if (!(await bcrypt.compare(password, student.password))) {
-      throw new UnauthorizedException('Invalid password');
+    if (!(await passwordMatches(password, student?.password)) || !student) {
+      throw new UnauthorizedException(LOGIN_FAILED);
     }
 
     const tokens = await this.issueTokens(
@@ -146,8 +142,8 @@ export class AuthService {
       where: { email, available: true, school_id: schoolId },
       include: { levels: { where: { year: new Date().getFullYear() } } },
     });
-    if (!user?.password || !(await bcrypt.compare(password, user.password))) {
-      throw new UnauthorizedException('Invalid credentials');
+    if (!(await passwordMatches(password, user?.password)) || !user) {
+      throw new UnauthorizedException(LOGIN_FAILED);
     }
 
     const tokens = await this.issueTokens(
