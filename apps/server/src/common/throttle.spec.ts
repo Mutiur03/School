@@ -17,10 +17,16 @@ import { RlsContextMiddleware } from './middleware/rls-context.middleware.js';
 
 // Jest's ESM loader cannot `require()` @nestjs/common from CJS @nestjs/throttler while the static
 // import graph is still linking; load both lazily (plain Node is fine).
-const { ThrottlerGuard, ThrottlerModule } = await import('@nestjs/throttler');
+const { ThrottlerModule } = await import('@nestjs/throttler');
 const { NodeAdapter } = await import('@nestjs/platform-node');
-const { LIMITS, Limit, LOOKUP_KEY_PREFIX, ThrottleStorage, throttlerOptions } =
-  await import('./throttle.js');
+const {
+  ClientIpThrottlerGuard,
+  LIMITS,
+  Limit,
+  LOOKUP_KEY_PREFIX,
+  ThrottleStorage,
+  throttlerOptions,
+} = await import('./throttle.js');
 
 // Fake ioredis MULTI: no Redis (runs in CI).
 const fakeRedis = () => {
@@ -73,10 +79,34 @@ describe('ThrottleStorage', () => {
     expect(ttl.get(`${LOOKUP_KEY_PREFIX}1.2.3.4`)).toBe(windowMs);
   });
 
+  it('login and reset budgets live in Redis, so every process shares them', async () => {
+    const { client, counts } = fakeRedis();
+    for (const storage of [new ThrottleStorage(client), new ThrottleStorage(client)]) {
+      await storage.increment('auth:1.2.3.4', 1000, 5, 0, 'auth');
+      await storage.increment('passwordReset:1.2.3.4', 1000, 5, 0, 'passwordReset');
+    }
+    expect(Object.fromEntries(counts)).toEqual({
+      'rl:auth:1.2.3.4': 2,
+      'rl:password-reset:1.2.3.4': 2,
+    });
+  });
+
+  it('falls back to this process when Redis fails', async () => {
+    const storage = new ThrottleStorage({
+      multi: () => {
+        throw new Error('down');
+      },
+    } as any);
+    (storage as any).log = { error: () => undefined };
+    await storage.increment('auth:1.2.3.4', 60_000, 1, 0, 'auth');
+    const res = await storage.increment('auth:1.2.3.4', 60_000, 1, 0, 'auth');
+    expect(res).toMatchObject({ totalHits: 2, isBlocked: true });
+  });
+
   it('other budgets stay in memory (Redis untouched)', async () => {
     const { client, counts } = fakeRedis();
     const storage = new ThrottleStorage(client);
-    const res = await storage.increment('auth:1.2.3.4', 1000, 5, 0, 'auth');
+    const res = await storage.increment('sms:1.2.3.4', 1000, 5, 0, 'sms');
     expect(res.totalHits).toBe(1);
     expect(counts.size).toBe(0);
   });
@@ -110,7 +140,7 @@ class DemoController {
 @Module({
   imports: [ThrottlerModule.forRoot(throttlerOptions(fakeRedis().client))],
   controllers: [DemoController],
-  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
+  providers: [{ provide: APP_GUARD, useClass: ClientIpThrottlerGuard }],
 })
 class DemoModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {

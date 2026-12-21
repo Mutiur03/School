@@ -1,11 +1,14 @@
-import type { ExecutionContext } from '@nestjs/common';
+import { Injectable, Logger, type ExecutionContext } from '@nestjs/common';
+import type { NodeRequest as Request } from '@nestjs/platform-node';
 import {
   Throttle,
+  ThrottlerGuard,
   ThrottlerStorageService,
   type ThrottlerModuleOptions,
   type ThrottlerStorage,
 } from '@nestjs/throttler';
 import type Redis from 'ioredis';
+import { clientIpOf } from '@/modules/auth/client-info.js';
 
 const dev = process.env.NODE_ENV === 'development';
 const QUARTER_HOUR = 15 * 60 * 1000;
@@ -55,6 +58,25 @@ export const LIMITS = {
 export type LimitName = keyof typeof LIMITS;
 export const LOOKUP_KEY_PREFIX = 'rl:school-code-lookup:';
 
+/** Budgets that guard credentials live in Redis: every process counts together, restarts keep them. */
+const REDIS_PREFIX: Partial<Record<string, string>> = {
+  lookup: LOOKUP_KEY_PREFIX,
+  auth: 'rl:auth:',
+  passwordReset: 'rl:password-reset:',
+};
+
+/**
+ * Budgets are per visitor. Behind the edge worker `req.ip` can be a Cloudflare address shared by
+ * many people, so the visitor's address comes from `clientIpOf` (needs EDGE_SECRET on the worker
+ * and the server; without it this is `req.ip`, as before).
+ */
+@Injectable()
+export class ClientIpThrottlerGuard extends ThrottlerGuard {
+  protected override getTracker(req: Request & { ip?: string }): Promise<string> {
+    return super.getTracker({ ip: clientIpOf(req) ?? req.ip });
+  }
+}
+
 /** `@Limit('auth', 'passwordReset')`: count the request against those named budgets. */
 export const Limit = (...names: Exclude<LimitName, 'global'>[]) =>
   Throttle(
@@ -69,8 +91,9 @@ const optedIn = (name: string) => (ctx: ExecutionContext) =>
     Reflect.hasMetadata(`THROTTLER:LIMIT${name}`, ctx.getClass())
   );
 
-/** In-memory (per process) for every budget except `lookup`, which lives in Redis. */
+/** Redis for the budgets in `REDIS_PREFIX`, in-memory (per process) for the others. */
 export class ThrottleStorage implements ThrottlerStorage {
+  private readonly log = new Logger(ThrottleStorage.name);
   private readonly memory = new ThrottlerStorageService();
 
   constructor(private readonly redis: Pick<Redis, 'multi'>) {}
@@ -82,9 +105,22 @@ export class ThrottleStorage implements ThrottlerStorage {
     blockDuration: number,
     name: string,
   ): ReturnType<ThrottlerStorage['increment']> {
-    if (name !== 'lookup') return this.memory.increment(key, ttl, limit, blockDuration, name);
+    const prefix = REDIS_PREFIX[name];
+    if (!prefix) return this.memory.increment(key, ttl, limit, blockDuration, name);
+    try {
+      return await this.incrementRedis(prefix + key.slice(name.length + 1), ttl, limit);
+    } catch (error) {
+      // Redis trouble must not lock everyone out: count in this process until it is back.
+      this.log.error(`Rate limit store failed for "${name}"`, error);
+      return this.memory.increment(key, ttl, limit, blockDuration, name);
+    }
+  }
 
-    const k = LOOKUP_KEY_PREFIX + key.slice('lookup:'.length);
+  private async incrementRedis(
+    k: string,
+    ttl: number,
+    limit: number,
+  ): ReturnType<ThrottlerStorage['increment']> {
     const res = await this.redis.multi().incr(k).pexpire(k, ttl, 'NX').pttl(k).exec();
     if (!res) throw new Error('rate limit store: transaction aborted');
     const totalHits = Number(res[0]?.[1] ?? 0);
