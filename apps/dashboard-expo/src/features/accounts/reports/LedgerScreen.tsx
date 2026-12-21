@@ -106,6 +106,7 @@ export function LedgerScreen() {
               label="Account"
               className={phone ? undefined : 'w-[300px]'}
               value={headId}
+              text={head?.name}
               onChange={pick}
               options={[...(headId ? [] : [{ value: 0, label: 'Pick one' }]), ...headOptions(list)]}
               testID="ledger-head"

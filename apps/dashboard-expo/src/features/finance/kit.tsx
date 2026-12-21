@@ -132,6 +132,7 @@ export function FilterSelect<T extends string | number>({
   label,
   value,
   options,
+  text: shown,
   onChange,
   disabled,
   className,
@@ -140,6 +141,8 @@ export function FilterSelect<T extends string | number>({
   label: string;
   value: T;
   options: readonly SelectOption<T>[];
+  /** Shown in the field in place of the option's label. */
+  text?: string;
   onChange: (v: T) => void;
   disabled?: boolean;
   /** Width, e.g. `w-[150px]`. */
@@ -148,7 +151,7 @@ export function FilterSelect<T extends string | number>({
 }) {
   const [open, setOpen] = useState(false);
   const phone = useBreakpoint() === 'mobile';
-  const text = options.find((o) => o.value === value)?.label ?? '';
+  const text = shown ?? options.find((o) => o.value === value)?.label ?? '';
   return (
     <>
       <Pressable
