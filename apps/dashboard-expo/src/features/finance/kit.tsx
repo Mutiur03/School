@@ -210,28 +210,29 @@ function Cells({
   return cols.map((c, i) => {
     const cell = cells[i];
     return (
-      <View
-        key={i}
-        // Numeric flex with a zero basis, so every row lines up on Android too.
-        style={{ flexGrow: c.w, flexShrink: 1, flexBasis: 0 }}
-        className={cn(
-          'min-w-0 px-3',
-          i === 0 && 'pl-5',
-          i === cols.length - 1 && 'pr-5',
-          c.right && 'items-end',
-        )}
-      >
-        {typeof cell === 'string' ? (
-          <Text
-            numberOfLines={1}
-            weight={strong ? 'bold' : 'regular'}
-            className={cn('text-[14px] leading-5', !strong && 'text-slate-700')}
-          >
-            {cell}
-          </Text>
-        ) : (
-          cell
-        )}
+      // Numeric flex with a zero basis and the padding inside, so a share is exactly that part of
+      // the row (day headings line up with the rows under them) and it holds on Android too.
+      <View key={i} style={{ flexGrow: c.w, flexShrink: 1, flexBasis: 0 }} className="min-w-0">
+        <View
+          className={cn(
+            'px-3',
+            i === 0 && 'pl-5',
+            i === cols.length - 1 && 'pr-5',
+            c.right && 'items-end',
+          )}
+        >
+          {typeof cell === 'string' ? (
+            <Text
+              numberOfLines={1}
+              weight={strong ? 'bold' : 'regular'}
+              className={cn('text-[14px] leading-5', !strong && 'text-slate-700')}
+            >
+              {cell}
+            </Text>
+          ) : (
+            cell
+          )}
+        </View>
       </View>
     );
   });
@@ -298,6 +299,15 @@ export function TableRow({
   ) : (
     <View testID={testID} className={cls} style={{ minHeight: height }}>
       {body}
+    </View>
+  );
+}
+
+/** A heading inside a table (a day, a group): slate-50, 44px, with its own cells. */
+export function TableGroup({ cols, cells }: { cols: readonly Col[]; cells: readonly ReactNode[] }) {
+  return (
+    <View className="h-11 flex-row items-center border-t border-slate-200 bg-slate-50">
+      <Cells cols={cols} cells={cells} />
     </View>
   );
 }

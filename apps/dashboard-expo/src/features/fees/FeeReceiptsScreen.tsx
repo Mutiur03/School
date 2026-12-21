@@ -35,6 +35,7 @@ import {
   FinancePage,
   ListRow,
   Note,
+  TableGroup,
   TableHead,
   TableRow,
   TwoLine,
@@ -69,6 +70,13 @@ const COLS: readonly Col[] = [
   { label: 'Received in', w: 25 },
   { label: 'Amount', w: 13, right: true },
   { label: '', w: 7, right: true },
+];
+
+/** The day's heading: its date over the first columns, its total over Amount. */
+const DAY_COLS: readonly Col[] = [
+  { label: 'Day', w: 80 },
+  { label: 'Total', w: 13, right: true },
+  { label: '', w: 7 },
 ];
 
 export function FeeReceiptsScreen() {
@@ -319,20 +327,23 @@ export function FeeReceiptsScreen() {
                 <TableHead cols={COLS} />
                 {days.map((d) => (
                   <View key={d.date}>
-                    <View className="h-11 flex-row items-center border-t border-slate-200 bg-slate-50 pl-5">
-                      <View className="min-w-0 flex-1 flex-row items-center gap-3">
-                        <Text weight="semibold" className="text-[14px]">
-                          {dayHeading(d.date, today)}
-                        </Text>
-                        <Text className="text-[13px] text-slate-500">
-                          {plural(d.rows.length, 'receipt')}
-                        </Text>
-                      </View>
-                      <Text weight="bold" tabular className="pr-3 text-[14px]">
-                        {formatMoney(d.total)}
-                      </Text>
-                      <View style={{ width: '7%' }} />
-                    </View>
+                    <TableGroup
+                      cols={DAY_COLS}
+                      cells={[
+                        <View key="d" className="flex-row items-center gap-3">
+                          <Text weight="semibold" className="text-[14px]">
+                            {dayHeading(d.date, today)}
+                          </Text>
+                          <Text className="text-[13px] text-slate-500">
+                            {plural(d.rows.length, 'receipt')}
+                          </Text>
+                        </View>,
+                        <Text key="t" weight="bold" tabular className="text-[14px]">
+                          {formatMoney(d.total)}
+                        </Text>,
+                        null,
+                      ]}
+                    />
                     {d.rows.map((r) => (
                       <TableRow
                         key={r.id}

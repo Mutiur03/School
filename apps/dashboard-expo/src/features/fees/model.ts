@@ -57,7 +57,7 @@ const MONTHS_LONG = [
 ] as const;
 export const monthName = (m: number) => MONTHS_LONG[m] ?? String(m);
 
-/** "Aug to Oct", "Jan, Mar to May": month numbers as ranges, short or long names. */
+/** "Aug to Oct", "Nov and Dec", "Jan, Mar to May": month numbers as ranges, short or long names. */
 export function monthRange(months: readonly number[], long = false): string {
   const name = long ? monthName : monthLabel;
   const sorted = [...new Set(months)].sort((a, b) => a - b);
@@ -67,7 +67,9 @@ export function monthRange(months: readonly number[], long = false): string {
     if (last && last[1] === m - 1) last[1] = m;
     else runs.push([m, m]);
   }
-  return runs.map(([a, b]) => (a === b ? name(a) : `${name(a)} to ${name(b)}`)).join(', ');
+  return runs
+    .map(([a, b]) => (a === b ? name(a) : `${name(a)} ${b === a + 1 ? 'and' : 'to'} ${name(b)}`))
+    .join(', ');
 }
 
 /** The web's session list: next year, this year, the two before. */

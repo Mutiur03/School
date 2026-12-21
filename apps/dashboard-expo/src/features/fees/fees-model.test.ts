@@ -97,12 +97,12 @@ describe('collect fees selection', () => {
   it('writes months as ranges and one line per fee', () => {
     assert.equal(monthRange([10, 8, 9]), 'Aug to Oct');
     assert.equal(monthRange([1, 3, 4, 5]), 'Jan, Mar to May');
-    assert.equal(monthRange([11, 12], true), 'November to December');
+    assert.equal(monthRange([11, 12], true), 'November and December');
     const lines = feeLines(rows.filter((r) => r.status === 'due'));
     assert.deepEqual(
       lines.map((l) => [l.label, l.amount]),
       [
-        ['Tuition, Feb to Mar', 30],
+        ['Tuition, Feb and Mar', 30],
         ['Admission', 100005],
       ],
     );
