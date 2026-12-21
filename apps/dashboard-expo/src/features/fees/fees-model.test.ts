@@ -10,6 +10,8 @@ import { receiptBody, structureBody, waiverBody } from '@/lib/api/fees';
 import { fromPaisaInt, toPaisa } from '@/lib/money/money';
 import { createSingleFlight } from '@/features/admin/single-flight';
 import {
+  andList,
+  barDay,
   barHeights,
   dayHeading,
   destinationText,
@@ -25,17 +27,19 @@ import {
   collectionSummary,
   dueKey,
   feeYears,
-  filterPicker,
   monthLabel,
   receiptInput,
   retainDue,
-  sectionsOf,
-  structureDirty,
+  setupProgress,
+  shortMoney,
+  structureChanges,
   structureItems,
   toggleGroup,
   toggleKey,
   waiverInput,
+  waiverPreview,
   waiverValueLabel,
+  yearTotal,
 } from './model';
 
 const P = fromPaisaInt;
@@ -97,12 +101,12 @@ describe('collect fees selection', () => {
   it('writes months as ranges and one line per fee', () => {
     assert.equal(monthRange([10, 8, 9]), 'Aug to Oct');
     assert.equal(monthRange([1, 3, 4, 5]), 'Jan, Mar to May');
-    assert.equal(monthRange([11, 12], true), 'November to December');
+    assert.equal(monthRange([11, 12], true), 'November and December');
     const lines = feeLines(rows.filter((r) => r.status === 'due'));
     assert.deepEqual(
       lines.map((l) => [l.label, l.amount]),
       [
-        ['Tuition, Feb to Mar', 30],
+        ['Tuition, Feb and Mar', 30],
         ['Admission', 100005],
       ],
     );
@@ -266,11 +270,45 @@ describe('fee structure', () => {
       { fee_head_id: 3, amount: 123456.78 },
     ]);
   });
-  it('dirty check compares paisa', () => {
-    const saved = [{ fee_head_id: 1, amount: P(120050) }];
-    assert.equal(structureDirty(saved, [{ fee_head_id: 1, amount: P(120050) }]), false);
-    assert.equal(structureDirty(saved, [{ fee_head_id: 1, amount: P(120051) }]), true);
-    assert.equal(structureDirty(saved, []), true);
+  it('counts the fees that differ from what is saved', () => {
+    const saved = [
+      { fee_head_id: 1, amount: P(120050) },
+      { fee_head_id: 2, amount: P(500) },
+    ];
+    assert.equal(structureChanges(saved, saved), 0);
+    assert.equal(structureChanges(saved, [{ fee_head_id: 1, amount: P(120051) }]), 2);
+    assert.equal(structureChanges([], saved), 2);
+  });
+  it('a year is twelve times a monthly fee', () => {
+    assert.equal(
+      yearTotal([
+        { frequency: 'monthly', amount: P(60010) },
+        { frequency: 'once', amount: P(80000) },
+      ]),
+      800120,
+    );
+  });
+  it('lists names in a sentence', () => {
+    assert.equal(andList(['A']), 'A');
+    assert.equal(andList(['A', 'B', 'C']), 'A, B and C');
+  });
+});
+
+describe('setting up fees', () => {
+  const none = {
+    accounts: false,
+    heads: false,
+    structure: false,
+    waivers: false,
+    collect: false,
+  };
+  it('goes in order and never waits for waivers', () => {
+    assert.deepEqual(setupProgress(none), { done: 0, next: 'accounts' });
+    assert.deepEqual(setupProgress({ ...none, accounts: true }), { done: 1, next: 'heads' });
+    assert.deepEqual(setupProgress({ ...none, accounts: true, heads: true, structure: true }), {
+      done: 3,
+      next: 'collect',
+    });
   });
 });
 
@@ -360,31 +398,69 @@ describe('waivers', () => {
   });
 });
 
-describe('picker, years, months, bars', () => {
-  const list = [
-    { id: 1, name: 'Karim', roll: 2, section: 'B', class: 6 },
-    { id: 2, name: 'Rahim', roll: 1, section: 'A', class: 6 },
-    { id: 3, name: 'Rahima', roll: 12, section: 'A', class: 6 },
+describe('waiver preview', () => {
+  const month = (m: number, over: Partial<DueRow> = {}) =>
+    row({ month: m, charge: P(60000), payable: P(60000), ...over });
+  const st = [
+    month(1),
+    month(2),
+    row({ fee_head_id: 2, fee_head: 'Exam', month: 0, charge: P(80000) }),
+    row({ fee_head_id: 3, fee_head: 'Session', month: 0, charge: P(150000) }),
   ];
-  it('filters by section, name or exact roll', () => {
-    assert.deepEqual(sectionsOf(list), ['A', 'B']);
-    assert.deepEqual(
-      filterPicker(list, '', 'rahim').map((s) => s.id),
-      [2, 3],
-    );
-    assert.deepEqual(
-      filterPicker(list, '', '1').map((s) => s.id),
-      [2],
-    );
-    assert.deepEqual(
-      filterPicker(list, 'B', '').map((s) => s.id),
-      [1],
+  const waivable = new Set([1, 2]);
+
+  it('one fee: before and after, each month', () => {
+    assert.equal(
+      waiverPreview({
+        rows: st,
+        waivable,
+        next: { fee_head_id: 1, percent: true, value: P(2500) },
+      }),
+      'Tuition goes from 600.00 to 450.00 each month.',
     );
   });
+  it('all fees: the year, leaving out fees everyone pays in full', () => {
+    assert.equal(
+      waiverPreview({
+        rows: st,
+        waivable,
+        next: { fee_head_id: null, percent: true, value: P(5000) },
+      }),
+      'Fees for the year go from 2,000.00 to 1,000.00.',
+    );
+  });
+  it('editing takes the old cut out first, and never goes below zero', () => {
+    const rows = [month(1, { waiver: P(15000) })];
+    const old = { fee_head_id: 1, percent: true, value: P(2500) };
+    assert.equal(
+      waiverPreview({
+        rows,
+        waivable,
+        old,
+        next: { fee_head_id: 1, percent: false, value: P(70000) },
+      }),
+      'Tuition goes from 600.00 to 0.00 each month.',
+    );
+  });
+  it('null when the class is not charged the fee', () => {
+    assert.equal(
+      waiverPreview({ rows: st, waivable, next: { fee_head_id: 9, percent: true, value: P(1) } }),
+      null,
+    );
+  });
+});
+
+describe('years, months, bars', () => {
   it('years and months', () => {
     assert.deepEqual(feeYears(2026), [2027, 2026, 2025, 2024]);
     assert.equal(monthLabel(0), 'One-off');
     assert.equal(monthLabel(12), 'Dec');
+  });
+  it('bar labels', () => {
+    assert.equal(barDay('2026-10-15', '2026-10-15'), 'Today');
+    assert.equal(barDay('2026-10-09', '2026-10-15'), 'Fri 9');
+    assert.equal(shortMoney(P(1420000)), '14,200');
+    assert.equal(shortMoney(P(1420050)), '14,200.50');
   });
   it('bar heights', () => {
     assert.deepEqual(
