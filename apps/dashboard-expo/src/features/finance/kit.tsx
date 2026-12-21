@@ -421,6 +421,37 @@ export function ListRow({
   );
 }
 
+/** Phone line in a small sum: label left, amount right, the last one shaded. */
+export function ListLine({
+  label,
+  value,
+  strong,
+  first,
+}: {
+  label: string;
+  value: Paisa;
+  strong?: boolean;
+  first?: boolean;
+}) {
+  return (
+    <View
+      className={cn(
+        'min-h-11 flex-row items-center gap-3 px-4',
+        !first && 'border-t border-slate-100',
+        strong && 'bg-slate-50',
+      )}
+    >
+      <Text
+        weight={strong ? 'bold' : 'regular'}
+        className={cn('min-w-0 flex-1 text-[15px] leading-5', !strong && 'text-slate-700')}
+      >
+        {label}
+      </Text>
+      <Amount value={value} strong={strong} className="text-[15px]" />
+    </View>
+  );
+}
+
 // ---- Notes --------------------------------------------------------------------------------
 
 const NOTE: Record<
