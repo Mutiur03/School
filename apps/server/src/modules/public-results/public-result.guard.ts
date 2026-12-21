@@ -2,6 +2,7 @@ import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from
 import type { NodeRequest as Request } from '@nestjs/platform-node';
 import jwt from 'jsonwebtoken';
 import { env } from '@/config/env.js';
+import { bearerTokenOf } from '../../common/bearer-token.js';
 
 const PUBLIC_RESULT_ROLE = 'public_result';
 
@@ -19,7 +20,7 @@ export const signPublicResultToken = (studentId: number, schoolId: number) =>
 export class PublicResultGuard implements CanActivate {
   canActivate(ctx: ExecutionContext) {
     const req = ctx.switchToHttp().getRequest<Request>();
-    const token = req.headers.authorization?.split(' ')[1];
+    const token = bearerTokenOf(req);
     if (!token) throw new UnauthorizedException('Unauthorized');
     let decoded: { id?: number; schoolId?: number; role?: string };
     try {
