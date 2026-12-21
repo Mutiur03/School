@@ -19,7 +19,8 @@ import { getUploadUrl, r2Client } from '@/config/r2.js';
 import { env } from '@/config/env.js';
 import { deleteFromR2IfPresent } from '@/utils/r2Key.util.js';
 import { PRISMA } from '../../../common/prisma.module.js';
-import { assertSchoolKey, schoolKey } from '../admission-keys.js';
+import { PhotoKeysService } from '../../../common/photo-keys.service.js';
+import { schoolKey } from '../admission-keys.js';
 import { formatQuota } from './admission-form-pdf.js';
 import type { AdmissionFormQueryDto } from './dto/admission-form-query.dto.js';
 
@@ -99,6 +100,9 @@ const EXPORT_COLUMNS = [
   'updated_at',
 ];
 
+/** Applicants' photos: `{schoolId}/admission/{year}/{class}/{list}/...`. */
+const photoFolder = (schoolId: number) => schoolKey(schoolId, 'admission/');
+
 const safeSegment = (v: unknown, fallback = '') =>
   String(v ?? fallback)
     .trim()
@@ -118,7 +122,10 @@ const withBirthFields = (
 
 @Injectable()
 export class AdmissionFormService {
-  constructor(@Inject(PRISMA) private readonly prisma: PrismaClient) {}
+  constructor(
+    @Inject(PRISMA) private readonly prisma: PrismaClient,
+    private readonly photoKeys: PhotoKeysService,
+  ) {}
 
   async findOne(schoolId: number, id: string) {
     const row = await this.prisma.admission_form.findFirst({ where: { id, school_id: schoolId } });
@@ -126,7 +133,7 @@ export class AdmissionFormService {
     return row;
   }
 
-  getPhotoUploadUrl(schoolId: number, data: AdmissionPhotoUploadData) {
+  async getPhotoUploadUrl(schoolId: number, data: AdmissionPhotoUploadData) {
     const year = data.year || new Date().getFullYear();
     const listType = safeSegment(data.listType, 'unknown').toLowerCase();
     const cls = data.admissionClass ? safeSegment(data.admissionClass) : 'unknown_class';
@@ -135,7 +142,8 @@ export class AdmissionFormService {
       schoolId,
       `admission/${year}/${cls}/${listType}/${file}-${Date.now()}${path.extname(data.filename)}`,
     );
-    return getUploadUrl(key, data.filetype).then((url) => ({ url, key }));
+    await this.photoKeys.issue(key);
+    return { url: await getUploadUrl(key, data.filetype), key };
   }
 
   /** Public: an applicant submits the form. Status/school are never taken from the body. */
@@ -147,7 +155,7 @@ export class AdmissionFormService {
     }
 
     await this.assertNoDuplicates(schoolId, payload);
-    assertSchoolKey(schoolId, body.photo_path);
+    if (body.photo_path) await this.photoKeys.claim(photoFolder(schoolId), body.photo_path);
 
     const row = await this.prisma.admission_form.create({
       data: { ...payload, photo_path: body.photo_path || null, school_id: schoolId },
@@ -219,20 +227,31 @@ export class AdmissionFormService {
     const payload = withBirthFields(body, { dropEmpty: false });
     await this.assertNoDuplicates(schoolId, payload, id);
 
-    let photoPath = existing.photo_path;
-    if (body.photo_path) {
-      assertSchoolKey(schoolId, body.photo_path);
-      if (existing.photo_path && existing.photo_path !== body.photo_path) {
-        await deleteFromR2IfPresent(existing.photo_path);
-      }
-      photoPath = body.photo_path;
-    }
+    // An unchanged photo keeps its key; a new one must be an upload made for this form.
+    const photoPath = body.photo_path || existing.photo_path;
+    const photoChanged = photoPath !== existing.photo_path;
+    if (photoChanged) await this.photoKeys.claim(photoFolder(schoolId), photoPath!);
     payload.whatsapp_number = (payload.whatsapp_number as string | null | undefined)?.trim() || '';
 
-    return this.prisma.admission_form.update({
+    const updated = await this.prisma.admission_form.update({
       where: { id, school_id: schoolId },
       data: { ...payload, photo_path: photoPath },
     });
+    if (photoChanged) await this.deleteOwnPhoto(schoolId, id, existing.photo_path);
+    return updated;
+  }
+
+  /**
+   * Delete a photo this form owned. A row stored before keys were checked can name any file of the
+   * school, so a key outside the photo folder, or one another form also uses, is left alone.
+   */
+  private async deleteOwnPhoto(schoolId: number, id: string, key: string | null) {
+    if (!key?.startsWith(photoFolder(schoolId))) return;
+    const alsoUsed = await this.prisma.admission_form.findFirst({
+      where: { school_id: schoolId, photo_path: key, id: { not: id } },
+      select: { id: true },
+    });
+    if (!alsoUsed) await deleteFromR2IfPresent(key);
   }
 
   /** Admin sets any status; a public applicant may only self-confirm (pending → approved). */
@@ -254,8 +273,8 @@ export class AdmissionFormService {
 
   async remove(schoolId: number, id: string) {
     const existing = await this.findOne(schoolId, id);
-    await deleteFromR2IfPresent(existing.photo_path);
     await this.prisma.admission_form.delete({ where: { id, school_id: schoolId } });
+    await this.deleteOwnPhoto(schoolId, id, existing.photo_path);
   }
 
   async exportExcel(schoolId: number, query: AdmissionFormQueryDto) {

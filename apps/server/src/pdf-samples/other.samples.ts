@@ -281,6 +281,7 @@ export async function otherSamples(): Promise<PdfSampleGroup[]> {
             prisma,
             new RegistrationPdfService(prisma),
             {} as any,
+            {} as any,
           );
           const result = await service.downloadPdf(
             SCHOOL_ID,

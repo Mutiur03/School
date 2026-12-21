@@ -191,6 +191,25 @@ describeHttp('admission (http)', () => {
         body: (c) => ({ student_name_en: 'Thief', photo_path: `${c.schoolB}/admission/x.jpg` }),
         expect: 403,
       },
+      // a notice of the same school, and a photo another form already used
+      {
+        method: 'post',
+        path: '/api/admission-forms',
+        body: (c) => ({ student_name_en: 'Thief', photo_path: `${c.schoolA}/notices/x.pdf` }),
+        expect: 403,
+      },
+      {
+        method: 'post',
+        path: '/api/admission-forms',
+        body: (c) => ({ student_name_en: 'Thief', photo_path: c.photo }),
+        expect: 403,
+      },
+      {
+        method: 'patch',
+        path: (c) => `/api/admission-forms/${c.form}`,
+        body: (c) => ({ student_name_en: 'Thief', photo_path: `${c.schoolA}/notices/x.pdf` }),
+        expect: 403,
+      },
       {
         method: 'get',
         path: (c) => `/api/admission-forms/${c.form}`,

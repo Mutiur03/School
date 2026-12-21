@@ -68,10 +68,11 @@ type Candidate = {
   hasPdf: boolean;
 };
 
-// PDFs only: the class-list check (create/lookup) is never reached.
+// PDFs only: the class-list check (create/lookup) and the photo keys are never reached.
 const registrations = new RegistrationService(
   prisma,
   new RegistrationPdfService(prisma),
+  {} as any,
   {} as any,
 );
 const PROGRAMS: Record<ClassKind, RegistrationProgram> = { '6': class6Program, '8': class8Program };
