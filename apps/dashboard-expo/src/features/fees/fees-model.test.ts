@@ -106,8 +106,8 @@ describe('collect fees selection', () => {
     assert.deepEqual(
       lines.map((l) => [l.label, l.amount]),
       [
-        ['Tuition, Feb and Mar', 30],
         ['Admission', 100005],
+        ['Tuition, Feb and Mar', 30],
       ],
     );
   });

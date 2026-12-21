@@ -1,5 +1,6 @@
 // Throwaway: school admin API mocked with the "Accounts and fees" mockup's sample data.
 import type { Page, Route } from '@playwright/test';
+import { books } from './books-mock';
 
 export const ok = (r: Route, data: unknown) =>
   r.fulfill({
@@ -374,7 +375,7 @@ const OWED = [
 ];
 
 export type Mode = 'ok' | 'loading' | 'error' | 'empty' | 'none' | 'setup';
-export async function mock(page: Page, mode: Mode = 'ok') {
+export async function mock(page: Page, mode: Mode = 'ok', withBooks = false, off = 0) {
   // 15 October 2026, 10:00 in Dhaka, with time still running.
   await page.addInitScript(() => {
     const Real = Date;
@@ -484,6 +485,7 @@ export async function mock(page: Page, mode: Mode = 'ok') {
     const no = Number(param(r, 'receipt_no') ?? 0);
     return RECEIPTS.filter((x) => !no || x.receipt_no === no);
   });
+  if (withBooks) await books(page, mode, off);
 }
 
 export const LAPTOP = { width: 1440, height: 900 };
@@ -503,9 +505,10 @@ export async function open(
   path: string,
   size: { width: number; height: number },
   mode: Mode = 'ok',
+  off = 0,
 ) {
   await page.setViewportSize(size);
-  await mock(page, mode);
+  await mock(page, mode, path.startsWith('/accounts'), off);
   page.on('pageerror', (e) => console.log('PAGEERROR', String(e).slice(0, 300)));
   await page.goto(path);
   await page

@@ -293,7 +293,9 @@ export function FeeStructureScreen() {
               {has ? (
                 <Icon icon={ChevronRight} size={18} rawColor="#94a3b8" />
               ) : (
-                <Pill label="Not set" tone="amber" />
+                <View>
+                  <Pill label="Not set" tone="amber" />
+                </View>
               )}
             </Pressable>
           );
@@ -476,7 +478,9 @@ export function FeeStructureScreen() {
                   {rowsOf(c).length ? (
                     <Amount value={totalOf(c)} className="text-slate-700" />
                   ) : (
-                    <Pill label="Not set" tone="amber" />
+                    <View>
+                      <Pill label="Not set" tone="amber" />
+                    </View>
                   )}
                 </Pressable>
               );

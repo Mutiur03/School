@@ -279,9 +279,9 @@ export function CollectFeesScreen() {
                 { value: 0, label: 'Pick account' },
                 ...cashBank.map((h) => ({ value: h.id, label: h.name })),
               ]}
-              className={cn('min-w-0 flex-[1.4]', accountMissing && 'border-red-600')}
+              className={cn('min-w-0 flex-1', accountMissing && 'border-red-600')}
             />
-            <View className="min-w-0 flex-1">
+            <View className="w-[168px]">
               <DateInput
                 prefix="Date"
                 label="Date"

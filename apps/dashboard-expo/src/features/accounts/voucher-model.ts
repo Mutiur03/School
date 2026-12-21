@@ -192,19 +192,46 @@ export function buildVoucher(s: VoucherState): BuiltVoucher {
           : lines.length < 2
             ? 'A voucher needs at least two lines'
             : lineIssue >= 0
-              ? 'Pick an account head'
+              ? 'Pick an account for every line'
               : sideIssue >= 0
                 ? 'Each line needs either a debit or a credit amount'
                 : difference !== 0
                   ? `Total debit must equal total credit (difference ${formatMoney(difference)})`
-                  : (s.narration.trim().length > 500 && 'Narration is too long') ||
+                  : (s.narration.trim().length > 500 && 'What for is too long') ||
                     (s.reference.trim().length > 100 && 'Reference is too long') ||
                     null);
   return { input, debit, credit, difference, issue };
 }
 
-/** Text for the confirm dialog before a voucher is saved. */
-export function voucherConfirmMessage(b: BuiltVoucher, label: string, editing: string | null) {
-  const n = b.input.lines.length;
-  return `${editing ? `Save changes to ${editing}` : `Post a new ${label.toLowerCase()} voucher`} dated ${b.input.date} for ৳${formatMoney(b.debit)} (${n} lines, Dr = Cr)?`;
+/**
+ * What saving will do, in plain words ("\u09F35,350.00 leaves Cash in hand. Spending on Electricity
+ * goes up."), shown under the form in place of a confirm step. Null until the voucher is complete.
+ */
+export function voucherSentence(b: BuiltVoucher, nameOf: (headId: number) => string) {
+  if (b.issue) return null;
+  const total = `\u09F3${formatMoney(b.debit)}`;
+  const names = (side: 'debit' | 'credit') => [
+    ...new Set(b.input.lines.filter((l) => l[side] > 0).map((l) => nameOf(l.head_id))),
+  ];
+  const list = (xs: string[]) =>
+    xs.length > 3 ? `${xs.length} accounts` : xs.join(', ').replace(/, ([^,]*)$/, ' and $1');
+  const [dr, cr] = [names('debit'), names('credit')];
+  if (b.input.type === 'payment')
+    return `${total} leaves ${list(cr)}. Spending on ${list(dr)} goes up.`;
+  if (b.input.type === 'receipt')
+    return `${total} goes into ${list(dr)}. Income from ${list(cr)} goes up.`;
+  if (b.input.type === 'contra')
+    return `${total} moves from ${list(cr)} to ${list(dr)}. Income and expense don't change.`;
+  return `Balanced: debit and credit are both ${total}.`;
+}
+
+/** The two totals of a journal don't match: "Credit is 500.00 less than debit." */
+export function offBy(b: BuiltVoucher): { title: string; text: string } | null {
+  if (!b.difference || (!b.debit && !b.credit)) return null;
+  const [less, more] = b.credit < b.debit ? ['Credit', 'debit'] : ['Debit', 'credit'];
+  const diff = formatMoney(b.difference);
+  return {
+    title: `Off by \u09F3${diff}`,
+    text: `${less} is ${diff} less than ${more}. The two totals must match before you can save.`,
+  };
 }
