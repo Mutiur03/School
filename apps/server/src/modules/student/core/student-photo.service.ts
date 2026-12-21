@@ -1,6 +1,7 @@
 import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
 import type { PrismaClient } from '@/generated/prisma/client.js';
 import { getUploadUrl } from '@/config/r2.js';
+import { assertImageType } from '@/common/upload-types.js';
 import { deleteFromR2IfPresent } from '@/utils/r2Key.util.js';
 import { PRISMA } from '../../../common/prisma.module.js';
 import { sanitizeStudent } from '../student.shared.js';
@@ -11,6 +12,7 @@ export class StudentPhotoService {
   constructor(@Inject(PRISMA) private readonly prisma: PrismaClient) {}
 
   async getUploadUrl(schoolId: number, id: number, filename: string, contentType: string) {
+    assertImageType(contentType);
     await this.prisma.students.findFirstOrThrow({
       where: { id, school_id: schoolId },
       select: { id: true },

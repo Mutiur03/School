@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import { admissionClassSettingsSchema } from './classSchemas.js';
-import { registrationNoticeUploadSchema } from './class6RegistrationSchemas.js';
+import {
+  formPhotoSizeSchema,
+  isJpgUpload,
+  registrationNoticeUploadSchema,
+} from './class6RegistrationSchemas.js';
 
 const ADMISSION_YEAR_MIN = 2000;
 const ADMISSION_YEAR_MAX = 2100;
@@ -35,15 +39,18 @@ export const admissionNoticeUploadSchema = registrationNoticeUploadSchema.refine
   { message: 'Only PDF files are allowed', path: ['filetype'] },
 );
 
-export const admissionPhotoUploadSchema = z.object({
-  filename: z.string().min(1, 'Filename is required'),
-  filetype: z.string().min(1, 'Filetype is required'),
-  year: z.union([z.string(), z.number()]).optional(),
-  admissionClass: z.string().optional(),
-  listType: z.string().optional(),
-  name: z.string().optional(),
-  serialNo: z.string().optional(),
-});
+export const admissionPhotoUploadSchema = z
+  .object({
+    filename: z.string().min(1, 'Filename is required'),
+    filetype: z.string().min(1, 'Filetype is required'),
+    filesize: formPhotoSizeSchema,
+    year: z.union([z.string(), z.number()]).optional(),
+    admissionClass: z.string().optional(),
+    listType: z.string().optional(),
+    name: z.string().optional(),
+    serialNo: z.string().optional(),
+  })
+  .refine(isJpgUpload, { message: 'Only JPG/JPEG images are allowed', path: ['filetype'] });
 
 const formText = (max: number) => z.string().max(max).nullish();
 

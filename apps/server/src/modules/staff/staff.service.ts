@@ -2,6 +2,7 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import type { Prisma } from '@/generated/prisma/client.js';
 import { prisma } from '@/config/prisma.js';
 import { getUploadUrl } from '@/config/r2.js';
+import { assertImageType } from '@/common/upload-types.js';
 import {
   assertTenantR2KeyIfPresent,
   deleteFromR2IfPresent,
@@ -131,6 +132,7 @@ export class StaffService {
   }
 
   async getPresignedUploadUrl(id: number, filename: string, contentType: string) {
+    assertImageType(contentType);
     await this.requireStaff(id);
     const key = tenantR2Key(`staff/${id}-${Date.now()}-${filename}`);
     const uploadUrl = await getUploadUrl(key, contentType);

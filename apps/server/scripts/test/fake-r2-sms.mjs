@@ -17,6 +17,7 @@ export function startFakeR2Sms(port = 0) {
   let log = [];
   /** PUT objects by path, so a spec can download what the app uploaded (e.g. cached PDFs). */
   const objects = new Map();
+  const types = new Map();
   const server = http.createServer((req, res) => {
     const chunks = [];
     req.on('data', (chunk) => chunks.push(chunk));
@@ -43,7 +44,12 @@ export function startFakeR2Sms(port = 0) {
       }
       if (req.method === 'PUT') {
         objects.set(path, raw);
+        types.set(path, req.headers['content-type'] ?? 'application/octet-stream');
         return send(res, 200, 'application/xml', '');
+      }
+      if (req.method === 'HEAD' && objects.has(path)) {
+        res.setHeader('content-length', objects.get(path).length);
+        return send(res, 200, types.get(path));
       }
       if (req.method === 'GET' && objects.has(path)) {
         return send(res, 200, 'application/octet-stream', objects.get(path));

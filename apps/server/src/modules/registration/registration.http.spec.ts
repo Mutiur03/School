@@ -78,7 +78,7 @@ describe('guards and validation', () => {
     expect(
       (
         await api.call('POST', '/api/registrations/class-6/photo-upload-url', {
-          body: { filename: 'a.png', filetype: 'image/png' },
+          body: { filename: 'a.png', filetype: 'image/png', filesize: 10 },
         })
       ).status,
     ).toBe(400);
