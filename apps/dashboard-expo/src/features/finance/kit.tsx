@@ -408,7 +408,7 @@ export function ListRow({
           </Text>
         ) : null}
       </View>
-      {right}
+      {right ? <View className="shrink-0">{right}</View> : null}
     </Pressable>
   );
 }
