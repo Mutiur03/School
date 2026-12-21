@@ -259,7 +259,97 @@ export const ACC = [
   acc(14, 'Session Fees', 'income'),
 ];
 
-export type Mode = 'ok' | 'loading' | 'error' | 'empty' | 'none';
+const AMOUNTS: Record<number, [number, number, number, number, number]> = {
+  6: [550, 50, 800, 1500, 300],
+  7: [600, 50, 800, 1500, 300],
+  8: [600, 50, 800, 1500, 300],
+  9: [800, 50, 1000, 1700, 300],
+  10: [850, 50, 1000, 1700, 300],
+};
+const structures = (year: number) =>
+  Object.entries(year === 2025 ? { ...AMOUNTS, 4: AMOUNTS[6]!, 5: AMOUNTS[6]! } : year === 2026 ? AMOUNTS : {}).flatMap(
+    ([c, a]) =>
+      a.map((amount, i) => ({
+        id: Number(c) * 10 + i,
+        year,
+        class: Number(c),
+        fee_head_id: i + 1,
+        amount,
+        fee_head: { id: i + 1, name: HEADS[i]!.name, frequency: HEADS[i]!.frequency },
+      })),
+  );
+const waiver = (id: number, name: string, login: number, head: number | null, percent: boolean, value: number, note: string | null) => ({
+  id,
+  student_id: id,
+  year: 2026,
+  fee_head_id: head,
+  percent,
+  value,
+  note,
+  student: { id, name, login_id: login },
+  fee_head: head ? { id: head, name: HEADS[head - 1]!.name } : null,
+});
+const WAIVERS = [
+  waiver(1, 'Nusrat Jahan', 267012, 1, true, 25, 'Sibling in Class 9'),
+  waiver(2, 'Sabbir Rahman', 268104, null, true, 100, "Teacher's child"),
+  waiver(3, 'Mitu Akter', 266121, null, true, 50, 'Approved by head teacher'),
+  waiver(4, 'Rakib Hossain', 2610009, 3, false, 200, null),
+];
+const day = (d: number, total: number) => ({ date: `2026-10-${String(d).padStart(2, '0')}`, total });
+const SUMMARY = {
+  today: 8300,
+  month: 84350,
+  year: 1543750,
+  last_7_days: [day(9, 0), day(10, 0), day(11, 9850), day(12, 14200), day(13, 11600), day(14, 4050), day(15, 8300)],
+  latest: RECEIPTS.slice(0, 6).map((r) => ({ ...r })),
+};
+const COLLECTION = {
+  from: '2026-01-01',
+  to: '2026-10-15',
+  total: 1543750,
+  count: 1957,
+  by_head: [
+    [3, 'Exam Fee', 4200, 152800],
+    [2, 'ICT Fee', 0, 91350],
+    [4, 'Session Fee', 0, 285000],
+    [5, 'Sports Fee', 0, 30000],
+    [1, 'Tuition Fee', 38400, 984600],
+  ].map(([fee_head_id, name, waiver, total]) => ({ fee_head_id, name, count: 1, waiver, total })),
+  by_class: [
+    [6, 412, 248900],
+    [7, 436, 291300],
+    [8, 398, 276450],
+    [9, 371, 352600],
+    [10, 340, 374500],
+  ].map(([c, count, total]) => ({ class: c, count, total })),
+  by_account: [
+    { deposit_head_id: 1, name: 'Cash in hand', total: 612400 },
+    { deposit_head_id: 2, name: 'Sonali Bank', total: 931350 },
+  ],
+  by_day: Array.from({ length: 12 }, (_, i) => ({ date: `2026-10-${String(i + 4).padStart(2, '0')}`, count: i + 2, total: 4050 + i * 700 })),
+};
+const owe = (id: number, roll: number, section: string, name: string, w: number, paid: number) => ({
+  student_id: id,
+  name,
+  login_id: id,
+  section,
+  roll,
+  charge: 9100,
+  waiver: w,
+  paid,
+  due: 9100 - w - paid,
+});
+const OWED = [
+  owe(1, 3, 'A', 'Arafat Islam', 0, 5400),
+  owe(2, 7, 'A', 'Bristi Rani Das', 0, 7050),
+  owe(3, 12, 'A', 'Nusrat Jahan', 1500, 5300),
+  owe(4, 15, 'A', 'Imran Khan', 0, 8250),
+  owe(5, 4, 'B', 'Lamia Haque', 0, 3100),
+  owe(6, 17, 'B', 'Mehedi Hasan', 0, 8250),
+  owe(7, 22, 'B', 'Sadia Afrin', 4550, 2275),
+];
+
+export type Mode = 'ok' | 'loading' | 'error' | 'empty' | 'none' | 'setup';
 export async function mock(page: Page, mode: Mode = 'ok') {
   // 15 October 2026, 10:00 in Dhaka, with time still running.
   await page.addInitScript(() => {
@@ -304,7 +394,7 @@ export async function mock(page: Page, mode: Mode = 'ok') {
       if (r.request().method() !== 'GET') return ok(r, { id: 1284, receipt_no: 1284 });
       if (mode === 'loading') return new Promise<void>(() => {});
       if (mode === 'error') return fail(r, "The server didn't answer.", 500);
-      return ok(r, mode === 'empty' ? empty : data(r));
+      return ok(r, mode === 'empty' || (mode === 'setup' && !/acc-heads/.test(r.request().url())) ? empty : data(r));
     });
   const param = (r: Route, k: string) => new URL(r.request().url()).searchParams.get(k);
   await page.route(/\/api\/students\?/, (r) => {
@@ -317,15 +407,11 @@ export async function mock(page: Page, mode: Mode = 'ok') {
         (!roll || s.roll === roll) &&
         (!levels.length || levels.includes(s.class)),
     );
-    return r.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        success: true,
-        data,
-        meta: { total: data.length, filtered: data.length, page: 1, limit: 50, totalPages: 1 },
-      }),
+    return ok(r, {
+      data,
+      meta: { total: data.length, filtered: data.length, page: 1, limit: 50, totalPages: 1 },
     });
+  });
   });
   await get(/\/api\/fee-heads(\?|$)/, () => HEADS);
   await get(/\/api\/acc-heads(\?|$)/, () => (mode === 'none' ? [] : ACC));
@@ -348,6 +434,20 @@ export async function mock(page: Page, mode: Mode = 'ok') {
         ]),
       ],
     };
+  });
+  await get(/\/api\/fee-structures\?/, (r) => structures(Number(param(r, 'year'))));
+  await get(/\/api\/fee-waivers\?/, () => WAIVERS);
+  await get(/\/api\/fee-reports\/summary/, () => SUMMARY, {
+    today: 0,
+    month: 0,
+    year: 0,
+    last_7_days: [],
+    latest: [],
+  });
+  await get(/\/api\/fee-reports\/collection\?/, () => COLLECTION, null);
+  await get(/\/api\/fee-reports\/dues\?/, (r) => {
+    const rows = param(r, 'class') === '7' ? OWED : [];
+    return { rows, total_due: rows.reduce((n, x) => n + x.due, 0) };
   });
   await page.route(/\/api\/fee-receipts\/\d+\/pdf/, (r) =>
     r.fulfill({ status: 200, contentType: 'application/pdf', body: '%PDF-1.4\n%%EOF' }),
