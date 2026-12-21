@@ -217,7 +217,7 @@ export function VouchersScreen() {
             horizontal
             showsHorizontalScrollIndicator={false}
             className="-mx-4 grow-0"
-            contentContainerClassName="px-4"
+            contentContainerStyle={{ paddingHorizontal: 16 }}
           >
             {chips}
           </ScrollView>
