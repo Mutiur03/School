@@ -52,12 +52,12 @@ import { cn } from '@/lib/utils';
 import { useApi } from '@/session/ApiProvider';
 
 const COLS: readonly Col[] = [
-  { label: 'Voucher', w: 11 },
+  { label: 'Voucher', w: 14 },
   { label: 'Date', w: 11 },
   { label: 'Type', w: 12 },
-  { label: 'What for', w: 39 },
+  { label: 'What for', w: 38 },
   { label: 'Amount', w: 16, right: true },
-  { label: '', w: 11, right: true },
+  { label: '', w: 9, right: true },
 ];
 const LINE_COLS: readonly Col[] = [
   { label: 'Account', w: 50 },
@@ -255,7 +255,7 @@ export function VouchersScreen() {
           <View className="flex-row flex-wrap items-center gap-3 p-4">
             {chips}
             <View className="grow" />
-            {dates}
+            <View className="flex-row gap-3">{dates}</View>
           </View>
           {q.isError && !q.data ? (
             <View className="border-t border-slate-100">{failed}</View>
