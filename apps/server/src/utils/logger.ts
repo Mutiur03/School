@@ -46,7 +46,7 @@ const combinedRotateTransport = new DailyRotateFile({
   datePattern: 'YYYY-MM-DD',
   zippedArchive: true,
   maxSize: '20m',
-  maxFiles: '30d',
+  maxFiles: '14d',
   level: 'info',
   format: fileFormat,
 });
@@ -58,7 +58,7 @@ const errorRotateTransport = new DailyRotateFile({
   datePattern: 'YYYY-MM-DD',
   zippedArchive: true,
   maxSize: '10m',
-  maxFiles: '60d', // Keep error logs longer
+  maxFiles: '30d', // Keep error logs longer
   level: 'error',
   format: fileFormat,
 });

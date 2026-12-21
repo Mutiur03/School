@@ -9,15 +9,54 @@ import { clientIpOf, deviceOf } from '@/modules/auth/client-info.js';
 import { NOOP_IP_LOCATOR, sharedIpLocator, type IpLocator } from '@/modules/auth/ip-locator.js';
 import logger from '@/utils/logger.js';
 
-/** Any key containing one of these has its value replaced (request and response bodies, query). */
-const SENSITIVE_KEY = /password|token|secret|authorization|cookie|api_?key|otp/i;
+/**
+ * Any key containing one of these has its value replaced, wherever it appears (body, response,
+ * query). Covers credentials, one-time codes and personal data. `search` is here because staff
+ * search by phone, name and birth registration number.
+ */
+const SENSITIVE_KEY =
+  /password|token|secret|authorization|cookie|api_?key|otp|code|phone|mobile|whatsapp|birth|nid$|nid_|national_?id|address|village|upazila|district|post_?office|email|search/i;
 const MAX_BODY_BYTES = 8 * 1024;
-/** `LOG_BODIES=false` drops request/response bodies from the logs (metadata is still logged). */
+/** `LOG_BODIES=false` also drops the listed fields below and the error envelope (metadata only). */
 const LOG_BODIES = process.env.LOG_BODIES !== 'false';
 const SKIP = new Set(['/api/metrics', '/api/health']);
 
+/**
+ * Request bodies are NOT logged, except these fields of these routes: school set-up data with no
+ * personal data in it. A route or field that is not listed never reaches the logs, so a new form
+ * is private by default.
+ */
+const LOGGED_BODY_FIELDS: { route: RegExp; fields: string[] }[] = [
+  {
+    route: /^\/api\/exams(\/|$)/,
+    fields: [
+      'exams',
+      'exam_type_id',
+      'exam_year',
+      'levels',
+      'start_date',
+      'end_date',
+      'result_date',
+      'return_date',
+      'visible',
+    ],
+  },
+  { route: /^\/api\/holidays(\/|$)/, fields: ['start_date', 'end_date', 'is_optional'] },
+  {
+    route: /^\/api\/levels(\/|$)/,
+    fields: ['class_name', 'section', 'year', 'teacher_id'],
+  },
+  {
+    route: /^\/api\/marks\/fourth-subjects$/,
+    fields: ['class', 'year', 'group', 'subjectId'],
+  },
+  { route: /^\/api\/attendance\/sms$/, fields: ['date', 'level', 'section', 'year'] },
+];
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+
 export const redact = (obj: unknown, depth = 0): unknown => {
-  if (depth > 8 || typeof obj !== 'object' || obj === null) return obj;
+  if (depth > 8 || !isObject(obj)) return obj;
   if (Array.isArray(obj)) return obj.map((v) => redact(v, depth + 1));
   return Object.fromEntries(
     Object.entries(obj).map(([k, v]) => [
@@ -27,21 +66,40 @@ export const redact = (obj: unknown, depth = 0): unknown => {
   );
 };
 
-/** Parsed + redacted when it fits the cap; otherwise a redacted raw prefix (truncated JSON can't be parsed). */
-export const toLoggable = (raw: string, totalBytes: number): unknown => {
-  if (!raw) return undefined;
-  if (totalBytes <= MAX_BODY_BYTES) {
-    try {
-      return redact(JSON.parse(raw));
-    } catch {
-      return raw; // non-JSON text (urlencoded etc.)
-    }
-  }
-  const masked = raw.replace(
-    /"([^"]*(?:password|token|secret|authorization|cookie|api_?key|otp)[^"]*)"\s*:\s*"[^"]*"/gi,
-    '"$1":"[REDACTED]"',
+/** Keeps only `fields`, at every depth. */
+const pick = (value: unknown, fields: string[], depth = 0): unknown => {
+  if (depth > 8 || !isObject(value)) return value;
+  if (Array.isArray(value)) return value.map((v) => pick(v, fields, depth + 1));
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([k]) => fields.includes(k))
+      .map(([k, v]) => [k, pick(v, fields, depth + 1)]),
   );
-  return `${masked.slice(0, MAX_BODY_BYTES)}…[truncated, ${totalBytes} bytes total]`;
+};
+
+/** The listed fields of a listed route's body; undefined for every other route. */
+export const loggableBody = (path: string, body: unknown): unknown => {
+  const rule = LOGGED_BODY_FIELDS.find(({ route }) => route.test(path));
+  if (!rule || !isObject(body) || Object.keys(body).length === 0) return undefined;
+  const out = redact(pick(body, rule.fields));
+  const bytes = Buffer.byteLength(JSON.stringify(out));
+  return bytes > MAX_BODY_BYTES ? `[${bytes} bytes, not logged]` : out;
+};
+
+/** Why a request failed: `message` and the names of the refused fields. Never the response data. */
+export const loggableError = (raw: string): unknown => {
+  try {
+    const { message, errors } = JSON.parse(raw) as { message?: unknown; errors?: unknown };
+    const fields = Array.isArray(errors)
+      ? errors.map((e) => (isObject(e) ? (e.field ?? e.path) : undefined)).filter(Boolean)
+      : [];
+    return {
+      ...(typeof message === 'string' ? { message } : {}),
+      ...(fields.length ? { fields } : {}),
+    };
+  } catch {
+    return undefined;
+  }
 };
 
 /** school id -> display name, refreshed lazily at most every 10 min (schools rarely change). */
@@ -76,7 +134,7 @@ const requestId = (req: Request) => {
 
 /**
  * One structured log line per response: status, duration, ids (`request_id`, `trace_id`,
- * `school_id`), redacted request + response body. Also feeds the Prometheus latency histogram.
+ * `school_id`), the few listed body fields, and the message of a failed request. Also feeds the Prometheus latency histogram.
  * Shipped to Loki by Alloy (see `observability/`).
  */
 @Injectable()
@@ -89,25 +147,23 @@ export class RequestLoggerMiddleware implements NestMiddleware {
     const id = requestId(req);
     res.setHeader('x-request-id', id);
 
-    // Keep the first MAX_BODY_BYTES of the response; count the rest.
+    // Only an error response is looked at (its message); successful responses are never kept.
     let captured = '';
-    let responseBytes = 0;
     const capture = (chunk: unknown) => {
+      if (!LOG_BODIES || res.statusCode < 400) return;
       if (typeof chunk !== 'string' && !Buffer.isBuffer(chunk)) return;
-      const buf = Buffer.from(chunk);
-      if (captured.length < MAX_BODY_BYTES) captured += buf.toString('utf8', 0, MAX_BODY_BYTES);
-      responseBytes += buf.length;
+      if (captured.length < MAX_BODY_BYTES) captured += Buffer.from(chunk).toString('utf8');
     };
 
     const originalWrite = res.write.bind(res) as (...args: unknown[]) => boolean;
     res.write = function (...args: unknown[]) {
-      if (LOG_BODIES) capture(args[0]);
+      capture(args[0]);
       return originalWrite(...args);
     } as Response['write'];
 
     const originalEnd = res.end.bind(res) as (...args: unknown[]) => Response;
     res.end = function (...args: unknown[]) {
-      if (LOG_BODIES) capture(args[0]);
+      capture(args[0]);
       const durationMs = Number(process.hrtime.bigint() - startAt) / 1e6;
       const statusCode = res.statusCode;
       const route = req.route?.path ?? 'unmatched';
@@ -118,10 +174,6 @@ export class RequestLoggerMiddleware implements NestMiddleware {
       const isJson = String(res.getHeader('content-type') ?? '').includes('json');
       const [path = '', search] = url.split('?');
       const query = search ? Object.fromEntries(new URLSearchParams(search)) : undefined;
-      const rawBody =
-        LOG_BODIES && req.method !== 'GET' && req.body && Object.keys(req.body).length > 0
-          ? JSON.stringify(req.body)
-          : '';
 
       if (req.schoolId) refreshSchoolNames(); // the first request after boot logs without the name
       const ip = clientIpOf(req);
@@ -148,8 +200,8 @@ export class RequestLoggerMiddleware implements NestMiddleware {
           ? { user: { id: req.user.id, name: userName(req.user), role: req.user.role } }
           : {}),
         query: query && redact(query),
-        body: toLoggable(rawBody, Buffer.byteLength(rawBody)),
-        response: LOG_BODIES && isJson ? toLoggable(captured, responseBytes) : undefined,
+        body: LOG_BODIES && req.method !== 'GET' ? loggableBody(path, req.body) : undefined,
+        response: isJson && captured ? loggableError(captured) : undefined,
       };
 
       if (statusCode >= 500) {
