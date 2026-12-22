@@ -2,12 +2,13 @@ import fs from 'fs';
 import path from 'path';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { sectionSetting, type RegistrationSections } from '@school/shared-schemas';
-import puppeteer from 'puppeteer';
 import QRCode from 'qrcode';
 import type { PrismaClient } from '@/generated/prisma/client.js';
 import { resolveR2FileBuffer } from '@/config/r2.js';
 import { schoolPublicOrigin, schoolWebsiteHost } from '@/utils/schoolPublicOrigin.util.js';
+import { renderFormPdf, wrapBnEn } from '../../common/form-pdf.js';
 import { PRISMA } from '../../common/prisma.module.js';
+import { esc } from '../../common/school-pdf.js';
 import type { RegistrationProgram } from './programs/registration-program.js';
 
 const IMAGE_MIME: Record<string, string> = { '.png': 'image/png', '.webp': 'image/webp' };
@@ -15,8 +16,6 @@ const dataUri = (buffer: Buffer, key: string) =>
   `data:${IMAGE_MIME[path.extname(key).toLowerCase()] ?? 'image/jpeg'};base64,${buffer.toString('base64')}`;
 
 export type RegistrationPdfOptions = {
-  /** `?preview=1|true|inline`: skip waits, never cached. */
-  isLivePreview: boolean;
   /** `?preview=html`: return the HTML instead of a PDF. */
   isHtmlPreview: boolean;
 };
@@ -31,7 +30,7 @@ export class RegistrationPdfService {
     program: RegistrationProgram,
     registration: any,
     settings: any,
-    { isLivePreview, isHtmlPreview }: RegistrationPdfOptions,
+    { isHtmlPreview }: RegistrationPdfOptions,
   ): Promise<{ html: string } | { pdfBuffer: Buffer }> {
     const sectionInstructions =
       sectionSetting<RegistrationSections[string]>(settings?.sections, registration.section || '')
@@ -104,32 +103,6 @@ export class RegistrationPdfService {
     } catch (qrError) {
       console.warn('Failed to generate QR code for PDF:', qrError);
     }
-
-    const wrapBnEn = (text: string) => {
-      if (!text) return '';
-      text = text.normalize('NFC');
-      return text.replace(
-        /([\u0980-\u09FF\u0964-\u096F]+)|([^\u0980-\u09FF\u0964-\u096F]+)/g,
-        (match, bn, nonBn) => {
-          if (bn) return `<span class="bn">${bn}</span>`;
-          if (nonBn) return `<span class="en">${nonBn}</span>`;
-          return match;
-        },
-      );
-    };
-
-    const handleList = (text: string) => {
-      if (!text) return '';
-      const normalizedText = text.normalize('NFC');
-      return normalizedText.replace(
-        /([\u0980-\u09FF\u0964-\u096F]+)|([^\u0980-\u09FF\u0964-\u096F]+)/g,
-        (_, bn, nonBn) => {
-          if (bn) return `<span>${bn}</span>`;
-          if (nonBn) return `<span class="en">${nonBn}</span>`;
-          return _;
-        },
-      );
-    };
 
     const row = (label: string, value: string, rowIndex: number = 0) => {
       const oddBg = 'rgba(224, 231, 239, 0.45)';
@@ -242,17 +215,17 @@ export class RegistrationPdfService {
                   ${logoBase64 ? `<img src="${logoBase64}" alt="School Logo" />` : ''}
                 </div>
                 <div class="header-center">
-                  <div class="school en">${schoolName}</div>
-                  <div class="addr en">${schoolAddr}</div>
-                  <div class="web en">${schoolWeb}</div>
-                  <div class="title-row en">${program.pdf.title(titleYear)}</div>
+                  <div class="school en">${esc(schoolName)}</div>
+                  <div class="addr en">${esc(schoolAddr)}</div>
+                  <div class="web en">${esc(schoolWeb)}</div>
+                  <div class="title-row en">${esc(program.pdf.title(titleYear))}</div>
                 </div>
                 <div class="passport-photo">
                   ${_studentPhotoBase64 ? `<img src="${_studentPhotoBase64}" alt="Student Photo" />` : '<div class="passport-placeholder">Student<br/>Photo</div>'}
                 </div>
               </div>
             </div>
-            <div class="section-row en">Section: <span class="en">${section}</span>, Roll No: <span class="en">${roll}</span>, Religion: <span class="en">${religion}</span></div>
+            <div class="section-row en">Section: <span class="en">${esc(section)}</span>, Roll No: <span class="en">${esc(roll)}</span>, Religion: <span class="en">${esc(religion)}</span></div>
             <table><tbody>${tableRows}</tbody></table>
             <br />
             ${sectionInstructions ? `<div class="instructions-section"><div class="instructions-content">${wrapBnEn(sectionInstructions)}</div></div>` : ''}
@@ -265,7 +238,7 @@ export class RegistrationPdfService {
                       ? attachmentInstructions
                           .split(/\r?\n|\r/)
                           .map((line: string) =>
-                            line ? `<span class="bn">${handleList(line)}</span>` : '',
+                            line ? `<span class="bn">${wrapBnEn(line, '')}</span>` : '',
                           )
                           .filter(Boolean)
                           .join('')
@@ -281,7 +254,7 @@ export class RegistrationPdfService {
             <div class="signature-cell" style="flex: 1; text-align: center; min-width: 140px;"><div class="signature-line"></div><div class="signature-label bn" style="font-size: 0.9rem;">পিতা/মাতা/বৈধ অভিভাবকের স্বাক্ষর</div></div>
             <div class="signature-cell" style="flex: 1; text-align: center; min-width: 140px;"><div class="signature-line"></div><div class="signature-label bn" style="font-size: 0.9rem;">দায়িত্বপ্রাপ্ত শিক্ষকের স্বাক্ষর, তারিখ ও সিল</div></div>
           </div>
-          <div class="bottom-info en">${school.phone ? `Emergency Contact: ${school.phone} | ` : ''}Generated: ${currentDateTime}</div>
+          <div class="bottom-info en">${school.phone ? `Emergency Contact: ${esc(school.phone)} | ` : ''}Generated: ${currentDateTime}</div>
         </div>
       </body>
       </html>
@@ -291,69 +264,6 @@ export class RegistrationPdfService {
       return { html };
     }
 
-    const browser = await puppeteer.launch({
-      headless: true,
-      args: [
-        '--no-sandbox',
-        '--disable-setuid-sandbox',
-        '--disable-dev-shm-usage',
-        '--disable-font-subpixel-positioning',
-        '--disable-features=TranslateUI',
-        '--disable-ipc-flooding-protection',
-        '--font-render-hinting=medium',
-        '--enable-font-antialiasing',
-        '--disable-extensions',
-        '--disable-gpu',
-        '--no-first-run',
-        '--no-default-browser-check',
-        '--disable-default-apps',
-        '--force-device-scale-factor=1',
-        '--disable-lcd-text',
-        '--lang=bn-BD',
-      ],
-      executablePath: process.env.PUPPETEER_EXECUTABLE_PATH,
-    });
-
-    const page = await browser.newPage();
-    await page.setUserAgent(
-      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
-    );
-    await page.setExtraHTTPHeaders({
-      'Accept-Charset': 'utf-8',
-      'Accept-Language': 'bn-BD,bn;q=0.9,en;q=0.8',
-    });
-
-    await page.setContent(html, {
-      waitUntil: isLivePreview ? ['domcontentloaded'] : ['load', 'domcontentloaded'],
-    });
-
-    await page.evaluate((quickPreview) => {
-      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
-      let node;
-      while ((node = walker.nextNode())) {
-        if (node.nodeValue) node.nodeValue = node.nodeValue.normalize('NFC');
-      }
-      return new Promise((resolve) => {
-        const fallbackDelay = quickPreview ? 80 : 1000;
-        const fontDelay = quickPreview ? 120 : 500;
-        if (document.fonts && document.fonts.ready) {
-          document.fonts.ready.then(() => setTimeout(resolve, fontDelay));
-        } else {
-          setTimeout(resolve, fallbackDelay);
-        }
-      });
-    }, isLivePreview);
-
-    const pdfBuffer = await page.pdf({
-      format: 'a4',
-      printBackground: true,
-      margin: { top: 24, bottom: 24, left: 24, right: 24 },
-      preferCSSPageSize: true,
-      pageRanges: '1',
-    });
-
-    await browser.close();
-
-    return { pdfBuffer: Buffer.from(pdfBuffer) };
+    return { pdfBuffer: await renderFormPdf(html, 'a4') };
   }
 }

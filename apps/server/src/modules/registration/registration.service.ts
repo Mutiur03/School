@@ -476,7 +476,6 @@ export class RegistrationService {
     this.assertSettingsMatchYear(program, registration, settings);
 
     const rendered = await this.pdf.render(schoolId, program, registration, settings, {
-      isLivePreview,
       isHtmlPreview,
     });
     if ('html' in rendered) return rendered;

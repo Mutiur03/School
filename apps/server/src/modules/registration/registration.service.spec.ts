@@ -413,7 +413,6 @@ describe('downloadPdf', () => {
       approved,
       approved.pdf_settings_snapshot,
       {
-        isLivePreview: false,
         isHtmlPreview: false,
       },
     );
