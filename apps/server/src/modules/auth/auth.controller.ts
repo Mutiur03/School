@@ -232,10 +232,11 @@ export class AuthController {
   @HttpCode(200)
   @Limit('auth', 'passwordReset')
   async checkTeacherResetCode(
+    @SchoolId() schoolId: number,
     @Body(new ZodBodyPipe(teacherPasswordResetCodeVerifySchema))
     dto: TeacherPasswordResetCodeVerifyData,
   ) {
-    await this.resets.checkTeacherCode(dto.email, dto.code);
+    await this.resets.checkTeacherCode(schoolId, dto.email, dto.code);
     return null;
   }
 
@@ -264,10 +265,11 @@ export class AuthController {
   @HttpCode(200)
   @Limit('auth', 'passwordReset')
   async checkStudentResetCode(
+    @SchoolId() schoolId: number,
     @Body(new ZodBodyPipe(studentPasswordResetCodeVerifySchema))
     dto: StudentPasswordResetCodeVerifyData,
   ) {
-    await this.resets.checkStudentCode(dto.login_id, dto.code);
+    await this.resets.checkStudentCode(schoolId, dto.login_id, dto.code);
     return null;
   }
 

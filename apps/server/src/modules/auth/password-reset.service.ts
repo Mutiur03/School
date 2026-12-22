@@ -23,6 +23,15 @@ const RATE_WINDOW_S = 3600;
 const RATE_MAX = 3;
 const GENERIC = 'If an account exists, a reset code will be sent.';
 
+/**
+ * Redis keys carry the school: login ids and emails are unique only inside one school, so a code
+ * issued in school A must never be found from school B's host.
+ */
+const teacherKey = (schoolId: number, email: string) => `teacher_reset:${schoolId}:${email}`;
+const studentKey = (schoolId: number, loginId: number) => `student_reset:${schoolId}:${loginId}`;
+const rateKeyOf = (codeKey: string) => codeKey.replace('_reset:', '_reset_rate:');
+const userKeyOf = (codeKey: string) => `${codeKey}:user`;
+
 /** Teacher (by email) and student (by login id) self-service password reset: request → check-code → verify. */
 @Injectable()
 export class PasswordResetService {
@@ -44,8 +53,10 @@ export class PasswordResetService {
     }
   }
 
-  private async storeCode(codeKey: string, rateKey: string) {
+  /** Issue a code for one user: the user id is kept beside it and checked again on verify. */
+  private async storeCode(codeKey: string, rateKey: string, userId: number) {
     const code = randomInt(100000, 1000000).toString();
+    await redis.set(userKeyOf(codeKey), String(userId), 'EX', CODE_TTL_S);
     await redis.set(codeKey, code, 'EX', CODE_TTL_S);
     await redis.incr(rateKey);
     await redis.expire(rateKey, RATE_WINDOW_S);
@@ -58,10 +69,18 @@ export class PasswordResetService {
     if (stored !== code) throw new BadRequestException('Invalid reset code');
   }
 
+  /** The code was issued to another user (e.g. the email moved to a new teacher since) → 400. */
+  private async assertIssuedTo(codeKey: string, userId: number) {
+    if ((await redis.get(userKeyOf(codeKey))) !== String(userId)) {
+      throw new BadRequestException('Reset code has expired or is invalid');
+    }
+  }
+
   // ── Teacher ────────────────────────────────────────────────────────────────
 
   async requestTeacher(schoolId: number, email: string) {
-    const rateKey = `teacher_reset_rate:${email}`;
+    const codeKey = teacherKey(schoolId, email);
+    const rateKey = rateKeyOf(codeKey);
     await this.assertUnderRateLimit(rateKey);
 
     const teacher = await this.prisma.teachers.findFirst({
@@ -69,7 +88,7 @@ export class PasswordResetService {
     });
     if (!teacher) return { message: GENERIC };
 
-    const code = await this.storeCode(`teacher_reset:${email}`, rateKey);
+    const code = await this.storeCode(codeKey, rateKey, teacher.id);
     try {
       await EmailService.sendEmail({
         from: env.FROM_EMAIL,
@@ -84,25 +103,26 @@ export class PasswordResetService {
     return { message: 'Reset code sent to your email.' };
   }
 
-  checkTeacherCode(email: string, code: string) {
-    return this.assertCode(`teacher_reset:${email}`, code);
+  checkTeacherCode(schoolId: number, email: string, code: string) {
+    return this.assertCode(teacherKey(schoolId, email), code);
   }
 
   async verifyTeacher(schoolId: number, email: string, code: string, newPassword: string) {
-    const codeKey = `teacher_reset:${email}`;
+    const codeKey = teacherKey(schoolId, email);
     await this.assertCode(codeKey, code);
 
     const teacher = await this.prisma.teachers.findFirst({
       where: { email, available: true, school_id: schoolId },
     });
     if (!teacher) throw new NotFoundException('Teacher not found');
+    await this.assertIssuedTo(codeKey, teacher.id);
 
     await this.prisma.teachers.updateMany({
       where: { id: teacher.id, school_id: schoolId },
       data: { password: await bcrypt.hash(newPassword, 10) },
     });
     await this.sessions.revokeUsers('teacher', schoolId, [teacher.id]);
-    await redis.del(codeKey);
+    await redis.del(codeKey, userKeyOf(codeKey));
   }
 
   // ── Student ────────────────────────────────────────────────────────────────
@@ -115,7 +135,8 @@ export class PasswordResetService {
 
   async requestStudent(schoolId: number, loginId: string) {
     const loginIdInt = this.parseLoginId(loginId);
-    const rateKey = `student_reset_rate:${loginId}`;
+    const codeKey = studentKey(schoolId, loginIdInt);
+    const rateKey = rateKeyOf(codeKey);
     await this.assertUnderRateLimit(rateKey);
 
     const student = await this.prisma.students.findFirst({
@@ -128,7 +149,7 @@ export class PasswordResetService {
       );
     }
 
-    const code = await this.storeCode(`student_reset:${loginId}`, rateKey);
+    const code = await this.storeCode(codeKey, rateKey, student.id);
     const logSms = (status: 'sent' | 'failed', error_reason: string | null) =>
       this.prisma.sms_logs
         .create({
@@ -164,25 +185,26 @@ export class PasswordResetService {
     return { message: 'Reset code sent to your phone number.' };
   }
 
-  checkStudentCode(loginId: string, code: string) {
-    return this.assertCode(`student_reset:${loginId}`, code);
+  async checkStudentCode(schoolId: number, loginId: string, code: string) {
+    await this.assertCode(studentKey(schoolId, this.parseLoginId(loginId)), code);
   }
 
   async verifyStudent(schoolId: number, loginId: string, code: string, newPassword: string) {
     const loginIdInt = this.parseLoginId(loginId);
-    const codeKey = `student_reset:${loginId}`;
+    const codeKey = studentKey(schoolId, loginIdInt);
     await this.assertCode(codeKey, code);
 
     const student = await this.prisma.students.findFirst({
       where: { login_id: loginIdInt, school_id: schoolId },
     });
     if (!student) throw new NotFoundException('Student not found');
+    await this.assertIssuedTo(codeKey, student.id);
 
     await this.prisma.students.updateMany({
       where: { id: student.id, school_id: schoolId },
       data: { password: await bcrypt.hash(newPassword, 10) },
     });
     await this.sessions.revokeUsers('student', schoolId, [student.id]);
-    await redis.del(codeKey);
+    await redis.del(codeKey, userKeyOf(codeKey));
   }
 }
