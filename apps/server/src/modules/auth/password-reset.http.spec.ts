@@ -124,7 +124,14 @@ describeHttp('password reset (http)', () => {
     const post = (path: string) => `${RESET}/student/password-reset/${path}`;
     // The fixture school has no SMS account, so only the stored code matters here.
     await call(w, 'none', 'post', post('request')).send({ login_id: LOGIN_ID });
-    const keys = (await redis.keys('student_reset:*')).filter((k) => !k.endsWith(':user'));
+    // The code is stored after the response (sending is not awaited), so wait for it.
+    const codeKeys = async () =>
+      (await redis.keys('student_reset:*')).filter((k) => !k.endsWith(':user'));
+    let keys = await codeKeys();
+    for (let i = 0; i < 50 && !keys.length; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      keys = await codeKeys();
+    }
     expect(keys).toHaveLength(1);
 
     const body = { login_id: LOGIN_ID, code: await redis.get(keys[0]) };
