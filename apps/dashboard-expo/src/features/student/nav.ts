@@ -1,13 +1,13 @@
 /**
- * Student menu: the web's studentRoutes (Dashboard, Result, Profile) plus Attendance (web: Profile → Attendance tab) and Notices (Expo addition, school notices
- * as published on the school site).
+ * Student menu: one flat list, named like the pages, with the unread count on Notices (the tab's
+ * badge, set by the student layout).
  */
 import { Bell, CalendarDays, ClipboardList, Home, User } from '@/components/ui/icons';
 import type { NavConfig } from '@/navigation/nav-context';
 import type { MobileTab, NavEntry } from '@/navigation/nav-items';
 import { STUDENT_TAB_SPEC } from '@/navigation/tab-spec';
 
-// See navigation/tab-spec.ts: Notices in the old Results slot; Result, Profile, ... in the drawer.
+// See navigation/tab-spec.ts: Notices in the old Results slot; Results and My profile in the drawer.
 const TAB_ICONS = { home: Home, notices: Bell, calendar: CalendarDays } as const;
 const TABS: MobileTab[] = STUDENT_TAB_SPEC.map((t) => ({
   id: t.id,
@@ -19,17 +19,10 @@ const TABS: MobileTab[] = STUDENT_TAB_SPEC.map((t) => ({
 const ENTRIES: NavEntry[] = [
   {
     id: 'dashboard',
-    label: 'Dashboard',
+    label: 'Home',
     icon: Home,
     webPath: '/student/dashboard',
     href: '/student',
-  },
-  {
-    id: 'result',
-    label: 'Result',
-    icon: ClipboardList,
-    webPath: '/student/result',
-    href: '/student/results',
   },
   {
     id: 'attendance',
@@ -38,10 +31,24 @@ const ENTRIES: NavEntry[] = [
     webPath: '/student/profile?tab=attendance',
     href: '/student/attendance',
   },
-  { id: 'notices', label: 'Notices', icon: Bell, webPath: null, href: '/student/notices' },
+  {
+    id: 'result',
+    label: 'Results',
+    icon: ClipboardList,
+    webPath: '/student/result',
+    href: '/student/results',
+  },
+  {
+    id: 'notices',
+    label: 'Notices',
+    icon: Bell,
+    webPath: null,
+    href: '/student/notices',
+    badge: 'notices',
+  },
   {
     id: 'profile',
-    label: 'Profile',
+    label: 'My profile',
     icon: User,
     webPath: '/student/profile',
     href: '/student/profile',
