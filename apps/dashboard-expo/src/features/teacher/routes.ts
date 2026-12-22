@@ -1,7 +1,4 @@
-/**
- * Teacher menu data (no icons, so tests can import it), from `teacherRoutes` in
- * dashboard/src/components/Sidebar.tsx. nav.ts adds the icons.
- */
+/** Teacher menu data (no icons, so tests can import it). nav.ts adds the icons and sections. */
 import type { NavLink } from '@/navigation/nav-items';
 
 export const TEACHER_LINKS = {
@@ -13,7 +10,7 @@ export const TEACHER_LINKS = {
   },
   students: {
     id: 'students',
-    label: "Students' Info",
+    label: 'Students',
     webPath: '/teacher/students',
     href: '/teacher/students',
   },
@@ -31,15 +28,13 @@ export const TEACHER_LINKS = {
   },
   addMarks: {
     id: 'add-marks',
-    label: 'Add Marks',
-    title: 'Marks entry',
+    label: 'Marks entry',
     webPath: '/teacher/mark-management',
     href: '/teacher/marks',
   },
   viewMarks: {
     id: 'view-marks',
-    label: 'View Result',
-    title: 'Results',
+    label: 'Results',
     webPath: '/teacher/result/view-marks',
     href: '/teacher/results',
   },
@@ -51,7 +46,7 @@ export const TEACHER_LINKS = {
   },
   settings: {
     id: 'settings',
-    label: 'Settings',
+    label: 'My profile',
     webPath: '/teacher/settings',
     href: '/teacher/settings',
   },

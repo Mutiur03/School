@@ -139,18 +139,18 @@ describe('teacher profile', () => {
 
 describe('teacher menu', () => {
   const links = Object.values(TEACHER_LINKS);
-  it('mirrors the web teacher sidebar', () => {
+  it('names the pages as their titles do', () => {
     assert.deepEqual(
       links.map((l) => l.label),
       [
         'Dashboard',
-        "Students' Info",
+        'Students',
         'Attendance',
         'Running Away',
-        'Add Marks',
-        'View Result',
+        'Marks entry',
+        'Results',
         'Notices',
-        'Settings',
+        'My profile',
       ],
     );
     for (const l of links) assert.ok(l.webPath.startsWith('/teacher/'), l.webPath);

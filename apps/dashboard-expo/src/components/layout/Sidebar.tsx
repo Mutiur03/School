@@ -29,6 +29,7 @@ import {
   type NavHref,
   type NavLink,
 } from '@/navigation/nav-items';
+import { badgeLabel, useTabBadge } from '@/navigation/tab-badges';
 import { cn } from '@/lib/utils';
 import { useTheme } from '@/theme/ThemeProvider';
 import { navMetrics, navSearchSize } from './nav-metrics';
@@ -112,6 +113,31 @@ function RowLabel({
     >
       {label}
     </Text>
+  );
+}
+
+/** New items on a row, e.g. unread notices. */
+function RowBadge({ id, active }: { id: string; active: boolean }) {
+  const count = useTabBadge(id);
+  if (!count) return null;
+  return (
+    <View
+      testID={`nav-badge-${id}`}
+      accessibilityLabel={`${count} new`}
+      className={cn(
+        'h-5 min-w-[22px] items-center justify-center rounded-full px-1.5',
+        active ? 'bg-card' : 'bg-destructive',
+      )}
+    >
+      <Text
+        size="xs"
+        weight="semibold"
+        color={active ? 'foreground' : 'primaryForeground'}
+        className="leading-4"
+      >
+        {badgeLabel(count)}
+      </Text>
+    </View>
   );
 }
 
@@ -419,6 +445,7 @@ export function SidebarNav({
                   <>
                     <Icon icon={entry.icon} size={18} color={fg} />
                     <RowLabel label={entry.label} fg={fg} strong={active} touch={touch} />
+                    {entry.badge ? <RowBadge id={entry.badge} active={active} /> : null}
                   </>
                 )}
               </NavRow>

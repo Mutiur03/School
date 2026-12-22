@@ -15,7 +15,7 @@
  */
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { VALID_GROUPS, classLabel, hasGroups } from '@school/shared-schemas';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Select } from '@/components/ui/Select';
 import { useToast } from '@/components/ui/Toast';
@@ -45,7 +45,8 @@ import {
   fourthFilterOptions,
   fourthSubjectChoices,
 } from '@/features/students/fourth-subject';
-import { classSectionLabel } from '@/features/school-classes/model';
+import { classSectionLabel, shortClassLabel } from '@/features/school-classes/model';
+import type { TeacherLevel } from '@/features/teacher/scope';
 import type { PickedFile, StudentListParams, StudentRow, Subject } from '@/lib/api';
 import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import { useApi } from '@/session/ApiProvider';
@@ -100,7 +101,20 @@ const seniorHint = (classes: readonly number[]) => {
   return `Classes ${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 };
 
-export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
+type OwnClass = Pick<TeacherLevel, 'cls' | 'section'>;
+const NO_CLASSES: readonly OwnClass[] = [];
+
+export function StudentsScreen({
+  readOnly = false,
+  mine = NO_CLASSES,
+  openOn,
+}: {
+  readOnly?: boolean;
+  /** The teacher's own classes this year, offered before the others. */
+  mine?: readonly OwnClass[];
+  /** The class and section to open on; default all classes. */
+  openOn?: OwnClass;
+}) {
   const { students, subjects } = useApi();
   const { classes: schoolClasses, realSections } = useSchoolClasses();
   const { resolution } = useTenant();
@@ -110,8 +124,18 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
   const paged = !mobile && wideTable;
 
   const [year, setYearState] = useState(THIS_YEAR);
-  const [cls, setCls] = useState<number | null>(null);
-  const [section, setSection] = useState<string | null>(null);
+  const [cls, setCls] = useState<number | null>(openOn?.cls ?? null);
+  const [section, setSection] = useState<string | null>(openOn?.section || null);
+  // The own classes can arrive after the first render (session still loading), and a link can
+  // ask for another class while the page is open.
+  const openKey = openOn ? `${openOn.cls}|${openOn.section}` : null;
+  const openedKey = useRef(openKey);
+  useEffect(() => {
+    if (!openOn || openedKey.current === openKey) return;
+    openedKey.current = openKey;
+    setCls(openOn.cls);
+    setSection(openOn.section || null);
+  }, [openOn, openKey]);
   const [filters, setFilters] = useState<ListFilters>(NO_FILTERS);
   const [query, setQuery] = useState('');
   const search = useDebounced(query.trim(), 300);
@@ -499,6 +523,20 @@ export function StudentsScreen({ readOnly = false }: { readOnly?: boolean }) {
       if (c !== null && !hasGroups(c)) setFilters((f) => ({ ...f, group: null, fourth: null }));
     },
     pickSection: setSection,
+    mine:
+      year === THIS_YEAR
+        ? mine.map((c) => ({
+            key: `${c.cls}|${c.section}`,
+            label: `${shortClassLabel(c.cls, c.section)} · mine`,
+            count: c.section ? totals.ofSection(c.cls, c.section) : totals.ofClass(c.cls),
+            on: cls === c.cls && section === (c.section || null),
+            pick: () => {
+              setCls(c.cls);
+              setSection(c.section || null);
+              if (!hasGroups(c.cls)) setFilters((f) => ({ ...f, group: null, fourth: null }));
+            },
+          }))
+        : [],
     classes: schoolClasses.map((c) => ({
       value: c,
       label: shortClass(c),

@@ -21,6 +21,8 @@ export interface TeacherLevel {
 export interface ClassScope {
   /** Years with at least one assignment, newest first. */
   years: number[];
+  /** The assignments of a year, in class then section order. */
+  list(year: number): TeacherLevel[];
   classes(year: number): number[];
   sections(year: number, cls: number): string[];
   /** "Class Eight A, KG" for a year. */
@@ -60,6 +62,7 @@ export function classScope(levels: readonly TeacherLevel[]): ClassScope {
   const inYear = (year: number) => levels.filter((l) => l.year === year);
   return {
     years: [...new Set(levels.map((l) => l.year))].sort((a, b) => b - a),
+    list: inYear,
     classes: (year) => [...new Set(inYear(year).map((l) => l.cls))].sort((a, b) => a - b),
     sections: (year, cls) =>
       inYear(year)
