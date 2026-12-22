@@ -19,7 +19,7 @@ const UPDATES_URL = 'https://expo-updates.mutiurrahman.com/manifest';
 
 // Placeholder identifier. Confirm the final reverse-DNS id before the first store build:
 // it cannot be changed after an app is published.
-const BASE_APP_ID = 'com.mutiurrahman.schooldashboard';
+const BASE_APP_ID = 'com.torongo.schooldashboard';
 
 const VARIANTS: Record<
   AppEnv,

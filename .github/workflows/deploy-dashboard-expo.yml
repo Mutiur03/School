@@ -2,7 +2,7 @@
 #
 # Every branch/PR: lint, format, typecheck, unit tests.
 # staging (JS-only): OTA → staging channel on the self-hosted update server (workers/expo-updates).
-# staging (native fingerprint) or dispatch build_preview: Gradle-built signed APK (run artifact).
+# staging (no build has this runtime yet) or dispatch build_preview: Gradle-built signed APK.
 # main: CI only. Never the production channel.
 
 name: Deploy dashboard-expo
@@ -67,30 +67,11 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      pull-requests: read
     outputs:
-      native_changed: ${{ steps.filter.outputs.native }}
+      native_changed: ${{ steps.native.outputs.changed }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
-      # Path list is a start, not the real native check: a lockfile-only native bump
-      # or a change under packages/ can miss and OTA an APK that rejects the fingerprint.
-      # Safer later: compare `npx expo-updates fingerprint:generate` to the latest
-      # staging build runtime. Skip on workflow_dispatch — no commit to compare.
-      - name: Detect native-fingerprint paths
-        if: github.event_name != 'workflow_dispatch'
-        id: filter
-        uses: dorny/paths-filter@v3
-        with:
-          filters: |
-            native:
-              - 'apps/dashboard-expo/app.config.ts'
-              - 'apps/dashboard-expo/fingerprint.config.js'
-              - 'apps/dashboard-expo/package.json'
-              - 'apps/dashboard-expo/assets/*.png'
-              - 'apps/dashboard-expo/assets/fonts/SolaimanLipi.ttf'
-              - 'apps/dashboard-expo/plugins/**'
 
       - name: Install pnpm
         uses: pnpm/action-setup@v4
@@ -110,6 +91,27 @@ jobs:
 
       - name: Test
         run: pnpm --filter dashboard-expo test
+
+      # Native change = no staging build has this checkout's runtime (fingerprint) yet: then the
+      # push builds an APK, otherwise it publishes an OTA update. Any native change counts,
+      # lockfile-only ones included. If the check itself fails, it builds (the safe side).
+      - name: Check for a build with this runtime
+        if: github.event_name == 'push' && github.ref == 'refs/heads/staging'
+        id: native
+        working-directory: apps/dashboard-expo
+        env:
+          APP_ENV: staging
+          EXPO_PUBLIC_APP_ENV: staging
+          EXPO_PUBLIC_DIRECTORY_URL: https://superadmin.mutiurrahman.com
+          EXPO_PUBLIC_CDN_URL: https://cdn.lbphs.gov.bd
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+        run: |
+          if node scripts/release-apk.mjs has-build; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
 
   ota:
     needs: ci
@@ -168,6 +170,8 @@ jobs:
         )
       )
     runs-on: ubuntu-latest
+    # A normal build takes about 17 minutes; a hung one must not run for hours.
+    timeout-minutes: 40
     permissions:
       contents: read
     env:

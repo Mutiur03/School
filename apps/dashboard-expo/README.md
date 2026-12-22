@@ -274,7 +274,7 @@ Rollback: `APP_ENV=staging node scripts/publish-update.mjs --rollback <updateId>
 apps ignore a manifest older than the update they run, so re-serving the old one would do nothing.
 Updates are not code-signed yet: anyone with write access to the bucket can ship JS to every
 install. Never publish to the `production` channel without sign-off.
-`com.mutiurrahman.schooldashboard` is still a placeholder: confirm it before the first store build.
+`com.torongo.schooldashboard` (staging `.staging`, dev client `.dev`) is the package / bundle id: it can never change once the app is on a store.
 
 ### Building apps with GitHub
 

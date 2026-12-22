@@ -3,6 +3,7 @@
  *
  *   node scripts/release-apk.mjs publish <path/to/app.apk>   # after a native build in CI
  *   node scripts/release-apk.mjs min-supported <build|0>     # block builds below <build>; 0 = none
+ *   node scripts/release-apk.mjs has-build                   # exit 0 if a build has this runtime
  *
  * Needs the build's APP_ENV / EXPO_PUBLIC_* (they pick the channel and feed the runtime version),
  * ANDROID_VERSION_CODE (the build number), and CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID.
@@ -23,8 +24,8 @@ const BUCKET = 'school-expo-updates';
 const CHANNELS = { staging: 'staging', production: 'production' };
 
 const [mode, arg] = process.argv.slice(2);
-if ((mode !== 'publish' && mode !== 'min-supported') || !arg) {
-  throw new Error('usage: release-apk.mjs publish <apk> | min-supported <build>');
+if (mode !== 'has-build' && ((mode !== 'publish' && mode !== 'min-supported') || !arg)) {
+  throw new Error('usage: release-apk.mjs publish <apk> | min-supported <build> | has-build');
 }
 const channel = CHANNELS[process.env.APP_ENV ?? ''];
 if (!channel) throw new Error('APP_ENV must be staging or production');
@@ -79,6 +80,34 @@ function getJson(key) {
 
 const latestKey = `${channel}/apk/latest.json`;
 
+/** This checkout's runtime version (the native fingerprint, with this APP_ENV / EXPO_PUBLIC_*). */
+function resolveRuntime() {
+  const resolved = spawnSync(
+    process.execPath,
+    [
+      path.join(appDir, 'node_modules/expo-updates/bin/cli.js'),
+      'runtimeversion:resolve',
+      '--platform',
+      'android',
+    ],
+    { cwd: appDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] },
+  );
+  if (resolved.status !== 0) throw new Error('runtimeversion:resolve failed');
+  return JSON.parse(resolved.stdout).runtimeVersion;
+}
+
+// Has a build of this runtime been released? An update for any other runtime reaches no app.
+if (mode === 'has-build') {
+  const runtimeVersion = resolveRuntime();
+  const found = getJson(`${channel}/apk/builds/${runtimeVersion}.json`);
+  console.log(
+    found
+      ? `${channel}: build ${found.build} has runtime ${runtimeVersion}.`
+      : `${channel}: no build has runtime ${runtimeVersion}.`,
+  );
+  process.exit(found ? 0 : 1);
+}
+
 if (mode === 'min-supported') {
   const build = Number(arg);
   if (!Number.isInteger(build) || build < 0) throw new Error('min-supported: a build number or 0');
@@ -100,18 +129,7 @@ const apkPath = path.resolve(arg);
 const build = Number(process.env.ANDROID_VERSION_CODE);
 if (!Number.isInteger(build) || build <= 0) throw new Error('ANDROID_VERSION_CODE is not set');
 
-const resolved = spawnSync(
-  process.execPath,
-  [
-    path.join(appDir, 'node_modules/expo-updates/bin/cli.js'),
-    'runtimeversion:resolve',
-    '--platform',
-    'android',
-  ],
-  { cwd: appDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] },
-);
-if (resolved.status !== 0) throw new Error('runtimeversion:resolve failed');
-const { runtimeVersion } = JSON.parse(resolved.stdout);
+const runtimeVersion = resolveRuntime();
 
 const sizeBytes = statSync(apkPath).size;
 const sha256 = createHash('sha256').update(readFileSync(apkPath)).digest('hex');
