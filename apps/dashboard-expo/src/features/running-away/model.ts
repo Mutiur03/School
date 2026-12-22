@@ -44,6 +44,21 @@ export const morningTaken = (students: readonly AttendanceStudent[], saved: Toda
 export const isLocked = (s: AttendanceStudent, saved: TodayMaps['saved']) =>
   !s.available || (saved[s.id] ?? 'absent') === 'absent';
 
+/**
+ * The three groups of the check: present this morning (can be marked), absent this morning or
+ * without a record, and students who are no longer active.
+ */
+export function groupByMorning(
+  students: readonly AttendanceStudent[],
+  saved: TodayMaps['saved'],
+): { here: AttendanceStudent[]; away: AttendanceStudent[]; inactive: AttendanceStudent[] } {
+  return {
+    here: students.filter((s) => !isLocked(s, saved)),
+    away: students.filter((s) => s.available && isLocked(s, saved)),
+    inactive: students.filter((s) => !s.available),
+  };
+}
+
 /** Tick / untick; returning to the saved status drops the edit. Locked rows are ignored. */
 export function toggleRunAway(
   edits: RunAwayEdits,
