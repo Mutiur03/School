@@ -68,7 +68,7 @@ addRotatingFile(logger, {
   ...rotating,
   filename: 'combined-%DATE%.log',
   maxSize: '20m',
-  maxFiles: '30d',
+  maxFiles: '14d',
   level: 'info',
 });
 
@@ -77,7 +77,7 @@ addRotatingFile(logger, {
   ...rotating,
   filename: 'error-%DATE%.log',
   maxSize: '10m',
-  maxFiles: '60d', // Keep error logs longer
+  maxFiles: '30d', // Keep error logs longer
   level: 'error',
 });
 
