@@ -391,22 +391,6 @@ export const buildAdmissionHtml = async (admission, db = prisma): Promise<string
       top: 8px;
       width: 80px;
       height: 80px;
-      ${
-        !logoBase64
-          ? `
-        background: #f0f0f0;
-        border: 2px solid #ccc;
-        border-radius: 50%;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 1rem;
-        color: #666;
-        text-align: center;
-        line-height: 1.2;
-      `
-          : ''
-      }
     }
     .monogram img {
       width: 100%;
@@ -602,9 +586,7 @@ export const buildAdmissionHtml = async (admission, db = prisma): Promise<string
   <div class="page-container">
     <div class="content-area">
       <div class="header">
-        <div class="monogram">
-          ${logoBase64 ? `<img src="${logoBase64}" alt="School Logo" />` : 'School<br>Logo'}
-        </div>
+        ${logoBase64 ? `<div class="monogram"><img src="${logoBase64}" alt="School Logo" /></div>` : ''}
         <div class="school en">${esc(schoolName)}</div>
         ${schoolAddr ? `<div class="addr en">${esc(schoolAddr)}</div>` : ''}
         ${schoolWeb ? `<div class="web en">${esc(schoolWeb)}</div>` : ''}
