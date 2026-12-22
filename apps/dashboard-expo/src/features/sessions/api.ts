@@ -32,6 +32,24 @@ export function deviceLabel(s: LoginSession): string {
   return parts[0] ?? (s.client === 'native' ? 'Mobile app' : 'Unknown device');
 }
 
+const KIND_WORD: Record<DeviceKind, string> = {
+  phone: 'phone',
+  tablet: 'tablet',
+  desktop: 'computer',
+  unknown: 'device',
+};
+
+/** "They’ll need your password to sign in again. This phone stays signed in." */
+export function signOutText(count: number, current: LoginSession | undefined): string {
+  const here = KIND_WORD[current ? deviceKind(current) : 'unknown'];
+  return `${count === 1 ? 'It’ll' : 'They’ll'} need your password to sign in again. This ${here} stays signed in.`;
+}
+
+export const placeLine = (s: LoginSession) =>
+  [s.client === 'native' ? 'Mobile app' : 'Web browser', s.location || s.ip]
+    .filter(Boolean)
+    .join(' · ');
+
 export type DeviceKind = 'phone' | 'tablet' | 'desktop' | 'unknown';
 
 /** Same buckets as Connecta's device icon. The native app is always a phone or tablet. */

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { NavEntry } from './nav-items';
-import { crumbForPath, railItems, searchNav, titleForPath } from './nav-match';
+import { crumbForPath, offMenuTitle, railItems, searchNav, titleForPath } from './nav-match';
 
 // Icons are irrelevant here; nav-match never reads them.
 const ENTRIES = [
@@ -24,6 +24,8 @@ describe('titleForPath', () => {
   it('names the home route only on an exact match', () => {
     assert.equal(titleForPath('/teacher', ENTRIES, '/teacher'), 'Dashboard');
     assert.equal(titleForPath('/teacher/sessions', ENTRIES, '/teacher'), null);
+    assert.equal(offMenuTitle('/teacher/sessions'), 'Signed-in devices');
+    assert.equal(offMenuTitle('/teacher'), null);
   });
 
   it('prefers the dropdown child over its group', () => {

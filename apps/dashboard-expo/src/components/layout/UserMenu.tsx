@@ -323,7 +323,7 @@ export function UserMenu({
               metrics={item}
               testID="user-menu-sessions"
               icon={ShieldCheck}
-              label="Active sessions"
+              label="Signed-in devices"
               href={sessionsHref(session.user?.role, platformMode)}
               onPress={() => {
                 setOpen(false);
