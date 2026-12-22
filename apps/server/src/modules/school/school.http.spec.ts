@@ -691,6 +691,20 @@ describe('school module (HTTP)', () => {
         );
         expect([who, access.status]).toEqual([who, 200]);
       }
+      // The scheme's letter case must not slip past the lock; any other scheme is not signed in.
+      for (const [scheme, status] of [
+        ['Bearer', 402],
+        ['bearer', 402],
+        ['BEARER', 402],
+        ['Token', 401],
+        ['Basic', 401],
+      ] as const) {
+        const r = await on(request(w.app).get('/api/levels'), b).set(
+          'authorization',
+          `${scheme} ${w.tokens.adminB}`,
+        );
+        expect([scheme, r.status]).toEqual([scheme, status]);
+      }
       expect((await on(request(w.app).get('/api/school/billing'), b, w.tokens.adminB)).status).toBe(
         200,
       );

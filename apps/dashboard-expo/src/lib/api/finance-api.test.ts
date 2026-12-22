@@ -278,6 +278,48 @@ describe('fees api', () => {
     });
   });
 
+  it('one receipt: its items in paisa, and the remarks', async () => {
+    const h = harness(() =>
+      nest({
+        id: 4,
+        receipt_no: 12,
+        date: '2026-10-15',
+        year: 2026,
+        class: 7,
+        section: 'A',
+        roll: 12,
+        total: 450.1,
+        note: 'Cheque 88',
+        student: { id: 7, name: 'Nusrat', login_id: '7' },
+        accounts: [{ id: 1, name: 'Cash', amount: 450.1 }],
+        voucher_no: 'RV-9',
+        items: [
+          {
+            fee_head_id: 1,
+            fee_head: 'Tuition',
+            month: 8,
+            charge: 600.1,
+            waiver: 150,
+            amount: 450.1,
+          },
+        ],
+      }),
+    );
+    const r = await createFeesApi(h.client).receipt(4);
+    assert.equal(path(h.calls[0]!), '/api/fee-receipts/4');
+    assert.equal(r.note, 'Cheque 88');
+    assert.deepEqual(r.items, [
+      {
+        fee_head_id: 1,
+        fee_head: 'Tuition',
+        month: 8,
+        charge: 60010,
+        waiver: 15000,
+        amount: 45010,
+      },
+    ]);
+  });
+
   it('receipts: filters only when set; delete and PDF paths', async () => {
     const h = harness((c) =>
       path(c).endsWith('/pdf')
