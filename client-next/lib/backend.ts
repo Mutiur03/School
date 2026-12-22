@@ -343,60 +343,49 @@ async function get<T>(url: string, options?: any) {
     apiHeaders,
   });
 
+  // Throws on any failure except 404: unstable_cache stores whatever is returned, so
+  // returning null here would blank the site until the next refresh. A throw keeps the last good copy.
   const runFetch = async (
     cachedUrl: string,
     cachedTenant: string,
     cachedHeadersJson: string,
   ): Promise<ApiResponse<T>> => {
-    const cachedHeaders = JSON.parse(cachedHeadersJson) as HeadersInit;
-    try {
-      const res = await fetchWithRetry(cachedUrl, {
-        method: 'GET',
-        headers: cachedHeaders,
-        // Tenant isolation is via unstable_cache key args, not Next fetch cache.
-        cache: 'no-store',
-      });
-      const text = await res.text();
+    const res = await fetchWithRetry(cachedUrl, {
+      method: 'GET',
+      headers: JSON.parse(cachedHeadersJson) as HeadersInit,
+      // Tenant isolation is via unstable_cache key args, not Next fetch cache.
+      cache: 'no-store',
+    });
+    const text = await res.text();
 
-      logApiResponse('GET', cachedUrl, {
-        status: res.status,
-        ok: res.ok,
-        bodyPreview: previewBody(text),
-        tenantKey: cachedTenant,
-      });
+    logApiResponse('GET', cachedUrl, {
+      status: res.status,
+      ok: res.ok,
+      bodyPreview: previewBody(text),
+      tenantKey: cachedTenant,
+    });
 
-      if (!res.ok) {
-        return normalizeApiResponse<T>(null);
-      }
+    if (res.status === 404) return normalizeApiResponse<T>(null);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
-      return normalizeApiResponse<T>(JSON.parse(text));
-    } catch (error) {
-      const code = getFetchErrorCode(error);
-      const message = error instanceof Error ? error.message : String(error);
-      if (debugApi) {
-        logApiResponse('GET', cachedUrl, {
-          error: message,
-          code,
-          tenantKey: cachedTenant,
-        });
-      } else if (isRetryableFetchError(error)) {
-        console.warn(`[API] GET soft-fail ${url}: ${code || message}`);
-      } else {
-        console.warn(`[API] GET soft-fail ${url}: ${message}`);
-      }
-      return normalizeApiResponse<T>(null);
-    }
+    return normalizeApiResponse<T>(JSON.parse(text));
   };
 
-  if (fetchCache === 'no-store') {
-    return runFetch(requestUrl, tenantKey, headersJson);
-  }
-
   // Args are part of the cache key → lbphs.gov.bd ≠ other-school.mutiurrahman.com
-  const cachedGet = unstable_cache(runFetch, ['api-get'], {
-    revalidate,
-    tags: [`tenant:${tenantKey}`, `api:${url}`],
-  });
+  // v2: skips the empty results that older versions stored after a failed request.
+  const load =
+    fetchCache === 'no-store'
+      ? runFetch
+      : unstable_cache(runFetch, ['api-get-v2'], {
+          revalidate,
+          tags: [`tenant:${tenantKey}`, `api:${url}`],
+        });
 
-  return cachedGet(requestUrl, tenantKey, headersJson);
+  try {
+    return await load(requestUrl, tenantKey, headersJson);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.warn(`[API] GET soft-fail ${requestUrl}: ${getFetchErrorCode(error) || message}`);
+    return normalizeApiResponse<T>(null);
+  }
 }
