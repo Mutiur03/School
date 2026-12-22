@@ -84,9 +84,9 @@ export type ConfirmationAdmission_Props = {
 export const getAdmissionFormRecord = async (
   id: string,
 ): Promise<ConfirmationAdmission_Props | null> => {
-  const response = await api.get<{
-    success: boolean;
-    data: ConfirmationAdmission_Props;
-  }>(`/api/admission-forms/${id}`, { cache: 'no-store' });
-  return response.data?.data ?? null;
+  // api.get already unwraps the { success, data } envelope.
+  const response = await api.get<ConfirmationAdmission_Props>(`/api/admission-forms/${id}`, {
+    cache: 'no-store',
+  });
+  return response.data ?? null;
 };
