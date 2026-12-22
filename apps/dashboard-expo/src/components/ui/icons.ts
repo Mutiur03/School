@@ -135,3 +135,5 @@ export { default as ArrowDownWideNarrow } from 'lucide-react-native/icons/arrow-
 export { default as History } from 'lucide-react-native/icons/rotate-ccw-clock';
 export { default as Star } from 'lucide-react-native/icons/star';
 export { default as Tag } from 'lucide-react-native/icons/tag';
+export { default as Laptop } from 'lucide-react-native/icons/laptop';
+export { default as Minus } from 'lucide-react-native/icons/minus';

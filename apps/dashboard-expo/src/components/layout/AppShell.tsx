@@ -60,7 +60,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [openGroup, setOpenGroup] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useSidebarCollapsed();
 
-  // Any navigation (a drawer link, a tab, Profile / Active sessions in the account menu) or a
+  // Any navigation (a drawer link, a tab, Profile / Signed-in devices in the account menu) or a
   // change of layout closes the drawer.
   useEffect(() => {
     setDrawerOpen(false);

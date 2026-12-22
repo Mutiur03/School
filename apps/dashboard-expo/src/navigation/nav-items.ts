@@ -37,6 +37,7 @@ import { ADMIN_TAB_SPEC } from './tab-spec';
 export {
   crumbForPath,
   isActive,
+  offMenuTitle,
   railItems,
   searchNav,
   titleForPath,
@@ -340,7 +341,7 @@ export const ADMIN_NAV: readonly NavEntry[] = [
   ),
   link('billing', 'Billing', CreditCard, '/admin/settings/billing', '/billing', 'System'),
   link('school-codes', 'School Codes', QrCode, '/admin/settings/school-codes', '/school-codes'),
-  // Active sessions lives in the account menu (UserMenu), not in the role menus.
+  // Signed-in devices lives in the account menu (UserMenu), not in the role menus.
   // Expo-only school settings hub (not in the web dashboard); app diagnostics sit under About.
   {
     ...link('settings', 'Settings', Settings, '', '/settings'),
