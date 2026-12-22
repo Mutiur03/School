@@ -674,8 +674,14 @@ describe('setup, locks and years', () => {
       year({ year: 2023, closed: true, can_close: false }),
     ];
     assert.deepEqual(
-      list.map((y) => yearHold(y, list)),
+      list.map((y) => yearHold(y, list, '2026-05-01')),
       ['Close 2025 first', null, null, 'Reopen 2024 first'],
     );
+  });
+
+  it('never offers to close a year that has not started', () => {
+    const list = [year({ year: 2027, can_close: true }), year({ year: 2026, closed: true })];
+    assert.equal(yearHold(list[0]!, list, '2026-12-31'), '2027 has not started yet');
+    assert.equal(yearHold(list[0]!, list, '2027-01-01'), null);
   });
 });

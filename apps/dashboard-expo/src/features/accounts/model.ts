@@ -478,13 +478,17 @@ export const reopenYearMessage = (y: Pick<AccYear, 'year' | 'net'>) =>
   `\u09F3${formatMoney(absPaisa(y.net))} comes back out of Retained Earnings. ` +
   `Close it again when you finish.`;
 
-/** Why a year's button is off: years close oldest first and reopen newest first. */
-export function yearHold(y: AccYear, years: readonly AccYear[]): string | null {
+/**
+ * Why a year's button is off: years close oldest first and reopen newest first, and a year that has
+ * not started yet cannot be closed (a voucher dated ahead lists it; the server refuses it).
+ */
+export function yearHold(y: AccYear, years: readonly AccYear[], today: string): string | null {
   if (y.closed) {
     if (y.can_reopen) return null;
     const later = Math.max(...years.filter((x) => x.closed).map((x) => x.year));
     return `Reopen ${later} first`;
   }
+  if (`${y.year}-01-01` > today) return `${y.year} has not started yet`;
   if (y.can_close) return null;
   const earlier = Math.min(...years.filter((x) => !x.closed).map((x) => x.year));
   return `Close ${earlier} first`;

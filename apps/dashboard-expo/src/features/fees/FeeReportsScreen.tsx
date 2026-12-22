@@ -16,7 +16,7 @@ import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Skeleton } from '@/components/ui/states';
 import { Text } from '@/components/ui/Text';
 import { plural } from '@/features/admin/errors';
-import { feeYears, monthName } from '@/features/fees/model';
+import { dueMonth, feeYears, monthName } from '@/features/fees/model';
 import {
   Amount,
   FilterSelect,
@@ -400,7 +400,10 @@ function StillOwed({ tabs }: { tabs: ReactNode }) {
   const [year, setYear] = useState(new Date().getFullYear());
   const [cls, setCls] = useState<number | null>(null);
   const [section, setSection] = useState('');
-  const [upto, setUpto] = useState(new Date().getMonth() + 1);
+  // Up to the session's last due month: all of a past year, none of a coming one (the picker's
+  // first month is the least it can show).
+  const uptoFor = (y: number) => Math.max(1, dueMonth(y));
+  const [upto, setUpto] = useState(() => uptoFor(year));
   const params = { year, class: cls!, section: section || undefined, upto_month: upto };
   const q = useQuery({
     queryKey: key('fee-dues', params),
@@ -444,7 +447,10 @@ function StillOwed({ tabs }: { tabs: ReactNode }) {
             label="Session"
             testID="fee-year"
             value={year}
-            onChange={setYear}
+            onChange={(y) => {
+              setYear(y);
+              setUpto(uptoFor(y));
+            }}
             options={feeYears().map((y) => ({ value: y, label: String(y) }))}
             className={w('w-[146px]')}
           />

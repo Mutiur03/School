@@ -26,7 +26,7 @@ import {
   type Col,
 } from '@/features/finance/kit';
 import { useAccHeads, useFinanceKey } from '@/features/finance/queries';
-import { formatDay } from '@/features/holidays/model';
+import { formatDay, todayYmd } from '@/features/holidays/model';
 import { Card, StateMessage } from '@/features/platform/kit';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import type { LedgerRow } from '@/lib/api';
@@ -55,6 +55,8 @@ export function LedgerScreen() {
   const [shown, setShown] = useState(PAGE);
   const dates = useReportDates(monthStartYmd());
   const { from, to } = dates;
+  // The closing row is the balance at the end of the range: "now" only when the range runs to today.
+  const closingLabel = to >= todayYmd() ? 'Balance now' : `Balance on ${formatDay(to)}`;
   const params = { head_id: headId, ...dates.params };
   const q = useQuery({
     queryKey: key('acc-report', 'ledger', params),
@@ -144,7 +146,7 @@ export function LedgerScreen() {
       {!d ? null : phone ? (
         <View className="gap-3" testID="ledger">
           <View className="flex-row items-center gap-3 px-1" testID="ledger-closing">
-            <Text className="min-w-0 flex-1 text-[14px] text-slate-500">Balance now</Text>
+            <Text className="min-w-0 flex-1 text-[14px] text-slate-500">{closingLabel}</Text>
             <Amount value={natural(d.closing)} strong className="text-[18px] leading-6" />
           </View>
           <Card flush>
@@ -242,7 +244,7 @@ export function LedgerScreen() {
             cells={[
               day(to),
               '',
-              'Balance now',
+              closingLabel,
               <Amount key="d" value={sumPaisa(d.rows, (r) => r.debit)} strong />,
               <Amount key="c" value={sumPaisa(d.rows, (r) => r.credit)} strong />,
               <Amount key="b" value={natural(d.closing)} strong className="text-[16px]" />,

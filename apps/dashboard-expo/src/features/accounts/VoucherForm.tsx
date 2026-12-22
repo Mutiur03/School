@@ -664,6 +664,14 @@ function VoucherEditor({
           onChange={(t) => {
             setType(t);
             setTried(false);
+            // A row keeps its account only if the new kind lists it (income ↔ expense), so an
+            // income head can never be saved on the debit side of a payment.
+            const fits = t === 'receipt' ? 'income' : 'expense';
+            setRows((rs) =>
+              rs.map((r) =>
+                heads.find((h) => h.id === r.head_id)?.type === fits ? r : { ...r, head_id: null },
+              ),
+            );
           }}
           segments={VOUCHER_MODES.map((m) => ({
             value: m.type,

@@ -88,7 +88,7 @@ export function FiscalYearsScreen() {
       <Pill label="Open" tone="green" />
     );
   const action = (y: AccYear) => {
-    const hold = yearHold(y, years);
+    const hold = yearHold(y, years, todayYmd());
     if (hold)
       return (
         <Text
