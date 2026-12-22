@@ -404,7 +404,7 @@ function AccountCard() {
           variant="outline"
           size="sm"
           icon={Lock}
-          label="Active sessions"
+          label="Signed-in devices"
           onPress={() => navigate('/sessions')}
         />
         <Button
@@ -752,7 +752,7 @@ function PhoneSettings({ data, off }: { data: Data; off: OffDays }) {
           <ListRow
             first
             icon={Lock}
-            title="Active sessions"
+            title="Signed-in devices"
             sub={failed ? undefined : sessions}
             onPress={() => navigate('/sessions')}
           />

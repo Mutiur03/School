@@ -1,3 +1,3 @@
-import { TeacherSettingsScreen } from '@/features/teacher/TeacherSettingsScreen';
+import { MyProfileScreen } from '@/features/teacher/MyProfileScreen';
 
-export default TeacherSettingsScreen;
+export default MyProfileScreen;
