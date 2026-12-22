@@ -1,4 +1,5 @@
-/** Pure helpers for the admission screens (ported from dashboard/src/pages/Admin/Admission.tsx). */
+/** Pure helpers for the admission and registration screens. */
+import { classText } from './forms/model';
 
 const QUOTA_LABELS: Record<string, string> = {
   '(GEN)': 'সাধারণ (GEN)',
@@ -89,163 +90,135 @@ export type DetailSection = readonly [
   readonly (readonly [string, string | null | undefined])[],
 ];
 
-/** The web's admission detail sections, in order. */
+type DetailRow = readonly [string, string | null | undefined];
+
+const both = (a?: string, b?: string) => (a && b && a.trim() === b.trim() ? a : joinParts(a, b));
+
+const nameRows = (f: Record<string, string>): DetailRow[] => [
+  ['Name', both(f.student_name_en, f.student_name_bn)],
+  ['Nickname', f.student_nick_name_bn],
+  ['Born', formatDateLong(f.birth_date)],
+  ['Birth reg. no', f.birth_reg_no],
+];
+
+function parentRows(f: Record<string, string>): DetailRow[] {
+  const guardian = !!(f.guardian_name || f.guardian_phone);
+  return [
+    ['Father', both(f.father_name_en, f.father_name_bn)],
+    ['Mobile', f.father_phone],
+    ['NID', f.father_nid],
+    ['Work', f.father_profession],
+    ['Mother', both(f.mother_name_en, f.mother_name_bn)],
+    ['Mobile', f.mother_phone],
+    ['NID', f.mother_nid],
+    ['Work', f.mother_profession],
+    ['Yearly income', formatIncome(f.parent_income)],
+    ...(guardian
+      ? ([
+          ['Guardian', joinParts(f.guardian_name, f.guardian_relation)],
+          ['Mobile', f.guardian_phone],
+          ['NID', f.guardian_nid],
+          ['Lives at', addressOf(f, 'guardian')],
+        ] as DetailRow[])
+      : [['Guardian', 'Parents'] as DetailRow]),
+  ];
+}
+
+function addressRows(f: Record<string, string>): DetailRow[] {
+  const permanent = addressOf(f, 'permanent');
+  const present = addressOf(f, 'present');
+  return [
+    ['Permanent', permanent],
+    ['Present', permanent && present === permanent ? 'Same' : present],
+  ];
+}
+
+const schoolRows = (f: Record<string, string>): DetailRow[] => [
+  ['School', f.prev_school_name],
+  ['School in', joinParts(f.prev_school_upazila, f.prev_school_district)],
+];
+
+/** "B, 12 (2026)": section and roll in the last school, with the year passed. */
+function lastClass(f: Record<string, string>): string | null {
+  const place = joinParts(f.section_in_prev_school, f.roll_in_prev_school);
+  const year = f.prev_school_passing_year;
+  return place && year ? `${place} (${year})` : (place ?? year ?? null);
+}
+
+/** One admission form, in the four groups of its dialog. Empty rows are left out there. */
 export function admissionSections(f: Record<string, string>): DetailSection[] {
-  const hasGuardian = !!(f.guardian_name || f.guardian_phone);
   return [
     [
       'Admission',
       [
-        ['Class', f.admission_class],
-        ['List type', f.list_type],
+        ['Class', classText(f.admission_class)],
+        ['List, serial', joinParts(f.list_type, f.serial_no)],
         ['User ID', f.admission_user_id],
-        ['Serial no', f.serial_no],
         ['Quota', formatQuota(f.qouta)],
       ],
     ],
     [
-      'Personal',
+      'Student',
       [
-        ['Name (Bangla)', f.student_name_bn],
-        ['Nickname', f.student_nick_name_bn],
-        ['Birth reg. no', f.birth_reg_no],
+        ...nameRows(f),
         ['Registration no', f.registration_no],
-        ['Date of birth', formatDateLong(f.birth_date)],
+        ['Religion', f.religion],
         ['Blood group', f.blood_group],
         ['Email', f.email],
-        ['Religion', f.religion],
         ['WhatsApp', f.whatsapp_number],
       ],
     ],
-    [
-      'Parents',
-      [
-        ['Father', joinParts(f.father_name_bn, f.father_name_en)],
-        ['Father NID', f.father_nid],
-        ['Father phone', f.father_phone],
-        ['Father profession', f.father_profession],
-        ['Mother', joinParts(f.mother_name_bn, f.mother_name_en)],
-        ['Mother NID', f.mother_nid],
-        ['Mother phone', f.mother_phone],
-        ['Mother profession', f.mother_profession],
-        ['Annual income', formatIncome(f.parent_income)],
-      ],
-    ],
-    [
-      'Address',
-      [
-        ['Present', addressOf(f, 'present')],
-        ['Permanent', addressOf(f, 'permanent')],
-      ],
-    ],
-    [
-      'Previous school',
-      [
-        ['School', f.prev_school_name],
-        ['School location', joinParts(f.prev_school_upazila, f.prev_school_district)],
-        ['Section / roll', joinParts(f.section_in_prev_school, f.roll_in_prev_school)],
-        ['Passing year', f.prev_school_passing_year],
-      ],
-    ],
-    [
-      'Guardian',
-      hasGuardian
-        ? [
-            [
-              'Name',
-              joinParts(f.guardian_name, f.guardian_relation ? `(${f.guardian_relation})` : null),
-            ],
-            ['Phone', f.guardian_phone],
-            ['NID', f.guardian_nid],
-            ['Address', addressOf(f, 'guardian')],
-          ]
-        : [['Guardian', 'Parents (no separate guardian)']],
-    ],
+    ['Parents', parentRows(f)],
+    ['Address and school', [...addressRows(f), ...schoolRows(f), ['Section, roll', lastClass(f)]]],
   ];
 }
 
-/** The web's registration detail sections (ClassRegForm detailRows), per variant. */
+export type RegProgram = 'class-6' | 'class-8' | 'class-9' | 'junior-scholarship';
+
+/** One registration, in the groups of its dialog, per program. */
 export function registrationSections(
-  variant: 'class-6' | 'class-8' | 'class-9' | 'junior-scholarship',
+  variant: RegProgram,
   f: Record<string, string>,
 ): DetailSection[] {
   const nine = variant === 'class-9';
-  const academic: (readonly [string, string | null | undefined])[] = [
-    ['Previous school', f.prev_school_name],
-    ['School location', joinParts(f.prev_school_upazila, f.prev_school_district)],
+  const student: DetailRow[] = [
+    ...nameRows(f),
+    ['Religion', f.religion],
+    ['Blood group', f.blood_group],
+    ...(nine ? [] : [['Scout', f.scout_status || 'No'] as DetailRow]),
+    ['Email', f.email],
   ];
-  if (variant === 'class-6') {
-    academic.push(
-      ['Section / roll', joinParts(f.section_in_prev_school, f.roll_in_prev_school)],
-      ['Passing year', f.prev_school_passing_year],
-    );
-  } else if (nine) {
-    academic.push(
-      ['Group', f.group_class_nine],
-      ['Main subject', f.main_subject],
-      ['4th subject', f.fourth_subject],
-      ['JSC year', f.jsc_passing_year],
-      ['JSC ID / roll', f.jsc_roll_no],
-      ['JSC reg. no', f.jsc_reg_no],
-    );
-  } else {
-    academic.push(
-      ['Class 6 reg. year', f.class6_reg_year],
-      ['Class 6 board', f.class6_board],
-      ['Class 6 reg. no', f.class6_reg_no],
-      ['Class 6 ID / roll', f.class6_roll_no],
-    );
-  }
-  return [
-    [
-      'Personal',
-      [
-        ['Name (Bangla)', f.student_name_bn],
-        ...(nine ? [['Nickname', f.student_nick_name_bn] as const] : []),
-        ['Birth reg. no', f.birth_reg_no],
-        ['Date of birth', f.birth_date],
-        nine
-          ? (['Blood group', f.blood_group] as const)
-          : (['Scout', f.scout_status || 'No'] as const),
-        ['Email', f.email],
-        ['Father phone', f.father_phone],
-        ['Mother phone', f.mother_phone],
-      ],
-    ],
-    [
-      'Parents',
-      [
-        ['Father', joinParts(f.father_name_bn, f.father_name_en)],
-        ['Father NID', f.father_nid],
-        ['Mother', joinParts(f.mother_name_bn, f.mother_name_en)],
-        ['Mother NID', f.mother_nid],
-      ],
-    ],
-    [
-      'Address',
-      [
-        ['Present', addressOf(f, 'present')],
-        ['Permanent', addressOf(f, 'permanent')],
-        [
-          'Nearby student',
-          (nine ? f.nearby_nine_student_info : f.nearby_student_info) || 'Not applicable',
-        ],
-      ],
-    ],
-    ['Education', academic],
-    [
-      'Guardian',
-      f.guardian_name
+  const nearby: DetailRow = [
+    'Nearby student',
+    (nine ? f.nearby_nine_student_info : f.nearby_student_info) || 'None',
+  ];
+  const studies: DetailSection =
+    variant === 'class-6'
+      ? ['Last school', [...schoolRows(f), ['Section, roll', lastClass(f)]]]
+      : nine
         ? [
+            'Subjects and Class 8',
             [
-              'Name',
-              joinParts(f.guardian_name, f.guardian_relation ? `(${f.guardian_relation})` : null),
+              ['Group', f.group_class_nine],
+              ['Main subject', f.main_subject],
+              ['4th subject', f.fourth_subject],
+              ['JSC reg., roll', joinParts(f.jsc_reg_no, f.jsc_roll_no)],
+              ['JSC year', f.jsc_passing_year],
             ],
-            ['Phone', f.guardian_phone],
-            ['NID', f.guardian_nid],
-            ['Address', addressOf(f, 'guardian')],
           ]
-        : [['Guardian', 'Parents (no separate guardian)']],
-    ],
+        : [
+            'Class 6 registration',
+            [
+              ['Reg. no', f.class6_reg_no],
+              ['ID or roll', f.class6_roll_no],
+              ['Board', f.class6_board],
+              ['Year', f.class6_reg_year],
+            ],
+          ];
+  return [
+    ['Student', student],
+    ['Parents', parentRows(f)],
+    studies,
+    ['Address', [...addressRows(f), ...(variant === 'class-6' ? [] : schoolRows(f)), nearby]],
   ];
 }
