@@ -28,13 +28,23 @@ export function useWebKeys(enabled: boolean, handler: (k: KeyPress) => boolean) 
   });
   useEffect(() => {
     if (!enabled || Platform.OS !== 'web' || typeof document === 'undefined') return;
+    // Ctrl keys are taken first (capture): a focused button swallows Enter and presses itself, so
+    // Ctrl+Enter right after clicking a student would switch that student back.
     const onKey = (e: KeyboardEvent) => {
+      const ctrl = e.ctrlKey || e.metaKey;
+      if (ctrl !== (e.eventPhase === Event.CAPTURING_PHASE)) return;
       if (e.altKey || e.defaultPrevented || typingInto(document.activeElement)) return;
       // A dialog (review, confirm) is open: leave its keys alone.
       if (document.querySelector('[aria-modal="true"]')) return;
-      if (latest.current({ key: e.key, ctrl: e.ctrlKey || e.metaKey })) e.preventDefault();
+      if (!latest.current({ key: e.key, ctrl })) return;
+      e.preventDefault();
+      if (ctrl) e.stopPropagation();
     };
+    document.addEventListener('keydown', onKey, true);
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('keydown', onKey);
+    };
   }, [enabled]);
 }
