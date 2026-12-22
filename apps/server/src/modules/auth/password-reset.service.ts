@@ -19,6 +19,8 @@ import { AuthSessionStore } from './auth-sessions.js';
 const CODE_TTL_S = 900;
 const RATE_WINDOW_S = 3600;
 const RATE_MAX = 3;
+/** Wrong tries one code survives. */
+const MAX_WRONG_CODES = 5;
 /** The one answer to every request: it must not say whether the account exists. */
 const GENERIC =
   'If an account exists, a reset code will be sent. If it does not arrive, contact your school.';
@@ -66,7 +68,19 @@ export class PasswordResetService {
 
   private async assertCode(codeKey: string, code: string) {
     const stored = await redis.get(codeKey);
-    if (!stored || stored !== code) throw new BadRequestException(BAD_CODE);
+    if (!stored) throw new BadRequestException(BAD_CODE);
+
+    // Counted before comparing, so parallel guesses cannot outrun the limit. The counter belongs to
+    // this code: a newly requested code starts at zero.
+    const triesKey = `${codeKey}:tries:${stored}`;
+    const tries = await redis.incr(triesKey);
+    if (tries === 1) await redis.expire(triesKey, CODE_TTL_S);
+    if (tries <= MAX_WRONG_CODES && stored === code) {
+      await redis.decr(triesKey);
+      return;
+    }
+    if (tries >= MAX_WRONG_CODES) await redis.del(codeKey);
+    throw new BadRequestException(BAD_CODE);
   }
 
   /** The code was issued to another user (e.g. the email moved to a new teacher since) → 400. */

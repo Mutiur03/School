@@ -46,6 +46,7 @@ import { clientInfoOf } from './client-info.js';
 import { IP_LOCATOR, type IpLocator } from './ip-locator.js';
 import { clientOf, isSuperAdminHost, refreshTokenOf, sessionBody } from './auth-http.js';
 import { AuthService } from './auth.service.js';
+import { LoginAttemptsService } from './login-attempts.service.js';
 import { PasswordResetService } from './password-reset.service.js';
 import { clearRefreshToken } from './refresh-cookie.js';
 
@@ -60,6 +61,7 @@ export class AuthController {
   constructor(
     private readonly auth: AuthService,
     private readonly resets: PasswordResetService,
+    private readonly attempts: LoginAttemptsService,
     @Inject(IP_LOCATOR) private readonly locator: IpLocator,
   ) {}
 
@@ -83,17 +85,12 @@ export class AuthController {
     @Body(new ZodBodyPipe(adminLoginSchema)) dto: AdminLoginData,
   ) {
     const client = clientOf(req);
-    return sessionBody(
-      res,
-      client,
-      await this.auth.loginAdmin(
-        schoolId,
-        dto.username,
-        dto.password,
-        client,
-        clientInfoOf(req, this.locator),
-      ),
+    const info = clientInfoOf(req, this.locator);
+    const session = await this.attempts.run(
+      { role: 'admin', schoolId, account: dto.username, ip: info.ip },
+      () => this.auth.loginAdmin(schoolId, dto.username, dto.password, client, info),
     );
+    return sessionBody(res, client, session);
   }
 
   @Post('teacher/sessions')
@@ -106,17 +103,12 @@ export class AuthController {
     @Body(new ZodBodyPipe(teacherLoginSchema)) dto: TeacherLoginData,
   ) {
     const client = clientOf(req);
-    return sessionBody(
-      res,
-      client,
-      await this.auth.loginTeacher(
-        schoolId,
-        dto.email,
-        dto.password,
-        client,
-        clientInfoOf(req, this.locator),
-      ),
+    const info = clientInfoOf(req, this.locator);
+    const session = await this.attempts.run(
+      { role: 'teacher', schoolId, account: dto.email, ip: info.ip },
+      () => this.auth.loginTeacher(schoolId, dto.email, dto.password, client, info),
     );
+    return sessionBody(res, client, session);
   }
 
   @Post('student/sessions')
@@ -129,17 +121,12 @@ export class AuthController {
     @Body(new ZodBodyPipe(studentLoginSchema)) dto: StudentLoginData,
   ) {
     const client = clientOf(req);
-    return sessionBody(
-      res,
-      client,
-      await this.auth.loginStudent(
-        schoolId,
-        dto.login_id,
-        dto.password,
-        client,
-        clientInfoOf(req, this.locator),
-      ),
+    const info = clientInfoOf(req, this.locator);
+    const session = await this.attempts.run(
+      { role: 'student', schoolId, account: dto.login_id, ip: info.ip },
+      () => this.auth.loginStudent(schoolId, dto.login_id, dto.password, client, info),
     );
+    return sessionBody(res, client, session);
   }
 
   // ── Refresh / logout (tenant host or super-admin host) ─────────────────────
