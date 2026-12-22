@@ -3,6 +3,7 @@ import type { NodeRequest as Request } from '@nestjs/platform-node';
 import jwt from 'jsonwebtoken';
 import { env } from '@/config/env.js';
 import { BillingService } from '@/modules/billing/billing.service.js';
+import { bearerTokenOf } from './bearer-token.js';
 
 const TENANT_ROLES = new Set(['admin', 'teacher', 'student']);
 const ALLOWED_WHEN_LOCKED = new Set([
@@ -27,9 +28,7 @@ export class SubscriptionGuard implements CanActivate {
     const path = (req.originalUrl || req.url || '').split('?')[0];
     if (path.startsWith('/api/auth/')) return true;
 
-    const token = req.headers.authorization?.startsWith('Bearer ')
-      ? req.headers.authorization.slice(7)
-      : undefined;
+    const token = bearerTokenOf(req);
     if (!token || !req.schoolId) return true;
 
     let role: string | undefined;

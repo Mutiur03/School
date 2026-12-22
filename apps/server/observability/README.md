@@ -2,7 +2,7 @@
 
 | Signal                                                         | Where it comes from                                             | Stored in         | Look at it in Grafana            |
 | -------------------------------------------------------------- | --------------------------------------------------------------- | ----------------- | -------------------------------- |
-| Every request + response body, status, ids                     | `RequestLoggerMiddleware` → winston `logs/access-*.log` → Alloy | Loki (14 d)       | Explore → Loki                   |
+| Every request: status, duration, ids, error message            | `RequestLoggerMiddleware` → winston `logs/access-*.log` → Alloy | Loki (14 d)       | Explore → Loki                   |
 | Traces (controller, Prisma, Redis, outgoing HTTP)              | Sentry's OpenTelemetry → OTLP                                   | Tempo (7 d)       | Explore → Tempo                  |
 | Metrics (rate, p95 latency per route, 5xx, memory, event loop) | `GET /api/metrics`                                              | Prometheus (30 d) | Dashboards → School → School API |
 
@@ -60,7 +60,7 @@ Grafana: <http://localhost:3030>, user `admin`, password `admin` (or `GRAFANA_AD
 ```
 METRICS_TOKEN=...                      # Prometheus bearer token; unset = /api/metrics returns 401
 OTEL_EXPORTER_OTLP_ENDPOINT=...        # unset = no traces to Tempo
-LOG_BODIES=false                       # optional: metadata only, no request/response bodies
+LOG_BODIES=false                       # optional: metadata only, not even the listed fields and error messages
 ```
 
 ## Queries
@@ -72,17 +72,21 @@ LOG_BODIES=false                       # optional: metadata only, no request/res
 {app="school-server"} | json | duration_ms > 1000
 ```
 
-Expand a line to see the request `body` and the `response`.
+Expand a line to see the listed `body` fields and, for a failed request, the error in `response`.
 
 ## What is NOT logged / what to know
 
-- Values under keys matching `password|token|secret|authorization|cookie|api_key|otp` are replaced
-  with `[REDACTED]` (request body, response body, query string).
-- Bodies are cut at 8 KB (`…[truncated, N bytes total]`); only JSON responses are captured, so
-  PDFs, images and downloads are never logged. `/api/health` and `/api/metrics` are skipped.
-- **Bodies contain student/teacher personal data** (names, phones). Anyone with Grafana access can
-  read them: keep Grafana private, keep the generated admin password, keep retention short
-  (`loki/loki.yml`).
+- Request bodies are not logged, except the fields listed per route in `LOGGED_BODY_FIELDS`
+  (`request-logger.middleware.ts`): exams, holidays, class teachers, bulk 4th subject, attendance
+  SMS runs. Add a route or field there only if it can never hold personal data.
+- Successful responses are never logged. A failed one logs its `message` and the names of the
+  refused fields.
+- Values under keys that name a credential, a one-time code or personal data (`SENSITIVE_KEY`:
+  phone, birth registration, NID, address, email, ...) are replaced with `[REDACTED]`, query
+  strings included. `/api/health` and `/api/metrics` are skipped.
+- Slow-query logs hold the SQL text without its parameter values.
+- `user.name` of the signed-in user and the visitor's IP are logged, so keep Grafana private, keep
+  the generated admin password, keep retention short (`loki/loki.yml`).
 - Tempo gets every request's trace (`tracesSampleRate: 1` in `src/config/sentry.ts`); Sentry only
   receives 20 % of transactions in production (`beforeSendTransaction`). Logs and metrics cover every request.
 - Everything shares the API's server: Loki/Tempo/Prometheus add some RAM and disk use.

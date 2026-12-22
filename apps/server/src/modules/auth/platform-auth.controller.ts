@@ -30,6 +30,7 @@ import { clientOf, sessionBody } from './auth-http.js';
 import { clientInfoOf } from './client-info.js';
 import { IP_LOCATOR, type IpLocator } from './ip-locator.js';
 import { AuthService } from './auth.service.js';
+import { LoginAttemptsService } from './login-attempts.service.js';
 import { PlatformAuthService } from './platform-auth.service.js';
 import { PreTenant } from '../../common/tenant-context.decorators.js';
 
@@ -44,6 +45,7 @@ export class PlatformAuthController {
   constructor(
     private readonly auth: AuthService,
     private readonly platform: PlatformAuthService,
+    private readonly attempts: LoginAttemptsService,
     @Inject(IP_LOCATOR) private readonly locator: IpLocator,
   ) {}
 
@@ -67,16 +69,12 @@ export class PlatformAuthController {
   ) {
     await assertSuperAdminHostAllowed(req);
     const client = clientOf(req);
-    return sessionBody(
-      res,
-      client,
-      await this.auth.loginSuperAdmin(
-        dto.email,
-        dto.password,
-        client,
-        clientInfoOf(req, this.locator),
-      ),
+    const info = clientInfoOf(req, this.locator);
+    const session = await this.attempts.run(
+      { role: 'super_admin', schoolId: null, account: dto.email, ip: info.ip },
+      () => this.auth.loginSuperAdmin(dto.email, dto.password, client, info),
     );
+    return sessionBody(res, client, session);
   }
 
   /** The platform access code a signed-in super admin shows as a QR. `null` when unset. */

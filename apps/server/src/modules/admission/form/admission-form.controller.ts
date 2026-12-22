@@ -26,6 +26,7 @@ import { CurrentUser } from '../../../common/current-user.decorator.js';
 import type { AuthUser } from '../../../common/current-user.decorator.js';
 import { pdfFile } from '../../../common/pdf-file.js';
 import { SchoolId } from '../../../common/school-id.decorator.js';
+import { Limit } from '../../../common/throttle.js';
 import { ZodBodyPipe } from '../../../common/zod-body.pipe.js';
 import { AdmissionFormPdfService } from './admission-form-pdf.service.js';
 import { AdmissionFormService } from './admission-form.service.js';
@@ -45,6 +46,7 @@ export class AdmissionFormController {
   ) {}
 
   @Post('upload-url')
+  @Limit('publicForm')
   uploadUrl(
     @SchoolId() schoolId: number,
     @Body(new ZodBodyPipe(admissionPhotoUploadSchema)) body: AdmissionPhotoUploadData,
@@ -53,6 +55,7 @@ export class AdmissionFormController {
   }
 
   @Post()
+  @Limit('publicForm')
   create(
     @SchoolId() schoolId: number,
     @Body(new ZodBodyPipe(admissionFormSchema)) body: AdmissionFormData,

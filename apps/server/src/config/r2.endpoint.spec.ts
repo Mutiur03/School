@@ -23,6 +23,18 @@ describe('resolveR2Endpoint', () => {
 });
 
 describe('presigned upload URL', () => {
+  const signed = async (...args: Parameters<typeof getUploadUrl>) =>
+    new URL(await getUploadUrl(...args)).searchParams.get('X-Amz-SignedHeaders');
+
+  it('signs the type, and the size when given', async () => {
+    expect(await signed('a.jpg', 'image/jpeg')).toBe('content-type;host');
+    expect(await signed('a.jpg', 'image/jpeg', 1000)).toBe('content-length;content-type;host');
+  });
+
+  it('refuses a type a browser would run', async () => {
+    await expect(getUploadUrl('a.html', 'text/html')).rejects.toMatchObject({ status: 400 });
+  });
+
   it('targets the MinIO host and path, not Cloudflare R2', async () => {
     const url = new URL(await getUploadUrl('schools/logos/test.png', 'image/png'));
     expect(url.origin).toBe('http://127.0.0.1:9000');

@@ -92,11 +92,7 @@ export function captureServerException(error: unknown) {
   Sentry.captureException(error);
 }
 
-export function recordSlowQueryBreadcrumb(event: {
-  query: string;
-  params: string;
-  duration: number;
-}) {
+export function recordSlowQueryBreadcrumb(event: { query: string; duration: number }) {
   if (!sentryDsn) {
     return;
   }
@@ -105,10 +101,8 @@ export function recordSlowQueryBreadcrumb(event: {
     category: 'db.query',
     message: event.query,
     level: 'warning',
-    data: {
-      duration_ms: event.duration,
-      params: event.params,
-    },
+    // No `params`: they hold names, phones and codes.
+    data: { duration_ms: event.duration },
   });
 }
 

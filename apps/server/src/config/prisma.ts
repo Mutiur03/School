@@ -77,7 +77,8 @@ if (!globalForPrisma.prisma) {
     if (shouldLog) {
       const logPayload = {
         query: event.query,
-        params: event.params,
+        // Parameter values are personal data (names, phones, codes): only when asked for in dev.
+        ...(logAllQueries && process.env.NODE_ENV !== 'production' ? { params: event.params } : {}),
         duration_ms: event.duration,
         slow: isSlow,
       };

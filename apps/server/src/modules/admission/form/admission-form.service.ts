@@ -9,13 +9,14 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type {
-  AdmissionFormData,
-  AdmissionFormStatusData,
-  AdmissionPhotoUploadData,
+import {
+  FORM_PHOTO_MAX_BYTES,
+  type AdmissionFormData,
+  type AdmissionFormStatusData,
+  type AdmissionPhotoUploadData,
 } from '@school/shared-schemas';
 import type { PrismaClient } from '@/generated/prisma/client.js';
-import { getUploadUrl, r2Client } from '@/config/r2.js';
+import { getUploadUrl, headObjectInfo, r2Client } from '@/config/r2.js';
 import { env } from '@/config/env.js';
 import { deleteFromR2IfPresent } from '@/utils/r2Key.util.js';
 import { PRISMA } from '../../../common/prisma.module.js';
@@ -133,7 +134,37 @@ export class AdmissionFormService {
     return row;
   }
 
+  /** Applicants may upload and submit only while the school takes admissions. */
+  private assertOpen(settings: { admission_open?: boolean | null } | null) {
+    if (!settings?.admission_open) throw new ForbiddenException('Admission is currently closed');
+  }
+
+  private settings(schoolId: number) {
+    return this.prisma.admission.findUnique({ where: { school_id: schoolId } });
+  }
+
+  /**
+   * The object behind a new photo key must be the photo that was signed for: a non-empty JPG under
+   * the limit.
+   */
+  private async assertUploadedPhoto(key: string) {
+    const file = await headObjectInfo(key);
+    if (!file) throw new BadRequestException('Photo upload is missing. Please choose it again.');
+    if (file.size > 0 && file.size <= FORM_PHOTO_MAX_BYTES && /^image\/jpe?g$/.test(file.type)) {
+      return;
+    }
+    throw new BadRequestException('Photo must be a JPG smaller than 2 MB');
+  }
+
+  /** Checked before the key is used up, so a photo that has not arrived yet can be sent again. */
+  private async takeUploadedPhoto(schoolId: number, key: string) {
+    this.photoKeys.assertInFolder(photoFolder(schoolId), key);
+    await this.assertUploadedPhoto(key);
+    await this.photoKeys.claim(photoFolder(schoolId), key);
+  }
+
   async getPhotoUploadUrl(schoolId: number, data: AdmissionPhotoUploadData) {
+    this.assertOpen(await this.settings(schoolId));
     const year = data.year || new Date().getFullYear();
     const listType = safeSegment(data.listType, 'unknown').toLowerCase();
     const cls = data.admissionClass ? safeSegment(data.admissionClass) : 'unknown_class';
@@ -143,19 +174,20 @@ export class AdmissionFormService {
       `admission/${year}/${cls}/${listType}/${file}-${Date.now()}${path.extname(data.filename)}`,
     );
     await this.photoKeys.issue(key);
-    return { url: await getUploadUrl(key, data.filetype), key };
+    return { url: await getUploadUrl(key, data.filetype, data.filesize), key };
   }
 
   /** Public: an applicant submits the form. Status/school are never taken from the body. */
   async create(schoolId: number, body: AdmissionFormData) {
-    const settings = await this.prisma.admission.findUnique({ where: { school_id: schoolId } });
+    const settings = await this.settings(schoolId);
+    this.assertOpen(settings);
     const payload = withBirthFields(body, { dropEmpty: true });
     if (!payload.admission_year && settings?.admission_year) {
       payload.admission_year = settings.admission_year;
     }
 
     await this.assertNoDuplicates(schoolId, payload);
-    if (body.photo_path) await this.photoKeys.claim(photoFolder(schoolId), body.photo_path);
+    if (body.photo_path) await this.takeUploadedPhoto(schoolId, body.photo_path);
 
     const row = await this.prisma.admission_form.create({
       data: { ...payload, photo_path: body.photo_path || null, school_id: schoolId },
@@ -230,7 +262,7 @@ export class AdmissionFormService {
     // An unchanged photo keeps its key; a new one must be an upload made for this form.
     const photoPath = body.photo_path || existing.photo_path;
     const photoChanged = photoPath !== existing.photo_path;
-    if (photoChanged) await this.photoKeys.claim(photoFolder(schoolId), photoPath!);
+    if (photoChanged) await this.takeUploadedPhoto(schoolId, photoPath!);
     payload.whatsapp_number = (payload.whatsapp_number as string | null | undefined)?.trim() || '';
 
     const updated = await this.prisma.admission_form.update({

@@ -1,11 +1,13 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { prisma } from '@/config/prisma.js';
 import { getUploadUrl } from '@/config/r2.js';
+import { assertImageType } from '@/common/upload-types.js';
 import { assertTenantR2Key, deleteFromR2IfPresent, tenantR2Key } from '@/utils/r2Key.util.js';
 
 @Injectable()
 export class EventService {
   async getPresignedUploadUrl(filename: string, contentType: string, type: 'image' | 'file') {
+    if (type === 'image') assertImageType(contentType);
     const folder = type === 'image' ? 'events/images' : 'events/files';
     const key = tenantR2Key(`${folder}/${Date.now()}-${filename}`);
     const uploadUrl = await getUploadUrl(key, contentType);

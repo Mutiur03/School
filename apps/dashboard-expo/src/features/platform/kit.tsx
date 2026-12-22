@@ -130,12 +130,13 @@ export function Stat({
   );
 }
 
-const PILL: Record<PlanTone | 'red', { bg: string; fg: string }> = {
+const PILL: Record<PlanTone | 'red' | 'violet', { bg: string; fg: string }> = {
   green: { bg: 'bg-green-50', fg: 'text-green-800' },
   blue: { bg: 'bg-blue-50', fg: 'text-blue-800' },
   amber: { bg: 'bg-amber-50', fg: 'text-amber-800' },
   grey: { bg: 'bg-slate-100', fg: 'text-slate-600' },
   red: { bg: 'bg-red-50', fg: 'text-red-800' },
+  violet: { bg: 'bg-violet-50', fg: 'text-violet-800' },
 };
 
 export function Pill({
@@ -144,7 +145,7 @@ export function Pill({
   testID,
 }: {
   label: string;
-  tone: PlanTone | 'red';
+  tone: PlanTone | 'red' | 'violet';
   testID?: string;
 }) {
   return (
@@ -169,7 +170,7 @@ export function FilterChips<T extends string>({
   onChange,
   testID,
 }: {
-  items: readonly { id: T; label: string; count: number }[];
+  items: readonly { id: T; label: string; count?: number }[];
   value: T;
   onChange: (v: T) => void;
   testID?: string;
@@ -196,9 +197,11 @@ export function FilterChips<T extends string>({
             >
               {it.label}
             </Text>
-            <Text tabular className={cn('text-[14px]', on ? 'text-slate-300' : 'text-slate-500')}>
-              {it.count}
-            </Text>
+            {it.count === undefined ? null : (
+              <Text tabular className={cn('text-[14px]', on ? 'text-slate-300' : 'text-slate-500')}>
+                {it.count}
+              </Text>
+            )}
           </Pressable>
         );
       })}

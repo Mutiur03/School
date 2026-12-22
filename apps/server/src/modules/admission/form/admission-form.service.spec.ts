@@ -5,9 +5,12 @@ import { PhotoKeysService } from '../../../common/photo-keys.service.js';
 
 type Fn = (...args: any[]) => Promise<any>;
 const deleteFromR2IfPresent = jest.fn<Fn>();
+const getUploadUrl = jest.fn<(...a: any[]) => Promise<string>>();
+const headObjectInfo = jest.fn<Fn>();
 jest.unstable_mockModule('@/config/env.js', () => ({ env: { R2_BUCKET_NAME: 'b' } }));
 jest.unstable_mockModule('@/config/r2.js', () => ({
-  getUploadUrl: async (key: string) => `https://r2/${key}`,
+  getUploadUrl,
+  headObjectInfo,
   r2Client: { send: jest.fn<Fn>() },
 }));
 jest.unstable_mockModule('@/utils/r2Key.util.js', () => ({ deleteFromR2IfPresent }));
@@ -35,7 +38,9 @@ const OLD = '7/admission/2026/6/x/old.jpg';
 beforeEach(() => {
   jest.resetAllMocks();
   issued.clear();
-  db.admission.findUnique.mockResolvedValue({ admission_year: 2026 });
+  db.admission.findUnique.mockResolvedValue({ admission_year: 2026, admission_open: true });
+  getUploadUrl.mockImplementation(async (key) => `https://r2/${key}`);
+  headObjectInfo.mockResolvedValue({ size: 1000, type: 'image/jpeg' });
   form.findFirst.mockResolvedValue(null);
   form.create.mockImplementation(async ({ data }: any) => ({
     id: 'u1',
@@ -95,7 +100,11 @@ describe('AdmissionFormService.create (public)', () => {
     }
     expect(form.create).not.toHaveBeenCalled();
 
-    const { key } = await svc.getPhotoUploadUrl(7, { filename: 'a.jpg', filetype: 'image/jpeg' });
+    const { key } = await svc.getPhotoUploadUrl(7, {
+      filename: 'a.jpg',
+      filetype: 'image/jpeg',
+      filesize: 1000,
+    });
     await svc.create(7, { photo_path: key });
     expect(form.create.mock.calls[0][0].data.photo_path).toBe(key);
     await expect(svc.create(7, { photo_path: key })).rejects.toMatchObject({ status: 403 });
@@ -226,6 +235,7 @@ describe('AdmissionFormService photo upload url', () => {
     const r = await svc.getPhotoUploadUrl(7, {
       filename: 'me.jpg',
       filetype: 'image/jpeg',
+      filesize: 1234,
       year: 2026,
       admissionClass: 'Six A',
       listType: 'Selected',
@@ -233,5 +243,33 @@ describe('AdmissionFormService photo upload url', () => {
       serialNo: '17',
     });
     expect(r.key).toMatch(/^7\/admission\/2026\/Six_A\/selected\/17_A_B-\d+\.jpg$/);
+    expect(getUploadUrl).toHaveBeenCalledWith(r.key, 'image/jpeg', 1234);
+  });
+});
+
+describe('AdmissionFormService limits on the public routes', () => {
+  const upload = { filename: 'a.jpg', filetype: 'image/jpeg', filesize: 10 };
+
+  it('upload and submit are 403 while admission is closed or never set up', async () => {
+    for (const settings of [{ admission_open: false }, null]) {
+      db.admission.findUnique.mockResolvedValue(settings);
+      await expect(svc.getPhotoUploadUrl(7, upload)).rejects.toMatchObject({ status: 403 });
+      await expect(svc.create(7, {})).rejects.toMatchObject({ status: 403 });
+    }
+    expect(getUploadUrl).not.toHaveBeenCalled();
+    expect(form.create).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['missing', null],
+    ['empty', { size: 0, type: 'image/jpeg' }],
+    ['too large', { size: 3 * 1024 * 1024, type: 'image/jpeg' }],
+    ['not a JPG', { size: 10, type: 'text/html' }],
+  ])('a %s upload is refused on submit', async (_name, info) => {
+    headObjectInfo.mockResolvedValue(info);
+    await expect(svc.create(7, { photo_path: '7/admission/a.jpg' })).rejects.toMatchObject({
+      status: 400,
+    });
+    expect(form.create).not.toHaveBeenCalled();
   });
 });

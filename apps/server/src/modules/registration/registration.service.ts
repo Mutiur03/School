@@ -433,7 +433,7 @@ export class RegistrationService {
 
   /** Public presigned PUT for the applicant's photo (only while registration is open). */
   async photoUploadUrl(schoolId: number, program: RegistrationProgram, data: any) {
-    const { filename, filetype, roll, section } = data;
+    const { filename, filetype, filesize, roll, section } = data;
     const requestedYear = pickYear(data, program.bodyYearKeys);
     const settings = await this.getSettingsSnapshot(schoolId, program, requestedYear as any);
     this.assertOpen(settings);
@@ -461,7 +461,7 @@ export class RegistrationService {
     }
     const key = tenantKey(schoolId, `${base}/${file}`);
     await this.photoKeys.issue(key);
-    return { uploadUrl: await getUploadUrl(key, filetype), key };
+    return { uploadUrl: await getUploadUrl(key, filetype, filesize), key };
   }
 
   /**

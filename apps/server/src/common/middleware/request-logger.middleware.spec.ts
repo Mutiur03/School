@@ -1,8 +1,8 @@
 import { describe, expect, it } from '@jest/globals';
-import { redact, toLoggable } from './request-logger.middleware.js';
+import { loggableBody, loggableError, redact } from './request-logger.middleware.js';
 
-describe('request logger body capture', () => {
-  it('redacts sensitive keys at any depth, including arrays', () => {
+describe('request logger redaction', () => {
+  it('redacts credentials at any depth, including arrays', () => {
     expect(
       redact({
         a: 1,
@@ -16,23 +16,67 @@ describe('request logger body capture', () => {
     });
   });
 
-  it('parses small JSON bodies and redacts them', () => {
-    const raw = JSON.stringify({ success: true, data: { token: 'abc', name: 'Rahim' } });
-    expect(toLoggable(raw, Buffer.byteLength(raw))).toEqual({
-      success: true,
-      data: { token: '[REDACTED]', name: 'Rahim' },
+  it.each([
+    'code',
+    'access_code',
+    'father_phone',
+    'whatsapp_number',
+    'birth_reg_no',
+    'birthRegNo',
+    'father_nid',
+    'present_village_road',
+    'permanent_district',
+    'address',
+    'email',
+    'search',
+  ])('redacts %s (query strings too)', (key) => {
+    expect(redact({ [key]: '01711111111', page: '2' })).toEqual({ [key]: '[REDACTED]', page: '2' });
+  });
+});
+
+describe('request bodies', () => {
+  it('a route that is not listed logs nothing of its body', () => {
+    for (const path of [
+      '/api/admission-forms',
+      '/api/registrations/class-6',
+      '/api/students',
+      '/api/auth/student/password-reset/verify',
+      '/api/marks',
+    ]) {
+      expect(loggableBody(path, { student_name_en: 'Rahim', code: '123456' })).toBeUndefined();
+    }
+  });
+
+  it('a listed route logs its listed fields only', () => {
+    expect(
+      loggableBody('/api/exams', {
+        exams: [{ exam_type_id: 3, exam_year: 2026, levels: [6, 7], note: 'call 01711111111' }],
+        extra: 'x',
+      }),
+    ).toEqual({ exams: [{ exam_type_id: 3, exam_year: 2026, levels: [6, 7] }] });
+  });
+
+  it('an empty body logs nothing', () => {
+    expect(loggableBody('/api/exams', {})).toBeUndefined();
+    expect(loggableBody('/api/exams', undefined)).toBeUndefined();
+  });
+});
+
+describe('error responses', () => {
+  it('keeps the message and the field names, never values or data', () => {
+    const raw = JSON.stringify({
+      success: false,
+      message: 'Duplicate information found',
+      errors: [{ field: 'birthRegNo', message: '20141234567890123 already exists' }],
+      data: { father_phone: '01711111111' },
+    });
+    expect(loggableError(raw)).toEqual({
+      message: 'Duplicate information found',
+      fields: ['birthRegNo'],
     });
   });
 
-  it('truncates big bodies and still masks secrets in the raw prefix', () => {
-    const raw = '{"token":"abc","rows":"' + 'x'.repeat(9000);
-    const out = toLoggable(raw, 20_000) as string;
-    expect(out).toContain('"token":"[REDACTED]"');
-    expect(out).not.toContain('abc');
-    expect(out).toContain('truncated, 20000 bytes total');
-  });
-
-  it('returns undefined for an empty body', () => {
-    expect(toLoggable('', 0)).toBeUndefined();
+  it('ignores a body it cannot parse', () => {
+    expect(loggableError('{"message":"cut')).toBeUndefined();
   });
 });

@@ -517,6 +517,7 @@ export default function RegistrationFormClient({
           {
             filename: data.photo.name,
             filetype: data.photo.type,
+            filesize: data.photo.size,
             name: data.student_name_en,
             roll: data.roll,
             section: data.section,
