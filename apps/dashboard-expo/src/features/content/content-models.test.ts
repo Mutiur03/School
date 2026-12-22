@@ -37,6 +37,7 @@ import {
   idsText,
   nameLines,
   rollCount,
+  rollList,
   rollsWarning,
   serialText,
 } from './forms/settings-model';
@@ -264,6 +265,11 @@ describe('settings lines', () => {
   it('registration: rolls, missing sections and names one per line', () => {
     assert.equal(rollCount('01-45'), 45);
     assert.equal(rollCount(''), 0);
+    assert.equal(rollCount('01-39,41-51,53-57'), 55);
+    assert.equal(rollCount('1-3, 7, 2'), 4); // repeats count once
+    assert.equal(rollCount('1–3'), 3); // a long dash is a hyphen, as on the website
+    assert.equal(rollList('50-01'), null);
+    assert.equal(rollList('1-3,abc'), null);
     const a = { section: 'A', rolls: '01-50' };
     const c = { section: 'C', rolls: '' };
     assert.equal(rollsWarning([a], false), null);

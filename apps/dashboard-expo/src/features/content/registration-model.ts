@@ -3,12 +3,12 @@
 import { sectionSetting } from '@school/shared-schemas';
 import { z } from 'zod';
 import type { RegSettings, RegSettingsInput } from '@/lib/api';
-import { nameLines } from './forms/settings-model';
+import { nameLines, rollList } from './forms/settings-model';
 
 const rollRange = z
   .string()
   .trim()
-  .refine((v) => v === '' || /^\d+\s*-\s*\d+$/.test(v), 'Use a range like 01-50');
+  .refine((v) => v === '' || rollList(v) !== null, 'Use rolls or ranges like 01-39, 41-50');
 
 export const regSettingsFormSchema = z.object({
   year: z

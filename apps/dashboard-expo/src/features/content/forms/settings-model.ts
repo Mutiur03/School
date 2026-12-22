@@ -52,11 +52,26 @@ export function admissionWarning(
   }`;
 }
 
-/** Students a roll range covers: "01-45" → 45; 0 when empty or not a range. */
-export function rollCount(rolls: string): number {
-  const m = RANGE.exec(rolls.trim());
-  return m ? Math.max(0, Number(m[2]) - Number(m[1]) + 1) : 0;
+/**
+ * The rolls a section's setting allows, read like the public form does: rolls and ranges separated
+ * by commas ("01-39,41-51,53-57"). Null when a part is neither a roll nor a range from low to high.
+ */
+export function rollList(rolls: string): number[] | null {
+  const out = new Set<number>();
+  for (const part of csv(rolls)) {
+    const range = RANGE.exec(part);
+    if (range) {
+      const [from, to] = [Number(range[1]), Number(range[2])];
+      if (from > to) return null;
+      for (let r = from; r <= to; r++) out.add(r);
+    } else if (/^\d+$/.test(part)) out.add(Number(part));
+    else return null;
+  }
+  return [...out];
 }
+
+/** Students the rolls cover: "01-45" → 45, "1-3,7" → 4; 0 when empty or not valid. */
+export const rollCount = (rolls: string): number => rollList(rolls)?.length ?? 0;
 
 /** The warning over the registration settings, or null when every section has rolls. */
 export function rollsWarning(
