@@ -7,8 +7,8 @@
  *   - student home (app/student/index.tsx): the student's own profile, this month's attendance,
  *     result years, published exams, latest marks and the school notice list, all under
  *     ['student', <userId>, ...].
- *   - teacher home (TeacherProfileScreen): ['teacher', <userId>, 'profile'], the teacher's own
- *     session profile.
+ *   - teacher home (TeacherHomeScreen): ['teacher', <userId>, 'home'], i.e. counts for the
+ *     teacher's own classes, notice and event titles, exam and holiday dates. No student names.
  * Home data of students and teachers is their own, on their own device, scoped to that user and
  * wiped on sign-out. Admin pages, other people's records and anything auth-related never match.
  * A snapshot is scoped to one school + role + user, expires after MAX_AGE_MS and is dropped when
@@ -32,7 +32,7 @@ const ALLOWLIST: readonly (readonly string[])[] = [
   ['student', '*', 'result-years'],
   ['student', '*', 'exams', '*'],
   ['student', '*', 'marks', '*', '?'],
-  ['teacher', '*', 'profile'], // teacher home
+  ['teacher', '*', 'home'], // teacher home
 ];
 
 const matches = (part: string, value: unknown) =>

@@ -37,6 +37,7 @@ import { ADMIN_TAB_SPEC } from './tab-spec';
 export {
   crumbForPath,
   isActive,
+  offMenuTitle,
   railItems,
   searchNav,
   titleForPath,
@@ -139,6 +140,8 @@ export interface NavEntry extends NavLink {
   /** Dropdown children; when present the entry itself is a toggle, not a link. */
   items?: NavLink[];
   expoOnly?: boolean;
+  /** Id in navigation/tab-badges.ts whose count shows on the row (a dot on the icon rail). */
+  badge?: string;
 }
 
 const soon = (id: string): NavHref => `/soon/${id}`;
@@ -340,7 +343,7 @@ export const ADMIN_NAV: readonly NavEntry[] = [
   ),
   link('billing', 'Billing', CreditCard, '/admin/settings/billing', '/billing', 'System'),
   link('school-codes', 'School Codes', QrCode, '/admin/settings/school-codes', '/school-codes'),
-  // Active sessions lives in the account menu (UserMenu), not in the role menus.
+  // Signed-in devices lives in the account menu (UserMenu), not in the role menus.
   // Expo-only school settings hub (not in the web dashboard); app diagnostics sit under About.
   {
     ...link('settings', 'Settings', Settings, '', '/settings'),

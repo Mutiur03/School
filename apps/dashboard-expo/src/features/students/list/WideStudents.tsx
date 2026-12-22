@@ -66,6 +66,8 @@ export function WideStudents({ v }: { v: StudentsView }) {
   const pad = usePagePad();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const sel = v.selection;
+  // On an own class its chip says class and section, so the section row stays away.
+  const onMine = v.mine.some((m) => m.on);
   const showBulk = !v.readOnly && sel.count > 0;
   const showTools = v.state !== 'empty' && v.state !== 'error';
   const { items, headerIndices } = useMemo(
@@ -177,6 +179,16 @@ export function WideStudents({ v }: { v: StudentsView }) {
               className="flex-row flex-wrap gap-1.5 pb-2"
               style={{ paddingHorizontal: pad }}
             >
+              {v.mine.map((m) => (
+                <Chip
+                  key={m.key}
+                  label={m.label}
+                  count={m.count}
+                  on={m.on}
+                  onPress={m.pick}
+                  testID={`mine-${m.key}`}
+                />
+              ))}
               <Chip
                 label="All classes"
                 count={v.allCount}
@@ -189,18 +201,18 @@ export function WideStudents({ v }: { v: StudentsView }) {
                   key={c.value}
                   label={c.label}
                   count={c.count}
-                  on={v.cls === c.value}
+                  on={!onMine && v.cls === c.value}
                   onPress={() => v.pickClass(c.value)}
                   testID={`class-${c.value}`}
                 />
               ))}
             </View>
-            {v.sections.length || v.fourthTool ? (
+            {(v.sections.length && !onMine) || v.fourthTool ? (
               <View
                 className="flex-row flex-wrap items-center gap-1.5 pb-2"
                 style={{ paddingHorizontal: pad }}
               >
-                {v.sections.length ? (
+                {v.sections.length && !onMine ? (
                   <>
                     <Chip
                       kind="section"

@@ -42,6 +42,8 @@ export interface StudentsView {
   classes: { value: number; label: string; count: number }[];
   /** Sections of the chosen class (none for a class without sections). */
   sections: { value: string; count: number }[];
+  /** A teacher's own classes this year, shown first in the class row (empty for admins). */
+  mine: { key: string; label: string; count: number; on: boolean; pick: () => void }[];
   allCount: number;
   /** "Class Nine A" or "Class Nine" for the chosen class, else null. */
   where: string | null;

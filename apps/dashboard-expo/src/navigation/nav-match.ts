@@ -13,7 +13,7 @@ export function isActive(pathname: string, href: NavHref, exact = false): boolea
 
 /**
  * Page title for the navbar: the title (else the label) of the menu link that holds `pathname` (a dropdown
- * child wins over its group), or null when the route is not in the menu (e.g. Active sessions).
+ * child wins over its group), or null when the route is not in the menu (e.g. Signed-in devices, see offMenuTitle).
  * The home route only matches exactly, since every role route sits under it.
  */
 export function titleForPath(
@@ -29,6 +29,10 @@ export function titleForPath(
   }
   return null;
 }
+
+/** Title of a page that sits in the account menu only. Every role has its own address for it. */
+export const offMenuTitle = (pathname: string): string | null =>
+  /(^|\/)sessions\/?$/.test(pathname) ? 'Signed-in devices' : null;
 
 export interface NavSearchHit<I = NavEntry['icon']> {
   id: string;

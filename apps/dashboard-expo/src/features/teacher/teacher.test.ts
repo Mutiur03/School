@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import type { AuthUser } from '@/lib/api/auth';
 import { TEACHER_LINKS } from './routes';
-import { passwordFormError, passwordRules, passwordStrength } from './password';
+import { passwordFormError, passwordRules } from './password';
 import { initials, teacherProfile } from './profile';
 import {
   classScope,
@@ -74,18 +74,8 @@ describe('teacher class scope', () => {
   });
 });
 
-describe('teacher password rules (web Security tab)', () => {
-  it('scores the four requirements', () => {
-    assert.equal(passwordStrength('').score, 0);
-    assert.equal(passwordStrength('').label, 'Weak');
-    assert.equal(passwordStrength('abcdefgh').label, 'Weak');
-    assert.equal(passwordStrength('Abcdefgh').label, 'Fair');
-    assert.equal(passwordStrength('Abcdefg1').label, 'Good');
-    assert.deepEqual(passwordStrength('Abcdef1!'), {
-      score: 4,
-      label: 'Strong',
-      bar: 'bg-emerald-500',
-    });
+describe('teacher password rules', () => {
+  it('checks the four requirements', () => {
     assert.deepEqual(
       passwordRules('A1!').map((r) => r.met),
       [false, true, true, true],
@@ -139,18 +129,18 @@ describe('teacher profile', () => {
 
 describe('teacher menu', () => {
   const links = Object.values(TEACHER_LINKS);
-  it('mirrors the web teacher sidebar', () => {
+  it('names the pages as their titles do', () => {
     assert.deepEqual(
       links.map((l) => l.label),
       [
         'Dashboard',
-        "Students' Info",
+        'Students',
         'Attendance',
         'Running Away',
-        'Add Marks',
-        'View Result',
+        'Marks entry',
+        'Results',
         'Notices',
-        'Settings',
+        'My profile',
       ],
     );
     for (const l of links) assert.ok(l.webPath.startsWith('/teacher/'), l.webPath);

@@ -140,6 +140,19 @@ const { runtimeVersion } = JSON.parse(
 );
 console.log(`Publishing ${PLATFORM} update: channel=${channel} runtime=${runtimeVersion}`);
 
+// An update only reaches apps built with the same runtime: without such a build it reaches no one.
+if (
+  !values['dry-run'] &&
+  spawnSync(process.execPath, [path.join(appDir, 'scripts/release-apk.mjs'), 'has-build'], {
+    cwd: appDir,
+    stdio: 'inherit',
+  }).status !== 0
+) {
+  throw new Error(
+    `No ${channel} build has runtime ${runtimeVersion}: build an APK (build_preview) instead.`,
+  );
+}
+
 run(expoCli, ['export', '--platform', PLATFORM, '--output-dir', outDir]);
 const { bundle, assets } = JSON.parse(readFileSync(path.join(outDir, 'metadata.json'), 'utf8'))
   .fileMetadata[PLATFORM];

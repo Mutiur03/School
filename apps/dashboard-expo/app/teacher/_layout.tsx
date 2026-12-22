@@ -1,9 +1,27 @@
+import { useQuery } from '@tanstack/react-query';
 import { Slot } from 'expo-router';
 import { AppShell } from '@/components/layout/AppShell';
-import { TEACHER_NAV } from '@/features/teacher/nav';
+import { NoticeBadgeSync } from '@/features/notices/NoticeBadge';
+import { TEACHER_NAV, TEACHER_NOTICE_BADGE } from '@/features/teacher/nav';
 import { NavProvider } from '@/navigation/nav-context';
 import { RoleGate } from '@/navigation/RoleGate';
 import { SubscriptionGate } from '@/navigation/SubscriptionGate';
+import { useApi, useSession } from '@/session/ApiProvider';
+import { privateQueryKey } from '@/tenant/query-keys';
+import { useTenant } from '@/tenant/TenantProvider';
+
+/** Unread notices on the Notices menu row. Same query as the notices page. */
+function TeacherNoticeBadge() {
+  const { notices } = useApi();
+  const { resolution } = useTenant();
+  const q = useQuery({
+    queryKey: privateQueryKey(resolution.tenantKey, 'notices', 'teacher'),
+    queryFn: ({ signal }) => notices.list(signal),
+    enabled: useSession().status === 'authenticated',
+    staleTime: 60_000,
+  });
+  return <NoticeBadgeSync tabId={TEACHER_NOTICE_BADGE} role="teacher" list={q.data} />;
+}
 
 /**
  * Teacher app: the dashboard shell (sidebar / bottom tabs, account menu with Switch school and
@@ -14,6 +32,7 @@ export default function TeacherLayout() {
     <RoleGate role="teacher">
       <NavProvider value={TEACHER_NAV}>
         <SubscriptionGate role="teacher">
+          <TeacherNoticeBadge />
           <AppShell>
             <Slot />
           </AppShell>

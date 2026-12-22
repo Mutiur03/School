@@ -8,8 +8,9 @@ export const dynamic = 'force-dynamic';
 
 async function loadIconBytes(iconUrl: string, tenantKey: string) {
   const upstream = await fetch(iconUrl, { cache: 'no-store' });
+  // Throw, not null: the result is cached for a day.
   if (!upstream.ok) {
-    return null;
+    throw new Error(`HTTP ${upstream.status} from ${iconUrl}`);
   }
   const contentType = upstream.headers.get('content-type') || 'image/png';
   const body = await upstream.arrayBuffer();
@@ -40,11 +41,14 @@ export async function GET() {
   // Cache icon bytes per tenant + URL so school A never receives school B's logo.
   const cached = unstable_cache(
     async (url: string, tenant: string) => loadIconBytes(url, tenant),
-    ['favicon-bytes'],
+    ['favicon-bytes-v2'],
     { revalidate: 86400, tags: [`tenant:${tenantKey}`, 'favicon'] },
   );
 
-  const icon = await cached(iconUrl, tenantKey);
+  const icon = await cached(iconUrl, tenantKey).catch((error: unknown) => {
+    console.warn('[favicon] failed to load icon:', error);
+    return null;
+  });
   if (!icon) {
     return new NextResponse(null, { status: 404 });
   }
