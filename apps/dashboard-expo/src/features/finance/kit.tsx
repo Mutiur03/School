@@ -9,6 +9,7 @@ import { KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PageLayout } from '@/components/layout/PageLayout';
 import { AnimatedModal } from '@/components/ui/AnimatedModal';
+import { Button } from '@/components/ui/Button';
 import { CloseButton } from '@/components/ui/Dialog';
 import { Fab } from '@/components/ui/Fab';
 import { FormChain } from '@/components/ui/form-chain';
@@ -375,6 +376,8 @@ export function ListRow({
   right,
   lead,
   first,
+  compact,
+  indent = 0,
   onPress,
   testID,
 }: {
@@ -383,6 +386,10 @@ export function ListRow({
   right?: ReactNode;
   lead?: ReactNode;
   first?: boolean;
+  /** 52px, for short lists of names. */
+  compact?: boolean;
+  /** Levels under a parent row. */
+  indent?: number;
   onPress?: () => void;
   testID?: string;
 }) {
@@ -393,12 +400,13 @@ export function ListRow({
       disabled={!onPress}
       onPress={onPress}
       className={cn(
-        'min-h-16 flex-row items-center gap-3 px-4 py-2.5 active:bg-slate-50',
+        'flex-row items-center gap-3 px-4 active:bg-slate-50',
+        compact ? 'min-h-[52px] py-1.5' : 'min-h-16 py-2.5',
         !first && 'border-t border-slate-100',
       )}
     >
       {lead}
-      <View className="min-w-0 flex-1">
+      <View className="min-w-0 flex-1" style={{ paddingLeft: indent * 16 }}>
         <Text weight="semibold" numberOfLines={1} className="text-[15px] leading-[22px]">
           {title}
         </Text>
@@ -661,5 +669,51 @@ export function FinanceDialog({
         </View>
       </KeyboardAvoidingView>
     </AnimatedModal>
+  );
+}
+
+/** Usual form footer: Cancel (✕ does it on full-screen phones) and the main button. */
+export function FormFooter({
+  label,
+  busy,
+  disabled,
+  onSubmit,
+  onCancel,
+  cancelLabel = 'Cancel',
+  children,
+  testID,
+}: {
+  label: string;
+  busy?: boolean;
+  disabled?: boolean;
+  onSubmit: () => void;
+  /** Leave out where the phone screen already has ✕. */
+  onCancel?: () => void;
+  cancelLabel?: string;
+  /** Phones: a line above the button. */
+  children?: ReactNode;
+  testID?: string;
+}) {
+  const phone = useBreakpoint() === 'mobile';
+  return (
+    <>
+      {onCancel ? (
+        <Button
+          variant="outline"
+          size={phone ? 'lg' : 'default'}
+          label={cancelLabel}
+          onPress={onCancel}
+          disabled={busy}
+        />
+      ) : null}
+      <Button
+        size={phone ? 'lg' : 'default'}
+        label={busy ? 'Saving…' : label}
+        onPress={onSubmit}
+        disabled={busy || disabled}
+        testID={testID}
+      />
+      {children}
+    </>
   );
 }
