@@ -114,36 +114,6 @@ jobs:
     env:
       TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
       TURBO_TEAM: ${{ secrets.TURBO_TEAM }}
-    # Throwaway Postgres + Redis for the *.http.spec.ts suites (job-local, never a real environment).
-    services:
-      postgres:
-        image: public.ecr.aws/docker/library/postgres:17
-        env:
-          POSTGRES_USER: ci_owner
-          POSTGRES_PASSWORD: ci_owner
-          POSTGRES_DB: school_ci
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U ci_owner -d school_ci"
-          --health-interval 5s --health-timeout 5s --health-retries 20
-      redis:
-        image: public.ecr.aws/docker/library/redis:7
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 5s --health-timeout 5s --health-retries 20
-      rabbitmq:
-        image: public.ecr.aws/docker/library/rabbitmq:4-management
-        env:
-          RABBITMQ_DEFAULT_USER: ci
-          RABBITMQ_DEFAULT_PASS: ci
-        ports:
-          - 5672:5672
-        options: >-
-          --health-cmd "rabbitmq-diagnostics -q ping"
-          --health-interval 5s --health-timeout 5s --health-retries 20
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -171,21 +141,6 @@ jobs:
 
       - name: Lint, format, and typecheck
         run: pnpm run check:server
-
-      # Node tests, Jest unit specs (parallel), then *.http.spec.ts one at a time. The http
-      # globalSetup (scripts/test/http-global-setup.mjs) creates + migrates + seeds school_ci_test on
-      # the Postgres service, uses a restricted role so RLS applies, and starts the fake R2/SMS server.
-      - name: Test
-        working-directory: apps/server
-        env:
-          DATABASE_URL: postgresql://ci_owner:ci_owner@127.0.0.1:5432/school_ci
-          JWT_SECRET: ci-test-secret
-          ENCRYPTION_KEY: '0000000000000000000000000000000000000000000000000000000000000000'
-          REDIS_HOST: 127.0.0.1
-          RABBITMQ_URL: amqp://ci:ci@127.0.0.1:5672
-        run: |
-          pnpm test:nest:unit --ci
-          pnpm test:nest:http --ci
 
       - name: Build
         run: pnpm exec turbo run build --filter=server
@@ -234,7 +189,6 @@ jobs:
           tags: |
             type=sha,prefix=sha-,format=short
             type=ref,event=branch
-            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
 
       - name: GeoIP database month (cache key for the download layer)
         id: geoip
@@ -257,12 +211,92 @@ jobs:
           cache-from: type=gha,scope=school-server
           cache-to: type=gha,mode=max,scope=school-server
 
+  # Tests split over 3 runners (Jest --shard). Each shard has its own Postgres/Redis/RabbitMQ, so
+  # the http specs, which run one at a time per database, also run 3 at once overall.
+  test:
+    needs: promote-meta
+    if: needs.promote-meta.outputs.hit != 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        shard: [1, 2, 3]
+    # Throwaway Postgres + Redis for the *.http.spec.ts suites (job-local, never a real environment).
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:17
+        env:
+          POSTGRES_USER: ci_owner
+          POSTGRES_PASSWORD: ci_owner
+          POSTGRES_DB: school_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci_owner -d school_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+      redis:
+        image: public.ecr.aws/docker/library/redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+      rabbitmq:
+        image: public.ecr.aws/docker/library/rabbitmq:4-management
+        env:
+          RABBITMQ_DEFAULT_USER: ci
+          RABBITMQ_DEFAULT_PASS: ci
+        ports:
+          - 5672:5672
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install workspace dependencies
+        run: HUSKY=0 pnpm install --frozen-lockfile
+
+      # Specs import the generated Prisma client and @school/shared-schemas from its dist/.
+      - name: Prisma generate and build shared schemas
+        run: |
+          pnpm --filter server exec prisma generate
+          pnpm --filter @school/shared-schemas build
+
+      # This shard's Jest unit specs (parallel), then its *.http.spec.ts one at a time. The http
+      # globalSetup (scripts/test/http-global-setup.mjs) creates + migrates + seeds school_ci_test on
+      # the Postgres service, uses a restricted role so RLS applies, and starts the fake R2/SMS server.
+      - name: Test
+        working-directory: apps/server
+        env:
+          DATABASE_URL: postgresql://ci_owner:ci_owner@127.0.0.1:5432/school_ci
+          JWT_SECRET: ci-test-secret
+          ENCRYPTION_KEY: '0000000000000000000000000000000000000000000000000000000000000000'
+          REDIS_HOST: 127.0.0.1
+          RABBITMQ_URL: amqp://ci:ci@127.0.0.1:5672
+        run: |
+          pnpm test:nest:unit --ci --shard=${{ matrix.shard }}/3
+          pnpm test:nest:http --ci --shard=${{ matrix.shard }}/3
+
   deploy:
-    needs: [promote-meta, ci]
+    needs: [promote-meta, ci, test]
     if: |
       always() && !cancelled() &&
       needs.promote-meta.outputs.is_main_deploy == 'true' &&
-      (needs.promote-meta.outputs.hit == 'true' || needs.ci.result == 'success')
+      (needs.promote-meta.outputs.hit == 'true' ||
+        (needs.ci.result == 'success' && needs.test.result == 'success'))
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -278,8 +312,8 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # The sha image: from staging (hit) or built by ci on this run (miss).
       - name: Promote sha image to latest
-        if: needs.promote-meta.outputs.hit == 'true'
         env:
           IMAGE_SHA: ${{ needs.promote-meta.outputs.image }}
         run: |
