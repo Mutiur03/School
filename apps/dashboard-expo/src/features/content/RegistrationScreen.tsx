@@ -9,7 +9,7 @@
 import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Controller, useForm, useWatch, type Control, type FieldPath } from 'react-hook-form';
 import { Image, View } from 'react-native';
 import { PageLayout } from '@/components/layout/PageLayout';
@@ -84,6 +84,8 @@ export function RegistrationScreen({ variant }: { variant: RegVariant }) {
   const [tab, setTab] = useState<Tab>('registrations');
   const [listYear, setListYear] = useState<string | null>(null);
   const [settingsYear, setSettingsYear] = useState<string | null>(null);
+  // The settings card's unsaved bar, shown as the page footer (floating, like Admission settings).
+  const [settingsBar, setSettingsBar] = useState<ReactNode>(null);
 
   // Latest settings (no year): the default year for both tabs, as on the web.
   const latest = useQuery({
@@ -111,6 +113,7 @@ export function RegistrationScreen({ variant }: { variant: RegVariant }) {
           />
         ) : null
       }
+      footer={tab === 'settings' ? settingsBar : null}
     >
       <Tabs
         tabs={[
@@ -131,6 +134,7 @@ export function RegistrationScreen({ variant }: { variant: RegVariant }) {
           baseYear={baseYear}
           onYear={setSettingsYear}
           onUseLatest={() => setSettingsYear(null)}
+          onBar={setSettingsBar}
         />
       )}
     </PageLayout>
@@ -592,12 +596,14 @@ function RegistrationSettingsCard({
   baseYear,
   onYear,
   onUseLatest,
+  onBar,
 }: {
   cfg: RegConfig;
   year: string;
   baseYear: number;
   onYear: (y: string) => void;
   onUseLatest: () => void;
+  onBar: (bar: ReactNode) => void;
 }) {
   const { registration } = useApi();
   const { resolution } = useTenant();
@@ -657,6 +663,40 @@ function RegistrationSettingsCard({
       (v) => save.mutate(v),
       () => toast.error('Fix the highlighted fields'),
     )();
+  const discard = () => {
+    reset(regFormValues(q.data, year, classSections));
+    setNotice(null);
+  };
+
+  // The bar lives in the page footer; the ref keeps its buttons on the latest handlers.
+  const actions = useRef({ submit, discard });
+  actions.current = { submit, discard };
+  const pending = save.isPending;
+  useEffect(() => {
+    onBar(
+      dirty || !exists ? (
+        <ActionBar label={dirty ? 'Unsaved settings' : 'Not created yet'} testID="reg-unsaved">
+          {dirty ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              label="Discard"
+              onPress={() => actions.current.discard()}
+              disabled={pending}
+            />
+          ) : null}
+          <Button
+            size="sm"
+            label={pending ? 'Saving…' : exists ? 'Save settings' : 'Create settings'}
+            onPress={() => actions.current.submit()}
+            disabled={pending}
+            testID="reg-save"
+          />
+        </ActionBar>
+      ) : null,
+    );
+  }, [dirty, exists, pending, onBar]);
+  useEffect(() => () => onBar(null), [onBar]);
 
   return (
     <SectionCard
@@ -784,29 +824,6 @@ function RegistrationSettingsCard({
               />
             ) : null}
           </FormSection>
-          {dirty || !exists ? (
-            <ActionBar label={dirty ? 'Unsaved settings' : 'Not created yet'} testID="reg-unsaved">
-              {dirty ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  label="Discard"
-                  onPress={() => {
-                    reset(regFormValues(q.data, year, classSections));
-                    setNotice(null);
-                  }}
-                  disabled={save.isPending}
-                />
-              ) : null}
-              <Button
-                size="sm"
-                label={save.isPending ? 'Saving…' : exists ? 'Save settings' : 'Create settings'}
-                onPress={submit}
-                disabled={save.isPending}
-                testID="reg-save"
-              />
-            </ActionBar>
-          ) : null}
         </View>
       )}
       <ConfirmDialog
