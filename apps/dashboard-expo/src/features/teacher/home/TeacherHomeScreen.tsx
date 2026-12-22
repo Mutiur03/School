@@ -35,6 +35,7 @@ import {
   timeOf,
   WideListCard,
 } from '@/features/overview/parts';
+import { PushAskCard } from '@/features/push/PushAskCard';
 import { useWeeklyOffDays } from '@/features/school/weekly-off';
 import { useBreakpoint, useMinWidth } from '@/hooks/useBreakpoint';
 import { isApiError } from '@/lib/api';
@@ -362,6 +363,7 @@ export function TeacherHomeScreen() {
   return frame(
     <>
       <Greeting now={new Date()} sub={line} wide={wide} />
+      <PushAskCard wide={wide} />
       {split ? (
         <View className="flex-row items-start gap-6">
           <View style={{ flex: 2 }}>{main}</View>

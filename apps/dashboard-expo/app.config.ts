@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 
 /**
@@ -45,6 +47,11 @@ const VARIANTS: Record<
   },
 };
 
+// Firebase's file for push notifications (README, "Push notifications"). Not in the repo: CI writes it
+// from a secret. A build without it works the same, with notifications left out.
+const GOOGLE_SERVICES = './google-services.json';
+const hasFirebase = existsSync(path.join(__dirname, GOOGLE_SERVICES));
+
 export default ({ config }: ConfigContext): ExpoConfig => {
   const variant = VARIANTS[appEnv];
   const appId = `${BASE_APP_ID}${variant.idSuffix}`;
@@ -74,6 +81,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // Lets the app hand a newer APK it downloaded to Android's installer (src/features/app-update).
       // Builds without it open the download in the browser instead.
       permissions: ['android.permission.REQUEST_INSTALL_PACKAGES'],
+      ...(hasFirebase && { googleServicesFile: GOOGLE_SERVICES }),
       adaptiveIcon: {
         foregroundImage: './assets/adaptive-icon.png',
         backgroundColor: '#1E3A8A',
@@ -137,6 +145,15 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         },
       ],
       'expo-document-picker',
+      [
+        'expo-notifications',
+        {
+          // White on transparent: Android draws only its shape, in `color`.
+          icon: './assets/notification-icon.png',
+          color: '#1E3A8A',
+          defaultChannel: 'school',
+        },
+      ],
       '@react-native-community/datetimepicker',
     ],
     experiments: {
@@ -155,6 +172,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     runtimeVersion: { policy: 'fingerprint' },
     extra: {
       appEnv,
+      push: hasFirebase,
     },
   };
 };
