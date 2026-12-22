@@ -47,12 +47,18 @@ export const LIMITS = {
     ttl: QUARTER_HOUR,
     message: 'Too many text sends, please try again after 15 minutes',
   },
-  // Public admission form: each form takes two requests (photo upload + submit). Roomy, because one
+  // Public admission and registration forms: each form takes two requests (photo upload + submit). Roomy, because one
   // computer shop fills in forms for many applicants.
   publicForm: {
     limit: dev ? 500 : 120,
     ttl: QUARTER_HOUR,
     message: 'Too many forms from this connection, please try again after 15 minutes',
+  },
+  // Public form PDFs: each one starts a Chromium page, so far fewer than form requests.
+  publicPdf: {
+    limit: dev ? 500 : 60,
+    ttl: QUARTER_HOUR,
+    message: 'Too many PDF downloads from this connection, please try again after 15 minutes',
   },
   // Public school-code lookup; Redis-backed so every server process shares the budget.
   lookup: {

@@ -1,7 +1,6 @@
 import { jest } from '@jest/globals';
 import type Redis from 'ioredis';
 import type { PrismaClient } from '@/generated/prisma/client.js';
-import { PhotoKeysService } from '../../common/photo-keys.service.js';
 import { class6Program } from './programs/class-6.program.js';
 import { class9Program } from './programs/class-9.program.js';
 import type { RegistrationPdfService } from './registration-pdf.service.js';
@@ -12,14 +11,19 @@ const deleteFromR2 = jest.fn<Fn>();
 const getUploadUrl = jest.fn<Fn>();
 const getFileBuffer = jest.fn<Fn>();
 const uploadToR2 = jest.fn<(...a: any[]) => Promise<any>>();
+const headObjectInfo = jest.fn<Fn>();
+const readObjectStart = jest.fn<Fn>();
 jest.unstable_mockModule('@/config/r2.js', () => ({
   deleteFromR2,
   getUploadUrl,
   getFileBuffer,
   uploadToR2,
+  headObjectInfo,
+  readObjectStart,
   resolveR2FileBuffer: jest.fn(),
 }));
 const { RegistrationService } = await import('./registration.service.js');
+const { PhotoKeysService } = await import('../../common/photo-keys.service.js');
 
 // Fake Prisma injected through the constructor: no DB, no tenant, no Chrome.
 const m = () => ({
@@ -57,6 +61,7 @@ const service = new RegistrationService(
   new PhotoKeysService({
     set: async (k: string) => issued.add(k),
     getdel: async (k: string) => (issued.delete(k) ? '1' : null),
+    exists: async (k: string) => (issued.has(k) ? 1 : 0),
   } as unknown as Redis),
 );
 const issue = (key: string) => issued.add(`photo_upload:${key}`);
@@ -74,6 +79,11 @@ const form = {
 };
 
 afterEach(() => jest.resetAllMocks());
+// Every uploaded photo is a small JPG unless a test says otherwise.
+beforeEach(() => {
+  headObjectInfo.mockResolvedValue({ size: 1000, type: 'image/jpeg' });
+  readObjectStart.mockResolvedValue(Buffer.from([0xff, 0xd8, 0xff]));
+});
 
 describe('create', () => {
   beforeEach(() => {
@@ -111,6 +121,30 @@ describe('create', () => {
     await expect(
       service.create(7, class6Program, { ...form, photo: '8/x.jpg' }),
     ).rejects.toMatchObject({ status: 403 });
+  });
+
+  it.each([
+    ['missing', null, [0xff, 0xd8, 0xff]],
+    ['too large', { size: 3 * 1024 * 1024, type: 'image/jpeg' }, [0xff, 0xd8, 0xff]],
+    ['not a JPG by type', { size: 10, type: 'text/html' }, [0xff, 0xd8, 0xff]],
+    ['not a JPG by its bytes', { size: 10, type: 'image/jpeg' }, [0x3c, 0x68, 0x74]],
+  ])('a %s upload is refused and keeps its key', async (_name, info, start) => {
+    headObjectInfo.mockResolvedValue(info);
+    readObjectStart.mockResolvedValue(Buffer.from(start));
+    await expect(service.create(7, class6Program, { ...form })).rejects.toMatchObject({
+      status: 400,
+    });
+    expect(class6.create).not.toHaveBeenCalled();
+    expect(issued.has(`photo_upload:${form.photo}`)).toBe(true);
+  });
+
+  it('a failed save gives the photo key back', async () => {
+    class6.create.mockRejectedValueOnce(Object.assign(new Error('unique'), { code: 'P2002' }));
+    await expect(service.create(7, class6Program, { ...form })).rejects.toMatchObject({
+      code: 'P2002',
+    });
+    await service.create(7, class6Program, { ...form });
+    expect(class6.create).toHaveBeenCalledTimes(2);
   });
 
   it('accepts only a photo key that was issued for upload, once', async () => {
@@ -416,7 +450,22 @@ describe('photoUploadUrl', () => {
       roll: '5',
       class6_year: 2026,
     });
-    expect(out.key).toMatch(/^7\/registrations\/class-6\/photos\/2026\/A-05-\d+\.jpg$/);
+    expect(out.key).toMatch(
+      /^7\/registrations\/class-6\/photos\/2026\/A-05-\d+-[0-9a-f-]{36}\.jpg$/,
+    );
+  });
+
+  it('a section or roll cannot add folders to the key', async () => {
+    class6Reg.findFirst.mockResolvedValue(open);
+    getUploadUrl.mockResolvedValue('u');
+    const out = await service.photoUploadUrl(7, class6Program, {
+      filename: 'me.jpg',
+      filetype: 'image/jpeg',
+      section: '../../x',
+      roll: '5/..',
+      class6_year: 2026,
+    });
+    expect(out.key).toMatch(/^7\/registrations\/class-6\/photos\/2026\/[^/]+\.jpg$/);
   });
 
   it('class 9 keys photos as photo-{ts}', async () => {
@@ -427,7 +476,9 @@ describe('photoUploadUrl', () => {
       filetype: 'image/jpeg',
       ssc_year: 2027,
     });
-    expect(out.key).toMatch(/^7\/registrations\/class-9\/photos\/2027\/photo-\d+\.jpg$/);
+    expect(out.key).toMatch(
+      /^7\/registrations\/class-9\/photos\/2027\/photo-\d+-[0-9a-f-]{36}\.jpg$/,
+    );
   });
 
   it('is 403 when closed', async () => {

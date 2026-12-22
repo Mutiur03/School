@@ -159,6 +159,15 @@ export const headObjectInfo = async (key: string) => {
  * Object ETag (content identity). Detects in-place overwrites at the same key
  * that a path-only fingerprint would miss.
  */
+/** The first `bytes` bytes of an object (a ranged GET), e.g. to check a file's signature. */
+export const readObjectStart = async (key: string, bytes: number): Promise<Buffer> => {
+  const res = await r2Client.send(
+    new GetObjectCommand({ Bucket: R2_BUCKET_NAME, Key: key, Range: `bytes=0-${bytes - 1}` }),
+  );
+  const body = res.Body ? await res.Body.transformToByteArray() : new Uint8Array();
+  return Buffer.from(body).subarray(0, bytes);
+};
+
 export const headObjectEtag = async (key: string): Promise<string | null> => {
   if (!key) return null;
   try {

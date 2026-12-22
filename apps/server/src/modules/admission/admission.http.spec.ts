@@ -24,7 +24,7 @@ describeHttp('admission (http)', () => {
     await teardownWorld(w);
   });
 
-  const PHOTO = Buffer.from('jpg bytes');
+  const PHOTO = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.from('jpg bytes')]);
   const openAdmission = (...hosts: ('a' | 'b')[]) =>
     run(
       w,

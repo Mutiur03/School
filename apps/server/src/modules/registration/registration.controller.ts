@@ -20,6 +20,7 @@ import { CurrentUser } from '../../common/current-user.decorator.js';
 import type { AuthUser } from '../../common/current-user.decorator.js';
 import { pdfFile } from '../../common/pdf-file.js';
 import { SchoolId } from '../../common/school-id.decorator.js';
+import { Limit } from '../../common/throttle.js';
 import { ZodBodyPipe } from '../../common/zod-body.pipe.js';
 import type { RegistrationProgram } from './programs/registration-program.js';
 import { ProgramPipe } from './programs/registration-program.registry.js';
@@ -45,6 +46,7 @@ export class RegistrationController {
   ) {}
 
   @Post()
+  @Limit('publicForm')
   create(
     @SchoolId() schoolId: number,
     @Param('program', ProgramPipe) program: RegistrationProgram,
@@ -64,6 +66,7 @@ export class RegistrationController {
   }
 
   @Post('photo-upload-url')
+  @Limit('publicForm')
   @HttpCode(200)
   photoUploadUrl(
     @SchoolId() schoolId: number,
@@ -74,6 +77,7 @@ export class RegistrationController {
   }
 
   @Post('lookup')
+  @Limit('publicForm')
   @HttpCode(200)
   lookup(
     @SchoolId() schoolId: number,
@@ -123,6 +127,7 @@ export class RegistrationController {
   }
 
   @Get(':id/pdf')
+  @Limit('publicPdf')
   @Header('Cache-Control', 'no-cache, no-store, must-revalidate')
   @Header('Pragma', 'no-cache')
   @Header('Expires', '0')

@@ -95,6 +95,7 @@ export class AdmissionFormController {
   }
 
   @Get(':id/pdf')
+  @Limit('publicPdf')
   async findPdf(@SchoolId() schoolId: number, @Param('id', ParseUUIDPipe) id: string) {
     const form = await this.forms.findOne(schoolId, id);
     return pdfFile(await this.pdf.generate(form), `admission-${id}.pdf`);

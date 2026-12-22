@@ -1,21 +1,24 @@
 import { jest } from '@jest/globals';
 import type Redis from 'ioredis';
 import type { PrismaClient } from '@/generated/prisma/client.js';
-import { PhotoKeysService } from '../../../common/photo-keys.service.js';
 
 type Fn = (...args: any[]) => Promise<any>;
 const deleteFromR2IfPresent = jest.fn<Fn>();
 const getUploadUrl = jest.fn<(...a: any[]) => Promise<string>>();
 const headObjectInfo = jest.fn<Fn>();
+const readObjectStart = jest.fn<Fn>();
+const JPEG_START = Buffer.from([0xff, 0xd8, 0xff]);
 jest.unstable_mockModule('@/config/env.js', () => ({ env: { R2_BUCKET_NAME: 'b' } }));
 jest.unstable_mockModule('@/config/r2.js', () => ({
   getUploadUrl,
   headObjectInfo,
+  readObjectStart,
   r2Client: { send: jest.fn<Fn>() },
 }));
 jest.unstable_mockModule('@/utils/r2Key.util.js', () => ({ deleteFromR2IfPresent }));
 jest.unstable_mockModule('./admission-form-pdf.js', () => ({ formatQuota: (q: unknown) => q }));
 const { AdmissionFormService } = await import('./admission-form.service.js');
+const { PhotoKeysService } = await import('../../../common/photo-keys.service.js');
 
 const form = { findFirst: jest.fn<Fn>(), findMany: jest.fn<Fn>(), create: jest.fn<Fn>() } as any;
 form.update = jest.fn<Fn>();
@@ -30,6 +33,7 @@ const issued = new Set<string>();
 const photoKeys = new PhotoKeysService({
   set: async (k: string) => issued.add(k),
   getdel: async (k: string) => (issued.delete(k) ? '1' : null),
+  exists: async (k: string) => (issued.has(k) ? 1 : 0),
 } as unknown as Redis);
 const svc = new AdmissionFormService(db as unknown as PrismaClient, photoKeys);
 const NEW = '7/admission/2026/6/x/new.jpg';
@@ -41,6 +45,7 @@ beforeEach(() => {
   db.admission.findUnique.mockResolvedValue({ admission_year: 2026, admission_open: true });
   getUploadUrl.mockImplementation(async (key) => `https://r2/${key}`);
   headObjectInfo.mockResolvedValue({ size: 1000, type: 'image/jpeg' });
+  readObjectStart.mockResolvedValue(JPEG_START);
   form.findFirst.mockResolvedValue(null);
   form.create.mockImplementation(async ({ data }: any) => ({
     id: 'u1',
@@ -242,8 +247,25 @@ describe('AdmissionFormService photo upload url', () => {
       name: 'A/B',
       serialNo: '17',
     });
-    expect(r.key).toMatch(/^7\/admission\/2026\/Six_A\/selected\/17_A_B-\d+\.jpg$/);
+    expect(r.key).toMatch(/^7\/admission\/2026\/Six_A\/selected\/17_A_B-\d+-[0-9a-f-]{36}\.jpg$/);
     expect(getUploadUrl).toHaveBeenCalledWith(r.key, 'image/jpeg', 1234);
+  });
+
+  it('a year that is not a plain value cannot add folders to the key', async () => {
+    const r = await svc.getPhotoUploadUrl(7, {
+      filename: 'me.jpg',
+      filetype: 'image/jpeg',
+      filesize: 1234,
+      year: '../../notices/x',
+    });
+    expect(r.key).toMatch(/^7\/admission\/_notices_x\/unknown_class\/unknown\/_-/);
+  });
+
+  it('two uploads never get the same key', async () => {
+    const upload = { filename: 'a.jpg', filetype: 'image/jpeg', filesize: 10, serialNo: '1' };
+    const a = await svc.getPhotoUploadUrl(7, upload);
+    const b = await svc.getPhotoUploadUrl(7, upload);
+    expect(a.key).not.toBe(b.key);
   });
 });
 
@@ -267,9 +289,25 @@ describe('AdmissionFormService limits on the public routes', () => {
     ['not a JPG', { size: 10, type: 'text/html' }],
   ])('a %s upload is refused on submit', async (_name, info) => {
     headObjectInfo.mockResolvedValue(info);
+    await photoKeys.issue('7/admission/a.jpg');
     await expect(svc.create(7, { photo_path: '7/admission/a.jpg' })).rejects.toMatchObject({
       status: 400,
     });
     expect(form.create).not.toHaveBeenCalled();
+  });
+
+  it('a file named .jpg whose bytes are not a JPG is refused on submit', async () => {
+    readObjectStart.mockResolvedValue(Buffer.from('<ht'));
+    await photoKeys.issue(NEW);
+    await expect(svc.create(7, { photo_path: NEW })).rejects.toMatchObject({ status: 400 });
+    expect(form.create).not.toHaveBeenCalled();
+  });
+
+  it('a failed save gives the photo key back, so the applicant can send the form again', async () => {
+    await photoKeys.issue(NEW);
+    form.create.mockRejectedValueOnce(Object.assign(new Error('unique'), { code: 'P2002' }));
+    await expect(svc.create(7, { photo_path: NEW })).rejects.toMatchObject({ code: 'P2002' });
+    await svc.create(7, { photo_path: NEW });
+    expect(form.create).toHaveBeenCalledTimes(2);
   });
 });

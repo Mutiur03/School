@@ -10,14 +10,15 @@ const YEAR = 2097;
 let schoolId = 0;
 const createdIds: string[] = [];
 
-/** Set by `uploadPhoto`: the key the upload-url route issued. */
+/** Set by `uploadPhoto`: the key the upload-url route issued, with a JPG stored behind it. */
 let photo = 'not-uploaded.jpg';
+const PHOTO = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(97)]);
 const uploadPhoto = async () => {
   const res = await api.call('POST', '/api/registrations/class-6/photo-upload-url', {
     body: {
       filename: 'me.jpg',
       filetype: 'image/jpeg',
-      filesize: 1000,
+      filesize: PHOTO.length,
       section: 'A',
       roll: '1',
       class6_year: YEAR,
@@ -25,6 +26,12 @@ const uploadPhoto = async () => {
   });
   expect(res.status).toBe(200);
   photo = res.body.data.key;
+  const put = await fetch(res.body.data.uploadUrl, {
+    method: 'PUT',
+    headers: { 'content-type': 'image/jpeg' },
+    body: PHOTO,
+  });
+  expect(put.status).toBe(200);
 };
 const form = (overrides: Record<string, unknown> = {}) =>
   class6FormBody({ photo, class6_year: YEAR, ...overrides });

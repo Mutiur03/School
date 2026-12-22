@@ -9,7 +9,7 @@ import {
 import type { PrismaClient } from '@/generated/prisma/client.js';
 import { getFileBuffer, getUploadUrl, uploadToR2 } from '@/config/r2.js';
 import { SchoolClassesService } from '../school-classes/school-classes.service.js';
-import { PhotoKeysService } from '../../common/photo-keys.service.js';
+import { PhotoKeysService, uniquePhotoName } from '../../common/photo-keys.service.js';
 import { PRISMA } from '../../common/prisma.module.js';
 import {
   coerceYear,
@@ -19,6 +19,13 @@ import {
 } from './programs/registration-program.js';
 import { deleteKeyIfPresent, tenantKey } from './registration-keys.js';
 import { RegistrationPdfService } from './registration-pdf.service.js';
+
+/** One part of a storage key: only letters, digits, `.`, `_` and `-`, kept short. */
+const keySegment = (v: unknown, fallback: string) =>
+  String(v ?? '')
+    .trim()
+    .replace(/[^\w.-]/g, '')
+    .slice(0, 20) || fallback;
 
 /** Admin list `?sort=` keys → columns. */
 const SORT_FIELDS: Record<string, string> = {
@@ -224,11 +231,11 @@ export class RegistrationService {
     if (duplicates.length > 0) {
       throw new BadRequestException({ message: 'Duplicate information found', errors: duplicates });
     }
-    await this.photoKeys.claim(photoFolder(schoolId, program), data.photo);
-
-    return this.students(program).create({
-      data: { ...program.mapIncoming(data), school_id: schoolId, status: 'pending' },
-    });
+    return this.photoKeys.use(photoFolder(schoolId, program), data.photo, () =>
+      this.students(program).create({
+        data: { ...program.mapIncoming(data), school_id: schoolId, status: 'pending' },
+      }),
+    );
   }
 
   async findAll(schoolId: number, program: RegistrationProgram, query: any) {
@@ -379,8 +386,6 @@ export class RegistrationService {
     if (!data.photo) data.photo = existingPhoto;
     // An unchanged photo keeps its key; a new one must be an upload made for this form.
     const photoChanged = Boolean(data.photo) && data.photo !== existingPhoto;
-    if (photoChanged) await this.photoKeys.claim(photoFolder(schoolId, program), data.photo);
-
     if (data.birth_day && data.birth_month && data.birth_year) {
       data.birth_date = `${data.birth_day}/${data.birth_month}/${data.birth_year}`;
     }
@@ -388,10 +393,14 @@ export class RegistrationService {
     // A stored PDF no longer matches the edited data.
     await deleteKeyIfPresent(existing.pdf_path);
 
-    const updated = await this.students(program).update({
-      where: { id, school_id: schoolId },
-      data: { ...program.mapIncoming(data), pdf_path: null, pdf_generated_at: null },
-    });
+    const write = () =>
+      this.students(program).update({
+        where: { id, school_id: schoolId },
+        data: { ...program.mapIncoming(data), pdf_path: null, pdf_generated_at: null },
+      });
+    const updated = photoChanged
+      ? await this.photoKeys.use(photoFolder(schoolId, program), data.photo, write)
+      : await write();
     if (photoChanged) await this.deleteOwnPhoto(schoolId, program, id, existingPhoto);
     return this.outgoing(program, updated);
   }
@@ -443,21 +452,18 @@ export class RegistrationService {
     const year =
       String(requestedYear || settings?.[program.settingsYearField] || fallback)
         .trim()
-        .replace(/[^\w.-]/g, '') || fallback;
+        .replace(/[^\w.-]/g, '')
+        .slice(0, 10) || fallback;
 
     const ext = path.extname(filename);
     const base = `registrations/${program.r2ClassSlug}/photos/${year}`;
     let file: string;
     if (program.photoKeyStyle === 'section-roll') {
-      const safeSection = String(section || 'X')
-        .trim()
-        .toUpperCase();
-      const safeRoll = String(roll || '00')
-        .trim()
-        .padStart(2, '0');
-      file = `${safeSection}-${safeRoll}-${Date.now()}${ext}`;
+      const safeSection = keySegment(section, 'X').toUpperCase();
+      const safeRoll = keySegment(roll, '00').padStart(2, '0');
+      file = uniquePhotoName(`${safeSection}-${safeRoll}`, ext);
     } else {
-      file = `photo-${Date.now()}${ext}`;
+      file = uniquePhotoName('photo', ext);
     }
     const key = tenantKey(schoolId, `${base}/${file}`);
     await this.photoKeys.issue(key);

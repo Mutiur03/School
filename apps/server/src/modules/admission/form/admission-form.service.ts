@@ -10,17 +10,16 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
-  FORM_PHOTO_MAX_BYTES,
   type AdmissionFormData,
   type AdmissionFormStatusData,
   type AdmissionPhotoUploadData,
 } from '@school/shared-schemas';
 import type { PrismaClient } from '@/generated/prisma/client.js';
-import { getUploadUrl, headObjectInfo, r2Client } from '@/config/r2.js';
+import { getUploadUrl, r2Client } from '@/config/r2.js';
 import { env } from '@/config/env.js';
 import { deleteFromR2IfPresent } from '@/utils/r2Key.util.js';
 import { PRISMA } from '../../../common/prisma.module.js';
-import { PhotoKeysService } from '../../../common/photo-keys.service.js';
+import { PhotoKeysService, uniquePhotoName } from '../../../common/photo-keys.service.js';
 import { schoolKey } from '../admission-keys.js';
 import { formatQuota } from './admission-form-pdf.js';
 import type { AdmissionFormQueryDto } from './dto/admission-form-query.dto.js';
@@ -107,7 +106,8 @@ const photoFolder = (schoolId: number) => schoolKey(schoolId, 'admission/');
 const safeSegment = (v: unknown, fallback = '') =>
   String(v ?? fallback)
     .trim()
-    .replace(/[^a-zA-Z0-9-_]+/g, '_');
+    .replace(/[^a-zA-Z0-9-_]+/g, '_')
+    .slice(0, 40);
 
 /** Birth date / year are derived from the birth registration number and the day/month parts. */
 const withBirthFields = (
@@ -143,35 +143,15 @@ export class AdmissionFormService {
     return this.prisma.admission.findUnique({ where: { school_id: schoolId } });
   }
 
-  /**
-   * The object behind a new photo key must be the photo that was signed for: a non-empty JPG under
-   * the limit.
-   */
-  private async assertUploadedPhoto(key: string) {
-    const file = await headObjectInfo(key);
-    if (!file) throw new BadRequestException('Photo upload is missing. Please choose it again.');
-    if (file.size > 0 && file.size <= FORM_PHOTO_MAX_BYTES && /^image\/jpe?g$/.test(file.type)) {
-      return;
-    }
-    throw new BadRequestException('Photo must be a JPG smaller than 2 MB');
-  }
-
-  /** Checked before the key is used up, so a photo that has not arrived yet can be sent again. */
-  private async takeUploadedPhoto(schoolId: number, key: string) {
-    this.photoKeys.assertInFolder(photoFolder(schoolId), key);
-    await this.assertUploadedPhoto(key);
-    await this.photoKeys.claim(photoFolder(schoolId), key);
-  }
-
   async getPhotoUploadUrl(schoolId: number, data: AdmissionPhotoUploadData) {
     this.assertOpen(await this.settings(schoolId));
-    const year = data.year || new Date().getFullYear();
+    const year = safeSegment(data.year || new Date().getFullYear());
     const listType = safeSegment(data.listType, 'unknown').toLowerCase();
     const cls = data.admissionClass ? safeSegment(data.admissionClass) : 'unknown_class';
     const file = `${safeSegment(data.serialNo)}_${safeSegment(data.name)}`;
     const key = schoolKey(
       schoolId,
-      `admission/${year}/${cls}/${listType}/${file}-${Date.now()}${path.extname(data.filename)}`,
+      `admission/${year}/${cls}/${listType}/${uniquePhotoName(file, path.extname(data.filename))}`,
     );
     await this.photoKeys.issue(key);
     return { url: await getUploadUrl(key, data.filetype, data.filesize), key };
@@ -187,11 +167,13 @@ export class AdmissionFormService {
     }
 
     await this.assertNoDuplicates(schoolId, payload);
-    if (body.photo_path) await this.takeUploadedPhoto(schoolId, body.photo_path);
-
-    const row = await this.prisma.admission_form.create({
-      data: { ...payload, photo_path: body.photo_path || null, school_id: schoolId },
-    });
+    const write = () =>
+      this.prisma.admission_form.create({
+        data: { ...payload, photo_path: body.photo_path || null, school_id: schoolId },
+      });
+    const row = body.photo_path
+      ? await this.photoKeys.use(photoFolder(schoolId), body.photo_path, write)
+      : await write();
     return { id: row.id, status: row.status, submissionDate: row.submission_date };
   }
 
@@ -262,13 +244,16 @@ export class AdmissionFormService {
     // An unchanged photo keeps its key; a new one must be an upload made for this form.
     const photoPath = body.photo_path || existing.photo_path;
     const photoChanged = photoPath !== existing.photo_path;
-    if (photoChanged) await this.takeUploadedPhoto(schoolId, photoPath!);
     payload.whatsapp_number = (payload.whatsapp_number as string | null | undefined)?.trim() || '';
 
-    const updated = await this.prisma.admission_form.update({
-      where: { id, school_id: schoolId },
-      data: { ...payload, photo_path: photoPath },
-    });
+    const write = () =>
+      this.prisma.admission_form.update({
+        where: { id, school_id: schoolId },
+        data: { ...payload, photo_path: photoPath },
+      });
+    const updated = photoChanged
+      ? await this.photoKeys.use(photoFolder(schoolId), photoPath!, write)
+      : await write();
     if (photoChanged) await this.deleteOwnPhoto(schoolId, id, existing.photo_path);
     return updated;
   }
