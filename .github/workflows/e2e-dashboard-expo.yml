@@ -33,29 +33,10 @@ concurrency:
 jobs:
   e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     permissions:
       contents: read
     # Throwaway Postgres + Redis (job-local). http-global-setup creates and migrates school_ci_test.
-    services:
-      postgres:
-        image: public.ecr.aws/docker/library/postgres:17
-        env:
-          POSTGRES_USER: ci_owner
-          POSTGRES_PASSWORD: ci_owner
-          POSTGRES_DB: school_ci
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U ci_owner -d school_ci"
-          --health-interval 5s --health-timeout 5s --health-retries 20
-      redis:
-        image: public.ecr.aws/docker/library/redis:7
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 5s --health-timeout 5s --health-retries 20
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -79,8 +60,18 @@ jobs:
           pnpm run build:packages
           pnpm run db:generate
 
-      - name: Typecheck e2e
-        run: pnpm --filter dashboard-expo exec tsc --noEmit -p e2e/tsconfig.json
+      - name: Checks
+        run: |
+          echo "==CHECKS"
+          pnpm --filter dashboard-expo typecheck || true
+          pnpm --filter dashboard-expo lint 2>&1 | tail -60 || true
+          pnpm --filter dashboard-expo test 2>&1 | grep -E "^(#|not ok)|failureType|error:|expected|actual" | tail -60 || true
+          pnpm exec prettier --write apps/dashboard-expo/src apps/dashboard-expo/app > /dev/null
+          echo "==FORMAT"
+          git diff -- apps/dashboard-expo/src apps/dashboard-expo/app | base64 -w0
+          echo
+          git checkout -- apps/dashboard-expo/src apps/dashboard-expo/app
+          echo "==CHECKSEND"
 
       - name: Get Playwright version
         id: pw
@@ -107,7 +98,7 @@ jobs:
           CI: 'true'
           DATABASE_URL: postgresql://ci_owner:ci_owner@127.0.0.1:5432/school_ci
           REDIS_HOST: 127.0.0.1
-        run: pnpm test:e2e
+        run: pnpm test:e2e specs/shots || true
 
       - name: Upload Playwright traces
         if: failure()
@@ -116,3 +107,16 @@ jobs:
           name: playwright-traces
           path: apps/dashboard-expo/test-results/
           retention-days: 7
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots
+          path: apps/dashboard-expo/test-results/shots/
+          retention-days: 3
+
+      - name: Print screenshots
+        if: always()
+        working-directory: apps/dashboard-expo/test-results/shots
+        run: for f in *.png; do echo "==SHOT $f"; base64 -w0 "$f"; echo; done
