@@ -1,5 +1,7 @@
 import { jest } from '@jest/globals';
+import type Redis from 'ioredis';
 import type { PrismaClient } from '@/generated/prisma/client.js';
+import { PhotoKeysService } from '../../../common/photo-keys.service.js';
 
 type Fn = (...args: any[]) => Promise<any>;
 const deleteFromR2IfPresent = jest.fn<Fn>();
@@ -24,10 +26,18 @@ const db = {
   admission_form: form,
   $transaction: jest.fn<Fn>(),
 };
-const svc = new AdmissionFormService(db as unknown as PrismaClient);
+const issued = new Set<string>();
+const photoKeys = new PhotoKeysService({
+  set: async (k: string) => issued.add(k),
+  getdel: async (k: string) => (issued.delete(k) ? '1' : null),
+} as unknown as Redis);
+const svc = new AdmissionFormService(db as unknown as PrismaClient, photoKeys);
+const NEW = '7/admission/2026/6/x/new.jpg';
+const OLD = '7/admission/2026/6/x/old.jpg';
 
 beforeEach(() => {
   jest.resetAllMocks();
+  issued.clear();
   db.admission.findUnique.mockResolvedValue({ admission_year: 2026, admission_open: true });
   getUploadUrl.mockImplementation(async (key) => `https://r2/${key}`);
   headObjectInfo.mockResolvedValue({ size: 1000, type: 'image/jpeg' });
@@ -79,10 +89,34 @@ describe('AdmissionFormService.create (public)', () => {
     expect(form.create).not.toHaveBeenCalled();
   });
 
-  it('rejects a photo key from another school', async () => {
-    await expect(svc.create(7, { photo_path: '8/admission/a.jpg' })).rejects.toMatchObject({
-      status: 403,
+  it('accepts only a photo key that was issued for upload, once', async () => {
+    for (const photo_path of [
+      '8/admission/a.jpg',
+      '7/notices/1-exam.pdf',
+      '7/gallery/a.jpg',
+      OLD,
+    ]) {
+      await expect(svc.create(7, { photo_path })).rejects.toMatchObject({ status: 403 });
+    }
+    expect(form.create).not.toHaveBeenCalled();
+
+    const { key } = await svc.getPhotoUploadUrl(7, {
+      filename: 'a.jpg',
+      filetype: 'image/jpeg',
+      filesize: 1000,
     });
+    await svc.create(7, { photo_path: key });
+    expect(form.create.mock.calls[0][0].data.photo_path).toBe(key);
+    await expect(svc.create(7, { photo_path: key })).rejects.toMatchObject({ status: 403 });
+  });
+
+  it('a duplicate form does not use the photo key up', async () => {
+    await photoKeys.issue(NEW);
+    form.findFirst.mockResolvedValueOnce({ id: 'other' });
+    await expect(svc.create(7, { photo_path: NEW, admission_user_id: 'U1' })).rejects.toMatchObject(
+      { status: 400 },
+    );
+    await svc.create(7, { photo_path: NEW, admission_user_id: 'U2' });
   });
 });
 
@@ -107,10 +141,38 @@ describe('AdmissionFormService access rules', () => {
   });
 
   it('update swaps the photo and removes the old object', async () => {
-    form.findFirst.mockResolvedValueOnce({ id: 'u1', status: 'pending', photo_path: '7/old.jpg' });
+    form.findFirst.mockResolvedValueOnce({ id: 'u1', status: 'pending', photo_path: OLD });
     form.findFirst.mockResolvedValue(null);
-    await svc.update(7, 'u1', { photo_path: '7/new.jpg' }, false);
-    expect(deleteFromR2IfPresent).toHaveBeenCalledWith('7/old.jpg');
+    await photoKeys.issue(NEW);
+    await svc.update(7, 'u1', { photo_path: NEW }, false);
+    expect(deleteFromR2IfPresent).toHaveBeenCalledWith(OLD);
+  });
+
+  it('update keeps an unchanged photo and refuses a key that was not issued', async () => {
+    form.findFirst.mockResolvedValue({ id: 'u1', status: 'pending', photo_path: OLD });
+    await svc.update(7, 'u1', { photo_path: OLD }, false);
+    await expect(
+      svc.update(7, 'u1', { photo_path: '7/notices/1-exam.pdf' }, false),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(deleteFromR2IfPresent).not.toHaveBeenCalled();
+  });
+
+  it('never deletes a file the form does not own', async () => {
+    // Stored before keys were checked: a notice of the same school.
+    form.findFirst.mockResolvedValueOnce({
+      id: 'u1',
+      status: 'pending',
+      photo_path: '7/notices/1.pdf',
+    });
+    form.findFirst.mockResolvedValue(null);
+    await photoKeys.issue(NEW);
+    await svc.update(7, 'u1', { photo_path: NEW }, false);
+    // Another form uses the same photo.
+    form.findFirst.mockReset();
+    form.findFirst.mockResolvedValueOnce({ id: 'u1', photo_path: OLD });
+    form.findFirst.mockResolvedValueOnce({ id: 'u2' });
+    await svc.remove(7, 'u1');
+    expect(deleteFromR2IfPresent).not.toHaveBeenCalled();
   });
 
   it('status: public may only self-confirm pending → approved; admin may set any', async () => {
@@ -131,9 +193,9 @@ describe('AdmissionFormService access rules', () => {
   });
 
   it('remove deletes the photo and the row by school', async () => {
-    form.findFirst.mockResolvedValue({ id: 'u1', photo_path: '7/p.jpg' });
+    form.findFirst.mockResolvedValueOnce({ id: 'u1', photo_path: OLD });
     await svc.remove(7, 'u1');
-    expect(deleteFromR2IfPresent).toHaveBeenCalledWith('7/p.jpg');
+    expect(deleteFromR2IfPresent).toHaveBeenCalledWith(OLD);
     expect(form.delete).toHaveBeenCalledWith({ where: { id: 'u1', school_id: 7 } });
   });
 });

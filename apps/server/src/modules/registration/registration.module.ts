@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { PhotoKeysService } from '../../common/photo-keys.service.js';
 import { SchoolClassesModule } from '../school-classes/school-classes.module.js';
 import { REGISTRATION_PROGRAMS } from './programs/registration-program.js';
 import {
@@ -21,6 +22,7 @@ import { RegistrationService } from './registration.service.js';
     RegistrationProgramRegistry,
     ProgramPipe,
     RegistrationService,
+    PhotoKeysService,
     RegistrationPdfService,
     RegistrationExportService,
     RegistrationSettingsService,

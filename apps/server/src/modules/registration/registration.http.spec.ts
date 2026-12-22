@@ -10,9 +10,24 @@ const YEAR = 2097;
 let schoolId = 0;
 const createdIds: string[] = [];
 
-const photoKey = () => `${schoolId}/registrations/class-6/photos/${YEAR}/A-01-1.jpg`;
+/** Set by `uploadPhoto`: the key the upload-url route issued. */
+let photo = 'not-uploaded.jpg';
+const uploadPhoto = async () => {
+  const res = await api.call('POST', '/api/registrations/class-6/photo-upload-url', {
+    body: {
+      filename: 'me.jpg',
+      filetype: 'image/jpeg',
+      filesize: 1000,
+      section: 'A',
+      roll: '1',
+      class6_year: YEAR,
+    },
+  });
+  expect(res.status).toBe(200);
+  photo = res.body.data.key;
+};
 const form = (overrides: Record<string, unknown> = {}) =>
-  class6FormBody({ photo: photoKey(), class6_year: YEAR, ...overrides });
+  class6FormBody({ photo, class6_year: YEAR, ...overrides });
 
 beforeAll(async () => {
   await api.start();
@@ -120,6 +135,12 @@ describe('registration lifecycle (class 6)', () => {
     const years = await api.call('GET', '/api/registration-settings/class-6/years');
     expect(years.body.data).toContain(YEAR);
 
+    // A key nobody was given for upload is refused, whatever it points to.
+    photo = `${schoolId}/registrations/class-6/photos/${YEAR}/A-01-1.jpg`;
+    expect((await api.call('POST', '/api/registrations/class-6', { body: form() })).status).toBe(
+      403,
+    );
+    await uploadPhoto();
     const created = await api.call('POST', '/api/registrations/class-6', { body: form() });
     expect(created.status).toBe(201);
     const id = created.body.data.id as string;
