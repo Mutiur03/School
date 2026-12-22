@@ -58,7 +58,7 @@ import { ChevronLeft, Ellipsis, Menu } from '@/components/ui/icons';
 import { Text } from '@/components/ui/Text';
 import { useNav } from '@/navigation/nav-context';
 import { useNavbarSlot, type NavbarBack } from '@/navigation/navbar-slot';
-import { crumbForPath, titleForPath } from '@/navigation/nav-items';
+import { crumbForPath, offMenuTitle, titleForPath } from '@/navigation/nav-items';
 import { useTenant } from '@/tenant/TenantProvider';
 import { NotificationBell } from '@/features/notifications/NotificationBell';
 import { UserMenu } from './UserMenu';
@@ -67,7 +67,7 @@ function CompactNavbar({ menuOpen, onOpenMenu }: { menuOpen: boolean; onOpenMenu
   const { title, entries, homeHref } = useNav();
   const { branding } = useTenant();
   const pathname = usePathname();
-  const pageTitle = titleForPath(pathname, entries, homeHref) ?? title;
+  const pageTitle = titleForPath(pathname, entries, homeHref) ?? offMenuTitle(pathname) ?? title;
   const { more, back, heading } = useNavbarSlot();
   if (back && heading) return <StepNavbar back={back} heading={heading} />;
   return (
@@ -121,7 +121,7 @@ function CompactNavbar({ menuOpen, onOpenMenu }: { menuOpen: boolean; onOpenMenu
 function WideNavbar({ showName }: { showName: boolean }) {
   const { title, entries, homeHref } = useNav();
   const pathname = usePathname();
-  const pageTitle = titleForPath(pathname, entries, homeHref) ?? title;
+  const pageTitle = titleForPath(pathname, entries, homeHref) ?? offMenuTitle(pathname) ?? title;
   const crumb = crumbForPath(pathname, entries, homeHref);
   const { back, action, note } = useNavbarSlot();
   return (

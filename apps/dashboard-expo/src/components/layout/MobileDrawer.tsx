@@ -11,7 +11,7 @@
  *   footer  account row (name, role) opening the same account sheet as the navbar avatar
  *
  * Tap outside, the close button or Android back closes it; AppShell also closes it whenever the
- * route changes (a link here, or Active sessions / Profile from the account sheet).
+ * route changes (a link here, or Signed-in devices / Profile from the account sheet).
  */
 import { useEffect, useState } from 'react';
 import { Pressable, View, useWindowDimensions } from 'react-native';
