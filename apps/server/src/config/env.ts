@@ -53,6 +53,12 @@ const envSchema = z.object({
   FROM_EMAIL: z.string().email().optional(),
   TO_EMAIL: z.string().email().optional(),
 
+  /**
+   * Firebase service account (its JSON key file as base64) that sends the app's push notifications.
+   * Give it only the "Firebase Cloud Messaging API Admin" role. Unset = no push is sent.
+   */
+  FCM_SERVICE_ACCOUNT_BASE64: z.string().optional(),
+
   /** Path to a db-ip city lite .mmdb (see `pnpm geoip`). Unset or missing = no session locations. */
   GEOIP_DB_PATH: z.string().optional(),
 
