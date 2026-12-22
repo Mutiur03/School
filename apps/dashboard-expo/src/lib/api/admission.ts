@@ -11,7 +11,7 @@
  *          → { data: rows, meta { total, pending, approved, page, limit, totalPages } }
  *   PATCH  /api/admission-forms/:id/status { status: 'approved' | 'pending' }   admin
  *   DELETE /api/admission-forms/:id             admin
- *   GET    /api/admission-forms/:id/pdf         PDF
+ *   GET    /api/admission-forms/:id/pdf[?preview=1]   PDF (kept copy once confirmed; preview = made now)
  *   GET    /api/admission-forms/excel?…filters  admin; .xlsx built by the server
  *   GET    /api/admission-forms/photos?…        admin; .zip of photos
  *
@@ -124,6 +124,8 @@ export interface AdmissionForm {
   userId: string;
   submitted: string;
   photo: string | null;
+  /** When the confirmed PDF was kept; null until it's made. */
+  pdfKeptAt: string | null;
   admissionYear: string;
   /** Every field as text, for the details view. */
   fields: Record<string, string>;
@@ -152,6 +154,7 @@ const text = (v: unknown) =>
 export function parseAdmissionForm(r: Json): AdmissionForm {
   const fields = Object.fromEntries(
     Object.entries(r)
+      .filter(([k]) => k !== 'pdf_path' && k !== 'pdf_generated_at')
       .map(([k, v]) => [k, text(v)] as const)
       .filter(([, v]) => v !== ''),
   );
@@ -164,6 +167,7 @@ export function parseAdmissionForm(r: Json): AdmissionForm {
     userId: str(r.admission_user_id) || str(r.roll) || str(r.serial_no),
     submitted: str(r.created_at) || str(r.submission_date),
     photo: strOrNull(r.photo_path),
+    pdfKeptAt: strOrNull(r.pdf_generated_at),
     admissionYear: text(r.admission_year),
     fields,
   };
@@ -369,8 +373,10 @@ export function createAdmissionApi(client: ApiClient, fetchImpl?: typeof fetch) 
     async removeForm(id: string): Promise<void> {
       await client.delete<unknown>(ADMISSION_PATHS.form(id));
     },
-    pdf(id: string): Promise<ArrayBuffer> {
+    /** The kept copy of a confirmed form; `now` makes one from today's settings (`?preview=1`). */
+    pdf(id: string, now = false): Promise<ArrayBuffer> {
       return client.get<ArrayBuffer>(ADMISSION_PATHS.pdf(id), {
+        ...(now ? { query: { preview: '1' } } : {}),
         responseType: 'arrayBuffer',
         timeoutMs: 120_000,
       });

@@ -249,12 +249,14 @@ export class AdmissionFormService {
     const write = () =>
       this.prisma.admission_form.update({
         where: { id, school_id: schoolId },
-        data: { ...payload, photo_path: photoPath },
+        // A kept PDF no longer matches the edited form.
+        data: { ...payload, photo_path: photoPath, pdf_path: null, pdf_generated_at: null },
       });
     const updated = photoChanged
       ? await this.photoKeys.use(photoFolder(schoolId), photoPath!, write)
       : await write();
     if (photoChanged) await this.deleteOwnPhoto(schoolId, id, existing.photo_path);
+    await this.deleteKeptPdf(schoolId, existing.pdf_path);
     return updated;
   }
 
@@ -282,22 +284,37 @@ export class AdmissionFormService {
     if (!isAdmin && !(status === 'approved' && existing.status === 'pending')) {
       throw new ForbiddenException('Unauthorized status change');
     }
-    return this.prisma.admission_form.update({
+    if (status === existing.status) {
+      return this.prisma.admission_form.update({
+        where: { id, school_id: schoolId },
+        data: { status },
+      });
+    }
+    // A new status drops the kept PDF; confirming keeps a fresh one (controller).
+    const updated = await this.prisma.admission_form.update({
       where: { id, school_id: schoolId },
-      data: { status },
+      data: { status, pdf_path: null, pdf_generated_at: null },
     });
+    await this.deleteKeptPdf(schoolId, existing.pdf_path);
+    return updated;
+  }
+
+  private async deleteKeptPdf(schoolId: number, key: string | null) {
+    if (key?.startsWith(schoolKey(schoolId, 'admission-pdfs/'))) await deleteFromR2IfPresent(key);
   }
 
   async remove(schoolId: number, id: string) {
     const existing = await this.findOne(schoolId, id);
     await this.prisma.admission_form.delete({ where: { id, school_id: schoolId } });
     await this.deleteOwnPhoto(schoolId, id, existing.photo_path);
+    await this.deleteKeptPdf(schoolId, existing.pdf_path);
   }
 
   async exportExcel(schoolId: number, query: AdmissionFormQueryDto) {
     const items = await this.prisma.admission_form.findMany({
       where: this.filters(schoolId, query),
       orderBy: { created_at: 'desc' },
+      omit: { pdf_path: true, pdf_generated_at: true },
     });
 
     const columns = items.length > 0 ? Object.keys(items[0]!) : EXPORT_COLUMNS;

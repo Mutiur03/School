@@ -6,7 +6,7 @@
  */
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { createAdmissionApi, parseAdmissionSettings } from './admission';
+import { createAdmissionApi, parseAdmissionForm, parseAdmissionSettings } from './admission';
 import { createCertificateApplicationsApi } from './certificate-applications';
 import { certificateQuery, createCertificatesApi } from './certificates';
 import { createApiClient } from './client';
@@ -14,6 +14,7 @@ import { createGalleryApi, parseGalleryGroups, placementError, uploader } from '
 import { parseSessionMarksheet, sessionMarkHeads } from './promotions';
 import {
   createRegistrationApi,
+  parseRegistration,
   parseRegSettings,
   REG_CONFIG,
   regSettingsBody,
@@ -194,6 +195,28 @@ describe('certificate applications', () => {
 });
 
 describe('admissions', () => {
+  it('PDF: the kept copy by default, ?preview=1 for one made now', async () => {
+    const h = harness(() => new Response(new ArrayBuffer(4)));
+    const api = createAdmissionApi(h.client);
+    await api.pdf('f1');
+    await api.pdf('f1', true);
+    assert.equal(path(h.calls[0]!), '/api/admission-forms/f1/pdf');
+    assert.deepEqual(query(h.calls[0]!), {});
+    assert.deepEqual(query(h.calls[1]!), { preview: '1' });
+  });
+
+  it('a form knows since when its PDF is kept; the storage fields are not shown', () => {
+    const f = parseAdmissionForm({
+      id: 'f1',
+      status: 'approved',
+      pdf_path: '7/admission-pdfs/f1.pdf',
+      pdf_generated_at: '2026-12-20T03:30:00Z',
+    });
+    assert.equal(f.pdfKeptAt, '2026-12-20T03:30:00Z');
+    assert.equal('pdf_path' in f.fields, false);
+    assert.equal(parseAdmissionForm({ id: 'f2' }).pdfKeptAt, null);
+  });
+
   it('parses the raw settings row (snake and camel case) and its notice', () => {
     const s = parseAdmissionSettings({
       admission_year: 2026,
@@ -692,6 +715,31 @@ describe('registrations', () => {
     await api.export(cfg9, 'photos', { year: '2027', status: [], sections: ['B'], search: 'x' });
     assert.equal(path(h.calls[1]!), '/api/registrations/class-9/export/photos');
     assert.deepEqual(query(h.calls[1]!), { ssc_year: '2027', status: 'all', section: 'B' });
+  });
+
+  it('PDF: the saved copy by default, ?preview=1 for one made now', async () => {
+    const h = harness(() => new Response(new ArrayBuffer(4)));
+    const api = createRegistrationApi(h.client);
+    await api.pdf(cfg9, 'r1');
+    await api.pdf(cfg9, 'r1', true);
+    assert.equal(path(h.calls[0]!), '/api/registrations/class-9/r1/pdf');
+    assert.deepEqual(query(h.calls[0]!), {});
+    assert.deepEqual(query(h.calls[1]!), { preview: '1' });
+  });
+
+  it('a record knows whether it has a saved PDF copy, and since when', () => {
+    const kept = parseRegistration({
+      id: 'a',
+      status: 'approved',
+      pdf_settings_snapshot: { x: 1 },
+      pdf_generated_at: '2026-12-20T03:30:00Z',
+    });
+    assert.equal(kept.frozen, true);
+    assert.equal(kept.pdfKeptAt, '2026-12-20T03:30:00Z');
+    const fresh = parseRegistration({ id: 'b', status: 'pending', pdf_settings_snapshot: null });
+    assert.equal(fresh.frozen, false);
+    assert.equal(fresh.pdfKeptAt, null);
+    assert.equal('pdf_settings_snapshot' in fresh.fields, false); // objects never shown as fields
   });
 
   it('settings body: year under its field, reg_open as text, enrollment classmates not stored', () => {

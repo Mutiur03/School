@@ -11,8 +11,8 @@ import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import {
   Check,
+  ChevronDown,
   ChevronLeft,
-  Download,
   Ellipsis,
   FileText,
   LockOpen,
@@ -43,12 +43,34 @@ export interface FormDetailData {
   sections: DetailSection[];
 }
 
+/** One PDF a form can be opened as. */
+export interface PdfChoice {
+  /** `saved`: the copy kept since it was confirmed; `now`: made now from today's settings. */
+  kind: 'saved' | 'now';
+  /** Under its label: when the copy was kept, or why there isn't one. */
+  sub?: string;
+  open: () => void;
+}
+
 export interface FormActions {
-  openPdf: () => void;
-  downloadPdf: () => void;
+  /** The saved copy first, when there is one. */
+  pdfs: readonly PdfChoice[];
   /** Confirms for the student, or opens a confirmed one for changes. */
   toggle: () => void;
   remove: () => void;
+}
+
+/** Open for each PDF choice; with two, the labels say which copy is which. */
+export function pdfItems(pdfs: readonly PdfChoice[]): ActionItem[] {
+  const two = pdfs.length > 1;
+  const name = (c: PdfChoice) =>
+    c.kind === 'saved' ? 'saved PDF' : two ? 'PDF with current settings' : 'PDF';
+  return pdfs.map((c) => ({
+    icon: FileText,
+    label: `Open ${name(c)}`,
+    sub: c.sub,
+    onPress: c.open,
+  }));
 }
 
 /** The ⋯ menu of a row, and of the phone's detail screen (`detail`: without what its foot has). */
@@ -59,8 +81,8 @@ export function formMenu(
   detail = false,
 ): ActionItem[] {
   return [
-    ...(detail ? [] : [{ icon: FileText, label: 'Open PDF', onPress: a.openPdf }]),
-    { icon: Download, label: 'Download PDF', onPress: a.downloadPdf },
+    // The phone's foot holds the PDF actions.
+    ...(detail ? [] : pdfItems(a.pdfs)),
     ...(detail
       ? []
       : [
@@ -165,17 +187,37 @@ export function FormDetail({
   if (!f) return null;
 
   const size = phone ? 'lg' : 'default';
-  const pdf = (
-    <Button
-      variant="outline"
-      size={size}
-      icon={FileText}
-      label={opening ? 'Opening…' : 'Open PDF'}
-      onPress={actions.openPdf}
-      disabled={opening}
-      testID={`${testID}-pdf`}
-    />
-  );
+  const pdf =
+    actions.pdfs.length > 1 ? (
+      <ActionMenu
+        title="PDF"
+        sub={f.name}
+        items={pdfItems(actions.pdfs)}
+        width={340}
+        trigger={(open) => (
+          <Button
+            variant="outline"
+            size={size}
+            icon={ChevronDown}
+            iconPosition="end"
+            label={opening ? 'Opening…' : 'PDF'}
+            onPress={open}
+            disabled={opening}
+            testID={`${testID}-pdf`}
+          />
+        )}
+      />
+    ) : (
+      <Button
+        variant="outline"
+        size={size}
+        icon={FileText}
+        label={opening ? 'Opening…' : 'Open PDF'}
+        onPress={() => actions.pdfs[0]?.open()}
+        disabled={opening || !actions.pdfs.length}
+        testID={`${testID}-pdf`}
+      />
+    );
   const main = f.confirmed ? (
     <Button
       variant="outline"

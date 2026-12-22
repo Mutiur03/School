@@ -176,6 +176,10 @@ export interface Registration {
   roll: string;
   submitted: string;
   photo: string | null;
+  /** Its settings were frozen when it was confirmed, so a saved PDF copy exists or is made once. */
+  frozen: boolean;
+  /** When that copy was made; null until it is first opened. */
+  pdfKeptAt: string | null;
   fields: Record<string, string>;
 }
 
@@ -203,6 +207,8 @@ export function parseRegistration(r: Json): Registration {
     roll: str(r.roll),
     submitted: str(r.created_at),
     photo: strOrNull(r.photo) ?? strOrNull(r.photo_path),
+    frozen: r.pdf_settings_snapshot != null && typeof r.pdf_settings_snapshot === 'object',
+    pdfKeptAt: strOrNull(r.pdf_generated_at),
     fields: Object.fromEntries(
       Object.entries(r)
         .map(([k, v]) => [k, text(v)] as const)
@@ -337,8 +343,13 @@ export function createRegistrationApi(client: ApiClient, fetchImpl?: typeof fetc
     async remove(cfg: RegConfig, id: string): Promise<void> {
       await client.delete<unknown>(`${form(cfg)}/${encodeURIComponent(id)}`);
     },
-    pdf(cfg: RegConfig, id: string): Promise<ArrayBuffer> {
+    /**
+     * A confirmed registration's saved copy (frozen settings), or with `now` one made from the
+     * current settings. Unconfirmed ones are always made now.
+     */
+    pdf(cfg: RegConfig, id: string, now = false): Promise<ArrayBuffer> {
       return client.get<ArrayBuffer>(`${form(cfg)}/${encodeURIComponent(id)}/pdf`, {
+        ...(now ? { query: { preview: '1' } } : {}),
         responseType: 'arrayBuffer',
         timeoutMs: 120_000,
       });

@@ -193,8 +193,33 @@ describe('AdmissionFormService access rules', () => {
     await svc.setStatus(7, 'u1', { status: 'pending' }, true);
     expect(form.update).toHaveBeenLastCalledWith({
       where: { id: 'u1', school_id: 7 },
-      data: { status: 'pending' },
+      data: { status: 'pending', pdf_path: null, pdf_generated_at: null },
     });
+  });
+
+  it('a new status, an edit or a delete drops the kept PDF; the same status keeps it', async () => {
+    const KEPT = '7/admission-pdfs/u1-1.pdf';
+    form.findFirst.mockResolvedValue({ id: 'u1', status: 'approved', pdf_path: KEPT });
+    await svc.setStatus(7, 'u1', { status: 'approved' }, true);
+    expect(form.update).toHaveBeenLastCalledWith({
+      where: { id: 'u1', school_id: 7 },
+      data: { status: 'approved' },
+    });
+    expect(deleteFromR2IfPresent).not.toHaveBeenCalled();
+    await svc.setStatus(7, 'u1', { status: 'pending' }, true);
+    await svc.update(7, 'u1', { student_name_en: 'A' }, true);
+    expect(form.update).toHaveBeenLastCalledWith({
+      where: { id: 'u1', school_id: 7 },
+      data: expect.objectContaining({ pdf_path: null, pdf_generated_at: null }),
+    });
+    await svc.remove(7, 'u1');
+    expect(deleteFromR2IfPresent).toHaveBeenCalledTimes(3);
+    expect(deleteFromR2IfPresent).toHaveBeenCalledWith(KEPT);
+    // A key outside the school's PDF folder is never deleted.
+    deleteFromR2IfPresent.mockClear();
+    form.findFirst.mockResolvedValue({ id: 'u1', status: 'approved', pdf_path: '8/x.pdf' });
+    await svc.remove(7, 'u1');
+    expect(deleteFromR2IfPresent).not.toHaveBeenCalled();
   });
 
   it('remove deletes the photo and the row by school', async () => {

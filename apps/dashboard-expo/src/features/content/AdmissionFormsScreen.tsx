@@ -1,8 +1,8 @@
 /**
  * Admission forms (mockup "Registration and admission redesign"): every form of one admission year,
  * server-paged, with status chips, a class filter and search. A row opens the whole form; its ⋯
- * menu opens or downloads the PDF, confirms the form for the student or opens it for changes, and
- * deletes it. Download gives the Excel sheet of the forms shown, or the year's photos.
+ * menu opens the PDF (the kept copy or one made now), confirms the form for the student or opens
+ * it for changes, and deletes it. Download gives the Excel sheet of the forms shown, or the year's photos.
  * Live data: /api/admission-settings (class list, year, open), /api/admission-forms/*.
  */
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
@@ -27,7 +27,13 @@ import { privateQueryKey } from '@/tenant/query-keys';
 import { useTenant } from '@/tenant/TenantProvider';
 import { admissionSections, joinParts, parseClassList } from './admission-model';
 import { DownloadMenu } from './forms/DownloadMenu';
-import { DeleteFormDialog, FormDetail, formMenu, type FormDetailData } from './forms/FormDetail';
+import {
+  DeleteFormDialog,
+  FormDetail,
+  formMenu,
+  type FormDetailData,
+  type PdfChoice,
+} from './forms/FormDetail';
 import { FormList, type FormCol, type FormRow, type ListState } from './forms/FormList';
 import {
   classText,
@@ -175,17 +181,33 @@ export function AdmissionFormsScreen() {
   });
 
   const pdfName = (a: AdmissionForm) => pdfFileName(['admission', a.name, a.userId]);
-  const actionsFor = (a: AdmissionForm) => ({
-    openPdf: () =>
-      files.pdf(`pdf-${a.id}`, () => admission.pdf(a.id), pdfName(a), 'Couldn’t open the PDF.'),
-    downloadPdf: () =>
-      files.save(
-        `dl-${a.id}`,
-        () => admission.pdf(a.id),
+  const pdfChoice = (a: AdmissionForm, kind: 'saved' | 'now', sub: string): PdfChoice => ({
+    kind,
+    sub,
+    open: () =>
+      files.pdf(
+        `pdf-${a.id}`,
+        () => admission.pdf(a.id, kind === 'now'),
         pdfName(a),
-        'application/pdf',
-        'Couldn’t download the PDF.',
+        'Couldn’t open the PDF.',
       ),
+  });
+  /** A confirmed form keeps the PDF it was confirmed with; an unconfirmed one has only today's. */
+  const pdfsOf = (a: AdmissionForm): PdfChoice[] =>
+    a.status === 'approved'
+      ? [
+          pdfChoice(
+            a,
+            'saved',
+            a.pdfKeptAt
+              ? `As confirmed, kept since ${savedTime(a.pdfKeptAt)}`
+              : 'As confirmed, kept from the first time it’s opened',
+          ),
+          pdfChoice(a, 'now', 'Made now from today’s settings and answers'),
+        ]
+      : [pdfChoice(a, 'now', 'Not confirmed yet, so no copy is kept')];
+  const actionsFor = (a: AdmissionForm) => ({
+    pdfs: pdfsOf(a),
     toggle: () =>
       setFormStatus.mutate({ form: a, status: a.status === 'approved' ? 'pending' : 'approved' }),
     remove: () => setDeleting(a),

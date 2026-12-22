@@ -580,10 +580,18 @@ export const buildAdmissionHtml = async (admission, db = prisma): Promise<string
       background: white;
       padding: 4px 0;
     }
+    .pending-watermark { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) rotate(-26deg); z-index: 6; pointer-events: none; opacity: 0.65; width: 76%; border: 8px solid #facc15; padding: 10px 18px; box-sizing: border-box; text-align: center; color: #facc15; letter-spacing: 0.08em; line-height: 1; white-space: nowrap; font-family: ${timesNewRomanBase64 ? "'TimesNewRoman', 'Times New Roman'" : "'Times New Roman'"}, serif; font-size: 100px; font-weight: 700; }
   </style>
 </head>
 <body>
   <div class="page-container">
+    ${
+      String(admission.status ?? 'pending')
+        .trim()
+        .toLowerCase() === 'pending'
+        ? '<div class="pending-watermark">PENDING</div>'
+        : ''
+    }
     <div class="content-area">
       <div class="header">
         ${logoBase64 ? `<div class="monogram"><img src="${logoBase64}" alt="School Logo" /></div>` : ''}

@@ -35,7 +35,13 @@ import { privateQueryKey } from '@/tenant/query-keys';
 import { useTenant } from '@/tenant/TenantProvider';
 import { joinParts, registrationSections } from './admission-model';
 import { DownloadMenu } from './forms/DownloadMenu';
-import { DeleteFormDialog, FormDetail, formMenu, type FormDetailData } from './forms/FormDetail';
+import {
+  DeleteFormDialog,
+  FormDetail,
+  formMenu,
+  type FormDetailData,
+  type PdfChoice,
+} from './forms/FormDetail';
 import { FormList, type FormCol, type FormRow, type ListState } from './forms/FormList';
 import {
   contactLine,
@@ -199,22 +205,38 @@ export function RegistrationScreen({ variant }: { variant: RegVariant }) {
 
   const pdfName = (r: Registration) =>
     pdfFileName([cfg.pdfPrefix.replace(/_$/, ''), r.name, r.section, r.roll]);
+  const pdfChoice = (r: Registration, kind: 'saved' | 'now', sub?: string): PdfChoice => {
+    const load = () => registration.pdf(cfg, r.id, kind === 'now');
+    return {
+      kind,
+      sub,
+      open: () => files.pdf(`pdf-${r.id}`, load, pdfName(r), 'Couldn’t open the PDF.'),
+    };
+  };
+  /**
+   * A confirmed registration keeps the PDF it was confirmed with (made and stored the first time
+   * it's opened). Unconfirmed ones, and ones confirmed before copies were kept, have only today's.
+   */
+  const pdfsOf = (r: Registration): PdfChoice[] => {
+    if (r.status !== 'approved') {
+      return [pdfChoice(r, 'now', 'Not confirmed yet, so no copy is kept')];
+    }
+    if (!r.frozen) {
+      return [pdfChoice(r, 'now', 'Confirmed before copies were kept')];
+    }
+    return [
+      pdfChoice(
+        r,
+        'saved',
+        r.pdfKeptAt
+          ? `As confirmed, kept since ${savedTime(r.pdfKeptAt)}`
+          : 'As confirmed, kept from the first time it’s opened',
+      ),
+      pdfChoice(r, 'now', 'Made now from today’s settings and answers'),
+    ];
+  };
   const actionsFor = (r: Registration) => ({
-    openPdf: () =>
-      files.pdf(
-        `pdf-${r.id}`,
-        () => registration.pdf(cfg, r.id),
-        pdfName(r),
-        'Couldn’t open the PDF.',
-      ),
-    downloadPdf: () =>
-      files.save(
-        `dl-${r.id}`,
-        () => registration.pdf(cfg, r.id),
-        pdfName(r),
-        'application/pdf',
-        'Couldn’t download the PDF.',
-      ),
+    pdfs: r.id ? pdfsOf(r) : [],
     toggle: () =>
       setRegStatus.mutate({ reg: r, status: r.status === 'approved' ? 'pending' : 'approved' }),
     remove: () => setDeleting(r),
