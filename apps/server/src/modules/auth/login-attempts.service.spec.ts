@@ -7,18 +7,21 @@ import { LoginAttemptsService, MAX_PER_ACCOUNT, MAX_PER_IP } from './login-attem
 const fakeRedis = () => {
   const n = new Map<string, number>();
   const add = (k: string, by: number) => (n.set(k, (n.get(k) ?? 0) + by), n.get(k)!);
+  const exists = (k: string) => (n.has(k) ? 1 : 0);
   const multi = () => {
     const ops: Array<() => unknown> = [];
     const chain: any = {
       incr: (k: string) => (ops.push(() => add(k, 1)), chain),
       decr: (k: string) => (ops.push(() => add(k, -1)), chain),
       del: (k: string) => (ops.push(() => n.delete(k)), chain),
+      set: (k: string) => (ops.push(() => n.set(k, 1)), chain),
+      exists: (k: string) => (ops.push(() => exists(k)), chain),
       expire: () => (ops.push(() => 1), chain),
       exec: async () => ops.map((op) => [null, op()]),
     };
     return chain;
   };
-  return { multi } as unknown as Redis;
+  return { multi, exists: async (k: string) => exists(k) } as unknown as Redis;
 };
 const refused = async () => {
   throw new UnauthorizedException('Invalid credentials');
@@ -44,6 +47,27 @@ describe('LoginAttemptsService', () => {
     });
     expect(login).not.toHaveBeenCalled();
     await expect(svc.run({ ...target, schoolId: 8 }, login)).resolves.toBe('in');
+  });
+
+  it('guessing from many addresses does not lock out an address the user logged in from', async () => {
+    const svc = new LoginAttemptsService(fakeRedis());
+    const home = { ...target, ip: '5.5.5.5' };
+    await svc.run(home, async () => 'in');
+    expect(await svc.isKnownAddress(home)).toBe(true);
+    for (let i = 0; i < MAX_PER_ACCOUNT; i++) {
+      await svc.run({ ...target, ip: `10.0.0.${i}` }, refused).catch(() => undefined);
+    }
+    await expect(svc.run(home, async () => 'in')).resolves.toBe('in');
+    // A known address still has its own limit.
+    for (let i = 0; i < MAX_PER_IP; i++) await svc.run(home, refused).catch(() => undefined);
+    await expect(svc.run(home, async () => 'in')).rejects.toMatchObject({ status: 429 });
+  });
+
+  it('only a successful login makes an address known', async () => {
+    const svc = new LoginAttemptsService(fakeRedis());
+    await svc.run(target, refused).catch(() => undefined);
+    expect(await svc.isKnownAddress(target)).toBe(false);
+    expect(await svc.isKnownAddress({ ...target, ip: null })).toBe(false);
   });
 
   it('a server error is not counted as a failed login', async () => {

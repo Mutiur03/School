@@ -14,9 +14,9 @@ describeHttp('brute-force limits (http)', () => {
   beforeAll(async () => {
     w = await setupWorld();
   });
-  beforeEach(() => clearRedis(['rl:*', 'login_fail:*', 'teacher_reset:*']));
+  beforeEach(() => clearRedis(['rl:*', 'login_fail:*', 'login_ok:*', 'teacher_reset*']));
   afterAll(async () => {
-    await clearRedis(['rl:*', 'login_fail:*', 'teacher_reset:*']);
+    await clearRedis(['rl:*', 'login_fail:*', 'login_ok:*', 'teacher_reset*']);
     await teardownWorld(w);
   });
 
@@ -48,7 +48,7 @@ describeHttp('brute-force limits (http)', () => {
     expect(all.filter((s) => s === 429)).toHaveLength(10);
   });
 
-  test('a reset code dies after 5 wrong tries: the right code then fails too', async () => {
+  test('5 wrong reset codes stop this address, and a new code buys no more tries', async () => {
     const email = 'brute@example.test';
     const check = async (code: string) => {
       const body = { email, code };
@@ -66,7 +66,7 @@ describeHttp('brute-force limits (http)', () => {
     expect(await check('000000')).toBe(400); // fifth wrong try
     expect(await check('123456')).toBe(400);
 
-    await issue('654321'); // a new code starts at zero
-    expect(await check('654321')).toBe(200);
+    await issue('654321'); // the limit is per account and address, not per code
+    expect(await check('654321')).toBe(400);
   });
 });

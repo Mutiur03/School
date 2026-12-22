@@ -15,12 +15,23 @@ import EmailService from '@/utils/email.service.js';
 import { SMSService } from '@/utils/sms.service.js';
 import { PRISMA } from '../../common/prisma.module.js';
 import { AuthSessionStore } from './auth-sessions.js';
+import { LoginAttemptsService } from './login-attempts.service.js';
 
 const CODE_TTL_S = 900;
-const RATE_WINDOW_S = 3600;
-const RATE_MAX = 3;
-/** Wrong tries one code survives. */
-const MAX_WRONG_CODES = 5;
+const WINDOW_S = 3600;
+/**
+ * Per account per hour, from one address and from everywhere. The shared limit caps the texts and
+ * emails one person can be sent; an address the account has logged in from skips it, so strangers
+ * cannot use it up for the real user.
+ */
+const REQUESTS_PER_IP = 3;
+const REQUESTS = 10;
+/**
+ * Wrong codes per account per hour, whatever codes were issued: asking for more codes never buys
+ * more guesses. Same split as above.
+ */
+const WRONG_PER_IP = 5;
+const WRONG = 15;
 /** The one answer to every request: it must not say whether the account exists. */
 const GENERIC =
   'If an account exists, a reset code will be sent. If it does not arrive, contact your school.';
@@ -33,7 +44,23 @@ const BAD_CODE = 'Reset code is invalid or has expired';
 const teacherKey = (schoolId: number, email: string) => `teacher_reset:${schoolId}:${email}`;
 const studentKey = (schoolId: number, loginId: number) => `student_reset:${schoolId}:${loginId}`;
 const rateKeyOf = (codeKey: string) => codeKey.replace('_reset:', '_reset_rate:');
+const wrongKeyOf = (codeKey: string) => codeKey.replace('_reset:', '_reset_wrong:');
 const userKeyOf = (codeKey: string) => `${codeKey}:user`;
+
+/** Who is asking: the account as login knows it (teachers sign in by email, students by login id). */
+type Asker = { role: 'teacher' | 'student'; schoolId: number; account: string; ip: string | null };
+const teacherAsker = (schoolId: number, email: string, ip: string | null): Asker => ({
+  role: 'teacher',
+  schoolId,
+  account: email,
+  ip,
+});
+const studentAsker = (schoolId: number, loginId: number, ip: string | null): Asker => ({
+  role: 'student',
+  schoolId,
+  account: String(loginId),
+  ip,
+});
 
 /** Teacher (by email) and student (by login id) self-service password reset: request → check-code → verify. */
 @Injectable()
@@ -42,15 +69,34 @@ export class PasswordResetService {
 
   private readonly sessions: AuthSessionStore;
 
-  constructor(@Inject(PRISMA) private readonly prisma: PrismaClient) {
+  constructor(
+    @Inject(PRISMA) private readonly prisma: PrismaClient,
+    private readonly attempts: LoginAttemptsService,
+  ) {
     this.sessions = new AuthSessionStore(prisma);
   }
 
+  /** Count one more in the window: INCR and EXPIRE in one transaction, so a key never outlives it. */
+  private async bump(key: string) {
+    const res = await redis.multi().incr(key).expire(key, WINDOW_S, 'NX').exec();
+    return Number(res?.[0]?.[1] ?? 0);
+  }
+
+  /**
+   * Count against the address's own limit, then (unless the address is known) the account's shared
+   * one. An address over its own limit stops before the shared counter, so one address alone can
+   * never use it up. Returns the keys counted, or null when over a limit.
+   */
+  private async count(key: string, who: Asker, perIp: number, total: number) {
+    const ipKey = `${key}:${who.ip ?? 'unknown'}`;
+    if ((await this.bump(ipKey)) > perIp) return null;
+    if (await this.attempts.isKnownAddress(who)) return [ipKey];
+    return (await this.bump(key)) > total ? null : [ipKey, key];
+  }
+
   /** Counts every request, also for accounts that do not exist, so the 429 says nothing either. */
-  private async assertUnderRateLimit(key: string) {
-    const count = await redis.incr(key);
-    if (count === 1) await redis.expire(key, RATE_WINDOW_S);
-    if (count > RATE_MAX) {
+  private async assertUnderRateLimit(codeKey: string, who: Asker) {
+    if (!(await this.count(rateKeyOf(codeKey), who, REQUESTS_PER_IP, REQUESTS))) {
       throw new HttpException(
         'Too many reset requests. Please try again after 1 hour.',
         HttpStatus.TOO_MANY_REQUESTS,
@@ -66,20 +112,20 @@ export class PasswordResetService {
     return code;
   }
 
-  private async assertCode(codeKey: string, code: string) {
+  private async assertCode(codeKey: string, code: string, who: Asker) {
     const stored = await redis.get(codeKey);
     if (!stored) throw new BadRequestException(BAD_CODE);
 
-    // Counted before comparing, so parallel guesses cannot outrun the limit. The counter belongs to
-    // this code: a newly requested code starts at zero.
-    const triesKey = `${codeKey}:tries:${stored}`;
-    const tries = await redis.incr(triesKey);
-    if (tries === 1) await redis.expire(triesKey, CODE_TTL_S);
-    if (tries <= MAX_WRONG_CODES && stored === code) {
-      await redis.decr(triesKey);
+    // Counted before comparing, so parallel guesses cannot outrun the limit; a right code is given
+    // back. Over a limit even the right code is refused, until the hour is over.
+    const counted = await this.count(wrongKeyOf(codeKey), who, WRONG_PER_IP, WRONG);
+    if (!counted) throw new BadRequestException(BAD_CODE);
+    if (stored === code) {
+      const refund = redis.multi();
+      for (const key of counted) refund.decr(key);
+      await refund.exec();
       return;
     }
-    if (tries >= MAX_WRONG_CODES) await redis.del(codeKey);
     throw new BadRequestException(BAD_CODE);
   }
 
@@ -92,9 +138,9 @@ export class PasswordResetService {
 
   // ── Teacher ────────────────────────────────────────────────────────────────
 
-  async requestTeacher(schoolId: number, email: string) {
+  async requestTeacher(schoolId: number, email: string, ip: string | null) {
     const codeKey = teacherKey(schoolId, email);
-    await this.assertUnderRateLimit(rateKeyOf(codeKey));
+    await this.assertUnderRateLimit(codeKey, teacherAsker(schoolId, email, ip));
 
     const teacher = await this.prisma.teachers.findFirst({
       where: { email, available: true, school_id: schoolId },
@@ -122,13 +168,19 @@ export class PasswordResetService {
     }
   }
 
-  checkTeacherCode(schoolId: number, email: string, code: string) {
-    return this.assertCode(teacherKey(schoolId, email), code);
+  checkTeacherCode(schoolId: number, email: string, code: string, ip: string | null) {
+    return this.assertCode(teacherKey(schoolId, email), code, teacherAsker(schoolId, email, ip));
   }
 
-  async verifyTeacher(schoolId: number, email: string, code: string, newPassword: string) {
+  async verifyTeacher(
+    schoolId: number,
+    email: string,
+    code: string,
+    newPassword: string,
+    ip: string | null,
+  ) {
     const codeKey = teacherKey(schoolId, email);
-    await this.assertCode(codeKey, code);
+    await this.assertCode(codeKey, code, teacherAsker(schoolId, email, ip));
 
     const teacher = await this.prisma.teachers.findFirst({
       where: { email, available: true, school_id: schoolId },
@@ -152,10 +204,10 @@ export class PasswordResetService {
     return id;
   }
 
-  async requestStudent(schoolId: number, loginId: string) {
+  async requestStudent(schoolId: number, loginId: string, ip: string | null) {
     const loginIdInt = this.parseLoginId(loginId);
     const codeKey = studentKey(schoolId, loginIdInt);
-    await this.assertUnderRateLimit(rateKeyOf(codeKey));
+    await this.assertUnderRateLimit(codeKey, studentAsker(schoolId, loginIdInt, ip));
 
     const student = await this.prisma.students.findFirst({
       where: { login_id: loginIdInt, school_id: schoolId },
@@ -202,14 +254,21 @@ export class PasswordResetService {
     }
   }
 
-  async checkStudentCode(schoolId: number, loginId: string, code: string) {
-    await this.assertCode(studentKey(schoolId, this.parseLoginId(loginId)), code);
+  async checkStudentCode(schoolId: number, loginId: string, code: string, ip: string | null) {
+    const id = this.parseLoginId(loginId);
+    await this.assertCode(studentKey(schoolId, id), code, studentAsker(schoolId, id, ip));
   }
 
-  async verifyStudent(schoolId: number, loginId: string, code: string, newPassword: string) {
+  async verifyStudent(
+    schoolId: number,
+    loginId: string,
+    code: string,
+    newPassword: string,
+    ip: string | null,
+  ) {
     const loginIdInt = this.parseLoginId(loginId);
     const codeKey = studentKey(schoolId, loginIdInt);
-    await this.assertCode(codeKey, code);
+    await this.assertCode(codeKey, code, studentAsker(schoolId, loginIdInt, ip));
 
     const student = await this.prisma.students.findFirst({
       where: { login_id: loginIdInt, school_id: schoolId },

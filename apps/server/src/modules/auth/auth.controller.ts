@@ -42,7 +42,7 @@ import { SchoolId } from '../../common/school-id.decorator.js';
 import { SchoolOrSuperAdminHost } from '../../common/tenant-context.decorators.js';
 import { ZodBodyPipe } from '../../common/zod-body.pipe.js';
 import { Limit } from '../../common/throttle.js';
-import { clientInfoOf } from './client-info.js';
+import { clientInfoOf, clientIpOf } from './client-info.js';
 import { IP_LOCATOR, type IpLocator } from './ip-locator.js';
 import { clientOf, isSuperAdminHost, refreshTokenOf, sessionBody } from './auth-http.js';
 import { AuthService } from './auth.service.js';
@@ -210,9 +210,10 @@ export class AuthController {
   @Limit('auth', 'passwordReset')
   requestTeacherReset(
     @SchoolId() schoolId: number,
+    @Req() req: Request,
     @Body(new ZodBodyPipe(teacherPasswordResetRequestSchema)) dto: TeacherPasswordResetRequestData,
   ) {
-    return this.resets.requestTeacher(schoolId, dto.email);
+    return this.resets.requestTeacher(schoolId, dto.email, clientIpOf(req));
   }
 
   @Post('teacher/password-reset/check-code')
@@ -220,10 +221,11 @@ export class AuthController {
   @Limit('auth', 'passwordReset')
   async checkTeacherResetCode(
     @SchoolId() schoolId: number,
+    @Req() req: Request,
     @Body(new ZodBodyPipe(teacherPasswordResetCodeVerifySchema))
     dto: TeacherPasswordResetCodeVerifyData,
   ) {
-    await this.resets.checkTeacherCode(schoolId, dto.email, dto.code);
+    await this.resets.checkTeacherCode(schoolId, dto.email, dto.code, clientIpOf(req));
     return null;
   }
 
@@ -232,9 +234,16 @@ export class AuthController {
   @Limit('auth', 'passwordReset')
   async verifyTeacherReset(
     @SchoolId() schoolId: number,
+    @Req() req: Request,
     @Body(new ZodBodyPipe(teacherPasswordUpdateSchema)) dto: TeacherPasswordUpdateData,
   ) {
-    await this.resets.verifyTeacher(schoolId, dto.email, dto.code, dto.newPassword);
+    await this.resets.verifyTeacher(
+      schoolId,
+      dto.email,
+      dto.code,
+      dto.newPassword,
+      clientIpOf(req),
+    );
     return null;
   }
 
@@ -243,9 +252,10 @@ export class AuthController {
   @Limit('auth', 'passwordReset')
   requestStudentReset(
     @SchoolId() schoolId: number,
+    @Req() req: Request,
     @Body(new ZodBodyPipe(studentPasswordResetRequestSchema)) dto: StudentPasswordResetRequestData,
   ) {
-    return this.resets.requestStudent(schoolId, dto.login_id);
+    return this.resets.requestStudent(schoolId, dto.login_id, clientIpOf(req));
   }
 
   @Post('student/password-reset/check-code')
@@ -253,10 +263,11 @@ export class AuthController {
   @Limit('auth', 'passwordReset')
   async checkStudentResetCode(
     @SchoolId() schoolId: number,
+    @Req() req: Request,
     @Body(new ZodBodyPipe(studentPasswordResetCodeVerifySchema))
     dto: StudentPasswordResetCodeVerifyData,
   ) {
-    await this.resets.checkStudentCode(schoolId, dto.login_id, dto.code);
+    await this.resets.checkStudentCode(schoolId, dto.login_id, dto.code, clientIpOf(req));
     return null;
   }
 
@@ -265,9 +276,16 @@ export class AuthController {
   @Limit('auth', 'passwordReset')
   async verifyStudentReset(
     @SchoolId() schoolId: number,
+    @Req() req: Request,
     @Body(new ZodBodyPipe(studentPasswordUpdateSchema)) dto: StudentPasswordUpdateData,
   ) {
-    await this.resets.verifyStudent(schoolId, dto.login_id, dto.code, dto.newPassword);
+    await this.resets.verifyStudent(
+      schoolId,
+      dto.login_id,
+      dto.code,
+      dto.newPassword,
+      clientIpOf(req),
+    );
     return null;
   }
 }

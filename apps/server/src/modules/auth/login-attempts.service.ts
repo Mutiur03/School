@@ -14,10 +14,12 @@ const WINDOW_S = 15 * 60;
 /** Failed logins for one account from one address. */
 export const MAX_PER_IP = 10;
 /**
- * Failed logins for one account from everywhere. Higher, so someone guessing from their own address
- * is stopped by the limit above and cannot lock the real user out.
+ * Failed logins for one account from everywhere. Addresses the account has logged in from skip
+ * this one, so guessing from many addresses cannot lock the real user out.
  */
 export const MAX_PER_ACCOUNT = 30;
+/** How long an address the account logged in from stays known. */
+const KNOWN_TTL_S = 30 * 24 * 60 * 60;
 
 export type LoginTarget = {
   role: 'admin' | 'teacher' | 'student' | 'super_admin';
@@ -49,14 +51,15 @@ export class LoginAttemptsService {
     }
     try {
       const session = await login();
-      await this.quietly(() =>
-        this.redis
+      await this.quietly(() => {
+        const tx = this.redis
           .multi()
           .del(keys.ip)
           .decr(keys.account)
-          .expire(keys.account, WINDOW_S, 'NX')
-          .exec(),
-      );
+          .expire(keys.account, WINDOW_S, 'NX');
+        if (keys.known) tx.set(keys.known, '1', 'EX', KNOWN_TTL_S);
+        return tx.exec();
+      });
       return session;
     } catch (error) {
       if (!(error instanceof UnauthorizedException)) {
@@ -78,22 +81,39 @@ export class LoginAttemptsService {
     // "0123" and "123" are the same student; emails and usernames ignore case and outer spaces here.
     const name = role === 'student' ? String(parseInt(account, 10)) : account.trim().toLowerCase();
     const id = createHash('sha256').update(name).digest('hex').slice(0, 32);
-    const base = `login_fail:${role}:${schoolId ?? 'platform'}:${id}`;
-    return { account: base, ip: `${base}:${ip ?? 'unknown'}` };
+    const scope = `${role}:${schoolId ?? 'platform'}:${id}`;
+    const base = `login_fail:${scope}`;
+    return {
+      account: base,
+      ip: `${base}:${ip ?? 'unknown'}`,
+      known: ip ? `login_ok:${scope}:${ip}` : null,
+    };
   }
 
-  private async isOverLimit(keys: { account: string; ip: string }) {
-    const res = await this.quietly(() =>
-      this.redis
+  /**
+   * The account has logged in from this address in the last 30 days. Password reset uses it too:
+   * a known address is not held to the limits shared with the rest of the world.
+   */
+  async isKnownAddress(target: LoginTarget): Promise<boolean> {
+    const { known } = this.keysOf(target);
+    if (!known) return false;
+    return (await this.quietly(() => this.redis.exists(known))) === 1;
+  }
+
+  private async isOverLimit(keys: ReturnType<LoginAttemptsService['keysOf']>) {
+    const res = await this.quietly(() => {
+      const tx = this.redis
         .multi()
         .incr(keys.ip)
         .expire(keys.ip, WINDOW_S, 'NX')
         .incr(keys.account)
-        .expire(keys.account, WINDOW_S, 'NX')
-        .exec(),
-    );
+        .expire(keys.account, WINDOW_S, 'NX');
+      if (keys.known) tx.exists(keys.known);
+      return tx.exec();
+    });
     if (!res) return false;
-    return Number(res[0]?.[1]) > MAX_PER_IP || Number(res[2]?.[1]) > MAX_PER_ACCOUNT;
+    const known = Number(res[4]?.[1]) === 1;
+    return Number(res[0]?.[1]) > MAX_PER_IP || (!known && Number(res[2]?.[1]) > MAX_PER_ACCOUNT);
   }
 
   /** Redis trouble never blocks a login: the per-IP budgets still apply. */
