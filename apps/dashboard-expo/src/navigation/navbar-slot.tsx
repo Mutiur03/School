@@ -47,6 +47,11 @@ interface Slot {
    * "Discard / Save marks" bar while there are unsaved marks).
    */
   hideTabs?: boolean;
+  /**
+   * Phones only, with `back`: the page is one step in (Collect fees: the picked student), so the
+   * bar shows a back arrow and this title in place of the menu button and the page's name.
+   */
+  heading?: { title: string; sub?: string };
 }
 
 const Ctx = createContext<{ slot: Slot; setSlot: (s: Slot) => void } | null>(null);
@@ -62,7 +67,7 @@ export function useNavbarSlot(): Slot {
   return useContext(Ctx)?.slot ?? {};
 }
 
-export function NavbarSlot({ back, action, note, more, hideTabs }: Slot) {
+export function NavbarSlot({ back, action, note, more, hideTabs, heading }: Slot) {
   const ctx = useContext(Ctx);
   const setSlot = ctx?.setSlot;
   const latest = useRef({ back, action, more });
@@ -74,6 +79,8 @@ export function NavbarSlot({ back, action, note, more, hideTabs }: Slot) {
   const actionLabel = action?.label;
   const actionIcon = action?.icon;
   const actionTestID = action?.testID;
+  const headTitle = heading?.title;
+  const headSub = heading?.sub;
 
   useEffect(() => {
     if (!setSlot) return;
@@ -102,6 +109,7 @@ export function NavbarSlot({ back, action, note, more, hideTabs }: Slot) {
             }
           : undefined,
       hideTabs,
+      heading: headTitle !== undefined ? { title: headTitle, sub: headSub } : undefined,
     });
   }, [
     setSlot,
@@ -114,6 +122,8 @@ export function NavbarSlot({ back, action, note, more, hideTabs }: Slot) {
     moreTestID,
     moreIcon,
     hideTabs,
+    headTitle,
+    headSub,
   ]);
 
   useEffect(() => (setSlot ? () => setSlot({}) : undefined), [setSlot]);

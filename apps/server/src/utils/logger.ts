@@ -1,6 +1,6 @@
 import winston from 'winston';
-import DailyRotateFile from 'winston-daily-rotate-file';
 import path from 'path';
+import { addRotatingFile } from './rotating-file.js';
 
 const logsDir = path.resolve('logs');
 
@@ -39,42 +39,6 @@ const consoleTransport = new winston.transports.Console({
   silent: process.env.NODE_ENV === 'test' && !process.env.TEST_LOGS,
 });
 
-// All logs (info and above) rotating daily
-const combinedRotateTransport = new DailyRotateFile({
-  dirname: logsDir,
-  filename: 'combined-%DATE%.log',
-  datePattern: 'YYYY-MM-DD',
-  zippedArchive: true,
-  maxSize: '20m',
-  maxFiles: '14d',
-  level: 'info',
-  format: fileFormat,
-});
-
-// Error-only rotating log
-const errorRotateTransport = new DailyRotateFile({
-  dirname: logsDir,
-  filename: 'error-%DATE%.log',
-  datePattern: 'YYYY-MM-DD',
-  zippedArchive: true,
-  maxSize: '10m',
-  maxFiles: '30d', // Keep error logs longer
-  level: 'error',
-  format: fileFormat,
-});
-
-// HTTP access log (requests) rotating daily
-const accessRotateTransport = new DailyRotateFile({
-  dirname: logsDir,
-  filename: 'access-%DATE%.log',
-  datePattern: 'YYYY-MM-DD',
-  zippedArchive: true,
-  maxSize: '50m',
-  maxFiles: '14d',
-  level: 'http',
-  format: fileFormat,
-});
-
 // ── Logger instance ─────────────────────────────────────────────────────────
 
 const logger = winston.createLogger({
@@ -83,13 +47,47 @@ const logger = winston.createLogger({
     http: 3, // Sit right after info (2) and before verbose (4)
   },
   level: 'http',
-  transports: [
-    consoleTransport,
-    combinedRotateTransport,
-    errorRotateTransport,
-    accessRotateTransport,
-  ],
+  transports: [consoleTransport],
   exitOnError: false,
+});
+
+// Unheard, an error from a transport (e.g. zipping a rotated file) would end the process.
+logger.on('error', (error: Error) => console.error(`Logging error: ${error.message}`));
+
+// ── Rotating files ──────────────────────────────────────────────────────────
+
+const rotating = {
+  dirname: logsDir,
+  datePattern: 'YYYY-MM-DD',
+  zippedArchive: true,
+  format: fileFormat,
+};
+
+// All logs (info and above)
+addRotatingFile(logger, {
+  ...rotating,
+  filename: 'combined-%DATE%.log',
+  maxSize: '20m',
+  maxFiles: '14d',
+  level: 'info',
+});
+
+// Errors only
+addRotatingFile(logger, {
+  ...rotating,
+  filename: 'error-%DATE%.log',
+  maxSize: '10m',
+  maxFiles: '30d', // Keep error logs longer
+  level: 'error',
+});
+
+// HTTP access log (requests)
+addRotatingFile(logger, {
+  ...rotating,
+  filename: 'access-%DATE%.log',
+  maxSize: '50m',
+  maxFiles: '14d',
+  level: 'http',
 });
 
 // ── Convenience stream for morgan ───────────────────────────────────────────

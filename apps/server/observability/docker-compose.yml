@@ -4,11 +4,19 @@
 #   pnpm obs:up        # dev (API on the host)
 #   Grafana: http://localhost:3030 (127.0.0.1 only; SSH tunnel on a server)
 
+# Docker keeps container output for ever by default, which fills a small disk. At most 30 MB each.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '3'
+
 services:
   grafana:
     profiles: [observability]
     image: grafana/grafana:11.5.2
     restart: unless-stopped
+    logging: *logging
     ports:
       - '127.0.0.1:3030:3000'
     networks:
@@ -44,6 +52,7 @@ services:
     profiles: [observability]
     image: prom/prometheus:v3.2.1
     restart: unless-stopped
+    logging: *logging
     # Prometheus has no env interpolation: render the scrape target and the bearer token at start.
     entrypoint: ['/bin/sh', '-c']
     command:
@@ -65,6 +74,7 @@ services:
     profiles: [observability]
     image: grafana/loki:3.4.2
     restart: unless-stopped
+    logging: *logging
     command: ['-config.file=/etc/loki/loki.yml']
     volumes:
       - ./loki/loki.yml:/etc/loki/loki.yml:ro
@@ -74,6 +84,7 @@ services:
     profiles: [observability]
     image: grafana/tempo:2.7.1
     restart: unless-stopped
+    logging: *logging
     command: ['-config.file=/etc/tempo/tempo.yml']
     user: '0:0' # named volume is root-owned
     ports:
@@ -86,6 +97,7 @@ services:
     profiles: [observability]
     image: grafana/alloy:v1.7.1
     restart: unless-stopped
+    logging: *logging
     command: ['run', '--storage.path=/var/lib/alloy/data', '/etc/alloy/config.alloy']
     volumes:
       - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
