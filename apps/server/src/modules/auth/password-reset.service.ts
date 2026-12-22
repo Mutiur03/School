@@ -4,9 +4,7 @@ import {
   HttpStatus,
   Inject,
   Injectable,
-  InternalServerErrorException,
   Logger,
-  NotFoundException,
 } from '@nestjs/common';
 import bcrypt from 'bcrypt';
 import { randomInt } from 'node:crypto';
@@ -23,7 +21,10 @@ const RATE_WINDOW_S = 3600;
 const RATE_MAX = 3;
 /** Wrong tries one code survives. */
 const MAX_WRONG_CODES = 5;
-const GENERIC = 'If an account exists, a reset code will be sent.';
+/** The one answer to every request: it must not say whether the account exists. */
+const GENERIC =
+  'If an account exists, a reset code will be sent. If it does not arrive, contact your school.';
+const BAD_CODE = 'Reset code is invalid or has expired';
 
 /**
  * Redis keys carry the school: login ids and emails are unique only inside one school, so a code
@@ -45,9 +46,11 @@ export class PasswordResetService {
     this.sessions = new AuthSessionStore(prisma);
   }
 
+  /** Counts every request, also for accounts that do not exist, so the 429 says nothing either. */
   private async assertUnderRateLimit(key: string) {
-    const count = parseInt((await redis.get(key)) ?? '0', 10);
-    if (count >= RATE_MAX) {
+    const count = await redis.incr(key);
+    if (count === 1) await redis.expire(key, RATE_WINDOW_S);
+    if (count > RATE_MAX) {
       throw new HttpException(
         'Too many reset requests. Please try again after 1 hour.',
         HttpStatus.TOO_MANY_REQUESTS,
@@ -56,18 +59,16 @@ export class PasswordResetService {
   }
 
   /** Issue a code for one user: the user id is kept beside it and checked again on verify. */
-  private async storeCode(codeKey: string, rateKey: string, userId: number) {
+  private async storeCode(codeKey: string, userId: number) {
     const code = randomInt(100000, 1000000).toString();
     await redis.set(userKeyOf(codeKey), String(userId), 'EX', CODE_TTL_S);
     await redis.set(codeKey, code, 'EX', CODE_TTL_S);
-    await redis.incr(rateKey);
-    await redis.expire(rateKey, RATE_WINDOW_S);
     return code;
   }
 
   private async assertCode(codeKey: string, code: string) {
     const stored = await redis.get(codeKey);
-    if (!stored) throw new BadRequestException('Reset code has expired or is invalid');
+    if (!stored) throw new BadRequestException(BAD_CODE);
 
     // Counted before comparing, so parallel guesses cannot outrun the limit. The counter belongs to
     // this code: a newly requested code starts at zero.
@@ -79,13 +80,13 @@ export class PasswordResetService {
       return;
     }
     if (tries >= MAX_WRONG_CODES) await redis.del(codeKey);
-    throw new BadRequestException('Invalid reset code');
+    throw new BadRequestException(BAD_CODE);
   }
 
   /** The code was issued to another user (e.g. the email moved to a new teacher since) → 400. */
   private async assertIssuedTo(codeKey: string, userId: number) {
     if ((await redis.get(userKeyOf(codeKey))) !== String(userId)) {
-      throw new BadRequestException('Reset code has expired or is invalid');
+      throw new BadRequestException(BAD_CODE);
     }
   }
 
@@ -93,16 +94,23 @@ export class PasswordResetService {
 
   async requestTeacher(schoolId: number, email: string) {
     const codeKey = teacherKey(schoolId, email);
-    const rateKey = rateKeyOf(codeKey);
-    await this.assertUnderRateLimit(rateKey);
+    await this.assertUnderRateLimit(rateKeyOf(codeKey));
 
     const teacher = await this.prisma.teachers.findFirst({
       where: { email, available: true, school_id: schoolId },
     });
-    if (!teacher) return { message: GENERIC };
+    // Not awaited: waiting for the email would make an existing account answer later.
+    if (teacher) void this.sendTeacherCode(codeKey, teacher, email);
+    return { message: GENERIC };
+  }
 
-    const code = await this.storeCode(codeKey, rateKey, teacher.id);
+  private async sendTeacherCode(
+    codeKey: string,
+    teacher: { id: number; name: string },
+    email: string,
+  ) {
     try {
+      const code = await this.storeCode(codeKey, teacher.id);
       await EmailService.sendEmail({
         from: env.FROM_EMAIL,
         to: email,
@@ -111,9 +119,7 @@ export class PasswordResetService {
       });
     } catch (error) {
       this.log.error('Failed to send reset email', error);
-      throw new InternalServerErrorException('Failed to send reset email. Please try again.');
     }
-    return { message: 'Reset code sent to your email.' };
   }
 
   checkTeacherCode(schoolId: number, email: string, code: string) {
@@ -127,7 +133,7 @@ export class PasswordResetService {
     const teacher = await this.prisma.teachers.findFirst({
       where: { email, available: true, school_id: schoolId },
     });
-    if (!teacher) throw new NotFoundException('Teacher not found');
+    if (!teacher) throw new BadRequestException(BAD_CODE);
     await this.assertIssuedTo(codeKey, teacher.id);
 
     await this.prisma.teachers.updateMany({
@@ -149,27 +155,33 @@ export class PasswordResetService {
   async requestStudent(schoolId: number, loginId: string) {
     const loginIdInt = this.parseLoginId(loginId);
     const codeKey = studentKey(schoolId, loginIdInt);
-    const rateKey = rateKeyOf(codeKey);
-    await this.assertUnderRateLimit(rateKey);
+    await this.assertUnderRateLimit(rateKeyOf(codeKey));
 
     const student = await this.prisma.students.findFirst({
       where: { login_id: loginIdInt, school_id: schoolId },
     });
-    if (!student) return { message: GENERIC };
-    if (!student.father_phone) {
-      throw new BadRequestException(
-        'No phone number associated with this account. Please contact the school administration.',
-      );
+    // Not awaited: waiting for the SMS would make an existing account answer later.
+    if (student) void this.sendStudentCode(codeKey, student);
+    return { message: GENERIC };
+  }
+
+  private async sendStudentCode(
+    codeKey: string,
+    student: { id: number; name: string; father_phone: string | null },
+  ) {
+    const phone = student.father_phone;
+    if (!phone) {
+      this.log.warn(`Password reset: student ${student.id} has no phone number`);
+      return;
     }
 
-    const code = await this.storeCode(codeKey, rateKey, student.id);
     const logSms = (status: 'sent' | 'failed', error_reason: string | null) =>
       this.prisma.sms_logs
         .create({
           data: {
             category: 'password_reset',
             student_id: student.id,
-            phone_number: student.father_phone!,
+            phone_number: phone,
             message: 'Password reset code sent',
             status,
             error_reason,
@@ -177,25 +189,17 @@ export class PasswordResetService {
         })
         .catch((e) => this.log.error('Failed to write sms_logs entry', e));
 
-    let result;
     try {
-      result = await SMSService.sendPasswordResetCode(student.father_phone, code, student.name);
+      const code = await this.storeCode(codeKey, student.id);
+      const result = await SMSService.sendPasswordResetCode(phone, code, student.name);
+      await logSms(
+        result.success ? 'sent' : 'failed',
+        result.success ? null : (result.message ?? null),
+      );
     } catch (error) {
       this.log.error('Failed to send reset SMS', error);
       await logSms('failed', error instanceof Error ? error.message : 'Unknown error');
-      throw new InternalServerErrorException('Failed to send reset code. Please try again.');
     }
-
-    await logSms(
-      result.success ? 'sent' : 'failed',
-      result.success ? null : (result.message ?? null),
-    );
-    if (!result.success) {
-      throw new InternalServerErrorException(
-        result.message || 'Failed to send reset code. Please try again.',
-      );
-    }
-    return { message: 'Reset code sent to your phone number.' };
   }
 
   async checkStudentCode(schoolId: number, loginId: string, code: string) {
@@ -210,7 +214,7 @@ export class PasswordResetService {
     const student = await this.prisma.students.findFirst({
       where: { login_id: loginIdInt, school_id: schoolId },
     });
-    if (!student) throw new NotFoundException('Student not found');
+    if (!student) throw new BadRequestException(BAD_CODE);
     await this.assertIssuedTo(codeKey, student.id);
 
     await this.prisma.students.updateMany({
