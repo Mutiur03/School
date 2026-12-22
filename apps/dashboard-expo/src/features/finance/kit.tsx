@@ -254,21 +254,31 @@ function Cells({
   });
 }
 
-export function TableHead({ cols }: { cols: readonly Col[] }) {
+export function TableHead({
+  cols,
+  header,
+}: {
+  cols: readonly Col[];
+  /** A heading of its own for a column (e.g. one that sorts); undefined = the plain label. */
+  header?: (c: Col, index: number) => ReactNode;
+}) {
   return (
     <View className="h-10 flex-row items-center bg-slate-50">
       <Cells
         cols={cols}
-        cells={cols.map((c) => (
-          <Text
-            key={c.label}
-            weight="semibold"
-            numberOfLines={1}
-            className="text-[12px] uppercase leading-4 tracking-[0.5px] text-slate-500"
-          >
-            {c.label}
-          </Text>
-        ))}
+        cells={cols.map(
+          (c, i) =>
+            header?.(c, i) ?? (
+              <Text
+                key={c.label}
+                weight="semibold"
+                numberOfLines={1}
+                className="text-[12px] uppercase leading-4 tracking-[0.5px] text-slate-500"
+              >
+                {c.label}
+              </Text>
+            ),
+        )}
       />
     </View>
   );

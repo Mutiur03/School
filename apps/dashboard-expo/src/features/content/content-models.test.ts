@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { classText, contactLine, listSummary, rangeText, savedDay, savedTime } from './forms/model';
 import type { AdmissionResultRow, GalleryGroup, SyllabusRow } from '@/lib/api';
 import {
   addressOf,
@@ -143,9 +144,55 @@ describe('admission model', () => {
     const sections = admissionSections(f);
     assert.deepEqual(
       sections.map(([t]) => t),
-      ['Admission', 'Personal', 'Parents', 'Address', 'Previous school', 'Guardian'],
+      ['Admission', 'Student', 'Parents', 'Address and school'],
     );
-    assert.deepEqual(sections[5]![1], [['Guardian', 'Parents (no separate guardian)']]);
+    assert.deepEqual(sections[2]![1].at(-1), ['Guardian', 'Parents']);
+    const own = admissionSections({
+      ...f,
+      admission_class: 'Six',
+      list_type: 'Merit list',
+      serial_no: '42',
+      permanent_village_road: 'Rd 1',
+      permanent_post_office: 'PO',
+      permanent_post_code: '1200',
+      permanent_district: 'Dhaka',
+      section_in_prev_school: 'B',
+      roll_in_prev_school: '12',
+      prev_school_passing_year: '2026',
+      guardian_name: 'Karim',
+      guardian_relation: 'Uncle',
+    });
+    const row = (group: number, label: string) => own[group]![1].find(([l]) => l === label)?.[1];
+    assert.equal(row(0, 'Class'), 'Class Six');
+    assert.equal(row(0, 'List, serial'), 'Merit list, 42');
+    assert.equal(row(2, 'Guardian'), 'Karim, Uncle');
+    assert.equal(row(3, 'Present'), 'Same');
+    assert.equal(row(3, 'Section, roll'), 'B, 12 (2026)');
+  });
+  it('list lines: counts, page range, saved time and the parent to call', () => {
+    const total = (n: number) => `${n} forms for 2027`;
+    assert.equal(
+      listSummary({ approved: 205, pending: 9 }, false, 'form', total),
+      '214 forms for 2027. 9 are not confirmed yet.',
+    );
+    assert.equal(
+      listSummary({ approved: 0, pending: 1 }, true, 'form', total),
+      '1 form found. 1 is not confirmed yet.',
+    );
+    assert.equal(listSummary({ approved: 0, pending: 0 }, true, 'form', total), '0 forms found.');
+    assert.equal(rangeText(5, 50, 214), '201 to 214 of 214');
+    const now = new Date(2026, 11, 22);
+    assert.equal(savedTime(new Date(2026, 11, 20, 9, 5).toISOString(), now), '20 Dec, 09:05');
+    assert.equal(savedDay(new Date(2025, 0, 2).toISOString(), now), '2 Jan 2025');
+    assert.equal(savedDay('', now), '–');
+    assert.equal(classText('৬'), 'Class Six');
+    assert.equal(classText('Hifz'), 'Hifz');
+    assert.equal(
+      contactLine({ mother_name_en: 'Rehana', mother_phone: '018', father_phone: '017' }),
+      'Rehana, mother: 018',
+    );
+    assert.equal(contactLine({ father_phone: '017' }), 'Father: 017');
+    assert.equal(contactLine({}), null);
   });
   it('admission classes come from the class list, in school order', () => {
     const school = [-2, 0, 6, 7, 8, 9, 10];
@@ -192,17 +239,17 @@ describe('registration model', () => {
       class6_board: 'Dhaka',
       prev_school_passing_year: '2025',
     };
-    const edu = (v: Parameters<typeof registrationSections>[0]) =>
+    const labels = (v: Parameters<typeof registrationSections>[0], group: string) =>
       registrationSections(v, f)
-        .find(([t]) => t === 'Education')![1]
+        .find(([t]) => t === group)![1]
         .map(([l]) => l);
-    assert.ok(edu('class-9').includes('Group'));
-    assert.ok(edu('class-8').includes('Class 6 board'));
-    assert.ok(edu('junior-scholarship').includes('Class 6 board'));
-    assert.ok(edu('class-6').includes('Passing year'));
-    const personal = registrationSections('class-6', {}).find(([t]) => t === 'Personal')![1];
+    assert.ok(labels('class-9', 'Subjects and Class 8').includes('Group'));
+    assert.ok(labels('class-8', 'Class 6 registration').includes('Board'));
+    assert.ok(labels('junior-scholarship', 'Class 6 registration').includes('Board'));
+    assert.ok(labels('class-6', 'Last school').includes('Section, roll'));
+    const student = registrationSections('class-6', {}).find(([t]) => t === 'Student')![1];
     assert.deepEqual(
-      personal.find(([l]) => l === 'Scout'),
+      student.find(([l]) => l === 'Scout'),
       ['Scout', 'No'],
     );
   });
