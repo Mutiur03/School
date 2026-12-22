@@ -1155,6 +1155,7 @@ function Form({ id, settings, initialAdmissionRecord }: FormProps) {
         const uploadRes = await axios.post('/api/admission-forms/upload-url', {
           filename: photo.name,
           filetype: photo.type,
+          filesize: photo.size,
           year: data.admission_year || admissionSettings?.admission_year,
           admissionClass: data.admission_class,
           listType: data.list_type,

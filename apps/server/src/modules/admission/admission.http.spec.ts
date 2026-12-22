@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   MISSING_ID,
+  call,
   clearRedis,
   denied,
   describeHttp,
@@ -22,6 +23,20 @@ describeHttp('admission (http)', () => {
   afterAll(async () => {
     await teardownWorld(w);
   });
+
+  const PHOTO = Buffer.from('jpg bytes');
+  const openAdmission = (...hosts: ('a' | 'b')[]) =>
+    run(
+      w,
+      hosts.map((host) => ({
+        method: 'put',
+        path: '/api/admission-settings',
+        as: host === 'a' ? 'adminA' : 'adminB',
+        host,
+        body: { admission_year: 2026, admission_open: true },
+        expect: 200,
+      })),
+    );
 
   const NOTICE = '/api/admission-settings/upload-url';
 
@@ -138,152 +153,206 @@ describeHttp('admission (http)', () => {
     ]);
   });
 
+  test('forms: closed admission and unwanted files are refused', async () => {
+    const upload = '/api/admission-forms/upload-url';
+    const jpg = { filename: 'p.jpg', filetype: 'image/jpeg', filesize: 1000 };
+    // School B never opened admission.
+    await run(w, [
+      { method: 'post', path: upload, host: 'b', body: jpg, expect: 403 },
+      {
+        method: 'post',
+        path: '/api/admission-forms',
+        host: 'b',
+        body: { student_name_en: 'Closed' },
+        expect: 403,
+      },
+    ]);
+    await openAdmission('a');
+    const bad = [
+      { ...jpg, filename: 'p.html', filetype: 'text/html' },
+      { ...jpg, filename: 'p.html' },
+      { ...jpg, filetype: 'image/svg+xml' },
+      { ...jpg, filesize: 2 * 1024 * 1024 + 1 },
+      { ...jpg, filesize: 0 },
+      { filename: 'p.jpg', filetype: 'image/jpeg' },
+    ];
+    await run(w, [
+      ...bad.map((body) => ({ method: 'post' as const, path: upload, body, expect: 400 })),
+      { method: 'post', path: upload, body: jpg, expect: 201 },
+    ]);
+  });
+
   test('forms: apply (public) → edit → confirm → locked → admin list/status/delete', async () => {
-    const { sideEffects } = await run(w, [
+    await openAdmission('a', 'b');
+    const { ctx } = await run(w, [
       {
         method: 'post',
         path: '/api/admission-forms/upload-url',
         body: {
           filename: 'p.jpg',
           filetype: 'image/jpeg',
+          filesize: PHOTO.length,
           admissionClass: '6',
           serialNo: '1',
           name: 'Rafi',
         },
         expect: 201,
-        save: (b, c) => (c.photo = b.data.key),
+        save: (b, c) => {
+          c.photo = b.data.key;
+          c.photoUrl = b.data.url;
+        },
         check: (b, c) => expect(b.data.key).toMatch(new RegExp(`^${c.schoolA}/admission/`)),
       },
-      // a status or school_id in the public body is ignored, never applied
-      {
-        method: 'post',
-        path: '/api/admission-forms',
-        body: (c) => ({
-          student_name_en: 'Rafi',
-          birth_reg_no: '20141234567890123',
-          admission_user_id: 'U-HTTP-1',
-          photo_path: c.photo,
-          status: 'approved',
-          school_id: c.schoolB,
-        }),
-        expect: 201,
-        save: (b, c) => (c.form = b.data.id),
-        check: (b) => expect(b.data.status).toBe('pending'),
-      },
-      {
-        method: 'post',
-        path: '/api/admission-forms',
-        body: { student_name_en: 'Dup', birth_reg_no: '20141234567890123' },
-        expect: 400,
-        check: (b) => expect(b.errors[0]).toMatchObject({ field: 'birthRegNo' }),
-      },
-      // the same birth number is free in the other school
-      {
-        method: 'post',
-        path: '/api/admission-forms',
-        host: 'b',
-        body: { student_name_en: 'Other', birth_reg_no: '20141234567890123' },
-        expect: 201,
-      },
-      {
-        method: 'post',
-        path: '/api/admission-forms',
-        body: (c) => ({ student_name_en: 'Thief', photo_path: `${c.schoolB}/admission/x.jpg` }),
-        expect: 403,
-      },
-      {
-        method: 'get',
-        path: (c) => `/api/admission-forms/${c.form}`,
-        expect: 200,
-        check: (b) => expect(b.data).toMatchObject({ student_name_en: 'Rafi', status: 'pending' }),
-      },
-      { method: 'get', path: (c) => `/api/admission-forms/${c.form}`, host: 'b', expect: 404 },
-      {
-        method: 'patch',
-        path: (c) => `/api/admission-forms/${c.form}`,
-        body: { student_name_en: 'Rafi Edited' },
-        expect: 200,
-        check: (b) => expect(b.data.student_name_en).toBe('Rafi Edited'),
-      },
-      {
-        method: 'patch',
-        path: (c) => `/api/admission-forms/${c.form}/status`,
-        body: { status: 'pending' },
-        expect: 403,
-      },
-      {
-        method: 'patch',
-        path: (c) => `/api/admission-forms/${c.form}/status`,
-        body: { status: 'approved' },
-        expect: 200,
-        check: (b) => expect(b.data.status).toBe('approved'),
-      },
-      // approved: the applicant can no longer edit, the admin still can
-      {
-        method: 'patch',
-        path: (c) => `/api/admission-forms/${c.form}`,
-        body: { student_name_en: 'Late' },
-        expect: 403,
-      },
-      {
-        method: 'patch',
-        path: (c) => `/api/admission-forms/${c.form}`,
-        as: 'adminA',
-        body: { student_name_en: 'Admin Edit' },
-        expect: 200,
-      },
-      {
-        method: 'get',
-        path: '/api/admission-forms?page=1&limit=10&status=approved',
-        as: 'adminA',
-        expect: 200,
-        check: (b, c) => {
-          expect(b.data.meta).toMatchObject({ page: 1, limit: 10 });
-          expect(find(b.data.data, (o) => o.id === c.form)).toMatchObject({ status: 'approved' });
-        },
-      },
-      {
-        method: 'get',
-        path: '/api/admission-forms?page=1&limit=10',
-        as: 'adminB',
-        host: 'b',
-        expect: 200,
-        check: (b, c) => expect(find(b.data.data, (o) => o.id === c.form)).toBeUndefined(),
-      },
-      {
-        method: 'get',
-        path: '/api/admission-forms/excel',
-        as: 'adminA',
-        binary: true,
-        expect: 200,
-      },
-      {
-        method: 'patch',
-        path: (c) => `/api/admission-forms/${c.form}/status`,
-        as: 'adminA',
-        body: { status: 'pending' },
-        expect: 200,
-      },
-      {
-        method: 'delete',
-        path: (c) => `/api/admission-forms/${c.form}`,
-        as: 'adminB',
-        host: 'b',
-        expect: 404,
-      },
-      {
-        method: 'delete',
-        path: (c) => `/api/admission-forms/${c.form}`,
-        as: 'adminA',
-        expect: 200,
-      },
-      {
-        method: 'delete',
-        path: (c) => `/api/admission-forms/${c.form}`,
-        as: 'adminA',
-        expect: 404,
-      },
     ]);
+    // the browser uploads straight to storage; a form naming a photo that never arrived is refused
+    const early = await call(w, 'none', 'post', '/api/admission-forms').send({
+      student_name_en: 'Early',
+      photo_path: ctx.photo,
+    });
+    expect(early.status).toBe(400);
+    const put = await fetch(ctx.photoUrl, {
+      method: 'PUT',
+      headers: { 'content-type': 'image/jpeg' },
+      body: PHOTO,
+    });
+    expect(put.status).toBe(200);
+
+    const { sideEffects } = await run(
+      w,
+      [
+        // a status or school_id in the public body is ignored, never applied
+        {
+          method: 'post',
+          path: '/api/admission-forms',
+          body: (c) => ({
+            student_name_en: 'Rafi',
+            birth_reg_no: '20141234567890123',
+            admission_user_id: 'U-HTTP-1',
+            photo_path: c.photo,
+            status: 'approved',
+            school_id: c.schoolB,
+          }),
+          expect: 201,
+          save: (b, c) => (c.form = b.data.id),
+          check: (b) => expect(b.data.status).toBe('pending'),
+        },
+        {
+          method: 'post',
+          path: '/api/admission-forms',
+          body: { student_name_en: 'Dup', birth_reg_no: '20141234567890123' },
+          expect: 400,
+          check: (b) => expect(b.errors[0]).toMatchObject({ field: 'birthRegNo' }),
+        },
+        // the same birth number is free in the other school
+        {
+          method: 'post',
+          path: '/api/admission-forms',
+          host: 'b',
+          body: { student_name_en: 'Other', birth_reg_no: '20141234567890123' },
+          expect: 201,
+        },
+        {
+          method: 'post',
+          path: '/api/admission-forms',
+          body: (c) => ({ student_name_en: 'Thief', photo_path: `${c.schoolB}/admission/x.jpg` }),
+          expect: 403,
+        },
+        {
+          method: 'get',
+          path: (c) => `/api/admission-forms/${c.form}`,
+          expect: 200,
+          check: (b) =>
+            expect(b.data).toMatchObject({ student_name_en: 'Rafi', status: 'pending' }),
+        },
+        { method: 'get', path: (c) => `/api/admission-forms/${c.form}`, host: 'b', expect: 404 },
+        {
+          method: 'patch',
+          path: (c) => `/api/admission-forms/${c.form}`,
+          body: { student_name_en: 'Rafi Edited' },
+          expect: 200,
+          check: (b) => expect(b.data.student_name_en).toBe('Rafi Edited'),
+        },
+        {
+          method: 'patch',
+          path: (c) => `/api/admission-forms/${c.form}/status`,
+          body: { status: 'pending' },
+          expect: 403,
+        },
+        {
+          method: 'patch',
+          path: (c) => `/api/admission-forms/${c.form}/status`,
+          body: { status: 'approved' },
+          expect: 200,
+          check: (b) => expect(b.data.status).toBe('approved'),
+        },
+        // approved: the applicant can no longer edit, the admin still can
+        {
+          method: 'patch',
+          path: (c) => `/api/admission-forms/${c.form}`,
+          body: { student_name_en: 'Late' },
+          expect: 403,
+        },
+        {
+          method: 'patch',
+          path: (c) => `/api/admission-forms/${c.form}`,
+          as: 'adminA',
+          body: { student_name_en: 'Admin Edit' },
+          expect: 200,
+        },
+        {
+          method: 'get',
+          path: '/api/admission-forms?page=1&limit=10&status=approved',
+          as: 'adminA',
+          expect: 200,
+          check: (b, c) => {
+            expect(b.data.meta).toMatchObject({ page: 1, limit: 10 });
+            expect(find(b.data.data, (o) => o.id === c.form)).toMatchObject({ status: 'approved' });
+          },
+        },
+        {
+          method: 'get',
+          path: '/api/admission-forms?page=1&limit=10',
+          as: 'adminB',
+          host: 'b',
+          expect: 200,
+          check: (b, c) => expect(find(b.data.data, (o) => o.id === c.form)).toBeUndefined(),
+        },
+        {
+          method: 'get',
+          path: '/api/admission-forms/excel',
+          as: 'adminA',
+          binary: true,
+          expect: 200,
+        },
+        {
+          method: 'patch',
+          path: (c) => `/api/admission-forms/${c.form}/status`,
+          as: 'adminA',
+          body: { status: 'pending' },
+          expect: 200,
+        },
+        {
+          method: 'delete',
+          path: (c) => `/api/admission-forms/${c.form}`,
+          as: 'adminB',
+          host: 'b',
+          expect: 404,
+        },
+        {
+          method: 'delete',
+          path: (c) => `/api/admission-forms/${c.form}`,
+          as: 'adminA',
+          expect: 200,
+        },
+        {
+          method: 'delete',
+          path: (c) => `/api/admission-forms/${c.form}`,
+          as: 'adminA',
+          expect: 404,
+        },
+      ],
+      ctx,
+    );
     expect(sideEffects.some((l) => l.startsWith('S3 DELETE'))).toBe(true);
   });
 

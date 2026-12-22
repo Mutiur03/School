@@ -12,6 +12,7 @@ import type { Prisma, PrismaClient } from '@/generated/prisma/client.js';
 import { rlsTransaction } from '@/config/prisma.js';
 import { runWithRlsContext } from '@/config/rlsContextStore.js';
 import { getUploadUrl } from '@/config/r2.js';
+import { assertImageType } from '@/common/upload-types.js';
 import { env } from '@/config/env.js';
 import { redis } from '@/config/redis.js';
 import EmailService from '@/utils/email.service.js';
@@ -267,6 +268,7 @@ export class TeacherService {
     filename: string,
     contentType: string,
   ) {
+    assertImageType(contentType);
     await this.requireTeacher(schoolId, id);
     // Signatures always get a unique key so path fingerprints (and R2 deletes) see a real change.
     const key = tenantR2Key(
