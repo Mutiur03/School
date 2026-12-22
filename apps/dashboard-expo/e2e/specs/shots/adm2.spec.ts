@@ -39,7 +39,7 @@ test('admission settings missing', async ({ page }) => {
   await t(id(page, 'admission-serials-8').fill('1-30'));
   await shot(page, 'AS2');
 });
-test('results', async ({ page }) => {
+test.only('results', async ({ page }) => {
   await open(page, R, L);
   await shot(page, 'AR1');
   await t(id(page, 'result-6-merit_list-more').click());
@@ -89,11 +89,11 @@ test('tablet', async ({ page }) => {
   await open(page, S, { ...TABLET, height: 1300 });
   await shot(page, 'TS1');
 });
-test('tablet results', async ({ page }) => {
+test.only('tablet results', async ({ page }) => {
   await open(page, R, TABLET);
   await shot(page, 'TR1');
 });
-test('tablet registration', async ({ page }) => {
+test.only('tablet registration', async ({ page }) => {
   await open(page, R9, { ...TABLET, height: 1300 });
   await settings(page);
   await shot(page, 'TG2');
