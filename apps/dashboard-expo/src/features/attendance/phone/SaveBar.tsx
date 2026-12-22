@@ -14,6 +14,7 @@ export function SaveBar({
   warn,
   disabled,
   onPress,
+  onDiscard,
   label = 'Review & save',
   testID,
   docked = false,
@@ -23,6 +24,8 @@ export function SaveBar({
   warn?: boolean;
   disabled?: boolean;
   onPress: () => void;
+  /** Adds a Discard button beside the main one. */
+  onDiscard?: () => void;
   label?: string;
   testID?: string;
   docked?: boolean;
@@ -40,6 +43,15 @@ export function SaveBar({
           </Text>
         ) : null}
       </View>
+      {onDiscard ? (
+        <Button
+          testID={testID ? `${testID}-discard` : undefined}
+          variant="ghost"
+          size="lg"
+          label="Discard"
+          onPress={onDiscard}
+        />
+      ) : null}
       <Button size="lg" className="h-12" label={label} disabled={disabled} onPress={onPress} />
     </>
   );
