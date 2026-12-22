@@ -13,6 +13,7 @@ import type {
   TrialBalanceRow,
   Voucher,
 } from '@/lib/api/accounts';
+import { formatDay } from '@/features/holidays/model';
 import {
   absPaisa,
   addPaisa,
@@ -404,6 +405,30 @@ export function trialBalanceView(
   };
 }
 
+/** The line over the trial balance: matching totals, or how far off and what to do. */
+export function trialBalanceNote(
+  v: { debit: Paisa; credit: Paisa; difference: Paisa },
+  short = false,
+): { tone: 'ok' | 'error'; title?: string; text: string } {
+  if (v.difference === 0)
+    return {
+      tone: 'ok',
+      text: `Balanced: debit and credit are both \u09F3${formatMoney(v.debit)}.`,
+    };
+  const [more, less] = v.debit > v.credit ? ['Debit', 'credit'] : ['Credit', 'debit'];
+  return {
+    tone: 'error',
+    title: `Out of balance by \u09F3${formatMoney(v.difference)}`,
+    text: short
+      ? `Debit ${formatMoney(v.debit)}, credit ${formatMoney(v.credit)}.`
+      : `${more} is \u09F3${formatMoney(v.difference)} more than ${less}. Look for the voucher that caused it, and write it again.`,
+  };
+}
+
+/** A ledger balance (debit positive) on the account's own side: owed and earned read as plus. */
+export const naturalBalance = (balance: Paisa, type: AccHeadType): Paisa =>
+  type === 'asset' || type === 'expense' ? balance : negPaisa(balance);
+
 export interface AmountGroup {
   parent: { id: number; name: string } | null;
   subtotal: Paisa;
@@ -470,6 +495,12 @@ export function pickedYear(from: string | undefined, to: string, years: readonly
   return (
     years.find((y) => to === `${y}-12-31` && (from === undefined || from === `${y}-01-01`)) ?? null
   );
+}
+
+/** "1 Jan to 15 Oct 2026"; both years when they differ. */
+export function spanText(from: string, to: string): string {
+  const [a, b] = [formatDay(from), formatDay(to)];
+  return `${from.slice(0, 4) === to.slice(0, 4) ? a.replace(/ \d{4}$/, '') : a} to ${b}`;
 }
 
 export const reportYears = (now = new Date()) =>

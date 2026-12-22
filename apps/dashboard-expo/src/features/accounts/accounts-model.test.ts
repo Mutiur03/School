@@ -28,6 +28,9 @@ import {
   yearRunning,
   deleteVoucherMessage,
   isSystemHead,
+  naturalBalance,
+  spanText,
+  trialBalanceNote,
   lockHelp,
   openingChange,
   type AccHeadForm,
@@ -644,6 +647,23 @@ describe('setup, locks and years', () => {
       deleteVoucherMessage(v),
       "September electricity bill, ৳5,350.00. The money goes back to Cash in hand in every report. This can't be undone.",
     );
+  });
+
+  it('report lines: balanced or not, dates, balances on their own side', () => {
+    const at = (debit: number, credit: number, short = false) =>
+      trialBalanceNote(
+        { debit: P(debit), credit: P(credit), difference: P(Math.abs(debit - credit)) },
+        short,
+      );
+    assert.equal(at(100000, 100000).text, 'Balanced: debit and credit are both ৳1,000.00.');
+    assert.equal(at(100000, 50000).title, 'Out of balance by ৳500.00');
+    assert.match(at(100000, 50000).text, /^Debit is ৳500\.00 more than credit\./);
+    assert.match(at(50000, 100000).text, /^Credit is ৳500\.00 more than debit\./);
+    assert.equal(at(100000, 50000, true).text, 'Debit 1,000.00, credit 500.00.');
+    assert.equal(spanText('2026-01-01', '2026-10-15'), '1 Jan to 15 Oct 2026');
+    assert.equal(spanText('2025-07-01', '2026-06-30'), '1 Jul 2025 to 30 Jun 2026');
+    assert.equal(naturalBalance(P(-500), 'income'), 500);
+    assert.equal(naturalBalance(P(-500), 'asset'), -500);
   });
 
   it('names the year that has to go first', () => {

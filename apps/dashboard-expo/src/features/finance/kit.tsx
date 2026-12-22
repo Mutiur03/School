@@ -132,6 +132,7 @@ export function FilterSelect<T extends string | number>({
   label,
   value,
   options,
+  text: shown,
   onChange,
   disabled,
   className,
@@ -140,6 +141,8 @@ export function FilterSelect<T extends string | number>({
   label: string;
   value: T;
   options: readonly SelectOption<T>[];
+  /** Shown in the field in place of the option's label. */
+  text?: string;
   onChange: (v: T) => void;
   disabled?: boolean;
   /** Width, e.g. `w-[150px]`. */
@@ -148,7 +151,7 @@ export function FilterSelect<T extends string | number>({
 }) {
   const [open, setOpen] = useState(false);
   const phone = useBreakpoint() === 'mobile';
-  const text = options.find((o) => o.value === value)?.label ?? '';
+  const text = shown ?? options.find((o) => o.value === value)?.label ?? '';
   return (
     <>
       <Pressable
@@ -418,6 +421,37 @@ export function ListRow({
       </View>
       {right ? <View className="shrink-0">{right}</View> : null}
     </Pressable>
+  );
+}
+
+/** Phone line in a small sum: label left, amount right, the last one shaded. */
+export function ListLine({
+  label,
+  value,
+  strong,
+  first,
+}: {
+  label: string;
+  value: Paisa;
+  strong?: boolean;
+  first?: boolean;
+}) {
+  return (
+    <View
+      className={cn(
+        'min-h-11 flex-row items-center gap-3 px-4',
+        !first && 'border-t border-slate-100',
+        strong && 'bg-slate-50',
+      )}
+    >
+      <Text
+        weight={strong ? 'bold' : 'regular'}
+        className={cn('min-w-0 flex-1 text-[15px] leading-5', !strong && 'text-slate-700')}
+      >
+        {label}
+      </Text>
+      <Amount value={value} strong={strong} className="text-[15px]" />
+    </View>
   );
 }
 
