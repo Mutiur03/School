@@ -36,7 +36,6 @@ export const onecodeAdapter: SmsProviderAdapter = {
       }
       // v3 wraps the payload: { status, message, data: { results, ... } }
       const data = body?.data ?? body;
-      console.log(data);
 
       let unitsUsed = 0;
       if (data?.results && Array.isArray(data.results)) {
