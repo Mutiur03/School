@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { sessionUserId, useApi, useSession } from '@/session/ApiProvider';
 import { privateQueryKey } from '@/tenant/query-keys';
 import { useTenant } from '@/tenant/TenantProvider';
+import { retryResult } from './results/model';
 
 export function useStudentKey() {
   const { resolution } = useTenant();
@@ -68,6 +69,7 @@ export function useMyMarks(year: number, exam: string | null) {
     queryKey: key('marks', year, exam),
     queryFn: ({ signal }) => student.marks({ studentId: studentId!, year, exam: exam! }, signal),
     enabled: !!studentId && !!exam,
+    retry: retryResult,
   });
 }
 
