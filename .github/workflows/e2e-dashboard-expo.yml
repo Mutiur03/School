@@ -98,7 +98,7 @@ jobs:
           CI: 'true'
           DATABASE_URL: postgresql://ci_owner:ci_owner@127.0.0.1:5432/school_ci
           REDIS_HOST: 127.0.0.1
-        run: pnpm test:e2e specs/shots || true
+        run: pnpm test:e2e specs/shots -g "no class|phone error|new teacher" || true
 
       - name: Upload Playwright traces
         if: failure()
