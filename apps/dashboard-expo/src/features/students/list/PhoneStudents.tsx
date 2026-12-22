@@ -61,6 +61,8 @@ export function PhoneStudents({ v }: { v: StudentsView }) {
     setDraft(f);
     v.setFilters(f);
   };
+  // On an own class its chip says class and section, so the section row stays away.
+  const onMine = v.mine.some((m) => m.on);
   const s = v.viewing;
   const paging = v.paging.kind === 'infinite' ? v.paging : null;
 
@@ -154,6 +156,9 @@ export function PhoneStudents({ v }: { v: StudentsView }) {
         contentContainerClassName="gap-1.5 px-3 py-1.5"
         accessibilityLabel="Class"
       >
+        {v.mine.map((m) => (
+          <Chip key={m.key} label={m.label} on={m.on} onPress={m.pick} testID={`mine-${m.key}`} />
+        ))}
         <Chip
           label="All classes"
           on={v.cls === null}
@@ -164,13 +169,13 @@ export function PhoneStudents({ v }: { v: StudentsView }) {
           <Chip
             key={c.value}
             label={c.label}
-            on={v.cls === c.value}
+            on={!onMine && v.cls === c.value}
             onPress={() => v.pickClass(c.value)}
             testID={`class-${c.value}`}
           />
         ))}
       </ScrollView>
-      {v.sections.length ? (
+      {v.sections.length && !onMine ? (
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}

@@ -243,7 +243,7 @@ export function groupNotices(list: readonly Notice[], now = Date.now()) {
 
 /** Published in the last `UNREAD_DAYS` days and not opened on this device. */
 export function unreadIds(
-  list: readonly Notice[],
+  list: readonly Pick<Notice, 'id' | 'created_at'>[],
   read: ReadonlySet<number>,
   now = Date.now(),
 ): Set<number> {
