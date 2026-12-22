@@ -3,10 +3,11 @@
  * field, the status pill of a class, plain radio lines, the phone's list of sub-pages and the
  * save bar docked under the page.
  */
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Controller, type Control, type FieldPath, type FieldValues } from 'react-hook-form';
 import { BackHandler, Platform, Pressable, View } from 'react-native';
 import { Button } from '@/components/ui/Button';
+import { Dialog } from '@/components/ui/Dialog';
 import { Field } from '@/components/ui/Field';
 import { PickFilesButton } from '@/components/ui/FilePicker';
 import { Icon } from '@/components/ui/Icon';
@@ -15,6 +16,7 @@ import {
   ChevronRight,
   Eye,
   FileText,
+  Maximize2,
   Trash2,
   TriangleAlert,
   Undo2,
@@ -206,16 +208,26 @@ export function AreaField<T extends FieldValues>({
       name={name}
       render={({ field, fieldState }) => (
         <Field label={label} hint={hint} error={fieldState.error?.message ?? error}>
-          <Input
-            multiline
-            rows={rows}
-            value={field.value == null ? '' : String(field.value)}
-            onChangeText={field.onChange}
-            onBlur={field.onBlur}
-            accessibilityLabel={label}
-            placeholder={placeholder}
-            invalid={!!(fieldState.error ?? error)}
-          />
+          <View className="flex-row items-start gap-1">
+            <View style={{ flex: 1 }}>
+              <Input
+                multiline
+                rows={rows}
+                value={field.value == null ? '' : String(field.value)}
+                onChangeText={field.onChange}
+                onBlur={field.onBlur}
+                accessibilityLabel={label}
+                placeholder={placeholder}
+                invalid={!!(fieldState.error ?? error)}
+              />
+            </View>
+            <ExpandEditor
+              title={label}
+              value={field.value == null ? '' : String(field.value)}
+              onChange={field.onChange}
+              placeholder={placeholder}
+            />
+          </View>
         </Field>
       )}
     />
@@ -231,6 +243,7 @@ export function LineField<T extends FieldValues>({
   error,
   placeholder,
   keyboardType,
+  expand,
   testID,
 }: {
   control: Control<T>;
@@ -240,6 +253,8 @@ export function LineField<T extends FieldValues>({
   error?: string;
   placeholder?: string;
   keyboardType?: 'number-pad';
+  /** A comma list that can outgrow the box: add the larger editor. */
+  expand?: boolean;
   testID?: string;
 }) {
   return (
@@ -250,21 +265,86 @@ export function LineField<T extends FieldValues>({
         const wrong = fieldState.error?.message ?? error;
         return (
           <Field label={label} hint={hint} error={wrong}>
-            <Input
-              ref={field.ref}
-              value={field.value == null ? '' : String(field.value)}
-              onChangeText={field.onChange}
-              onBlur={field.onBlur}
-              accessibilityLabel={label}
-              placeholder={placeholder}
-              keyboardType={keyboardType}
-              invalid={!!wrong}
-              testID={testID}
-            />
+            <View className="flex-row items-center gap-1">
+              <View style={{ flex: 1 }}>
+                <Input
+                  ref={field.ref}
+                  value={field.value == null ? '' : String(field.value)}
+                  onChangeText={field.onChange}
+                  onBlur={field.onBlur}
+                  accessibilityLabel={label}
+                  placeholder={placeholder}
+                  keyboardType={keyboardType}
+                  invalid={!!wrong}
+                  testID={testID}
+                />
+              </View>
+              {expand ? (
+                <ExpandEditor
+                  title={label}
+                  value={field.value == null ? '' : String(field.value)}
+                  onChange={field.onChange}
+                  placeholder={placeholder}
+                  list
+                />
+              ) : null}
+            </View>
           </Field>
         );
       }}
     />
+  );
+}
+
+/**
+ * A button that opens a text field in a large editor, so long text can be read and edited whole.
+ * It edits the same form value; Done just closes it. `list`: the field is a comma list, so Enter
+ * adds a comma instead of a line break.
+ */
+export function ExpandEditor({
+  title,
+  value,
+  onChange,
+  placeholder,
+  list,
+}: {
+  title: string;
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+  list?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        icon={Maximize2}
+        accessibilityLabel={`Open ${title} in a larger editor`}
+        onPress={() => setOpen(true)}
+      />
+      <Dialog
+        open={open}
+        onClose={() => setOpen(false)}
+        title={title}
+        description={
+          list ? 'Separate items with commas.' : 'Printed as written, line breaks included.'
+        }
+        size="xl"
+        footer={<Button label="Done" onPress={() => setOpen(false)} />}
+      >
+        <Input
+          value={value}
+          onChangeText={(v) => onChange(list ? v.replace(/\s*\n\s*/g, ', ') : v)}
+          accessibilityLabel={title}
+          placeholder={placeholder}
+          multiline
+          rows={10}
+          autoFocus
+        />
+      </Dialog>
+    </>
   );
 }
 

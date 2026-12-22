@@ -157,6 +157,7 @@ export function AdmissionSettingsScreen() {
         control={control}
         name={`class_settings.${c}.list_type`}
         label="Lists"
+        expand
         placeholder="For example: Merit list, Waiting list"
         hint="Separate them with commas"
         error={
@@ -170,6 +171,7 @@ export function AdmissionSettingsScreen() {
         control={control}
         name={`class_settings.${c}.serial_no`}
         label="Serial numbers"
+        expand
         placeholder="For example: 1-120"
         hint="A range, or numbers with commas"
         error={

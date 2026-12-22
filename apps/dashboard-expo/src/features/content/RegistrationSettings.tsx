@@ -33,6 +33,7 @@ import { classmatesText, nameLines, rollCount, rollsWarning } from './forms/sett
 import {
   AreaField,
   LineField,
+  ExpandEditor,
   NoticeCard,
   RadioLines,
   RemoveNoticeDialog,
@@ -185,6 +186,7 @@ export function RegistrationSettings({
       label="Rolls"
       placeholder="01-50"
       hint={rollsHint(i)}
+      expand
       testID={`reg-rolls-${i}`}
     />
   );
@@ -195,7 +197,7 @@ export function RegistrationSettings({
       label="Printed instruction"
       placeholder="Add an instruction"
       hint={noSections ? 'Printed on the form.' : 'Printed for this section only.'}
-      rows={phone ? 3 : 1}
+      rows={phone ? 3 : 2}
     />
   );
   const sectionsCard = noSections ? (
@@ -215,8 +217,6 @@ export function RegistrationSettings({
       <TableHead cols={SECTION_COLS} />
       {rows.map((r, i) => {
         const n = rollCount(r.rolls);
-        // A line break in a saved instruction would be lost in a one-line box.
-        const lines = (s?.sections[r.section]?.instruction ?? '').includes('\n');
         return (
           <TableRow
             key={r.section}
@@ -232,17 +232,28 @@ export function RegistrationSettings({
                 name={`sections.${i}.rolls`}
                 render={({ field, fieldState }) => (
                   <View className="w-full gap-1">
-                    <Input
-                      ref={field.ref}
-                      value={field.value}
-                      onChangeText={field.onChange}
-                      onBlur={field.onBlur}
-                      accessibilityLabel={`Section ${r.section} rolls`}
-                      placeholder="01-50"
-                      invalid={!!fieldState.error || (someRolls && !field.value.trim())}
-                      stateIcon={false}
-                      testID={`reg-rolls-${i}`}
-                    />
+                    <View className="flex-row items-center gap-1">
+                      <View style={{ flex: 1 }}>
+                        <Input
+                          ref={field.ref}
+                          value={field.value}
+                          onChangeText={field.onChange}
+                          onBlur={field.onBlur}
+                          accessibilityLabel={`Section ${r.section} rolls`}
+                          placeholder="01-50"
+                          invalid={!!fieldState.error || (someRolls && !field.value.trim())}
+                          stateIcon={false}
+                          testID={`reg-rolls-${i}`}
+                        />
+                      </View>
+                      <ExpandEditor
+                        title={`Section ${r.section} rolls`}
+                        value={field.value}
+                        onChange={field.onChange}
+                        placeholder="01-39, 41-50"
+                        list
+                      />
+                    </View>
                     {fieldState.error ? (
                       <Text className="text-[12px] leading-4 text-red-700">
                         {fieldState.error.message}
@@ -265,16 +276,25 @@ export function RegistrationSettings({
                 control={control}
                 name={`sections.${i}.instruction`}
                 render={({ field }) => (
-                  <View className="w-full">
-                    <Input
-                      ref={field.ref}
+                  <View className="w-full flex-row items-center gap-1">
+                    <View style={{ flex: 1 }}>
+                      <Input
+                        ref={field.ref}
+                        value={field.value}
+                        onChangeText={field.onChange}
+                        onBlur={field.onBlur}
+                        accessibilityLabel={`Section ${r.section} printed instruction`}
+                        placeholder="Add an instruction"
+                        // Instructions are sentences: a one-line box would cut them off.
+                        multiline
+                        rows={2}
+                      />
+                    </View>
+                    <ExpandEditor
+                      title={`Section ${r.section} printed instruction`}
                       value={field.value}
-                      onChangeText={field.onChange}
-                      onBlur={field.onBlur}
-                      accessibilityLabel={`Section ${r.section} printed instruction`}
+                      onChange={field.onChange}
                       placeholder="Add an instruction"
-                      multiline={lines}
-                      rows={2}
                     />
                   </View>
                 )}
