@@ -11,6 +11,7 @@
  *                                             (canAccessStudent) and only published exams
  *   GET /api/marksheets/students/:id?year&exam Nest; same checks; streams the PDF
  *   GET /api/notices?limit                    no auth, school from host; school-wide
+ *   PUT /api/students/me/password             student only; 400 when the current one is wrong
  *
  * The school is never sent. The student id in the marks/marksheet paths is the signed-in
  * user's own id from the session, exactly like the web page (`user.id`).
@@ -119,6 +120,7 @@ export interface NoticeSms {
 
 export const STUDENT_PORTAL_PATHS = {
   me: '/api/students/me',
+  password: '/api/students/me/password',
   attendance: '/api/students/me/attendance',
   /** admin / teacher: one student's attendance */
   attendanceOf: (studentId: number) => `/api/students/${studentId}/attendance`,
@@ -397,6 +399,9 @@ export function createStudentPortalApi(client: ApiClient) {
     },
     async notices(signal?: AbortSignal) {
       return parseNotices(await client.get(STUDENT_PORTAL_PATHS.notices, { signal }));
+    },
+    changePassword(body: { currentPassword: string; newPassword: string }) {
+      return client.put<unknown>(STUDENT_PORTAL_PATHS.password, body);
     },
   };
 }
