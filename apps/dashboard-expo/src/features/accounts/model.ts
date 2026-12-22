@@ -13,6 +13,7 @@ import type {
   TrialBalanceRow,
   Voucher,
 } from '@/lib/api/accounts';
+import { formatDay } from '@/features/holidays/model';
 import {
   absPaisa,
   addPaisa,
@@ -44,6 +45,23 @@ export const TYPE_LABELS: Record<AccHeadType, string> = {
   expense: 'Expenses',
 };
 
+/** The five types in plain words: what each one is, and what usually goes in it. */
+export const TYPE_MEANING: Record<AccHeadType, { what: string; example: string }> = {
+  asset: { what: 'What the school owns', example: 'Cash, bank, furniture' },
+  liability: { what: 'What the school owes', example: 'Salaries not paid yet, loans' },
+  equity: { what: "The school's own funds", example: 'Worked out for you' },
+  income: { what: 'Money earned', example: 'Fees, donations' },
+  expense: { what: 'Money spent', example: 'Salaries, bills, repairs' },
+};
+/** "Assets: what the school owns" for the Type field. */
+export const typeOptions = ACC_TYPES.map((value) => {
+  const { what } = TYPE_MEANING[value];
+  return { value, label: `${TYPE_LABELS[value]}: ${what[0]!.toLowerCase()}${what.slice(1)}` };
+});
+
+/** System equity head a closed year's result moves into (the server's acc-year service). */
+export const RETAINED_EARNINGS = 'Retained Earnings';
+
 export const VOUCHER_MODES: { type: VoucherType; label: string }[] = [
   { type: 'receipt', label: 'Income' },
   { type: 'payment', label: 'Expense' },
@@ -54,13 +72,21 @@ export const VOUCHER_LABEL = Object.fromEntries(
   VOUCHER_MODES.map((m) => [m.type, m.label]),
 ) as Record<VoucherType, string>;
 
+export const VOUCHER_ABOUT: Record<VoucherType, string> = {
+  receipt: 'money the school received',
+  payment: 'money the school paid out',
+  contra: 'money moved between your own accounts',
+  journal: "for corrections and anything the other three don't cover",
+};
+export const VOUCHER_TONE: Record<VoucherType, 'green' | 'amber' | 'blue' | 'violet'> = {
+  receipt: 'green',
+  payment: 'amber',
+  contra: 'blue',
+  journal: 'violet',
+};
+
 /** Types that can carry an opening balance (income/expense start every year at zero). */
 export const OPENING_TYPES: readonly AccHeadType[] = ['asset', 'liability', 'equity'];
-export const OPENING_SIDE: Partial<Record<AccHeadType, string>> = {
-  asset: 'Debit balance',
-  liability: 'Credit balance',
-  equity: 'Credit balance',
-};
 export const defaultOpeningDate = (now = new Date()) => `${now.getFullYear()}-01-01`;
 
 type TreeHead = Pick<AccHead, 'id' | 'parent_id' | 'code' | 'name'>;
@@ -128,6 +154,84 @@ export function headOptions(heads: readonly AccHead[]) {
 
 export const canHaveOpening = (type: AccHeadType, editing: Pick<AccHead, 'name'> | null) =>
   OPENING_TYPES.includes(type) && editing?.name !== OPENING_EQUITY;
+
+/**
+ * Heads the books keep up by themselves: no edit or delete. Retained Earnings stays editable only
+ * where someone gave it a starting balance.
+ */
+export const isSystemHead = (h: Pick<AccHead, 'name' | 'type' | 'opening_balance'>) =>
+  h.type === 'equity' &&
+  (h.name === OPENING_EQUITY || (h.name === RETAINED_EARNINGS && !h.opening_balance));
+
+/** What Opening Balance Equity has to be: starting assets less starting liabilities and equity. */
+export const openingEquity = (
+  heads: readonly Pick<AccHead, 'name' | 'type' | 'opening_balance'>[],
+): Paisa =>
+  sumPaisa(
+    heads.filter((h) => h.name !== OPENING_EQUITY),
+    (h) => (h.type === 'asset' ? h.opening_balance : negPaisa(h.opening_balance)),
+  );
+
+/** The head and Opening Balance Equity, now and after its starting balance changes. */
+export function openingChange(
+  heads: readonly AccHead[],
+  editing: AccHead,
+  next: Paisa,
+): { name: string; now: Paisa; after: Paisa }[] {
+  const after = heads.map((h) => (h.id === editing.id ? { ...h, opening_balance: next } : h));
+  return [
+    { name: editing.name, now: editing.opening_balance, after: next },
+    { name: OPENING_EQUITY, now: openingEquity(heads), after: openingEquity(after) },
+  ];
+}
+
+export interface StarterHead {
+  name: string;
+  type: AccHeadType;
+  cashBank?: boolean;
+  /** Not ticked at first. */
+  off?: boolean;
+}
+/** "Usual school list" for a school with no account heads yet. */
+export const STARTER_HEADS: readonly { group: string; items: readonly StarterHead[] }[] = [
+  {
+    group: 'Cash and bank',
+    items: [
+      { name: 'Cash in hand', type: 'asset', cashBank: true },
+      { name: 'Bank account', type: 'asset', cashBank: true },
+    ],
+  },
+  {
+    group: 'Money spent',
+    items: [
+      { name: 'Teacher salaries', type: 'expense' },
+      { name: 'Staff salaries', type: 'expense' },
+      { name: 'Electricity', type: 'expense' },
+      { name: 'Stationery', type: 'expense' },
+      { name: 'Repairs', type: 'expense' },
+      { name: 'Exam costs', type: 'expense', off: true },
+    ],
+  },
+  {
+    group: 'Other',
+    items: [
+      { name: 'Furniture', type: 'asset' },
+      { name: 'Donations', type: 'income' },
+    ],
+  },
+];
+
+export const starterInput = (h: StarterHead): AccHeadInput => ({
+  name: h.name,
+  code: null,
+  type: h.type,
+  parent_id: null,
+  is_cash_bank: !!h.cashBank,
+  bank_name: null,
+  account_no: null,
+  is_active: true,
+  opening_date: null,
+});
 
 export interface AccHeadForm {
   name: string;
@@ -201,13 +305,52 @@ export function voucherLock(v: Voucher, closedYears: ReadonlySet<number>): strin
   return null;
 }
 
-export const LOCK_HINT: Record<string, string> = {
-  'Year-end closing': 'Year-end closing. Reopen the year in Fiscal Years to undo it.',
-  'Opening balances': 'Opening balances. Edit them on each account head.',
-  'Year closed': 'This year is closed. Reopen it in Fiscal Years to change it.',
-};
-export const lockHint = (lock: string) =>
-  LOCK_HINT[lock] ?? 'Posted by fee collection. Edit or delete the receipt in Fees > Receipts.';
+/** Why a voucher is locked, how to change it, and the page that does it. */
+export function lockHelp(
+  v: Pick<Voucher, 'date' | 'fee_receipt_no'>,
+  lock: string,
+): { text: string; label: string; href: string } {
+  if (lock === 'Year-end closing')
+    return {
+      text: 'It was made when the year was closed. To undo it, reopen the year.',
+      label: 'Fiscal years',
+      href: '/accounts/years',
+    };
+  if (lock === 'Opening balances')
+    return {
+      text: 'It holds the starting balances. Change them on each account head.',
+      label: 'Account heads',
+      href: '/accounts/heads',
+    };
+  if (lock === 'Year closed')
+    return {
+      text: `${v.date.slice(0, 4)} is closed. Reopen the year to change this voucher.`,
+      label: 'Fiscal years',
+      href: '/accounts/years',
+    };
+  return {
+    text: `It came from fee receipt #${v.fee_receipt_no}. To undo it, delete that receipt.`,
+    label: 'Open receipt',
+    href: `/fees/receipts?no=${v.fee_receipt_no}&date=${v.date}`,
+  };
+}
+
+/** What deleting a voucher does to the books, in one sentence or two. */
+export function deleteVoucherMessage(v: Voucher): string {
+  const name = (l?: Voucher['lines'][number]) => l?.head?.name ?? 'the account';
+  const dr = v.lines.find((l) => l.debit > 0);
+  const cr = v.lines.find((l) => l.credit > 0);
+  const what = `${v.narration ? `${v.narration}, ` : ''}\u09F3${formatMoney(v.total)}.`;
+  const effect =
+    v.type === 'payment'
+      ? `The money goes back to ${name(cr)} in every report.`
+      : v.type === 'receipt'
+        ? `The money comes out of ${name(dr)} in every report.`
+        : v.type === 'contra'
+          ? `The money goes back from ${name(dr)} to ${name(cr)} in every report.`
+          : 'All its lines come out of every report.';
+  return `${what} ${effect} This can't be undone.`;
+}
 
 // ---- Reports ------------------------------------------------------------------------------
 
@@ -262,6 +405,30 @@ export function trialBalanceView(
   };
 }
 
+/** The line over the trial balance: matching totals, or how far off and what to do. */
+export function trialBalanceNote(
+  v: { debit: Paisa; credit: Paisa; difference: Paisa },
+  short = false,
+): { tone: 'ok' | 'error'; title?: string; text: string } {
+  if (v.difference === 0)
+    return {
+      tone: 'ok',
+      text: `Balanced: debit and credit are both \u09F3${formatMoney(v.debit)}.`,
+    };
+  const [more, less] = v.debit > v.credit ? ['Debit', 'credit'] : ['Credit', 'debit'];
+  return {
+    tone: 'error',
+    title: `Out of balance by \u09F3${formatMoney(v.difference)}`,
+    text: short
+      ? `Debit ${formatMoney(v.debit)}, credit ${formatMoney(v.credit)}.`
+      : `${more} is \u09F3${formatMoney(v.difference)} more than ${less}. Look for the voucher that caused it, and write it again.`,
+  };
+}
+
+/** A ledger balance (debit positive) on the account's own side: owed and earned read as plus. */
+export const naturalBalance = (balance: Paisa, type: AccHeadType): Paisa =>
+  type === 'asset' || type === 'expense' ? balance : negPaisa(balance);
+
 export interface AmountGroup {
   parent: { id: number; name: string } | null;
   subtotal: Paisa;
@@ -303,23 +470,41 @@ export function costCenterTotals(rows: readonly CostCenterReportRow[]) {
 
 // ---- Fiscal years -------------------------------------------------------------------------
 
-export const surplusLabel = (net: Paisa) =>
-  `${formatMoney(absPaisa(net))} ${net < 0 ? 'deficit' : 'surplus'}`;
+/** The year still runs today, so closing it now is early. */
+export const yearRunning = (year: number, today: string) => today <= `${year}-12-31`;
 
-export const closeYearMessage = (y: Pick<AccYear, 'year' | 'net'>) =>
-  `The ${y.net < 0 ? 'deficit' : 'surplus'} of ${formatMoney(absPaisa(y.net))} moves into ` +
-  `Retained Earnings and ${y.year + 1} starts with zero income and expense. No voucher or fee ` +
-  `receipt dated in ${y.year} can be added, changed or deleted until you reopen it.`;
+export const reopenYearMessage = (y: Pick<AccYear, 'year' | 'net'>) =>
+  `Entries in ${y.year} can be changed again, and its ${y.net < 0 ? 'loss of ' : ''}` +
+  `\u09F3${formatMoney(absPaisa(y.net))} comes back out of Retained Earnings. ` +
+  `Close it again when you finish.`;
 
-export const reopenYearMessage = (y: Pick<AccYear, 'year'>) =>
-  `The ${y.year} closing entry is removed and entries in that year can be changed again. ` +
-  `Close it once you have finished.`;
+/**
+ * Why a year's button is off: years close oldest first and reopen newest first, and a year that has
+ * not started yet cannot be closed (a voucher dated ahead lists it; the server refuses it).
+ */
+export function yearHold(y: AccYear, years: readonly AccYear[], today: string): string | null {
+  if (y.closed) {
+    if (y.can_reopen) return null;
+    const later = Math.max(...years.filter((x) => x.closed).map((x) => x.year));
+    return `Reopen ${later} first`;
+  }
+  if (`${y.year}-01-01` > today) return `${y.year} has not started yet`;
+  if (y.can_close) return null;
+  const earlier = Math.min(...years.filter((x) => !x.closed).map((x) => x.year));
+  return `Close ${earlier} first`;
+}
 
 /** Calendar-year shortcut for reports: the year whose 1 Jan - 31 Dec matches, else null. */
 export function pickedYear(from: string | undefined, to: string, years: readonly number[]) {
   return (
     years.find((y) => to === `${y}-12-31` && (from === undefined || from === `${y}-01-01`)) ?? null
   );
+}
+
+/** "1 Jan to 15 Oct 2026"; both years when they differ. */
+export function spanText(from: string, to: string): string {
+  const [a, b] = [formatDay(from), formatDay(to)];
+  return `${from.slice(0, 4) === to.slice(0, 4) ? a.replace(/ \d{4}$/, '') : a} to ${b}`;
 }
 
 export const reportYears = (now = new Date()) =>
@@ -363,6 +548,9 @@ export const quickHeadClash = (heads: readonly AccHead[], name: string) => {
   return n ? heads.find((h) => h.name.toLowerCase() === n) : undefined;
 };
 
+export const clashMessage = (name: string) =>
+  `"${name}" already exists. Pick it from the list, or use another name.`;
+
 /** The minimal head the web's quick popup creates: top level, no code, active. */
 export function quickHeadInput(f: QuickHeadForm, heads: readonly AccHead[]) {
   const clash = quickHeadClash(heads, f.name);
@@ -370,7 +558,7 @@ export function quickHeadInput(f: QuickHeadForm, heads: readonly AccHead[]) {
     return {
       ok: false as const,
       field: 'name' as const,
-      error: `"${clash.name}" already exists (${TYPE_LABELS[clash.type]}). Use a different name.`,
+      error: clashMessage(clash.name),
     };
   }
   return accHeadInput(

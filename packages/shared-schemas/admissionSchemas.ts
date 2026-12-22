@@ -1,6 +1,11 @@
 import { z } from 'zod';
+import { BANGLA_ONLY, BIRTH_REG_NO, NAME, NID, PHONE_NUMBER, POST_CODE } from './regex.js';
 import { admissionClassSettingsSchema } from './classSchemas.js';
-import { registrationNoticeUploadSchema } from './class6RegistrationSchemas.js';
+import {
+  formPhotoSizeSchema,
+  isJpgUpload,
+  registrationNoticeUploadSchema,
+} from './class6RegistrationSchemas.js';
 
 const ADMISSION_YEAR_MIN = 2000;
 const ADMISSION_YEAR_MAX = 2100;
@@ -35,17 +40,39 @@ export const admissionNoticeUploadSchema = registrationNoticeUploadSchema.refine
   { message: 'Only PDF files are allowed', path: ['filetype'] },
 );
 
-export const admissionPhotoUploadSchema = z.object({
-  filename: z.string().min(1, 'Filename is required'),
-  filetype: z.string().min(1, 'Filetype is required'),
-  year: z.union([z.string(), z.number()]).optional(),
-  admissionClass: z.string().optional(),
-  listType: z.string().optional(),
-  name: z.string().optional(),
-  serialNo: z.string().optional(),
-});
+export const admissionPhotoUploadSchema = z
+  .object({
+    filename: z.string().min(1, 'Filename is required'),
+    filetype: z.string().min(1, 'Filetype is required'),
+    filesize: formPhotoSizeSchema,
+    year: z.union([z.string(), z.number()]).optional(),
+    admissionClass: z.string().optional(),
+    listType: z.string().optional(),
+    name: z.string().optional(),
+    serialNo: z.string().optional(),
+  })
+  .refine(isJpgUpload, { message: 'Only JPG/JPEG images are allowed', path: ['filetype'] });
 
-const formText = (max: number) => z.string().max(max).nullish();
+/** Free text on the public form. No angle brackets: these values are printed into the PDF's HTML. */
+const formText = (max: number) =>
+  z
+    .string()
+    .max(max)
+    .regex(/^[^<>]*$/, 'The characters < and > are not allowed')
+    .nullish();
+/** A field with a fixed shape: empty, or matching `pattern` (the same ones registration uses). */
+const formPattern = (pattern: RegExp, message: string, max: number) =>
+  z
+    .string()
+    .max(max)
+    .refine((v) => v === '' || pattern.test(v), message)
+    .nullish();
+const banglaName = (max: number) =>
+  formPattern(BANGLA_ONLY, 'Only Bangla characters are allowed', max);
+const englishName = formPattern(NAME, 'Only English characters are allowed', 100);
+const nid = formPattern(NID, 'NID must be 10, 13 or 17 digits', 17);
+const phone = formPattern(PHONE_NUMBER, 'Invalid phone number', 11);
+const postCode = formPattern(POST_CODE, 'Post code must be 4 digits', 4);
 
 /**
  * Public admission form (create + edit). Mirrors the `admission_form` columns the applicant may
@@ -53,49 +80,49 @@ const formText = (max: number) => z.string().max(max).nullish();
  * set them. Status changes go through `admissionFormStatusSchema`.
  */
 export const admissionFormSchema = z.object({
-  student_name_bn: formText(100),
-  student_nick_name_bn: formText(50),
-  student_name_en: formText(100),
-  birth_reg_no: formText(17),
+  student_name_bn: banglaName(100),
+  student_nick_name_bn: banglaName(50),
+  student_name_en: englishName,
+  birth_reg_no: formPattern(BIRTH_REG_NO, 'Must be 17 digits', 17),
   registration_no: formText(50),
-  father_name_bn: formText(100),
-  father_name_en: formText(100),
-  father_nid: formText(17),
-  father_phone: formText(11),
-  mother_name_bn: formText(100),
-  mother_name_en: formText(100),
-  mother_nid: formText(17),
-  mother_phone: formText(11),
-  birth_day: formText(2),
-  birth_month: formText(2),
+  father_name_bn: banglaName(100),
+  father_name_en: englishName,
+  father_nid: nid,
+  father_phone: phone,
+  mother_name_bn: banglaName(100),
+  mother_name_en: englishName,
+  mother_nid: nid,
+  mother_phone: phone,
+  birth_day: formPattern(/^\d{1,2}$/, 'Invalid day', 2),
+  birth_month: formPattern(/^\d{1,2}$/, 'Invalid month', 2),
   blood_group: formText(10),
   email: formText(100),
   religion: formText(50),
   present_district: formText(50),
   present_upazila: formText(50),
   present_post_office: formText(100),
-  present_post_code: formText(4),
+  present_post_code: postCode,
   present_village_road: formText(200),
   permanent_district: formText(50),
   permanent_upazila: formText(50),
   permanent_post_office: formText(100),
-  permanent_post_code: formText(4),
+  permanent_post_code: postCode,
   permanent_village_road: formText(200),
   guardian_name: formText(100),
-  guardian_phone: formText(11),
+  guardian_phone: phone,
   guardian_relation: formText(50),
-  guardian_nid: formText(17),
+  guardian_nid: nid,
   guardian_district: formText(50),
   guardian_upazila: formText(50),
   guardian_post_office: formText(100),
-  guardian_post_code: formText(4),
+  guardian_post_code: postCode,
   guardian_village_road: formText(200),
   prev_school_name: formText(200),
   prev_school_district: formText(50),
   prev_school_upazila: formText(50),
   section_in_prev_school: formText(10),
   roll_in_prev_school: formText(20),
-  prev_school_passing_year: formText(4),
+  prev_school_passing_year: formPattern(/^\d{4}$/, 'Year must be 4 digits', 4),
   father_profession: formText(100),
   mother_profession: formText(100),
   parent_income: formText(100),
@@ -104,7 +131,7 @@ export const admissionFormSchema = z.object({
   admission_user_id: formText(50),
   serial_no: formText(50),
   qouta: formText(50),
-  whatsapp_number: formText(11),
+  whatsapp_number: phone,
   photo_path: formText(255),
   admission_year: admissionSettingsYearSchema.nullish(),
 });

@@ -1,3 +1,4 @@
+import { ForbiddenException } from '@nestjs/common';
 import type { CorsOptions } from '@nestjs/common/interfaces/external/cors-options.interface.js';
 import { env } from '@/config/env.js';
 import { tenantResolver } from './common/tenant.resolver.js';
@@ -42,7 +43,8 @@ export const corsOptions: CorsOptions = {
           callback(null, true);
           return;
         }
-        callback(new Error('CORS blocked for this origin'));
+        // Expected (someone else's site calling the API): a 403, not a server error for Sentry.
+        callback(new ForbiddenException('CORS blocked for this origin'));
       })
       .catch((error) => callback(error));
   },

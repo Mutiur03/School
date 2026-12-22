@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Logger,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -26,6 +27,7 @@ import { CurrentUser } from '../../../common/current-user.decorator.js';
 import type { AuthUser } from '../../../common/current-user.decorator.js';
 import { pdfFile } from '../../../common/pdf-file.js';
 import { SchoolId } from '../../../common/school-id.decorator.js';
+import { Limit } from '../../../common/throttle.js';
 import { ZodBodyPipe } from '../../../common/zod-body.pipe.js';
 import { AdmissionFormPdfService } from './admission-form-pdf.service.js';
 import { AdmissionFormService } from './admission-form.service.js';
@@ -39,12 +41,15 @@ const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.s
  */
 @Controller('admission-forms')
 export class AdmissionFormController {
+  private readonly logger = new Logger(AdmissionFormController.name);
+
   constructor(
     private readonly forms: AdmissionFormService,
     private readonly pdf: AdmissionFormPdfService,
   ) {}
 
   @Post('upload-url')
+  @Limit('publicForm')
   uploadUrl(
     @SchoolId() schoolId: number,
     @Body(new ZodBodyPipe(admissionPhotoUploadSchema)) body: AdmissionPhotoUploadData,
@@ -53,6 +58,7 @@ export class AdmissionFormController {
   }
 
   @Post()
+  @Limit('publicForm')
   create(
     @SchoolId() schoolId: number,
     @Body(new ZodBodyPipe(admissionFormSchema)) body: AdmissionFormData,
@@ -92,9 +98,14 @@ export class AdmissionFormController {
   }
 
   @Get(':id/pdf')
-  async findPdf(@SchoolId() schoolId: number, @Param('id', ParseUUIDPipe) id: string) {
+  @Limit('publicPdf')
+  async findPdf(
+    @SchoolId() schoolId: number,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query('preview') preview?: string,
+  ) {
     const form = await this.forms.findOne(schoolId, id);
-    return pdfFile(await this.pdf.generate(form), `admission-${id}.pdf`);
+    return pdfFile(await this.pdf.file(form, preview === '1'), `admission-${id}.pdf`);
   }
 
   @Patch(':id')
@@ -110,13 +121,18 @@ export class AdmissionFormController {
 
   @Patch(':id/status')
   @UseGuards(OptionalAuth())
-  updateStatus(
+  async updateStatus(
     @SchoolId() schoolId: number,
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodBodyPipe(admissionFormStatusSchema)) body: AdmissionFormStatusData,
     @CurrentUser() user?: AuthUser,
   ) {
-    return this.forms.setStatus(schoolId, id, body, user?.role === 'admin');
+    const form = await this.forms.setStatus(schoolId, id, body, user?.role === 'admin');
+    // Keep the confirmed PDF now; if rendering fails, the first open makes it instead.
+    if (form.status === 'approved' && !form.pdf_path) {
+      await this.pdf.file(form).catch((err) => this.logger.warn(`admission PDF ${id}: ${err}`));
+    }
+    return form;
   }
 
   @Delete(':id')

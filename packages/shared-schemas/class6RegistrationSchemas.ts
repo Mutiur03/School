@@ -394,10 +394,23 @@ export const registrationNoticeUploadSchema = z.object({
   filetype: z.string().min(1, 'Filetype is required'),
 });
 
+/** Applicants' photos on the public forms (registration and admission). */
+export const FORM_PHOTO_MAX_BYTES = 2 * 1024 * 1024;
+export const formPhotoSizeSchema = z
+  .number({ message: 'File size is required' })
+  .int()
+  .positive('The file is empty')
+  .max(FORM_PHOTO_MAX_BYTES, 'Photo must be smaller than 2 MB');
+/** `.refine()` for both upload schemas: JPG by type and by name. */
+export const isJpgUpload = (data: { filename: string; filetype: string }) =>
+  (data.filetype === 'image/jpeg' || data.filetype === 'image/jpg') &&
+  /\.jpe?g$/i.test(data.filename);
+
 export const registrationPhotoUploadSchema = z
   .object({
     filename: z.string().min(1, 'Filename is required'),
     filetype: z.string().min(1, 'Filetype is required'),
+    filesize: formPhotoSizeSchema,
     section: z.string().optional(),
     roll: z.string().optional(),
     ssc_batch: z.union([z.string(), z.number()]).optional(),
@@ -407,12 +420,7 @@ export const registrationPhotoUploadSchema = z
     year: z.union([z.string(), z.number()]).optional(),
     name: z.string().optional(),
   })
-  .refine(
-    (data) =>
-      (data.filetype === 'image/jpeg' || data.filetype === 'image/jpg') &&
-      /\.jpe?g$/i.test(data.filename),
-    { message: 'Only JPG/JPEG images are allowed', path: ['filetype'] },
-  );
+  .refine(isJpgUpload, { message: 'Only JPG/JPEG images are allowed', path: ['filetype'] });
 
 export type Class6Registration = z.infer<typeof registrationSchema>;
 export type Class6RegistrationStatusData = z.infer<typeof class6RegistrationStatusSchema>;

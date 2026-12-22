@@ -42,10 +42,11 @@ import { SchoolId } from '../../common/school-id.decorator.js';
 import { SchoolOrSuperAdminHost } from '../../common/tenant-context.decorators.js';
 import { ZodBodyPipe } from '../../common/zod-body.pipe.js';
 import { Limit } from '../../common/throttle.js';
-import { clientInfoOf } from './client-info.js';
+import { clientInfoOf, clientIpOf } from './client-info.js';
 import { IP_LOCATOR, type IpLocator } from './ip-locator.js';
 import { clientOf, isSuperAdminHost, refreshTokenOf, sessionBody } from './auth-http.js';
 import { AuthService } from './auth.service.js';
+import { LoginAttemptsService } from './login-attempts.service.js';
 import { PasswordResetService } from './password-reset.service.js';
 import { clearRefreshToken } from './refresh-cookie.js';
 
@@ -60,6 +61,7 @@ export class AuthController {
   constructor(
     private readonly auth: AuthService,
     private readonly resets: PasswordResetService,
+    private readonly attempts: LoginAttemptsService,
     @Inject(IP_LOCATOR) private readonly locator: IpLocator,
   ) {}
 
@@ -83,17 +85,12 @@ export class AuthController {
     @Body(new ZodBodyPipe(adminLoginSchema)) dto: AdminLoginData,
   ) {
     const client = clientOf(req);
-    return sessionBody(
-      res,
-      client,
-      await this.auth.loginAdmin(
-        schoolId,
-        dto.username,
-        dto.password,
-        client,
-        clientInfoOf(req, this.locator),
-      ),
+    const info = clientInfoOf(req, this.locator);
+    const session = await this.attempts.run(
+      { role: 'admin', schoolId, account: dto.username, ip: info.ip },
+      () => this.auth.loginAdmin(schoolId, dto.username, dto.password, client, info),
     );
+    return sessionBody(res, client, session);
   }
 
   @Post('teacher/sessions')
@@ -106,17 +103,12 @@ export class AuthController {
     @Body(new ZodBodyPipe(teacherLoginSchema)) dto: TeacherLoginData,
   ) {
     const client = clientOf(req);
-    return sessionBody(
-      res,
-      client,
-      await this.auth.loginTeacher(
-        schoolId,
-        dto.email,
-        dto.password,
-        client,
-        clientInfoOf(req, this.locator),
-      ),
+    const info = clientInfoOf(req, this.locator);
+    const session = await this.attempts.run(
+      { role: 'teacher', schoolId, account: dto.email, ip: info.ip },
+      () => this.auth.loginTeacher(schoolId, dto.email, dto.password, client, info),
     );
+    return sessionBody(res, client, session);
   }
 
   @Post('student/sessions')
@@ -129,17 +121,12 @@ export class AuthController {
     @Body(new ZodBodyPipe(studentLoginSchema)) dto: StudentLoginData,
   ) {
     const client = clientOf(req);
-    return sessionBody(
-      res,
-      client,
-      await this.auth.loginStudent(
-        schoolId,
-        dto.login_id,
-        dto.password,
-        client,
-        clientInfoOf(req, this.locator),
-      ),
+    const info = clientInfoOf(req, this.locator);
+    const session = await this.attempts.run(
+      { role: 'student', schoolId, account: dto.login_id, ip: info.ip },
+      () => this.auth.loginStudent(schoolId, dto.login_id, dto.password, client, info),
     );
+    return sessionBody(res, client, session);
   }
 
   // ── Refresh / logout (tenant host or super-admin host) ─────────────────────
@@ -223,19 +210,22 @@ export class AuthController {
   @Limit('auth', 'passwordReset')
   requestTeacherReset(
     @SchoolId() schoolId: number,
+    @Req() req: Request,
     @Body(new ZodBodyPipe(teacherPasswordResetRequestSchema)) dto: TeacherPasswordResetRequestData,
   ) {
-    return this.resets.requestTeacher(schoolId, dto.email);
+    return this.resets.requestTeacher(schoolId, dto.email, clientIpOf(req));
   }
 
   @Post('teacher/password-reset/check-code')
   @HttpCode(200)
   @Limit('auth', 'passwordReset')
   async checkTeacherResetCode(
+    @SchoolId() schoolId: number,
+    @Req() req: Request,
     @Body(new ZodBodyPipe(teacherPasswordResetCodeVerifySchema))
     dto: TeacherPasswordResetCodeVerifyData,
   ) {
-    await this.resets.checkTeacherCode(dto.email, dto.code);
+    await this.resets.checkTeacherCode(schoolId, dto.email, dto.code, clientIpOf(req));
     return null;
   }
 
@@ -244,9 +234,16 @@ export class AuthController {
   @Limit('auth', 'passwordReset')
   async verifyTeacherReset(
     @SchoolId() schoolId: number,
+    @Req() req: Request,
     @Body(new ZodBodyPipe(teacherPasswordUpdateSchema)) dto: TeacherPasswordUpdateData,
   ) {
-    await this.resets.verifyTeacher(schoolId, dto.email, dto.code, dto.newPassword);
+    await this.resets.verifyTeacher(
+      schoolId,
+      dto.email,
+      dto.code,
+      dto.newPassword,
+      clientIpOf(req),
+    );
     return null;
   }
 
@@ -255,19 +252,22 @@ export class AuthController {
   @Limit('auth', 'passwordReset')
   requestStudentReset(
     @SchoolId() schoolId: number,
+    @Req() req: Request,
     @Body(new ZodBodyPipe(studentPasswordResetRequestSchema)) dto: StudentPasswordResetRequestData,
   ) {
-    return this.resets.requestStudent(schoolId, dto.login_id);
+    return this.resets.requestStudent(schoolId, dto.login_id, clientIpOf(req));
   }
 
   @Post('student/password-reset/check-code')
   @HttpCode(200)
   @Limit('auth', 'passwordReset')
   async checkStudentResetCode(
+    @SchoolId() schoolId: number,
+    @Req() req: Request,
     @Body(new ZodBodyPipe(studentPasswordResetCodeVerifySchema))
     dto: StudentPasswordResetCodeVerifyData,
   ) {
-    await this.resets.checkStudentCode(dto.login_id, dto.code);
+    await this.resets.checkStudentCode(schoolId, dto.login_id, dto.code, clientIpOf(req));
     return null;
   }
 
@@ -276,9 +276,16 @@ export class AuthController {
   @Limit('auth', 'passwordReset')
   async verifyStudentReset(
     @SchoolId() schoolId: number,
+    @Req() req: Request,
     @Body(new ZodBodyPipe(studentPasswordUpdateSchema)) dto: StudentPasswordUpdateData,
   ) {
-    await this.resets.verifyStudent(schoolId, dto.login_id, dto.code, dto.newPassword);
+    await this.resets.verifyStudent(
+      schoolId,
+      dto.login_id,
+      dto.code,
+      dto.newPassword,
+      clientIpOf(req),
+    );
     return null;
   }
 }

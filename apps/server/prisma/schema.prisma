@@ -1334,6 +1334,8 @@ model admission_form {
   serial_no                String?   @db.VarChar(50)
   qouta                    String?   @db.VarChar(50)
   photo_path               String?   @db.VarChar(255)
+  pdf_path                 String?   @db.VarChar(255)
+  pdf_generated_at         DateTime?
   status                   String?   @default("pending") @db.VarChar(20)
   submission_date          DateTime? @default(now())
   created_at               DateTime  @default(now())

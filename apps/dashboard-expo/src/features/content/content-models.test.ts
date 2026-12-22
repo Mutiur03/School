@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { classText, contactLine, listSummary, rangeText, savedDay, savedTime } from './forms/model';
 import type { AdmissionResultRow, GalleryGroup, SyllabusRow } from '@/lib/api';
 import {
   addressOf,
@@ -14,7 +15,6 @@ import {
   admissionClasses,
   toggleClassList,
   admissionResultRows,
-  admissionResultSummary,
   certificateSummary,
   fieldLabel,
   fileNameOf,
@@ -30,6 +30,17 @@ import {
   dateTimeOf,
   wrapIndex,
 } from './model';
+import {
+  admissionWarning,
+  classGap,
+  classmatesText,
+  idsText,
+  nameLines,
+  rollCount,
+  rollList,
+  rollsWarning,
+  serialText,
+} from './forms/settings-model';
 import { regFormValues, regSettingsFormSchema } from './registration-model';
 
 const syl = (id: number, cls: number, year: number): SyllabusRow => ({
@@ -143,9 +154,55 @@ describe('admission model', () => {
     const sections = admissionSections(f);
     assert.deepEqual(
       sections.map(([t]) => t),
-      ['Admission', 'Personal', 'Parents', 'Address', 'Previous school', 'Guardian'],
+      ['Admission', 'Student', 'Parents', 'Address and school'],
     );
-    assert.deepEqual(sections[5]![1], [['Guardian', 'Parents (no separate guardian)']]);
+    assert.deepEqual(sections[2]![1].at(-1), ['Guardian', 'Parents']);
+    const own = admissionSections({
+      ...f,
+      admission_class: 'Six',
+      list_type: 'Merit list',
+      serial_no: '42',
+      permanent_village_road: 'Rd 1',
+      permanent_post_office: 'PO',
+      permanent_post_code: '1200',
+      permanent_district: 'Dhaka',
+      section_in_prev_school: 'B',
+      roll_in_prev_school: '12',
+      prev_school_passing_year: '2026',
+      guardian_name: 'Karim',
+      guardian_relation: 'Uncle',
+    });
+    const row = (group: number, label: string) => own[group]![1].find(([l]) => l === label)?.[1];
+    assert.equal(row(0, 'Class'), 'Class Six');
+    assert.equal(row(0, 'List, serial'), 'Merit list, 42');
+    assert.equal(row(2, 'Guardian'), 'Karim, Uncle');
+    assert.equal(row(3, 'Present'), 'Same');
+    assert.equal(row(3, 'Section, roll'), 'B, 12 (2026)');
+  });
+  it('list lines: counts, page range, saved time and the parent to call', () => {
+    const total = (n: number) => `${n} forms for 2027`;
+    assert.equal(
+      listSummary({ approved: 205, pending: 9 }, false, 'form', total),
+      '214 forms for 2027. 9 are not confirmed yet.',
+    );
+    assert.equal(
+      listSummary({ approved: 0, pending: 1 }, true, 'form', total),
+      '1 form found. 1 is not confirmed yet.',
+    );
+    assert.equal(listSummary({ approved: 0, pending: 0 }, true, 'form', total), '0 forms found.');
+    assert.equal(rangeText(5, 50, 214), '201 to 214 of 214');
+    const now = new Date(2026, 11, 22);
+    assert.equal(savedTime(new Date(2026, 11, 20, 9, 5).toISOString(), now), '20 Dec, 09:05');
+    assert.equal(savedDay(new Date(2025, 0, 2).toISOString(), now), '2 Jan 2025');
+    assert.equal(savedDay('', now), '–');
+    assert.equal(classText('৬'), 'Class Six');
+    assert.equal(classText('Hifz'), 'Hifz');
+    assert.equal(
+      contactLine({ mother_name_en: 'Rehana', mother_phone: '018', father_phone: '017' }),
+      'Rehana, mother: 018',
+    );
+    assert.equal(contactLine({ father_phone: '017' }), 'Father: 017');
+    assert.equal(contactLine({}), null);
   });
   it('admission classes come from the class list, in school order', () => {
     const school = [-2, 0, 6, 7, 8, 9, 10];
@@ -161,7 +218,7 @@ describe('admission model', () => {
     assert.equal(toggleClassList('Six', school, 6, false), '');
   });
 
-  it('result rows: one per record, empty classes still listed; summary counts PDFs', () => {
+  it('result rows: one per record, empty classes still listed', () => {
     const rows = [
       res(1, '6', 2026, 3),
       res(2, '6', 2026, 1),
@@ -180,8 +237,54 @@ describe('admission model', () => {
         ['5', 4],
       ],
     );
-    assert.equal(admissionResultSummary(rows, 2026, classes), '1 of 4 classes published · 4 PDFs');
     assert.deepEqual(resultYearOptions(rows, 2026, 2030), [2030, 2026, 2025, 2024]);
+  });
+});
+
+describe('settings lines', () => {
+  it('admission: IDs, serials and what a class still lacks', () => {
+    assert.equal(idsText('A1, A2,, A3'), '3 IDs');
+    assert.equal(idsText(''), 'Any ID');
+    assert.equal(serialText('1–120'), '1 to 120');
+    assert.equal(serialText('1-20, 35'), '1-20, 35');
+    assert.equal(classGap(undefined), 'lists');
+    assert.equal(classGap({ list_type: 'Merit list' }), 'serials');
+    assert.equal(classGap({ list_type: 'Merit list', serial_no: '1-9' }), null);
+    const six = { name: 'Class Six', gap: null };
+    const eight = { name: 'Class Eight', gap: 'lists' as const };
+    assert.equal(admissionWarning([six], false), null);
+    assert.equal(
+      admissionWarning([six, eight], false),
+      'Class Eight has no list yet, so its students can’t finish the form. Add it below before you open admission.',
+    );
+    assert.equal(
+      admissionWarning([eight, { name: 'Class Nine', gap: 'serials' }], true),
+      'Class Eight has no list, Class Nine has no serial numbers yet, so their students can’t finish the form.',
+    );
+  });
+  it('registration: rolls, missing sections and names one per line', () => {
+    assert.equal(rollCount('01-45'), 45);
+    assert.equal(rollCount(''), 0);
+    assert.equal(rollCount('01-39,41-51,53-57'), 55);
+    assert.equal(rollCount('1-3, 7, 2'), 4); // repeats count once
+    assert.equal(rollCount('1–3'), 3); // a long dash is a hyphen, as on the website
+    assert.equal(rollList('50-01'), null);
+    assert.equal(rollList('1-3,abc'), null);
+    const a = { section: 'A', rolls: '01-50' };
+    const c = { section: 'C', rolls: '' };
+    assert.equal(rollsWarning([a], false), null);
+    assert.equal(
+      rollsWarning([a, c], true),
+      'Section C has no rolls, so its students can’t register.',
+    );
+    assert.match(rollsWarning([c], false)!, /^There are no rolls yet/);
+    assert.deepEqual(nameLines('করিম, রহিম\nসালমা\n'), ['করিম', 'রহিম', 'সালমা']);
+    const saved = { classmates_source: 'custom', classmates: 'করিম, রহিম' } as never;
+    assert.equal(regFormValues(saved, '2026', []).classmates, 'করিম\nরহিম');
+    assert.equal(
+      classmatesText({ classmates_source: 'custom', classmates: 'করিম\nরহিম' }, 'Class 9'),
+      '2 names of your own',
+    );
   });
 });
 
@@ -192,17 +295,17 @@ describe('registration model', () => {
       class6_board: 'Dhaka',
       prev_school_passing_year: '2025',
     };
-    const edu = (v: Parameters<typeof registrationSections>[0]) =>
+    const labels = (v: Parameters<typeof registrationSections>[0], group: string) =>
       registrationSections(v, f)
-        .find(([t]) => t === 'Education')![1]
+        .find(([t]) => t === group)![1]
         .map(([l]) => l);
-    assert.ok(edu('class-9').includes('Group'));
-    assert.ok(edu('class-8').includes('Class 6 board'));
-    assert.ok(edu('junior-scholarship').includes('Class 6 board'));
-    assert.ok(edu('class-6').includes('Passing year'));
-    const personal = registrationSections('class-6', {}).find(([t]) => t === 'Personal')![1];
+    assert.ok(labels('class-9', 'Subjects and Class 8').includes('Group'));
+    assert.ok(labels('class-8', 'Class 6 registration').includes('Board'));
+    assert.ok(labels('junior-scholarship', 'Class 6 registration').includes('Board'));
+    assert.ok(labels('class-6', 'Last school').includes('Section, roll'));
+    const student = registrationSections('class-6', {}).find(([t]) => t === 'Student')![1];
     assert.deepEqual(
-      personal.find(([l]) => l === 'Scout'),
+      student.find(([l]) => l === 'Scout'),
       ['Scout', 'No'],
     );
   });

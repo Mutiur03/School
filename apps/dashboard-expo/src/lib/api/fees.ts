@@ -13,6 +13,7 @@
  *        amounts are NOT sent: the server recomputes every item from the structure and waivers;
  *        a paid/waived item, a duplicate item or a closed year is rejected, and a unique index on
  *        (school, student, year, head, month) stops the same installment being collected twice.
+ *   GET  /api/fee-receipts/:id   (with its items and remarks)
  *   GET  /api/fee-receipts/:id/pdf, DELETE /api/fee-receipts/:id   (also deletes its voucher)
  *   GET  /api/fee-reports/summary?date, collection?from&to (+ /pdf), dues?year&class&section&upto_month (+ /pdf)
  *
@@ -163,6 +164,22 @@ export interface FeeReceiptListItem {
   student: { id: number; name: string; login_id: string } | null;
   accounts: { id: number; name: string; amount: Paisa }[];
   voucher_no: string;
+}
+
+export interface FeeReceiptItem {
+  fee_head_id: number;
+  fee_head: string;
+  /** 1-12, or 0 for a one-off fee. */
+  month: number;
+  charge: Paisa;
+  waiver: Paisa;
+  amount: Paisa;
+}
+
+/** One receipt with what it paid for. */
+export interface FeeReceipt extends FeeReceiptListItem {
+  note: string | null;
+  items: FeeReceiptItem[];
 }
 
 export interface FeeReceiptFilters {
@@ -335,6 +352,22 @@ export function parseReceiptListItem(r: Json): FeeReceiptListItem {
       amount: toPaisa(a.amount),
     })),
     voucher_no: str(r.voucher_no),
+  };
+}
+
+export function parseReceipt(data: unknown): FeeReceipt {
+  if (!isObj(data)) throw parseError(FEE_PATHS.receipts);
+  return {
+    ...parseReceiptListItem(data),
+    note: strOrNull(data.note),
+    items: objArray(data.items, FEE_PATHS.receipts).map((i) => ({
+      fee_head_id: num(i.fee_head_id),
+      fee_head: str(i.fee_head),
+      month: num(i.month),
+      charge: toPaisa(i.charge),
+      waiver: toPaisa(i.waiver),
+      amount: toPaisa(i.amount),
+    })),
   };
 }
 
@@ -555,6 +588,9 @@ export function createFeesApi(client: ApiClient) {
     async receipts(f: FeeReceiptFilters): Promise<FeeReceiptListItem[]> {
       const data = await client.get(FEE_PATHS.receipts, { query: receiptQuery(f) });
       return objArray(data, FEE_PATHS.receipts).map(parseReceiptListItem);
+    },
+    async receipt(id: number): Promise<FeeReceipt> {
+      return parseReceipt(await client.get(FEE_PATHS.receipt(id)));
     },
     /** Collects fees; returns the new receipt's id and number. */
     async collect(input: FeeReceiptInput): Promise<{ id: number; receipt_no: number | null }> {

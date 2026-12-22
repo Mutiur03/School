@@ -12,6 +12,7 @@ import {
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
 import { env } from '@/config/env.js';
+import { assertUploadType } from '@/common/upload-types.js';
 
 const R2_ACCOUNT_ID = env.R2_ACCOUNT_ID;
 const R2_ACCESS_KEY_ID = env.R2_ACCESS_KEY_ID;
@@ -32,13 +33,22 @@ const r2Client = new S3Client({
   },
 });
 
-export const getUploadUrl = async (key: string, contentType: string) => {
+/**
+ * Presigned PUT. The type is part of the signature, so the stored object has the type that was
+ * checked here; with `size` the length is signed too and storage refuses any other length.
+ */
+export const getUploadUrl = async (key: string, contentType: string, size?: number) => {
+  assertUploadType(contentType);
   const command = new PutObjectCommand({
     Bucket: R2_BUCKET_NAME,
     Key: key,
     ContentType: contentType,
+    ContentLength: size,
   });
-  return await getSignedUrl(r2Client, command, { expiresIn: 3600 });
+  return await getSignedUrl(r2Client, command, {
+    expiresIn: 3600,
+    signableHeaders: new Set(['content-type']),
+  });
 };
 
 export const createMultipartUpload = async (key: string, contentType: string) => {
@@ -128,10 +138,36 @@ export const headObject = async (key: string): Promise<boolean> => {
   }
 };
 
+/** Size and type of a stored object, or null when it does not exist. */
+export const headObjectInfo = async (key: string) => {
+  try {
+    const res = await r2Client.send(new HeadObjectCommand({ Bucket: R2_BUCKET_NAME, Key: key }));
+    return { size: res.ContentLength ?? 0, type: res.ContentType ?? '' };
+  } catch (error: any) {
+    if (
+      error.name === 'NotFound' ||
+      error.name === 'NoSuchKey' ||
+      error.$metadata?.httpStatusCode === 404
+    ) {
+      return null;
+    }
+    throw error;
+  }
+};
+
 /**
  * Object ETag (content identity). Detects in-place overwrites at the same key
  * that a path-only fingerprint would miss.
  */
+/** The first `bytes` bytes of an object (a ranged GET), e.g. to check a file's signature. */
+export const readObjectStart = async (key: string, bytes: number): Promise<Buffer> => {
+  const res = await r2Client.send(
+    new GetObjectCommand({ Bucket: R2_BUCKET_NAME, Key: key, Range: `bytes=0-${bytes - 1}` }),
+  );
+  const body = res.Body ? await res.Body.transformToByteArray() : new Uint8Array();
+  return Buffer.from(body).subarray(0, bytes);
+};
+
 export const headObjectEtag = async (key: string): Promise<string | null> => {
   if (!key) return null;
   try {

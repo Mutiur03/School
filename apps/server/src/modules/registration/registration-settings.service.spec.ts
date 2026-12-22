@@ -82,6 +82,14 @@ describe('RegistrationSettingsService.upsert', () => {
     ).rejects.toMatchObject({ status: 403 });
   });
 
+  it('keeps an unchanged stored notice even without the school prefix', async () => {
+    class6Reg.findFirst.mockResolvedValue({ notice: 'notices/legacy.pdf' });
+    class6Reg.upsert.mockResolvedValue({ id: 1 });
+    await service.upsert(7, class6Program, { class6_year: 2026, notice_key: 'notices/legacy.pdf' });
+    expect(deleteFromR2).not.toHaveBeenCalled();
+    expect(class6Reg.upsert.mock.calls[0]![0].update.notice).toBe('notices/legacy.pdf');
+  });
+
   it('replaces the stored notice and deletes the old object', async () => {
     class6Reg.findFirst.mockResolvedValue({ notice: '7/old.pdf' });
     class6Reg.upsert.mockResolvedValue({ id: 1 });

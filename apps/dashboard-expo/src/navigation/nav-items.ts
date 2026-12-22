@@ -205,9 +205,21 @@ export const ADMIN_NAV: readonly NavEntry[] = [
     'Admission',
     UserPlus,
     [
-      leaf('admission-form', 'Form', '/admin/admission/form', '/admission/form'),
-      leaf('admission-settings', 'Settings', '/admin/admission/settings', '/admission/settings'),
-      leaf('admission-result', 'Result', '/admin/admission/result', '/admission/result'),
+      leaf('admission-form', 'Form', '/admin/admission/form', '/admission/form', 'Admission forms'),
+      leaf(
+        'admission-settings',
+        'Settings',
+        '/admin/admission/settings',
+        '/admission/settings',
+        'Admission settings',
+      ),
+      leaf(
+        'admission-result',
+        'Result',
+        '/admin/admission/result',
+        '/admission/result',
+        'Admission results',
+      ),
     ],
     'Admissions',
   ),
@@ -217,18 +229,21 @@ export const ADMIN_NAV: readonly NavEntry[] = [
       'Class Six Registration',
       '/admin/registration/class-6',
       '/registration/class-6',
+      REG_CONFIG['class-6'].title,
     ),
     leaf(
       'class-8-registration',
       'Class Eight Registration',
       '/admin/registration/class-8',
       '/registration/class-8',
+      REG_CONFIG['class-8'].title,
     ),
     leaf(
       'class-9-registration',
       'Class Nine Registration',
       '/admin/registration/class-9',
       '/registration/class-9',
+      REG_CONFIG['class-9'].title,
     ),
     // Hidden for now (route and screen still exist). Not in the web sidebar either.
     // leaf(

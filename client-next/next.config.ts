@@ -59,6 +59,35 @@ const tracingExcludes = [
   '../.turbo/**/*',
 ];
 
+/**
+ * Browser protections for every page. The full content policy is report-only for now: the browser
+ * console lists what it would block, and nothing breaks. Once it stays quiet, move it into
+ * `Content-Security-Policy`.
+ */
+const contentPolicy = [
+  "default-src 'self'",
+  // Next's inline bootstrap, Google Analytics and Vercel Analytics.
+  "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://va.vercel-scripts.com",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https:",
+  "font-src 'self' data:",
+  "connect-src 'self' https:",
+  // Notices and routines from the CDN, result PDFs from a blob, the Google map.
+  "frame-src 'self' blob: https:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join('; ');
+
+const securityHeaders = [
+  { key: 'Strict-Transport-Security', value: 'max-age=31536000' },
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+  { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+  { key: 'X-Frame-Options', value: 'DENY' },
+  { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
+  { key: 'Content-Security-Policy-Report-Only', value: contentPolicy },
+];
+
 const nextConfig: NextConfig = {
   // `output: "standalone"` is only needed by OpenNext/Cloudflare (it bundles the
   // standalone server itself). Vercel does its own tracing/packaging natively —
@@ -121,6 +150,7 @@ const nextConfig: NextConfig = {
       {
         source: '/:path*',
         headers: [
+          ...securityHeaders,
           {
             key: 'Link',
             value: '</bg.png>; rel=preload; as=image; fetchpriority=high',

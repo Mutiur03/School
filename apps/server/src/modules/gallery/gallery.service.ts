@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { prisma } from '@/config/prisma.js';
 import { getUploadUrl } from '@/config/r2.js';
+import { assertImageType } from '@/common/upload-types.js';
 import {
   assertTenantR2Key,
   assertTenantR2Keys,
@@ -73,6 +74,7 @@ export const uploadStatusFor = (role: string): 'approved' | 'pending' =>
 @Injectable()
 export class GalleryService {
   async getPresignedUploadUrl(filename: string, contentType: string, schoolId?: number) {
+    assertImageType(contentType);
     const folder = schoolId ? `gallery/${schoolId}` : 'gallery';
     const key = tenantR2Key(`${folder}/${Date.now()}-${filename}`);
     const uploadUrl = await getUploadUrl(key, contentType);

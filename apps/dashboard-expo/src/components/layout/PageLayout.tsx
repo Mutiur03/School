@@ -6,6 +6,7 @@
  */
 import { PageWidth } from '@/components/layout/PageWidth';
 import { QuietSelectContext } from '@/components/ui/select-parts';
+import { cn } from '@/lib/utils';
 import type { ReactNode } from 'react';
 import { RefreshControl, View } from 'react-native';
 import { FormChain } from '@/components/ui/form-chain';
@@ -22,6 +23,7 @@ export function PageLayout({
   onRefresh,
   refreshing = false,
   footer,
+  dockFooter = false,
   hideHeader = false,
 }: {
   title: string;
@@ -37,13 +39,18 @@ export function PageLayout({
   refreshing?: boolean;
   /** Pinned under the scroll area (e.g. the "N unsaved" bar on Marks entry). */
   footer?: ReactNode;
+  /** The footer is a full-width bar below the scroll area, not one floating over it. */
+  dockFooter?: boolean;
   /** The page draws its own header (e.g. a school's page with its logo and actions). */
   hideHeader?: boolean;
 }) {
   const page = (
     <KeyboardAwareScrollView
       // A showing footer bar floats over the bottom: leave room so the last row stays reachable.
-      contentContainerClassName={`grow p-4 sm:p-6 lg:p-8 ${footer ? 'pb-28 sm:pb-28 lg:pb-28' : ''}`}
+      contentContainerClassName={cn(
+        'grow p-4 sm:p-6 lg:p-8',
+        footer && !dockFooter && 'pb-28 sm:pb-28 lg:pb-28',
+      )}
       refreshControl={
         onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} /> : undefined
       }

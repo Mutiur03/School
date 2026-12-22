@@ -88,7 +88,8 @@ export class LegacyErrorFilter implements ExceptionFilter {
         status,
         message,
         stack: status >= 500 ? err?.stack : undefined,
-        url: req.originalUrl,
+        // Path only: a query string can carry a phone or a name (the request log redacts it).
+        url: (req.originalUrl || req.url || '').split('?')[0],
         method: req.method,
         ip: clientIp(req),
       },

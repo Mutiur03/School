@@ -1,153 +1,152 @@
 /**
- * Fee Reports, replicating dashboard/src/pages/Admin/Fees/FeeReports.tsx: Collection (From / To,
- * PDF, "N receipts · total", By fee head / class / account / day) and Dues (Session, Class,
- * Section, "Monthly fees up to", PDF, "N students · Due total", the dues table). Amounts are the
- * server's, parsed into paisa. Live data: GET /api/fee-reports/{collection,dues}[/pdf].
+ * Fee Reports (mockup "Accounts and fees redesign", Fee reports). Collected: the total, receipts
+ * and waivers for a range, then the same money by fee, class, account and day. Still owed: who in
+ * a class owes what, with monthly fees counted up to a month; a student opens in Collect fees.
+ * Both download as a PDF. Amounts are the server's, parsed into paisa.
+ * Live data: GET /api/fee-reports/{collection,dues}[/pdf].
  */
-import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import { useQuery } from '@tanstack/react-query';
+import { useRouter } from 'expo-router';
 import { useState, type ReactNode } from 'react';
-import { View } from 'react-native';
-import { PageLayout } from '@/components/layout/PageLayout';
+import { useWindowDimensions, View } from 'react-native';
 import { Button } from '@/components/ui/Button';
-import { DataTable, type Column } from '@/components/ui/DataTable';
-import { AlertCircle, Banknote, Download } from '@/components/ui/icons';
-import { EmptyState, ErrorState } from '@/components/ui/states';
-import { Tabs } from '@/components/ui/Tabs';
+import { DateInput } from '@/components/ui/DateInput';
+import { Check, Download, Search, TriangleAlert, type LucideIcon } from '@/components/ui/icons';
+import { SegmentedControl } from '@/components/ui/SegmentedControl';
+import { Skeleton } from '@/components/ui/states';
 import { Text } from '@/components/ui/Text';
-import { useToast } from '@/components/ui/Toast';
-import { mutationErrorMessage, plural } from '@/features/admin/errors';
-import { formatDay, todayYmd } from '@/features/holidays/model';
-import { MONTHS } from '@/features/fees/model';
-import { useFinanceKey } from '@/features/finance/queries';
+import { plural } from '@/features/admin/errors';
+import { dueMonth, feeYears, monthName } from '@/features/fees/model';
 import {
-  ClassSelect,
-  DateField,
-  Filters,
-  LabeledSelect,
-  Money,
-  YearSelect,
-} from '@/features/finance/ui';
-import type { FeeDuesRow } from '@/lib/api';
-import { openPdf } from '@/lib/files/open-pdf';
+  Amount,
+  FilterSelect,
+  FinancePage,
+  ListRow,
+  TableFoot,
+  TableHead,
+  TableRow,
+  type Col,
+} from '@/features/finance/kit';
+import { useFinanceKey } from '@/features/finance/queries';
+import { usePdf } from '@/features/finance/usePdf';
+import { formatDay, todayYmd } from '@/features/holidays/model';
+import { Card, DOT, Stat, StateMessage } from '@/features/platform/kit';
+import { ALL_CLASSES } from '@/features/school-classes/model';
+import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
+import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { pdfFileName } from '@/lib/files/pdf-name';
-import { formatMoney, ZERO, type Paisa } from '@/lib/money/money';
+import { formatMoney, formatTaka, sumPaisa, ZERO, type Paisa } from '@/lib/money/money';
+import { cn } from '@/lib/utils';
 import { useApi } from '@/session/ApiProvider';
 
 type Tab = 'collection' | 'dues';
-type Cell = { label: string; amount?: Paisa; count?: number };
+const FIRST_DAYS = 3;
 
-function usePdf() {
-  const toast = useToast();
-  const [busy, setBusy] = useState(false);
-  const run = async (load: () => Promise<ArrayBuffer>, name: string) => {
-    setBusy(true);
-    try {
-      const r = await openPdf(load, name);
-      if (r !== 'opened') toast.error('This device cannot open the PDF.');
-    } catch (e) {
-      toast.error(mutationErrorMessage(e, 'Failed to make the PDF'));
-    } finally {
-      setBusy(false);
-    }
-  };
-  return { busy, run };
+export function FeeReportsScreen() {
+  const [tab, setTab] = useState<Tab>('collection');
+  const phone = useBreakpoint() === 'mobile';
+  const tabs = (
+    <SegmentedControl<Tab>
+      accessibilityLabel="Report"
+      fill={phone}
+      value={tab}
+      onChange={setTab}
+      segments={[
+        { value: 'collection', label: 'Collected', testID: 'fee-report-tabs-collection' },
+        { value: 'dues', label: 'Still owed', testID: 'fee-report-tabs-dues' },
+      ]}
+    />
+  );
+  return tab === 'collection' ? <Collected tabs={tabs} /> : <StillOwed tabs={tabs} />;
 }
 
-function Block({
-  title,
-  rows,
-  loading,
-  countLabel,
-  extraLabel,
+/** Page frame shared by both tabs: the PDF button in the header (at the end on phones). */
+function Frame({
+  tabs,
+  filters,
+  pdf,
+  onRefresh,
+  refreshing,
+  children,
 }: {
-  title: string;
-  rows: (Cell & { extra?: Paisa })[];
-  loading: boolean;
-  countLabel?: string;
-  extraLabel?: string;
+  tabs: ReactNode;
+  filters: ReactNode;
+  pdf: { disabled: boolean; onPress: () => void };
+  onRefresh?: () => void;
+  refreshing: boolean;
+  children: ReactNode;
 }) {
-  const columns: Column<Cell & { extra?: Paisa }>[] = [
-    {
-      key: 'l',
-      label: title.replace('By ', '').replace(/^\w/, (c) => c.toUpperCase()),
-      className: 'min-w-0 flex-1',
-      render: (r) => (
-        <Text size="sm" numberOfLines={1}>
-          {r.label}
-        </Text>
-      ),
-    },
-    ...(extraLabel
-      ? [
-          {
-            key: 'x',
-            label: extraLabel,
-            className: 'w-28',
-            align: 'right' as const,
-            render: (r: Cell & { extra?: Paisa }) => <Money value={r.extra ?? ZERO} />,
-          },
-        ]
-      : []),
-    ...(countLabel
-      ? [
-          {
-            key: 'c',
-            label: countLabel,
-            className: 'w-24',
-            align: 'right' as const,
-            render: (r: Cell) => (
-              <Text size="sm" tabular>
-                {r.count ?? 0}
-              </Text>
-            ),
-          },
-        ]
-      : []),
-    {
-      key: 'a',
-      label: 'Collected',
-      className: 'w-32',
-      align: 'right',
-      render: (r) => <Money value={r.amount ?? ZERO} />,
-    },
-  ];
+  const phone = useBreakpoint() === 'mobile';
+  const button = (
+    <Button
+      variant="outline"
+      size={phone ? 'lg' : 'default'}
+      icon={Download}
+      label="Download PDF"
+      disabled={pdf.disabled}
+      onPress={pdf.onPress}
+      testID="fee-report-pdf"
+    />
+  );
   return (
-    <View className="min-w-0 grow basis-full gap-2 lg:basis-[48%]">
-      <Text size="sm" weight="semibold">
-        {title}
-      </Text>
-      <DataTable
-        rows={rows}
-        columns={columns}
-        rowKey={(r) => r.label}
-        loading={loading}
-        empty="Nothing collected in this range."
-        renderMobile={(r) => (
-          <View className="flex-row items-center justify-between gap-3">
-            <Text size="sm" className="min-w-0 flex-1" numberOfLines={1}>
-              {r.label}
-            </Text>
-            {r.count !== undefined && countLabel ? (
-              <Text size="xs" color="mutedForeground">
-                {plural(r.count, 'receipt')}
-              </Text>
-            ) : null}
-            <Money value={r.amount ?? ZERO} weight="semibold" />
-          </View>
-        )}
-      />
-    </View>
+    <FinancePage
+      title="Fee reports"
+      description="What was collected, and who still owes."
+      actions={button}
+      onRefresh={onRefresh}
+      refreshing={refreshing}
+    >
+      {phone ? (
+        <>
+          {tabs}
+          {filters}
+        </>
+      ) : (
+        <View className="flex-row flex-wrap items-center justify-between gap-3">
+          {tabs}
+          <View className="flex-row flex-wrap items-center gap-3">{filters}</View>
+        </View>
+      )}
+      {children}
+      {phone ? button : null}
+    </FinancePage>
   );
 }
 
-function Collection() {
+function Failed({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <Card>
+      <StateMessage
+        icon={TriangleAlert}
+        tone="red"
+        title="Couldn't load the report"
+        text={message}
+        action={<Button label="Try again" onPress={onRetry} />}
+      />
+    </Card>
+  );
+}
+
+// ---- Collected ----------------------------------------------------------------------------
+
+interface Line {
+  key: string;
+  name: string;
+  count?: number;
+  waived?: Paisa;
+  total: Paisa;
+}
+
+function Collected({ tabs }: { tabs: ReactNode }) {
   const { fees } = useApi();
   const { label } = useSchoolClasses();
   const key = useFinanceKey();
   const pdf = usePdf();
+  const phone = useBreakpoint() === 'mobile';
+  const wide = useWindowDimensions().width >= 1200;
   const [from, setFrom] = useState(`${new Date().getFullYear()}-01-01`);
   const [to, setTo] = useState(todayYmd());
+  const [allDays, setAllDays] = useState(false);
   const ready = from.length === 10 && to.length === 10;
   const q = useQuery({
     queryKey: key('fee-collection', from, to),
@@ -155,92 +154,256 @@ function Collection() {
     enabled: ready,
   });
   const d = q.data;
+  const range = `${formatDay(from).replace(` ${to.slice(0, 4)}`, '')} to ${formatDay(to)}`;
+  const byFee: Line[] = (d?.by_head ?? []).map((h) => ({
+    key: String(h.fee_head_id),
+    name: h.name,
+    waived: h.waiver,
+    total: h.total,
+  }));
+  const byClass: Line[] = (d?.by_class ?? []).map((c) => ({
+    key: String(c.class),
+    name: label(c.class),
+    count: c.count,
+    total: c.total,
+  }));
+  const byAccount: Line[] = (d?.by_account ?? []).map((a) => ({
+    key: String(a.deposit_head_id),
+    name: a.name,
+    total: a.total,
+  }));
+  const byDay: Line[] = [...(d?.by_day ?? [])]
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .map((x) => ({ key: x.date, name: formatDay(x.date), count: x.count, total: x.total }));
+  const waived = sumPaisa(byFee, (r) => r.waived ?? ZERO);
+  const shared = { loading: q.isPending, phone };
+  const moreDays =
+    byDay.length > FIRST_DAYS ? (
+      <Button
+        variant="ghost"
+        size="sm"
+        label={allDays ? 'Show fewer days' : `Show all ${byDay.length} days`}
+        onPress={() => setAllDays(!allDays)}
+        className="-ml-2 px-2"
+        testID="fee-all-days"
+      />
+    ) : null;
+  const blocks = [
+    <Breakdown key="f" title="By fee" first="Fee" rows={byFee} {...shared} />,
+    <Breakdown key="c" title="By class" first="Class" rows={byClass} {...shared} />,
+    <Breakdown key="a" title="By account" first="Account" rows={byAccount} {...shared} />,
+    <Breakdown
+      key="d"
+      title="By day"
+      first="Day"
+      rows={allDays ? byDay : byDay.slice(0, FIRST_DAYS)}
+      foot={moreDays}
+      {...shared}
+    />,
+  ];
+
   return (
-    <>
-      <View className="flex-row flex-wrap items-end justify-between gap-3">
-        <Filters>
-          <DateField label="From" value={from} onChange={setFrom} />
-          <DateField label="To" value={to} onChange={setTo} />
-          <Button
-            variant="outline"
-            icon={Download}
-            label="PDF"
-            disabled={!d || pdf.busy}
-            onPress={() =>
-              void pdf.run(
-                () => fees.collectionPdf(from, to),
-                pdfFileName(['fee-collection', from, to]),
-              )
-            }
-          />
-        </Filters>
-        {d ? (
-          <Text size="sm" testID="collection-total">
-            <Text size="sm" color="mutedForeground">{`${plural(d.count, 'receipt')} · `}</Text>
-            <Text size="sm" weight="bold" tabular>
-              {formatMoney(d.total)}
-            </Text>
-          </Text>
-        ) : null}
-      </View>
-      {q.isError && !d ? (
-        <ErrorState
-          title="Couldn't load the report"
-          message={q.error.message}
-          onRetry={() => void q.refetch()}
-        />
-      ) : (
-        <View className="flex-row flex-wrap gap-6">
-          <Block
-            title="By fee head"
-            loading={q.isPending}
-            extraLabel="Waiver"
-            rows={(d?.by_head ?? []).map((h) => ({
-              label: h.name,
-              amount: h.total,
-              extra: h.waiver,
-            }))}
-          />
-          <Block
-            title="By class"
-            loading={q.isPending}
-            countLabel="Receipts"
-            rows={(d?.by_class ?? []).map((c) => ({
-              label: label(c.class),
-              count: c.count,
-              amount: c.total,
-            }))}
-          />
-          <Block
-            title="By account"
-            loading={q.isPending}
-            rows={(d?.by_account ?? []).map((a) => ({ label: a.name, amount: a.total }))}
-          />
-          <Block
-            title="By day"
-            loading={q.isPending}
-            countLabel="Receipts"
-            rows={(d?.by_day ?? []).map((x) => ({
-              label: formatDay(x.date),
-              count: x.count,
-              amount: x.total,
-            }))}
-          />
+    <Frame
+      tabs={tabs}
+      onRefresh={() => void q.refetch()}
+      refreshing={q.isRefetching}
+      pdf={{
+        disabled: !d || pdf.busy,
+        onPress: () =>
+          void pdf.run(
+            () => fees.collectionPdf(from, to),
+            pdfFileName(['fee-collection', from, to]),
+          ),
+      }}
+      filters={
+        <View className="flex-row gap-3">
+          <View className={phone ? 'min-w-0 flex-1' : 'w-[180px]'}>
+            <DateInput prefix="From" label="From" value={from} onChange={setFrom} />
+          </View>
+          <View className={phone ? 'min-w-0 flex-1' : 'w-[170px]'}>
+            <DateInput prefix="To" label="To" value={to} onChange={setTo} />
+          </View>
         </View>
+      }
+    >
+      {q.isError && !d ? (
+        <Failed message={q.error.message} onRetry={() => void q.refetch()} />
+      ) : (
+        <>
+          <View className="flex-row gap-4" testID="collection-total">
+            <Stat
+              label="Collected"
+              value={formatTaka(d?.total ?? ZERO)}
+              sub={range}
+              dot={DOT.green}
+              loading={q.isPending}
+              compact={phone}
+            />
+            {phone ? null : (
+              <>
+                <Stat
+                  label="Receipts"
+                  value={(d?.count ?? 0).toLocaleString('en-IN')}
+                  sub="All classes"
+                  loading={q.isPending}
+                />
+                <Stat
+                  label="Waived"
+                  value={formatTaka(waived)}
+                  sub="Taken off by waivers"
+                  loading={q.isPending}
+                />
+              </>
+            )}
+          </View>
+          {d && d.count === 0 ? (
+            <Card>
+              <StateMessage
+                icon={Search}
+                title="Nothing collected in these dates"
+                text="Try wider dates."
+              />
+            </Card>
+          ) : wide ? (
+            [0, 2].map((i) => (
+              <View key={i} className="flex-row items-start gap-6">
+                {blocks.slice(i, i + 2)}
+              </View>
+            ))
+          ) : (
+            blocks
+          )}
+        </>
       )}
-    </>
+    </Frame>
   );
 }
 
-function Dues() {
+function Breakdown({
+  title,
+  first,
+  rows,
+  loading,
+  phone,
+  foot,
+}: {
+  title: string;
+  first: string;
+  rows: readonly Line[];
+  loading: boolean;
+  phone: boolean;
+  /** Replaces the totals row (the day list shows only some days). */
+  foot?: ReactNode;
+}) {
+  const wide = useWindowDimensions().width >= 1200;
+  const waived = rows.some((r) => r.waived !== undefined);
+  const counted = rows.some((r) => r.count !== undefined);
+  const cols: Col[] = [
+    { label: first, w: waived || counted ? 44 : 60 },
+    ...(waived ? [{ label: 'Waived', w: 26, right: true }] : []),
+    ...(counted ? [{ label: 'Receipts', w: 26, right: true }] : []),
+    { label: 'Collected', w: waived || counted ? 30 : 40, right: true },
+  ];
+  const count = rows.reduce((n, r) => n + (r.count ?? 0), 0);
+  const total = sumPaisa(rows, (r) => r.total);
+  return (
+    <Card
+      flush
+      title={title}
+      className={cn('min-w-0', wide && 'flex-1')}
+      testID={`fee-${title.replace(' ', '-').toLowerCase()}`}
+    >
+      {loading ? (
+        <View className="gap-4 p-5">
+          <Skeleton height={18} />
+          <Skeleton height={18} />
+          <Skeleton height={18} />
+        </View>
+      ) : phone ? (
+        <>
+          {rows.map((r, i) => (
+            <View
+              key={r.key}
+              className={cn(
+                'min-h-[46px] flex-row items-center gap-3 px-5 py-1.5',
+                i > 0 && 'border-t border-slate-100',
+              )}
+            >
+              <Text numberOfLines={1} className="min-w-0 flex-1 text-[15px] leading-[22px]">
+                {r.name}
+              </Text>
+              {r.count !== undefined ? (
+                <Text className="text-[13px] text-slate-500">{plural(r.count, 'receipt')}</Text>
+              ) : null}
+              <Amount value={r.total} strong className="text-[15px]" />
+            </View>
+          ))}
+          {foot ? <View className="border-t border-slate-100 px-5 py-2">{foot}</View> : null}
+        </>
+      ) : (
+        <>
+          <TableHead cols={cols} />
+          {rows.map((r) => (
+            <TableRow
+              key={r.key}
+              cols={cols}
+              height={44}
+              cells={[
+                r.name,
+                ...(waived ? [<Amount key="w" value={r.waived ?? ZERO} muted />] : []),
+                ...(counted ? [(r.count ?? 0).toLocaleString('en-IN')] : []),
+                <Amount key="t" value={r.total} strong />,
+              ]}
+            />
+          ))}
+          {foot === undefined || foot === null ? (
+            <TableFoot
+              cols={cols}
+              cells={[
+                'Total',
+                ...(waived
+                  ? [<Amount key="w" value={sumPaisa(rows, (r) => r.waived ?? ZERO)} strong />]
+                  : []),
+                ...(counted ? [count.toLocaleString('en-IN')] : []),
+                <Amount key="t" value={total} strong />,
+              ]}
+            />
+          ) : (
+            <View className="h-[52px] justify-center border-t border-slate-200 bg-slate-50 px-5">
+              {foot}
+            </View>
+          )}
+        </>
+      )}
+    </Card>
+  );
+}
+
+// ---- Still owed ---------------------------------------------------------------------------
+
+const OWED: readonly Col[] = [
+  { label: 'Roll', w: 10 },
+  { label: 'Student', w: 28 },
+  { label: 'Charged', w: 15, right: true },
+  { label: 'Waived', w: 14, right: true },
+  { label: 'Paid', w: 15, right: true },
+  { label: 'Owes', w: 18, right: true },
+];
+
+function StillOwed({ tabs }: { tabs: ReactNode }) {
   const { fees } = useApi();
-  const { realSections } = useSchoolClasses();
+  const { realSections, classOptions, label } = useSchoolClasses();
   const key = useFinanceKey();
+  const router = useRouter();
   const pdf = usePdf();
+  const phone = useBreakpoint() === 'mobile';
   const [year, setYear] = useState(new Date().getFullYear());
   const [cls, setCls] = useState<number | null>(null);
   const [section, setSection] = useState('');
-  const [upto, setUpto] = useState(new Date().getMonth() + 1);
+  // Up to the session's last due month: all of a past year, none of a coming one (the picker's
+  // first month is the least it can show).
+  const uptoFor = (y: number) => Math.max(1, dueMonth(y));
+  const [upto, setUpto] = useState(() => uptoFor(year));
   const params = { year, class: cls!, section: section || undefined, upto_month: upto };
   const q = useQuery({
     queryKey: key('fee-dues', params),
@@ -248,167 +411,166 @@ function Dues() {
     enabled: cls !== null,
   });
   const d = q.data;
-  const money = (v: Paisa, cls2?: string) => <Money value={v} className={cls2} />;
-  const columns: Column<FeeDuesRow>[] = [
-    {
-      key: 'roll',
-      label: 'Roll',
-      className: 'w-20',
-      render: (r) => (
-        <Text size="sm" tabular>
-          {r.roll}
-        </Text>
-      ),
-    },
-    {
-      key: 'sec',
-      label: 'Sec',
-      className: 'w-16',
-      render: (r) => <Text size="sm">{r.section}</Text>,
-    },
-    {
-      key: 'student',
-      label: 'Student',
-      className: 'min-w-0 flex-1',
-      render: (r) => (
-        <View>
-          <Text size="sm" weight="medium" numberOfLines={1}>
-            {r.name}
-          </Text>
-          <Text size="xs" color="mutedForeground">
-            ID {r.login_id}
-          </Text>
-        </View>
-      ),
-    },
-    {
-      key: 'charge',
-      label: 'Charge',
-      className: 'w-28',
-      align: 'right',
-      render: (r) => money(r.charge),
-    },
-    {
-      key: 'waiver',
-      label: 'Waiver',
-      className: 'w-28',
-      align: 'right',
-      render: (r) => money(r.waiver),
-    },
-    { key: 'paid', label: 'Paid', className: 'w-28', align: 'right', render: (r) => money(r.paid) },
-    {
-      key: 'due',
-      label: 'Due',
-      className: 'w-28',
-      align: 'right',
-      render: (r) => <Money value={r.due} weight="semibold" className="text-destructive" />,
-    },
-  ];
+  const rows = d?.rows ?? [];
+  const sections = realSections(cls);
+  const where = cls === null ? '' : label(cls, section);
+  const roll = (r: { section: string; roll: number }) =>
+    r.section ? `${r.section}-${r.roll}` : String(r.roll);
+  const open = (id: number) =>
+    router.push({
+      pathname: '/fees/collect',
+      params: { student: String(id), year: String(year) },
+    });
+  const w = (px: string) => (phone ? 'min-w-[46%] flex-1' : px);
+  const state = (icon: LucideIcon, title: string, text: string) => (
+    <Card>
+      <StateMessage icon={icon} title={title} text={text} />
+    </Card>
+  );
+
   return (
-    <>
-      <View className="flex-row flex-wrap items-end justify-between gap-3">
-        <Filters>
-          <YearSelect value={year} onChange={setYear} />
-          <ClassSelect
-            value={cls}
+    <Frame
+      tabs={tabs}
+      onRefresh={cls === null ? undefined : () => void q.refetch()}
+      refreshing={q.isRefetching}
+      pdf={{
+        disabled: !d || pdf.busy,
+        onPress: () =>
+          void pdf.run(
+            () => fees.duesPdf(params),
+            pdfFileName(['fee-dues', year, `class-${cls}`, section]),
+          ),
+      }}
+      filters={
+        <View className={cn('flex-row flex-wrap', phone ? 'gap-2' : 'gap-3')}>
+          <FilterSelect
+            label="Session"
+            testID="fee-year"
+            value={year}
+            onChange={(y) => {
+              setYear(y);
+              setUpto(uptoFor(y));
+            }}
+            options={feeYears().map((y) => ({ value: y, label: String(y) }))}
+            className={w('w-[146px]')}
+          />
+          <FilterSelect
+            label="Class"
+            testID="fee-class"
+            value={cls ?? ALL_CLASSES}
             onChange={(c) => {
-              setCls(c);
+              setCls(c === ALL_CLASSES ? null : c);
               setSection('');
             }}
+            options={[{ value: ALL_CLASSES, label: 'Pick one' }, ...classOptions]}
+            className={w('w-[170px]')}
           />
-          {realSections(cls).length ? (
-            <LabeledSelect
+          {sections.length ? (
+            <FilterSelect
               label="Section"
               value={section}
               onChange={setSection}
-              className="w-24"
               options={[
                 { value: '', label: 'All' },
-                ...realSections(cls).map((s) => ({ value: s, label: s })),
+                ...sections.map((s) => ({ value: s, label: s })),
               ]}
+              className={w('w-[140px]')}
             />
           ) : null}
-          <LabeledSelect
-            label="Monthly fees up to"
+          <FilterSelect
+            label="Up to"
             value={upto}
             onChange={setUpto}
-            className="w-28"
-            options={MONTHS.slice(1).map((m, i) => ({ value: i + 1, label: m }))}
+            options={Array.from({ length: 12 }, (_, i) => ({
+              value: i + 1,
+              label: monthName(i + 1),
+            }))}
+            className={w('w-[165px]')}
           />
-          <Button
-            variant="outline"
-            icon={Download}
-            label="PDF"
-            disabled={!d || pdf.busy}
-            onPress={() =>
-              void pdf.run(
-                () => fees.duesPdf(params),
-                pdfFileName(['fee-dues', year, `class-${cls}`, section]),
-              )
-            }
-          />
-        </Filters>
-        {d ? (
-          <Text size="sm" testID="dues-total">
-            <Text
-              size="sm"
-              color="mutedForeground"
-            >{`${plural(d.rows.length, 'student')} · Due `}</Text>
-            <Text size="sm" weight="bold" tabular>
-              {formatMoney(d.total_due)}
-            </Text>
-          </Text>
-        ) : null}
-      </View>
+        </View>
+      }
+    >
       {cls === null ? (
-        <EmptyState message="Pick a class to list its dues." />
+        state(Search, 'Pick a class', 'Then see who still owes, and how much.')
       ) : q.isError && !d ? (
-        <ErrorState
-          title="Couldn't load the report"
-          message={q.error.message}
-          onRetry={() => void q.refetch()}
-        />
+        <Failed message={q.error.message} onRetry={() => void q.refetch()} />
+      ) : q.isPending ? (
+        <Card>
+          <View className="gap-5">
+            {[0, 1, 2, 3].map((i) => (
+              <Skeleton key={i} height={20} />
+            ))}
+          </View>
+        </Card>
+      ) : rows.length === 0 ? (
+        state(Check, `${where} is fully paid`, `Everyone has paid up to ${monthName(upto)}.`)
+      ) : phone ? (
+        <>
+          <View className="flex-row items-center gap-2 px-1" testID="dues-total">
+            <Text className="flex-1 text-[14px] text-slate-500">
+              {`${plural(rows.length, 'student owes', 'students owe')}`}
+            </Text>
+            <Text weight="bold" tabular className="text-[18px] leading-[26px] text-red-700">
+              {formatMoney(d!.total_due)}
+            </Text>
+          </View>
+          <Card flush testID="fee-dues-report">
+            {rows.map((r, i) => (
+              <ListRow
+                key={r.student_id}
+                first={i === 0}
+                title={r.name}
+                sub={`${roll(r)} · Paid ${formatMoney(r.paid)}`}
+                right={<Amount value={r.due} strong className="text-[15px] text-red-700" />}
+                onPress={() => open(r.student_id)}
+              />
+            ))}
+          </Card>
+        </>
       ) : (
-        <DataTable
+        <Card
+          flush
           testID="fee-dues-report"
-          rows={d?.rows ?? []}
-          columns={columns}
-          rowKey={(r) => r.student_id}
-          loading={q.isPending}
-          empty="No dues. Everyone has paid up to this month."
-          renderMobile={(r) => (
-            <View className="flex-row items-center gap-3">
-              <View className="min-w-0 flex-1">
-                <Text
-                  size="sm"
-                  weight="medium"
-                  numberOfLines={1}
-                >{`${r.section}-${r.roll} · ${r.name}`}</Text>
-                <Text size="xs" color="mutedForeground" numberOfLines={1}>
-                  {`Charge ${formatMoney(r.charge)} · Waiver ${formatMoney(r.waiver)} · Paid ${formatMoney(r.paid)}`}
-                </Text>
-              </View>
-              <Money value={r.due} weight="semibold" className="text-destructive" />
-            </View>
-          )}
-        />
+          title={`${plural(rows.length, 'student')} in ${where} still ${rows.length === 1 ? 'owes' : 'owe'}`}
+          sub={`Monthly fees counted up to ${monthName(upto)}`}
+          right={
+            <Text weight="bold" tabular className="text-[20px] text-red-700" testID="dues-total">
+              {formatTaka(d!.total_due)}
+            </Text>
+          }
+        >
+          <TableHead cols={OWED} />
+          {rows.map((r) => (
+            <TableRow
+              key={r.student_id}
+              cols={OWED}
+              height={52}
+              onPress={() => open(r.student_id)}
+              cells={[
+                roll(r),
+                <Text key="n" weight="semibold" numberOfLines={1} className="text-[14px]">
+                  {r.name}
+                </Text>,
+                <Amount key="c" value={r.charge} />,
+                <Amount key="w" value={r.waiver} dash />,
+                <Amount key="p" value={r.paid} />,
+                <Amount key="d" value={r.due} strong className="text-red-700" />,
+              ]}
+            />
+          ))}
+          <TableFoot
+            cols={OWED}
+            cells={[
+              '',
+              'Total',
+              <Amount key="c" value={sumPaisa(rows, (r) => r.charge)} strong />,
+              <Amount key="w" value={sumPaisa(rows, (r) => r.waiver)} strong dash />,
+              <Amount key="p" value={sumPaisa(rows, (r) => r.paid)} strong />,
+              <Amount key="d" value={d!.total_due} strong className="text-red-700" />,
+            ]}
+          />
+        </Card>
       )}
-    </>
-  );
-}
-
-const TABS = [
-  { id: 'collection' as const, label: 'Collection', icon: Banknote },
-  { id: 'dues' as const, label: 'Dues', icon: AlertCircle },
-];
-
-export function FeeReportsScreen() {
-  const [tab, setTab] = useState<Tab>('collection');
-  const body: ReactNode = tab === 'collection' ? <Collection /> : <Dues />;
-  return (
-    <PageLayout title="Fee Reports" description="What was collected and who still owes.">
-      <Tabs tabs={TABS} value={tab} onChange={setTab} testID="fee-report-tabs" />
-      {body}
-    </PageLayout>
+    </Frame>
   );
 }

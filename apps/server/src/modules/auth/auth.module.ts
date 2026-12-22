@@ -5,6 +5,7 @@ import { PasswordResetService } from './password-reset.service.js';
 import { PlatformAuthController } from './platform-auth.controller.js';
 import { PlatformAuthService } from './platform-auth.service.js';
 import { AuthSessionsPurgeService } from './auth-sessions-purge.service.js';
+import { LoginAttemptsService } from './login-attempts.service.js';
 import { LoginAlertService } from './login-alert.service.js';
 import { IP_LOCATOR, sharedIpLocator } from './ip-locator.js';
 
@@ -15,6 +16,7 @@ import { IP_LOCATOR, sharedIpLocator } from './ip-locator.js';
     AuthService,
     AuthSessionsPurgeService,
     LoginAlertService,
+    LoginAttemptsService,
     PasswordResetService,
     PlatformAuthService,
   ],

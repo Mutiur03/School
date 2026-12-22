@@ -1,10 +1,10 @@
 import { Global, Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { REDIS, RedisModule } from './redis.module.js';
 import { SubscriptionGuard } from './subscription.guard.js';
 import { TenantGuard } from './tenant.guard.js';
-import { throttlerOptions } from './throttle.js';
+import { ClientIpThrottlerGuard, throttlerOptions } from './throttle.js';
 import { TenantResolver, tenantResolver } from './tenant.resolver.js';
 
 /**
@@ -23,7 +23,7 @@ import { TenantResolver, tenantResolver } from './tenant.resolver.js';
   ],
   providers: [
     { provide: TenantResolver, useValue: tenantResolver },
-    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: ClientIpThrottlerGuard },
     { provide: APP_GUARD, useClass: TenantGuard },
     { provide: APP_GUARD, useClass: SubscriptionGuard },
   ],

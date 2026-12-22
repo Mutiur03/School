@@ -5,24 +5,34 @@
  */
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { AccHead, Voucher } from '@/lib/api/accounts';
+import type { AccHead, AccYear, Voucher } from '@/lib/api/accounts';
 import { voucherBody } from '@/lib/api/accounts';
 import { fromPaisaInt, toPaisa } from '@/lib/money/money';
 import {
   accHeadInput,
   amountGroups,
   balanceSheetView,
-  closeYearMessage,
   costCenterTotals,
   depthOf,
   flattenTree,
   groupByType,
   openingChanged,
   pickedYear,
-  surplusLabel,
+  reopenYearMessage,
+  starterInput,
+  STARTER_HEADS,
   topAncestor,
   trialBalanceView,
   voucherLock,
+  yearHold,
+  yearRunning,
+  deleteVoucherMessage,
+  isSystemHead,
+  naturalBalance,
+  spanText,
+  trialBalanceNote,
+  lockHelp,
+  openingChange,
   type AccHeadForm,
 } from './model';
 import {
@@ -30,7 +40,8 @@ import {
   buildVoucher,
   gridFromVoucher,
   toSimple,
-  voucherConfirmMessage,
+  offBy,
+  voucherSentence,
   type VoucherState,
 } from './voucher-model';
 
@@ -253,7 +264,7 @@ describe('voucher lines', () => {
       issue({ rows: [{ head_id: 3, amount: '', cost_center_id: null }] }),
       'Enter an amount',
     );
-    assert.equal(issue({ cashId: null }), 'Pick an account head');
+    assert.equal(issue({ cashId: null }), 'Pick an account for every line');
     assert.match(
       issue({ rows: [{ head_id: 3, amount: '1.234', cost_center_id: null }] })!,
       /Row 1: Use at most 2 decimal/,
@@ -272,13 +283,44 @@ describe('voucher lines', () => {
     );
   });
 
-  it('confirm text', () => {
-    const b = buildVoucher(base);
+  it('says in plain words what saving does', () => {
+    const nameOf = (id: number) => byId.get(id)?.name ?? '';
     assert.equal(
-      voucherConfirmMessage(b, 'Income', null),
-      'Post a new income voucher dated 2026-10-19 for ৳0.30 (3 lines, Dr = Cr)?',
+      voucherSentence(buildVoucher(base), nameOf),
+      '৳0.30 goes into Cash. Income from Fees and Tuition Fees goes up.',
     );
-    assert.match(voucherConfirmMessage(b, 'Income', 'RV-8'), /^Save changes to RV-8/);
+    const spend = {
+      ...base,
+      type: 'payment' as const,
+      rows: [{ head_id: 5, amount: '5350', cost_center_id: null }],
+    };
+    assert.equal(
+      voucherSentence(buildVoucher(spend), nameOf),
+      '৳5,350.00 leaves Cash. Spending on Salary goes up.',
+    );
+    const move = {
+      ...base,
+      type: 'contra' as const,
+      transfer: { from: 1, to: 2, amount: '20000' },
+    };
+    assert.equal(
+      voucherSentence(buildVoucher(move), nameOf),
+      "৳20,000.00 moves from Cash to Bank. Income and expense don't change.",
+    );
+    assert.equal(voucherSentence(buildVoucher({ ...base, cashId: null }), nameOf), null);
+  });
+
+  it('says how far a journal is off, and on which side', () => {
+    const grid = (credit: string) => [
+      { head_id: 5, debit: '25000', credit: '', cost_center_id: null, note: '' },
+      { head_id: 7, debit: '', credit, cost_center_id: null, note: '' },
+    ];
+    const at = (credit: string) =>
+      offBy(buildVoucher({ ...base, type: 'journal', useGrid: true, grid: grid(credit) }));
+    assert.equal(at('24500')?.title, 'Off by ৳500.00');
+    assert.match(at('24500')!.text, /^Credit is 500\.00 less than debit/);
+    assert.match(at('25500')!.text, /^Debit is 500\.00 less than credit/);
+    assert.equal(at('25000'), null);
   });
 });
 
@@ -517,14 +559,129 @@ describe('report math in paisa', () => {
   });
 
   it('years and labels', () => {
-    assert.equal(surplusLabel(P(-1050)), '10.50 deficit');
-    assert.equal(surplusLabel(P(0)), '0.00 surplus');
     assert.match(
-      closeYearMessage({ year: 2025, net: P(-123456) }),
-      /deficit of 1,234\.56 moves into Retained Earnings and 2026/,
+      reopenYearMessage({ year: 2025, net: P(3800000) }),
+      /its ৳38,000\.00 comes back out/,
     );
+    assert.match(reopenYearMessage({ year: 2025, net: P(-1050) }), /its loss of ৳10\.50 comes/);
+    assert.equal(yearRunning(2026, '2026-12-31'), true);
+    assert.equal(yearRunning(2025, '2026-01-01'), false);
     assert.equal(pickedYear('2025-01-01', '2025-12-31', [2026, 2025]), 2025);
     assert.equal(pickedYear(undefined, '2025-12-31', [2026, 2025]), 2025);
     assert.equal(pickedYear('2025-01-02', '2025-12-31', [2026, 2025]), null);
+  });
+});
+
+describe('setup, locks and years', () => {
+  const year = (over: Partial<AccYear>): AccYear => ({
+    year: 2026,
+    closed: false,
+    closed_at: null,
+    income: P(0),
+    expense: P(0),
+    net: P(0),
+    can_close: true,
+    can_reopen: false,
+    ...over,
+  });
+
+  it('a changed starting balance moves Opening Balance Equity by the same amount', () => {
+    const bank = head({ id: 2, name: 'Bank', opening_balance: P(33700000) });
+    const list = [
+      bank,
+      head({ id: 1, name: 'Cash', opening_balance: P(1800000) }),
+      head({ id: 7, name: 'Loan', type: 'liability', opening_balance: P(4000000) }),
+      head({ id: 9, name: 'Opening Balance Equity', type: 'equity', opening_balance: P(1) }),
+    ];
+    assert.deepEqual(openingChange(list, bank, P(35200000)), [
+      { name: 'Bank', now: 33700000, after: 35200000 },
+      { name: 'Opening Balance Equity', now: 31500000, after: 33000000 },
+    ]);
+  });
+
+  it('only the heads the books keep up themselves are locked', () => {
+    const eq = (name: string, opening = 0) =>
+      isSystemHead(head({ id: 1, name, type: 'equity', opening_balance: P(opening) }));
+    assert.equal(eq('Opening Balance Equity', 5), true);
+    assert.equal(eq('Retained Earnings'), true);
+    assert.equal(eq('Retained Earnings', 5), false);
+    assert.equal(eq('Capital'), false);
+  });
+
+  it('starter list: valid heads, unique names', () => {
+    const all = STARTER_HEADS.flatMap((g) => g.items);
+    assert.equal(new Set(all.map((h) => h.name)).size, all.length);
+    assert.deepEqual(
+      all.filter((h) => h.cashBank).map((h) => starterInput(h).type),
+      ['asset', 'asset'],
+    );
+    assert.equal('opening_balance' in starterInput(all[0]!), false);
+  });
+
+  it('a locked voucher points at the page that can change it', () => {
+    const v = voucher({ fee_receipt_no: 1284, date: '2026-10-15' });
+    const h = lockHelp(v, voucherLock(v, new Set())!);
+    assert.equal(h.href, '/fees/receipts?no=1284&date=2026-10-15');
+    assert.equal(lockHelp(v, 'Year closed').href, '/accounts/years');
+    assert.equal(lockHelp(v, 'Opening balances').href, '/accounts/heads');
+  });
+
+  it('delete says where the money goes', () => {
+    const line = (id: number, name: string, debit: number, credit: number) => ({
+      id,
+      head_id: id,
+      head: { id, name, type: 'asset' as const },
+      cost_center_id: null,
+      cost_center: null,
+      debit: P(debit),
+      credit: P(credit),
+      note: null,
+    });
+    const v = voucher({
+      type: 'payment',
+      narration: 'September electricity bill',
+      total: P(535000),
+      lines: [line(5, 'Electricity', 535000, 0), line(1, 'Cash in hand', 0, 535000)],
+    });
+    assert.equal(
+      deleteVoucherMessage(v),
+      "September electricity bill, ৳5,350.00. The money goes back to Cash in hand in every report. This can't be undone.",
+    );
+  });
+
+  it('report lines: balanced or not, dates, balances on their own side', () => {
+    const at = (debit: number, credit: number, short = false) =>
+      trialBalanceNote(
+        { debit: P(debit), credit: P(credit), difference: P(Math.abs(debit - credit)) },
+        short,
+      );
+    assert.equal(at(100000, 100000).text, 'Balanced: debit and credit are both ৳1,000.00.');
+    assert.equal(at(100000, 50000).title, 'Out of balance by ৳500.00');
+    assert.match(at(100000, 50000).text, /^Debit is ৳500\.00 more than credit\./);
+    assert.match(at(50000, 100000).text, /^Credit is ৳500\.00 more than debit\./);
+    assert.equal(at(100000, 50000, true).text, 'Debit 1,000.00, credit 500.00.');
+    assert.equal(spanText('2026-01-01', '2026-10-15'), '1 Jan to 15 Oct 2026');
+    assert.equal(spanText('2025-07-01', '2026-06-30'), '1 Jul 2025 to 30 Jun 2026');
+    assert.equal(naturalBalance(P(-500), 'income'), 500);
+    assert.equal(naturalBalance(P(-500), 'asset'), -500);
+  });
+
+  it('names the year that has to go first', () => {
+    const list = [
+      year({ can_close: false }),
+      year({ year: 2025, can_close: true }),
+      year({ year: 2024, closed: true, can_close: false, can_reopen: true }),
+      year({ year: 2023, closed: true, can_close: false }),
+    ];
+    assert.deepEqual(
+      list.map((y) => yearHold(y, list, '2026-05-01')),
+      ['Close 2025 first', null, null, 'Reopen 2024 first'],
+    );
+  });
+
+  it('never offers to close a year that has not started', () => {
+    const list = [year({ year: 2027, can_close: true }), year({ year: 2026, closed: true })];
+    assert.equal(yearHold(list[0]!, list, '2026-12-31'), '2027 has not started yet');
+    assert.equal(yearHold(list[0]!, list, '2027-01-01'), null);
   });
 });

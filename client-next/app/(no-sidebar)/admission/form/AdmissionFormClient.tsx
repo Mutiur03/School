@@ -695,9 +695,8 @@ function Form({ id, settings, initialAdmissionRecord }: FormProps) {
   }
 
   const clearUpazilaOnDistrictChange = (upazilaField: keyof AdmissionFormData) => ({
-    onChange: () => {
-      setValue(upazilaField, '', { shouldValidate: true });
-    },
+    // Clear without validating: an error now would stay until blur, after an upazila is picked.
+    onChange: () => clearFields([upazilaField]),
   });
 
   const clearFields = (
@@ -748,9 +747,9 @@ function Form({ id, settings, initialAdmissionRecord }: FormProps) {
   ];
 
   const clearClassDependentFields = (admissionClass: string) => {
-    clearFields(['list_type', 'serial_no', 'admission_user_id'], {
-      shouldValidate: true,
-    });
+    // No shouldValidate: the async validation would land after clearErrors and show
+    // "required" on fields the user hasn't reached yet. Submit still validates them.
+    clearFields(['list_type', 'serial_no', 'admission_user_id']);
     if (!isClassEightOrNine(admissionClass)) {
       setValue('registration_no', '', { shouldValidate: true });
       clearErrors('registration_no');
@@ -1155,6 +1154,7 @@ function Form({ id, settings, initialAdmissionRecord }: FormProps) {
         const uploadRes = await axios.post('/api/admission-forms/upload-url', {
           filename: photo.name,
           filetype: photo.type,
+          filesize: photo.size,
           year: data.admission_year || admissionSettings?.admission_year,
           admissionClass: data.admission_class,
           listType: data.list_type,

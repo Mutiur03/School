@@ -1,132 +1,110 @@
 /**
- * Cost Center Report, replicating dashboard/src/pages/Admin/Accounts/Reports/CostCenterReport.tsx:
- * From / To, Cost center, Income, Expense, Net and the integer Total row.
- * Live data: GET /api/acc-reports/cost-center?from&to. Excel export is not ported.
+ * Cost Center Report (mockup "Accounts and fees redesign", Reports): income, expense and the
+ * difference for each department, project or event, with an exact total.
+ * Live data: GET /api/acc-reports/cost-center?from&to.
  */
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
 import { View } from 'react-native';
-import { PageLayout } from '@/components/layout/PageLayout';
-import { DataTable, type Column } from '@/components/ui/DataTable';
-import { ErrorState } from '@/components/ui/states';
 import { Text } from '@/components/ui/Text';
 import { costCenterTotals } from '@/features/accounts/model';
-import { useFinanceKey } from '@/features/finance/queries';
-import { DateField, Filters, Money, TotalBar } from '@/features/finance/ui';
-import { todayYmd } from '@/features/holidays/model';
-import type { CostCenterReportRow } from '@/lib/api';
-import { formatMoney } from '@/lib/money/money';
-import { ExportCsvButton } from '@/features/accounts/report-ui';
 import { costCenterSheet } from '@/features/accounts/report-export';
+import { ReportDates, ReportPage, useReportDates } from '@/features/accounts/report-ui';
+import { Amount, TableFoot, TableHead, TableRow, type Col } from '@/features/finance/kit';
+import { useFinanceKey } from '@/features/finance/queries';
+import { Card } from '@/features/platform/kit';
+import { useBreakpoint } from '@/hooks/useBreakpoint';
+import type { Paisa } from '@/lib/money/money';
 import { useApi } from '@/session/ApiProvider';
+
+const COLS: readonly Col[] = [
+  { label: 'Cost center', w: 37 },
+  { label: 'Income', w: 21, right: true },
+  { label: 'Expense', w: 21, right: true },
+  { label: 'Difference', w: 21, right: true },
+];
 
 export function CostCenterReportScreen() {
   const { accounts } = useApi();
   const key = useFinanceKey();
-  const [from, setFrom] = useState(`${new Date().getFullYear()}-01-01`);
-  const [to, setTo] = useState(todayYmd());
-  const params = {
-    from: from.length === 10 ? from : undefined,
-    to: to.length === 10 ? to : undefined,
-  };
+  const phone = useBreakpoint() === 'mobile';
+  const dates = useReportDates();
+  const { from, to, params } = dates;
   const q = useQuery({
     queryKey: key('acc-report', 'cost-center', params),
     queryFn: () => accounts.costCenterReport(params),
   });
   const rows = q.data ?? [];
   const t = costCenterTotals(rows);
-  const columns: Column<CostCenterReportRow>[] = [
-    {
-      key: 'name',
-      label: 'Cost center',
-      className: 'min-w-0 flex-1',
-      render: (r) => (
-        <Text size="sm" numberOfLines={1}>
-          {r.cost_center_name}
-        </Text>
-      ),
-    },
-    {
-      key: 'income',
-      label: 'Income',
-      className: 'w-40',
-      align: 'right',
-      render: (r) => <Money value={r.income} />,
-    },
-    {
-      key: 'expense',
-      label: 'Expense',
-      className: 'w-40',
-      align: 'right',
-      render: (r) => <Money value={r.expense} />,
-    },
-    {
-      key: 'net',
-      label: 'Net',
-      className: 'w-40',
-      align: 'right',
-      render: (r) => <Money value={r.net} />,
-    },
-  ];
+  const card = (id: number | string, name: string, income: Paisa, expense: Paisa, net: Paisa) => (
+    <Card key={id} flush testID="cc-report-card">
+      <Text weight="bold" numberOfLines={1} className="px-4 pb-1 pt-3 text-[15px] leading-5">
+        {name}
+      </Text>
+      {[
+        { label: 'Income', value: income },
+        { label: 'Expense', value: expense },
+        { label: 'Difference', value: net, strong: true },
+      ].map((l) => (
+        <View key={l.label} className="h-8 flex-row items-center px-4">
+          <Text
+            weight={l.strong ? 'semibold' : 'regular'}
+            className="min-w-0 flex-1 text-[14px] text-slate-700"
+          >
+            {l.label}
+          </Text>
+          <Amount value={l.value} strong={l.strong} dash={!l.strong} />
+        </View>
+      ))}
+      <View className="h-2" />
+    </Card>
+  );
   return (
-    <PageLayout
-      title="Cost Center Report"
-      actions={<ExportCsvButton sheet={q.data ? () => costCenterSheet(rows, from, to) : null} />}
-      onRefresh={() => void q.refetch()}
-      refreshing={q.isRefetching}
+    <ReportPage
+      title="Cost center report"
+      description="Income and expense by department, project or event."
+      sheet={q.data ? () => costCenterSheet(rows, from, to) : null}
+      filters={<ReportDates dates={dates} />}
+      query={q}
+      empty={q.data?.length === 0}
     >
-      <Filters>
-        <DateField label="From" value={from} onChange={setFrom} />
-        <DateField label="To" value={to} onChange={setTo} />
-      </Filters>
-      {q.isError && !q.data ? (
-        <ErrorState
-          title="Couldn't load the report"
-          message={q.error.message}
-          onRetry={() => void q.refetch()}
-        />
+      {phone ? (
+        <View className="gap-3" testID="cc-report">
+          {rows.map((r) => card(r.cost_center_id, r.cost_center_name, r.income, r.expense, r.net))}
+          {rows.length > 1 ? card('total', 'Total', t.income, t.expense, t.net) : null}
+        </View>
       ) : (
-        <>
-          <DataTable
-            testID="cc-report"
-            rows={rows}
-            columns={columns}
-            rowKey={(r) => r.cost_center_id}
-            loading={q.isPending}
-            empty="No cost-center activity in this period."
-            renderMobile={(r) => (
-              <View className="flex-row items-center gap-3">
-                <View className="min-w-0 flex-1">
-                  <Text size="sm" weight="medium" numberOfLines={1}>
-                    {r.cost_center_name}
-                  </Text>
-                  <Text
-                    size="xs"
-                    color="mutedForeground"
-                    tabular
-                  >{`Income ${formatMoney(r.income)} · Expense ${formatMoney(r.expense)}`}</Text>
-                </View>
-                <Money value={r.net} weight="semibold" />
-              </View>
-            )}
+        <Card flush testID="cc-report">
+          <TableHead cols={COLS} />
+          {rows.map((r) => (
+            <TableRow
+              key={r.cost_center_id}
+              cols={COLS}
+              height={52}
+              cells={[
+                <Text key="n" weight="semibold" numberOfLines={1} className="text-[14px] leading-5">
+                  {r.cost_center_name}
+                </Text>,
+                <Amount key="i" value={r.income} dash />,
+                <Amount key="e" value={r.expense} dash />,
+                <Amount key="d" value={r.net} strong />,
+              ]}
+            />
+          ))}
+          <TableFoot
+            testID="cc-total"
+            cols={COLS}
+            cells={[
+              'Total',
+              <Amount key="i" value={t.income} strong />,
+              <Amount key="e" value={t.expense} strong />,
+              <Amount key="d" value={t.net} strong />,
+            ]}
           />
-          {rows.length > 0 ? (
-            <TotalBar testID="cc-total">
-              <Text size="sm" weight="semibold">
-                Total
-              </Text>
-              <Text
-                size="sm"
-                weight="semibold"
-                tabular
-                color={t.net < 0 ? 'destructive' : undefined}
-              >
-                {`Income ${formatMoney(t.income)} · Expense ${formatMoney(t.expense)} · Net ${formatMoney(t.net)}`}
-              </Text>
-            </TotalBar>
-          ) : null}
-        </>
+        </Card>
       )}
-    </PageLayout>
+      <Text className="text-[13px] leading-[18px] text-slate-500">
+        Only entries tagged with a cost center are counted here.
+      </Text>
+    </ReportPage>
   );
 }

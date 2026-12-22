@@ -11,7 +11,7 @@
  *          → { data: rows, meta { total, pending, approved, page, limit, totalPages } }
  *   PATCH  /api/admission-forms/:id/status { status: 'approved' | 'pending' }   admin
  *   DELETE /api/admission-forms/:id             admin
- *   GET    /api/admission-forms/:id/pdf         PDF
+ *   GET    /api/admission-forms/:id/pdf[?preview=1]   PDF (kept copy once confirmed; preview = made now)
  *   GET    /api/admission-forms/excel?…filters  admin; .xlsx built by the server
  *   GET    /api/admission-forms/photos?…        admin; .zip of photos
  *
@@ -124,6 +124,8 @@ export interface AdmissionForm {
   userId: string;
   submitted: string;
   photo: string | null;
+  /** When the confirmed PDF was kept; null until it's made. */
+  pdfKeptAt: string | null;
   admissionYear: string;
   /** Every field as text, for the details view. */
   fields: Record<string, string>;
@@ -152,6 +154,7 @@ const text = (v: unknown) =>
 export function parseAdmissionForm(r: Json): AdmissionForm {
   const fields = Object.fromEntries(
     Object.entries(r)
+      .filter(([k]) => k !== 'pdf_path' && k !== 'pdf_generated_at')
       .map(([k, v]) => [k, text(v)] as const)
       .filter(([, v]) => v !== ''),
   );
@@ -164,6 +167,7 @@ export function parseAdmissionForm(r: Json): AdmissionForm {
     userId: str(r.admission_user_id) || str(r.roll) || str(r.serial_no),
     submitted: str(r.created_at) || str(r.submission_date),
     photo: strOrNull(r.photo_path),
+    pdfKeptAt: strOrNull(r.pdf_generated_at),
     admissionYear: text(r.admission_year),
     fields,
   };
@@ -208,9 +212,9 @@ export function parseAdmissionList(v: unknown): AdmissionList {
 
 export type ResultListKey = 'merit_list' | 'waiting_list_1' | 'waiting_list_2';
 export const RESULT_LISTS: readonly { key: ResultListKey; label: string }[] = [
-  { key: 'merit_list', label: '1st Result List' },
-  { key: 'waiting_list_1', label: 'Waiting List 1' },
-  { key: 'waiting_list_2', label: 'Waiting List 2' },
+  { key: 'merit_list', label: '1st result list' },
+  { key: 'waiting_list_1', label: 'Waiting list 1' },
+  { key: 'waiting_list_2', label: 'Waiting list 2' },
 ];
 /** The upload schema's limit; files over RESULT_MULTIPART_BYTES go up in parts. */
 export const RESULT_MAX_BYTES = 5 * 1024 * 1024 * 1024;
@@ -219,9 +223,10 @@ const DEFAULT_PART_BYTES = 10 * 1024 * 1024;
 /** S3/R2 minimum part size (except the last part). */
 const MIN_PART_BYTES = 5 * 1024 * 1024;
 
-/** "1.2 GB" / "64 MB" for messages. */
+/** "1.2 GB" / "64 MB" / "340 KB". */
 export function formatBytes(n: number): string {
   if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(n % 1024 ** 3 === 0 ? 0 : 1)} GB`;
+  if (n < 1024 ** 2) return `${Math.max(1, Math.round(n / 1024))} KB`;
   return `${Math.round(n / 1024 ** 2)} MB`;
 }
 
@@ -256,6 +261,9 @@ export const parseAdmissionResults = (v: unknown): AdmissionResultRow[] =>
     created_at: str(r.created_at),
   }));
 
+/** How far a list's upload is. Files over 50 MB go up in parts; smaller ones in one go. */
+export type ResultProgress = { part: number; parts: number } | 'uploading' | 'saving';
+
 export interface AdmissionResultInput {
   class_name: string;
   admission_year: number;
@@ -272,7 +280,8 @@ export function createAdmissionApi(client: ApiClient, fetchImpl?: typeof fetch) 
   const uploadParts = async (
     item: Record<string, unknown>,
     file: PickedFile,
-    onPercent: (pct: number) => void,
+    put: typeof fetch | undefined,
+    onPart: (part: number, parts: number) => void,
   ): Promise<string> => {
     const key = str(item.key);
     const uploadId = str(item.uploadId);
@@ -285,8 +294,8 @@ export function createAdmissionApi(client: ApiClient, fetchImpl?: typeof fetch) 
     }
     const ranges = multipartRanges(file.size, num(item.chunkSize, DEFAULT_PART_BYTES));
     const parts: { ETag: string; PartNumber: number }[] = [];
-    onPercent(0);
     for (const { partNumber, start, end } of ranges) {
+      onPart(partNumber, ranges.length);
       const signed = await client.post<Record<string, unknown>>(ADMISSION_PATHS.multipartSign, {
         key,
         uploadId,
@@ -301,11 +310,7 @@ export function createAdmissionApi(client: ApiClient, fetchImpl?: typeof fetch) 
         });
       }
       const chunk = file.body.slice(start, end);
-      const res = await putToPresignedUrl(
-        url,
-        { ...file, body: chunk, size: end - start },
-        fetchImpl,
-      );
+      const res = await putToPresignedUrl(url, { ...file, body: chunk, size: end - start }, put);
       const etag = res.headers.get('etag')?.replace(/"/g, '');
       if (!etag) {
         throw new ApiError({
@@ -315,7 +320,6 @@ export function createAdmissionApi(client: ApiClient, fetchImpl?: typeof fetch) 
         });
       }
       parts.push({ ETag: etag, PartNumber: partNumber });
-      onPercent(Math.round((partNumber / ranges.length) * 100));
     }
     await client.post<unknown>(ADMISSION_PATHS.multipartComplete, { key, uploadId, parts });
     return key;
@@ -369,8 +373,10 @@ export function createAdmissionApi(client: ApiClient, fetchImpl?: typeof fetch) 
     async removeForm(id: string): Promise<void> {
       await client.delete<unknown>(ADMISSION_PATHS.form(id));
     },
-    pdf(id: string): Promise<ArrayBuffer> {
+    /** The kept copy of a confirmed form; `now` makes one from today's settings (`?preview=1`). */
+    pdf(id: string, now = false): Promise<ArrayBuffer> {
       return client.get<ArrayBuffer>(ADMISSION_PATHS.pdf(id), {
+        ...(now ? { query: { preview: '1' } } : {}),
         responseType: 'arrayBuffer',
         timeoutMs: 120_000,
       });
@@ -383,12 +389,20 @@ export function createAdmissionApi(client: ApiClient, fetchImpl?: typeof fetch) 
     async results(signal?: AbortSignal): Promise<AdmissionResultRow[]> {
       return parseAdmissionResults(await client.get<unknown>(ADMISSION_PATHS.results, { signal }));
     },
-    /** Uploads the picked PDFs, then creates (id null) or updates the result row. */
+    /**
+     * Uploads the picked PDFs, then creates (id null) or updates the result row. Aborting `signal`
+     * stops the upload; nothing is saved then.
+     */
     async saveResult(
       id: number | null,
       input: AdmissionResultInput,
-      onProgress?: (label: string) => void,
+      onProgress?: (p: ResultProgress) => void,
+      signal?: AbortSignal,
     ): Promise<void> {
+      const send = fetchImpl ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
+      const put: typeof fetch | undefined = signal
+        ? (url, init) => send(url, { ...init, signal })
+        : fetchImpl;
       const picked = RESULT_LISTS.flatMap(({ key }) => {
         const f = input.files[key];
         return f ? [{ key, file: f }] : [];
@@ -446,23 +460,30 @@ export function createAdmissionApi(client: ApiClient, fetchImpl?: typeof fetch) 
             });
           }
           if (item.mode === 'multipart') {
-            body[key] = await uploadParts(item, { ...file, type: 'application/pdf' }, (pct) =>
-              onProgress?.(`Uploading ${file.name}: ${pct}%`),
+            body[key] = await uploadParts(
+              item,
+              { ...file, type: 'application/pdf' },
+              put,
+              (part, parts) => onProgress?.({ part, parts }),
             );
             continue;
           }
-          onProgress?.(`Uploading ${file.name}…`);
+          onProgress?.('uploading');
           const p = parsePresigned(item, ADMISSION_PATHS.resultUpload);
-          await putToPresignedUrl(p.uploadUrl, { ...file, type: 'application/pdf' }, fetchImpl);
+          await putToPresignedUrl(p.uploadUrl, { ...file, type: 'application/pdf' }, put);
           body[key] = p.key;
         }
       }
-      onProgress?.('Saving changes…');
+      if (signal?.aborted) return;
+      onProgress?.('saving');
       if (id === null) await client.post<unknown>(ADMISSION_PATHS.results, body);
       else await client.patch<unknown>(ADMISSION_PATHS.result(id), body);
     },
-    async removeResult(id: number): Promise<void> {
-      await client.delete<unknown>(ADMISSION_PATHS.result(id));
+    /** Takes one PDF off the website; the row goes with its last PDF. */
+    async removeResultList(row: AdmissionResultRow, key: ResultListKey): Promise<void> {
+      const last = RESULT_LISTS.every((l) => l.key === key || !row[l.key]);
+      if (last) await client.delete<unknown>(ADMISSION_PATHS.result(row.id));
+      else await client.patch<unknown>(ADMISSION_PATHS.result(row.id), { [key]: null });
     },
   };
 }

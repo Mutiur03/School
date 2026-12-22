@@ -9,6 +9,7 @@ import {
 import type { PrismaClient } from '@/generated/prisma/client.js';
 import { getFileBuffer, getUploadUrl, uploadToR2 } from '@/config/r2.js';
 import { SchoolClassesService } from '../school-classes/school-classes.service.js';
+import { PhotoKeysService, uniquePhotoName } from '../../common/photo-keys.service.js';
 import { PRISMA } from '../../common/prisma.module.js';
 import {
   coerceYear,
@@ -16,8 +17,15 @@ import {
   registrationFilterWhere,
   type RegistrationProgram,
 } from './programs/registration-program.js';
-import { assertTenantKey, deleteKeyIfPresent, tenantKey } from './registration-keys.js';
+import { deleteKeyIfPresent, tenantKey } from './registration-keys.js';
 import { RegistrationPdfService } from './registration-pdf.service.js';
+
+/** One part of a storage key: only letters, digits, `.`, `_` and `-`, kept short. */
+const keySegment = (v: unknown, fallback: string) =>
+  String(v ?? '')
+    .trim()
+    .replace(/[^\w.-]/g, '')
+    .slice(0, 20) || fallback;
 
 /** Admin list `?sort=` keys → columns. */
 const SORT_FIELDS: Record<string, string> = {
@@ -26,6 +34,10 @@ const SORT_FIELDS: Record<string, string> = {
   status: 'status',
   date: 'created_at',
 };
+
+/** Applicants' photos: `{schoolId}/registrations/{class}/photos/{year}/...`. */
+const photoFolder = (schoolId: number, program: RegistrationProgram) =>
+  tenantKey(schoolId, `registrations/${program.r2ClassSlug}/photos/`);
 
 const ROLL_COLLATOR = new Intl.Collator('en', { numeric: true });
 
@@ -47,7 +59,26 @@ export class RegistrationService {
     @Inject(PRISMA) private readonly prisma: PrismaClient,
     private readonly pdf: RegistrationPdfService,
     private readonly schoolClasses: SchoolClassesService,
+    private readonly photoKeys: PhotoKeysService,
   ) {}
+
+  /**
+   * Delete a photo this registration owned. A row stored before keys were checked can name any file
+   * of the school, so a key outside the photo folder, or one another row also uses, is left alone.
+   */
+  private async deleteOwnPhoto(
+    schoolId: number,
+    program: RegistrationProgram,
+    id: string,
+    key: string | null | undefined,
+  ) {
+    if (!key?.startsWith(photoFolder(schoolId, program))) return;
+    const alsoUsed = await this.students(program).findFirst({
+      where: { school_id: schoolId, [program.photoField]: key, id: { not: id } },
+      select: { id: true },
+    });
+    if (!alsoUsed) await deleteKeyIfPresent(key);
+  }
 
   /** A board registration runs only in schools that have its class (e.g. class 8 for JSE). */
   private async assertOffered(schoolId: number, program: RegistrationProgram) {
@@ -194,16 +225,17 @@ export class RegistrationService {
     this.assertOpen(settings);
 
     if (!data.photo) throw new BadRequestException('Student photo is required');
-    assertTenantKey(schoolId, data.photo);
+    this.photoKeys.assertInFolder(photoFolder(schoolId, program), data.photo);
 
     const duplicates = await this.checkDuplicates(schoolId, program, data);
     if (duplicates.length > 0) {
       throw new BadRequestException({ message: 'Duplicate information found', errors: duplicates });
     }
-
-    return this.students(program).create({
-      data: { ...program.mapIncoming(data), school_id: schoolId, status: 'pending' },
-    });
+    return this.photoKeys.use(photoFolder(schoolId, program), data.photo, () =>
+      this.students(program).create({
+        data: { ...program.mapIncoming(data), school_id: schoolId, status: 'pending' },
+      }),
+    );
   }
 
   async findAll(schoolId: number, program: RegistrationProgram, query: any) {
@@ -352,11 +384,8 @@ export class RegistrationService {
 
     const existingPhoto = existing[program.photoField];
     if (!data.photo) data.photo = existingPhoto;
-    if (data.photo) assertTenantKey(schoolId, data.photo);
-    if (data.photo && existingPhoto && data.photo !== existingPhoto) {
-      await deleteKeyIfPresent(existingPhoto);
-    }
-
+    // An unchanged photo keeps its key; a new one must be an upload made for this form.
+    const photoChanged = Boolean(data.photo) && data.photo !== existingPhoto;
     if (data.birth_day && data.birth_month && data.birth_year) {
       data.birth_date = `${data.birth_day}/${data.birth_month}/${data.birth_year}`;
     }
@@ -364,10 +393,15 @@ export class RegistrationService {
     // A stored PDF no longer matches the edited data.
     await deleteKeyIfPresent(existing.pdf_path);
 
-    const updated = await this.students(program).update({
-      where: { id, school_id: schoolId },
-      data: { ...program.mapIncoming(data), pdf_path: null, pdf_generated_at: null },
-    });
+    const write = () =>
+      this.students(program).update({
+        where: { id, school_id: schoolId },
+        data: { ...program.mapIncoming(data), pdf_path: null, pdf_generated_at: null },
+      });
+    const updated = photoChanged
+      ? await this.photoKeys.use(photoFolder(schoolId, program), data.photo, write)
+      : await write();
+    if (photoChanged) await this.deleteOwnPhoto(schoolId, program, id, existingPhoto);
     return this.outgoing(program, updated);
   }
 
@@ -400,15 +434,15 @@ export class RegistrationService {
 
   async remove(schoolId: number, program: RegistrationProgram, id: string) {
     const existing = await this.findOwned(schoolId, program, id);
-    await deleteKeyIfPresent(existing[program.photoField]);
-    await deleteKeyIfPresent(existing.pdf_path);
     await this.students(program).delete({ where: { id, school_id: schoolId } });
+    await this.deleteOwnPhoto(schoolId, program, id, existing[program.photoField]);
+    await deleteKeyIfPresent(existing.pdf_path);
     return true;
   }
 
   /** Public presigned PUT for the applicant's photo (only while registration is open). */
   async photoUploadUrl(schoolId: number, program: RegistrationProgram, data: any) {
-    const { filename, filetype, roll, section } = data;
+    const { filename, filetype, filesize, roll, section } = data;
     const requestedYear = pickYear(data, program.bodyYearKeys);
     const settings = await this.getSettingsSnapshot(schoolId, program, requestedYear as any);
     this.assertOpen(settings);
@@ -418,24 +452,22 @@ export class RegistrationService {
     const year =
       String(requestedYear || settings?.[program.settingsYearField] || fallback)
         .trim()
-        .replace(/[^\w.-]/g, '') || fallback;
+        .replace(/[^\w.-]/g, '')
+        .slice(0, 10) || fallback;
 
     const ext = path.extname(filename);
     const base = `registrations/${program.r2ClassSlug}/photos/${year}`;
     let file: string;
     if (program.photoKeyStyle === 'section-roll') {
-      const safeSection = String(section || 'X')
-        .trim()
-        .toUpperCase();
-      const safeRoll = String(roll || '00')
-        .trim()
-        .padStart(2, '0');
-      file = `${safeSection}-${safeRoll}-${Date.now()}${ext}`;
+      const safeSection = keySegment(section, 'X').toUpperCase();
+      const safeRoll = keySegment(roll, '00').padStart(2, '0');
+      file = uniquePhotoName(`${safeSection}-${safeRoll}`, ext);
     } else {
-      file = `photo-${Date.now()}${ext}`;
+      file = uniquePhotoName('photo', ext);
     }
     const key = tenantKey(schoolId, `${base}/${file}`);
-    return { uploadUrl: await getUploadUrl(key, filetype), key };
+    await this.photoKeys.issue(key);
+    return { uploadUrl: await getUploadUrl(key, filetype, filesize), key };
   }
 
   /**
@@ -476,7 +508,6 @@ export class RegistrationService {
     this.assertSettingsMatchYear(program, registration, settings);
 
     const rendered = await this.pdf.render(schoolId, program, registration, settings, {
-      isLivePreview,
       isHtmlPreview,
     });
     if ('html' in rendered) return rendered;

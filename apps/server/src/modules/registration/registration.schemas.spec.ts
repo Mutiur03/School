@@ -26,11 +26,20 @@ describe('registration request schemas', () => {
   });
 
   it('photo upload accepts JPG only', () => {
-    const ok = { filename: 'a.jpg', filetype: 'image/jpeg', roll: '5' };
+    const ok = { filename: 'a.jpg', filetype: 'image/jpeg', filesize: 10, roll: '5' };
     expect(pipe(registrationPhotoUploadSchema).transform(ok)).toMatchObject(ok);
     expect(() =>
-      pipe(registrationPhotoUploadSchema).transform({ filename: 'a.png', filetype: 'image/png' }),
+      pipe(registrationPhotoUploadSchema).transform({
+        ...ok,
+        filename: 'a.png',
+        filetype: 'image/png',
+      }),
     ).toThrow(expect.objectContaining({ status: 400 }));
+    for (const filesize of [undefined, 0, 2 * 1024 * 1024 + 1]) {
+      expect(() => pipe(registrationPhotoUploadSchema).transform({ ...ok, filesize })).toThrow(
+        expect.objectContaining({ status: 400 }),
+      );
+    }
   });
 
   it('notice upload needs filename and filetype', () => {

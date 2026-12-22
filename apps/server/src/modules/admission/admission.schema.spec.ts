@@ -28,6 +28,35 @@ describe('admissionFormSchema', () => {
     expect(admissionFormSchema.safeParse({ father_phone: '0'.repeat(12) }).success).toBe(false);
   });
 
+  it('refuses markup in text fields and letters in number fields, accepts empty ones', () => {
+    const bad = {
+      student_name_en: '<img src=x>',
+      student_name_bn: 'Rahim',
+      present_village_road: '<script>x</script>',
+      prev_school_name: 'A > B',
+      religion: '<b>',
+      father_nid: '12345',
+      mother_phone: '0171111111a',
+      present_post_code: '59',
+      birth_reg_no: '123',
+    };
+    for (const [field, value] of Object.entries(bad)) {
+      expect([field, admissionFormSchema.safeParse({ [field]: value }).success]).toEqual([
+        field,
+        false,
+      ]);
+      expect(admissionFormSchema.safeParse({ [field]: '' }).success).toBe(true);
+    }
+    expect(
+      admissionFormSchema.safeParse({
+        student_name_bn: 'রহিম উদ্দিন',
+        student_name_en: "Rahim O'Neil (Jr.)",
+        father_phone: '01711111111',
+        present_village_road: 'House 5, Road #3 & Lane 2',
+      }).success,
+    ).toBe(true);
+  });
+
   it('rejects an empty admission year instead of coercing it to 0', () => {
     expect(admissionFormSchema.safeParse({ admission_year: '' }).success).toBe(false);
   });

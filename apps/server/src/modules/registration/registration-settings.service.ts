@@ -39,10 +39,11 @@ export class RegistrationSettingsService {
     };
 
     if (data.notice_key) {
-      assertTenantKey(schoolId, data.notice_key);
       const existing = await this.table(program).findFirst({
         where: { school_id: schoolId, [program.settingsYearField]: resolvedYear },
       });
+      // The client sends the stored key back to keep it; it may predate the `{schoolId}/` prefix.
+      if (existing?.notice !== data.notice_key) assertTenantKey(schoolId, data.notice_key);
       if (existing?.notice && existing.notice !== data.notice_key) {
         await deleteKeyIfPresent(existing.notice);
       }

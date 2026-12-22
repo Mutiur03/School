@@ -1,109 +1,100 @@
 /**
- * Income vs Expense, replicating dashboard/src/pages/Admin/Accounts/Reports/IncomeExpense.tsx:
- * Year / From / To, the "Net surplus / deficit" strip and the Income and Expense tables grouped
- * under parent heads with integer subtotals. Live data: GET /api/acc-reports/income-expense.
- * Excel export is not ported.
+ * Income vs Expense (mockup "Accounts and fees redesign", Reports): what came in, what went out
+ * and what is left between two dates, then each account that made it up.
+ * Live data: GET /api/acc-reports/income-expense?from&to.
  */
 import { useQuery } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { View } from 'react-native';
-import { PageLayout } from '@/components/layout/PageLayout';
-import { ErrorState, Skeleton } from '@/components/ui/states';
-import { Text } from '@/components/ui/Text';
-import { AmountTable, ReportYearSelect, ExportCsvButton } from '@/features/accounts/report-ui';
-import { useAccHeads, useFinanceKey } from '@/features/finance/queries';
-import { DateField, Filters } from '@/features/finance/ui';
-import { todayYmd } from '@/features/holidays/model';
-import { absPaisa, formatMoney } from '@/lib/money/money';
-import { cn } from '@/lib/utils';
+import { spanText } from '@/features/accounts/model';
 import { incomeExpenseSheet } from '@/features/accounts/report-export';
+import { AmountCard, ReportDates, ReportPage, useReportDates } from '@/features/accounts/report-ui';
+import { ListLine } from '@/features/finance/kit';
+import { useAccHeads, useFinanceKey } from '@/features/finance/queries';
+import { Card, DOT, Stat } from '@/features/platform/kit';
+import { useBreakpoint } from '@/hooks/useBreakpoint';
+import { formatMoney, negPaisa } from '@/lib/money/money';
 import { useApi } from '@/session/ApiProvider';
 
 export function IncomeExpenseScreen() {
   const { accounts } = useApi();
   const key = useFinanceKey();
+  const phone = useBreakpoint() === 'mobile';
   const heads = useAccHeads();
   const byId = useMemo(() => new Map((heads.data ?? []).map((h) => [h.id, h])), [heads.data]);
-  const [from, setFrom] = useState(`${new Date().getFullYear()}-01-01`);
-  const [to, setTo] = useState(todayYmd());
-  const params = {
-    from: from.length === 10 ? from : undefined,
-    to: to.length === 10 ? to : undefined,
-  };
+  const dates = useReportDates();
+  const { from, to, params } = dates;
   const q = useQuery({
     queryKey: key('acc-report', 'income-expense', params),
     queryFn: () => accounts.incomeExpense(params),
   });
   const d = q.data;
+  const span = spanText(from, to);
+  const loss = !!d && d.net < 0;
   return (
-    <PageLayout
-      title="Income vs Expense"
-      actions={<ExportCsvButton sheet={d ? () => incomeExpenseSheet(d, from, to) : null} />}
-      onRefresh={() => void q.refetch()}
-      refreshing={q.isRefetching}
+    <ReportPage
+      title="Income vs expense"
+      description="What came in, what went out, and what is left."
+      sheet={d ? () => incomeExpenseSheet(d, from, to) : null}
+      filters={<ReportDates dates={dates} />}
+      query={q}
+      empty={!!d && !d.income.length && !d.expense.length}
     >
-      <Filters>
-        <ReportYearSelect
-          from={from}
-          to={to}
-          onPick={(f, t) => {
-            setFrom(f);
-            setTo(t);
-          }}
-        />
-        <DateField label="From" value={from} onChange={setFrom} />
-        <DateField label="To" value={to} onChange={setTo} />
-      </Filters>
-      {q.isPending ? (
-        <Skeleton height={256} />
-      ) : q.isError || !d ? (
-        <ErrorState
-          title="Couldn't load the report"
-          message={q.error?.message ?? "Couldn't load the report. Try again in a moment."}
-          onRetry={() => void q.refetch()}
-        />
-      ) : (
+      {d ? (
         <>
-          <View
-            testID="ie-net"
-            className={cn(
-              'rounded-xl border px-5 py-4',
-              d.net >= 0
-                ? 'border-emerald-500/40 bg-emerald-500/10'
-                : 'border-destructive/40 bg-destructive/10',
-            )}
-          >
-            <Text
-              size="lg"
-              weight="semibold"
-              tabular
-              className={d.net >= 0 ? 'text-emerald-700' : 'text-destructive'}
-            >
-              {`Net ${d.net >= 0 ? 'surplus' : 'deficit'}: ${formatMoney(absPaisa(d.net))}`}
-            </Text>
-          </View>
-          <View className="flex-row flex-wrap items-start gap-6">
-            <View className="min-w-0 grow basis-full lg:basis-[48%]">
-              <AmountTable
-                title="Income"
-                rows={d.income}
-                total={d.total_income}
-                byId={byId}
-                testID="ie-income"
+          {phone ? (
+            <Card flush testID="ie-net">
+              <ListLine first label="Came in" value={d.total_income} />
+              <ListLine label="Went out" value={d.total_expense} />
+              <ListLine
+                strong
+                label={loss ? 'Short by' : 'Left over'}
+                value={loss ? negPaisa(d.net) : d.net}
+              />
+            </Card>
+          ) : (
+            <View className="flex-row gap-4" testID="ie-net">
+              <Stat
+                label="Came in"
+                value={`৳${formatMoney(d.total_income)}`}
+                sub={span}
+                dot={DOT.green}
+              />
+              <Stat
+                label="Went out"
+                value={`৳${formatMoney(d.total_expense)}`}
+                sub={span}
+                dot={DOT.amber}
+              />
+              <Stat
+                label={loss ? 'Short by' : 'Left over'}
+                value={`৳${formatMoney(loss ? negPaisa(d.net) : d.net)}`}
+                sub={loss ? 'More went out than came in' : 'More came in than went out'}
               />
             </View>
-            <View className="min-w-0 grow basis-full lg:basis-[48%]">
-              <AmountTable
-                title="Expense"
-                rows={d.expense}
-                total={d.total_expense}
-                byId={byId}
-                testID="ie-expense"
-              />
-            </View>
+          )}
+          <View className={phone ? 'gap-4' : 'flex-row items-start gap-6'}>
+            <AmountCard
+              title="Income"
+              rows={d.income}
+              total={d.total_income}
+              totalLabel="Total income"
+              byId={byId}
+              className="min-w-0 flex-1"
+              testID="ie-income"
+            />
+            <AmountCard
+              title="Expense"
+              rows={d.expense}
+              total={d.total_expense}
+              totalLabel="Total expense"
+              byId={byId}
+              className="min-w-0 flex-1"
+              testID="ie-expense"
+            />
           </View>
         </>
-      )}
-    </PageLayout>
+      ) : null}
+    </ReportPage>
   );
 }

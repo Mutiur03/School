@@ -1,8 +1,16 @@
+# Docker keeps container output for ever by default, which fills a small disk. At most 30 MB each.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '3'
+
 services:
   caddy:
     image: caddy:2-alpine
     container_name: caddy
     restart: always
+    logging: *logging
     ports:
       - '80:80'
       - '443:443'
