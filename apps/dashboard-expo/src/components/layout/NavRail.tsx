@@ -19,6 +19,7 @@ import { useGuardedNavigate } from '@/navigation/LeaveGuard';
 import { linkProps } from '@/navigation/linkProps';
 import { useNav } from '@/navigation/nav-context';
 import { isActive, railItems, type NavEntry } from '@/navigation/nav-items';
+import { useTabBadge } from '@/navigation/tab-badges';
 import { cn } from '@/lib/utils';
 import { useTheme } from '@/theme/ThemeProvider';
 import { navMetrics } from './nav-metrics';
@@ -40,10 +41,11 @@ function RailButton({
 }) {
   const [hovered, setHovered] = useState(false);
   const group = !!entry.items;
+  const count = useTabBadge(entry.badge ?? '');
   return (
     <Pressable
       accessibilityRole={group ? 'button' : 'link'}
-      accessibilityLabel={entry.label}
+      accessibilityLabel={count ? `${entry.label}, ${count} new` : entry.label}
       accessibilityState={group ? { expanded: false } : { selected: active }}
       testID={`rail-${entry.id}`}
       {...(entry.items ? { onPress } : linkProps(entry.href, onPress))}
@@ -62,6 +64,12 @@ function RailButton({
           active ? 'primaryForeground' : hovered ? 'sidebarAccentForeground' : 'sidebarForeground'
         }
       />
+      {count ? (
+        <View
+          testID={`rail-${entry.id}-badge`}
+          className="bg-destructive border-sidebar absolute right-[7px] top-1.5 h-[13px] w-[13px] rounded-full border-2"
+        />
+      ) : null}
       {holdsActive ? (
         <View
           testID={`rail-${entry.id}-current`}

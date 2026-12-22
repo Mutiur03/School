@@ -139,6 +139,8 @@ export interface NavEntry extends NavLink {
   /** Dropdown children; when present the entry itself is a toggle, not a link. */
   items?: NavLink[];
   expoOnly?: boolean;
+  /** Id in navigation/tab-badges.ts whose count shows on the row (a dot on the icon rail). */
+  badge?: string;
 }
 
 const soon = (id: string): NavHref => `/soon/${id}`;
