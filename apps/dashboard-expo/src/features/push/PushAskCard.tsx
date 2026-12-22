@@ -51,9 +51,7 @@ export function PushAskCard({ wide }: { wide: boolean }) {
             >
               {`Get notifications on this ${push.device}?`}
             </Text>
-            <Text className="text-[14px] leading-5 text-slate-500">
-              Hear about new notices, even when the app is closed.
-            </Text>
+            <Text className="text-[14px] leading-5 text-slate-500">{push.askText}</Text>
           </View>
         </View>
         <View className="flex-row gap-2">

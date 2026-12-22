@@ -103,14 +103,25 @@ export class PushService {
     ]);
   }
 
-  /** Send to these phones, a few at a time. Forgets phones that no longer have the app. */
-  async send(schoolId: number, devices: PushDevice[], message: PushMessage) {
+  /**
+   * Send to these phones, a few at a time. Forgets phones that no longer have the app. `message` can
+   * differ per phone; `about` names the batch in the log.
+   */
+  async send(
+    schoolId: number,
+    devices: PushDevice[],
+    message: PushMessage | ((device: PushDevice) => PushMessage),
+    about = typeof message === 'function' ? 'push' : message.tag,
+  ) {
     const gone: number[] = [];
     let sent = 0;
     const queue = [...devices];
     const worker = async () => {
       for (let d = queue.shift(); d; d = queue.shift()) {
-        const result = await this.fcm.send(d.token, message);
+        const result = await this.fcm.send(
+          d.token,
+          typeof message === 'function' ? message(d) : message,
+        );
         if (result === 'sent') sent++;
         else if (result === 'gone') gone.push(d.id);
       }
@@ -121,7 +132,7 @@ export class PushService {
         where: { school_id: schoolId, id: { in: gone } },
       });
     }
-    this.log.log(`${message.tag}: sent to ${sent} of ${devices.length} phones`);
+    this.log.log(`${about}: sent to ${sent} of ${devices.length} phones`);
     return sent;
   }
 

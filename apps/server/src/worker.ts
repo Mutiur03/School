@@ -3,7 +3,9 @@ import logger from './utils/logger.js';
 import { check } from './config/redis.js';
 import { MarksheetWorker } from './modules/marksheets/jobs/marksheet.worker.js';
 import { AttendanceSheetWorker } from './modules/attendance/attendance-sheet/attendance-sheet.worker.js';
+import { AbsencePushService } from './modules/push/absence-push.service.js';
 import { NoticePushService } from './modules/push/notice-push.service.js';
+import { ResultPushService } from './modules/push/result-push.service.js';
 import { NestFactory } from '@nestjs/core';
 // Side effects only: process TZ (Asia/Dhaka, used by PDF dates), dotenv, reflect-metadata.
 import './bootstrap.js';
@@ -17,6 +19,8 @@ check();
 nest.get(MarksheetWorker).start();
 nest.get(AttendanceSheetWorker).start();
 nest.get(NoticePushService).start();
+nest.get(ResultPushService).start();
+nest.get(AbsencePushService).start();
 logger.info('Workers started', { marksheets: true, attendanceSheets: true });
 
 let shuttingDown = false;

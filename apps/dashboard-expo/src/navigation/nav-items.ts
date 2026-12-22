@@ -63,6 +63,7 @@ export type BuiltHref =
   | '/promotion'
   | '/settings'
   | '/sessions'
+  | '/notifications'
   | '/alumni'
   | '/staff'
   | '/head-message'

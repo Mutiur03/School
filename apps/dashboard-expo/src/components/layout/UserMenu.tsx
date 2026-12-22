@@ -60,6 +60,9 @@ const sessionsHref = (role: string | undefined, platform: boolean) =>
       ? `/${role}/sessions`
       : '/sessions';
 
+const pushHref = (role: string | undefined) =>
+  role === 'teacher' || role === 'student' ? `/${role}/notifications` : '/notifications';
+
 function MenuItem({
   icon,
   label,
@@ -147,7 +150,6 @@ export function UserMenu({
   const { currentlyRunning, isUpdatePending } = Updates.useUpdates();
   const updateStatus = useAppUpdate().status;
   const push = usePush();
-  const role = session.user?.role;
   const build = currentlyRunning.isEmbeddedLaunch
     ? 'built-in'
     : `${currentlyRunning.updateId?.slice(0, 8)} · ${currentlyRunning.createdAt?.toLocaleString() ?? ''}`;
@@ -343,17 +345,17 @@ export function UserMenu({
               }}
             />
           ) : null}
-          {push && (role === 'student' || role === 'teacher') ? (
+          {push ? (
             <MenuItem
               metrics={item}
               testID="user-menu-notifications"
               icon={Bell}
               label="Notifications"
               value={push.view === 'on' ? 'On' : 'Off'}
-              href={`/${role}/notifications`}
+              href={pushHref(session.user?.role)}
               onPress={() => {
                 setOpen(false);
-                navigate(`/${role}/notifications`);
+                navigate(pushHref(session.user?.role));
               }}
             />
           ) : null}

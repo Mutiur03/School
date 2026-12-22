@@ -158,10 +158,11 @@ describe('ExamService', () => {
     await expect(svc.setVisibility(7, 5, true)).resolves.toEqual({ exam: row, queued: 3 });
     expect(db.exams.update).toHaveBeenCalledWith({
       where: { id: 5, school_id: 7 },
-      data: { visible: true },
+      data: { visible: true, published_at: expect.any(Date) },
     });
     jobs.enqueueForExam.mockClear();
     await expect(svc.setVisibility(7, 5, false)).resolves.toEqual({ exam: row, queued: 0 });
+    expect(db.exams.update.mock.lastCall![0].data).toEqual({ visible: false, published_at: null });
     expect(jobs.enqueueForExam).not.toHaveBeenCalled();
   });
 

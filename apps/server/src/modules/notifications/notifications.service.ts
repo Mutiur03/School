@@ -1,9 +1,12 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { classLabel } from '@school/shared-schemas';
 import type Redis from 'ioredis';
 import { rlsTransaction } from '@/config/prisma.js';
 import type { PrismaClient } from '@/generated/prisma/client.js';
 import { REDIS } from '../../common/redis.module.js';
 import { PRISMA } from '../../common/prisma.module.js';
+import { PushService } from '../push/push.service.js';
+import type { PushMessage } from '../push/fcm.client.js';
 import {
   NOTIFICATIONS_CHANNEL,
   type NotificationsChangedMessage,
@@ -11,6 +14,8 @@ import {
 
 export const BUNDLE_NOTIFICATION = 'marksheet_bundle';
 const LIST_SIZE = 30;
+/** The app opens its notifications list for this, wherever the bell is (features/push/model.ts). */
+const LIST_URL = '/notification-list';
 
 export type NotifyUser = { id: number; role: string };
 export type BundleRequest = {
@@ -37,9 +42,12 @@ const select = {
 
 @Injectable()
 export class NotificationsService {
+  private readonly log = new Logger(NotificationsService.name);
+
   constructor(
     @Inject(PRISMA) private readonly prisma: PrismaClient,
     @Inject(REDIS) private readonly redis: Redis,
+    private readonly push: PushService,
   ) {}
 
   /**
@@ -100,7 +108,7 @@ export class NotificationsService {
     };
     const rows = await this.prisma.notifications.findMany({
       where,
-      select: { user_role: true, user_id: true },
+      select: { user_role: true, user_id: true, exam_name: true, year: true },
     });
     if (rows.length === 0) return;
     // A later request or mark edit can set the bundle back to pending after this job wrote ready.
@@ -129,6 +137,25 @@ export class NotificationsService {
     );
     const msg: NotificationsChangedMessage = { schoolId, users };
     await this.redis.publish(NOTIFICATIONS_CHANNEL, JSON.stringify(msg)).catch(() => undefined);
+    if (outcome.status !== 'ready') return;
+    const { exam_name: exam, year } = rows[0]!;
+    const which = section === 'ALL' ? classLabel(cls) : `${classLabel(cls)} (${section})`;
+    await this.pushReady(schoolId, users, {
+      title: `${which} marksheets are ready`,
+      body: `${exam} ${year}. Tap to download.`,
+      url: LIST_URL,
+      tag: `marksheets-${examId}-${cls}-${section}`,
+    }).catch((error) => this.log.error('Marksheets ready was not pushed', error));
+  }
+
+  /** Same news on their phones, for when the app is closed. */
+  private async pushReady(schoolId: number, users: NotifyUser[], message: PushMessage) {
+    const devices = await this.push.devices(schoolId, ['admin', 'teacher'], 'marksheets');
+    const phones = devices.filter((d) =>
+      users.some((u) => u.role === d.user_role && u.id === d.user_id),
+    );
+    if (!phones.length || !(await this.push.schoolIsOpen(schoolId))) return;
+    await this.push.send(schoolId, phones, message);
   }
 
   /** The user's latest notifications plus the unread count (settled rows the user has not opened). */

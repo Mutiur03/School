@@ -3,11 +3,11 @@
  * picked here, and telling the school's server about it (PUT/DELETE /api/push-devices/current).
  * The server ties the phone to this sign-in, so logging out stops the notifications by itself.
  *
- * usePush() is null wherever there is nothing to show: the website, a build without Firebase, a
- * role that gets no notifications, or while the phone is still being asked.
+ * usePush() is null wherever there is nothing to show: the website, a build without Firebase,
+ * platform mode, or while the phone is still being asked.
  */
 import { useQueryClient } from '@tanstack/react-query';
-import { usePathname } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import {
   createContext,
   useCallback,
@@ -21,17 +21,19 @@ import {
 import { AppState, Dimensions } from 'react-native';
 import { isPhoneScreen } from '@/boot/orientation-policy';
 import { useToast } from '@/components/ui/Toast';
-import { useGuardedNavigate } from '@/navigation/LeaveGuard';
-import { isAppRole } from '@/navigation/role-routes';
+import { requestNotificationList } from '@/features/notifications/open-request';
+import { useGuardedAction } from '@/navigation/LeaveGuard';
+import { isAppRole, ROLE_HOME } from '@/navigation/role-routes';
 import { useApi, useSession } from '@/session/ApiProvider';
-import { TENANT_ROOT } from '@/tenant/query-keys';
+import { privateQueryKey, TENANT_ROOT } from '@/tenant/query-keys';
 import { useTenant } from '@/tenant/TenantProvider';
 import { useTenantStorage } from '@/tenant/useTenantStorage';
 import {
+  ASK_TEXT,
   KIND_ROWS,
   parseChoice,
   shouldAsk,
-  tapHref,
+  tapTarget,
   toggled,
   viewOf,
   type KindRow,
@@ -49,6 +51,8 @@ export interface Push {
   view: PushView;
   /** Show the card on Home. */
   asking: boolean;
+  /** The line on that card. */
+  askText: string;
   rows: readonly KindRow[];
   isOn: (kind: PushKind) => boolean;
   /** A change is on its way to the server. */
@@ -174,11 +178,12 @@ export function PushProvider({ children }: { children: ReactNode }) {
   );
 
   const push = useMemo<Push | null>(() => {
-    if (!view || !choice || !permission || !pushPhone) return null;
+    if (!role || !view || !choice || !permission || !pushPhone) return null;
     const phone = pushPhone;
     return {
       view,
       asking: shouldAsk(permission, choice),
+      askText: ASK_TEXT[role],
       rows,
       isOn: (kind) => !choice.off.includes(kind),
       busy,
@@ -219,13 +224,13 @@ export function PushProvider({ children }: { children: ReactNode }) {
       notNow: () => save({ ...choice, notNow: true }),
       openSettings: () => void phone.openSettings().catch(() => {}),
     };
-  }, [view, choice, permission, rows, busy, change, tell, save, client]);
+  }, [role, view, choice, permission, rows, busy, change, tell, save, client]);
 
   return <PushContext.Provider value={push}>{children}</PushContext.Provider>;
 }
 
 /**
- * Opens the page behind a tapped notification, and refreshes the notices when one arrives while the
+ * Opens what a tapped notification is about, and refreshes the notices when one arrives while the
  * app is open. Lives inside the shell: by then the person is signed in and in their own part of the
  * app, and unsaved changes on the open page are asked about first.
  */
@@ -233,41 +238,44 @@ export function PushTaps() {
   const { user } = useSession();
   const { resolution } = useTenant();
   const queryClient = useQueryClient();
-  const navigate = useGuardedNavigate();
-  const pathname = usePathname();
+  const router = useRouter();
+  const guarded = useGuardedAction();
   const [tap, setTap] = useState<PushTap | null>(null);
   const role = isAppRole(user?.role) ? user.role : null;
   const { tenantKey } = resolution;
 
-  const refresh = useCallback(
-    () =>
-      queryClient.invalidateQueries({
-        predicate: ({ queryKey }) =>
-          queryKey[0] === TENANT_ROOT && queryKey[1] === tenantKey && queryKey.includes('notices'),
-      }),
-    [queryClient, tenantKey],
-  );
-
   useEffect(() => {
     if (!pushPhone) return;
     const stopTaps = pushPhone.onTap(setTap);
-    const stopArrivals = pushPhone.onArrive(() => void refresh());
+    const stopArrivals = pushPhone.onArrive(
+      () =>
+        void queryClient.invalidateQueries({
+          predicate: ({ queryKey }) =>
+            queryKey[0] === TENANT_ROOT &&
+            queryKey[1] === tenantKey &&
+            queryKey.includes('notices'),
+        }),
+    );
     return () => {
       stopTaps();
       stopArrivals();
     };
-  }, [refresh]);
+  }, [queryClient, tenantKey]);
 
-  const home = role && role !== 'admin' ? `/${role}` : null;
-  const there = !!home && (pathname === home || pathname.startsWith(`${home}/`));
   useEffect(() => {
-    if (!tap || !role || !there) return;
+    if (!tap || !role) return;
     setTap(null);
-    const href = tapHref(tap.url, role);
-    if (!href) return;
-    void refresh();
-    navigate(href);
-  }, [tap, role, there, refresh, navigate]);
+    const target = tapTarget(tap.url, role);
+    if (!target) return;
+    guarded(() => {
+      // What the phone was told about is newer than anything read before.
+      void queryClient.invalidateQueries({ queryKey: privateQueryKey(tenantKey) });
+      if (target === 'list') {
+        requestNotificationList();
+        router.navigate(ROLE_HOME[role]);
+      } else router.navigate(target.href as Href);
+    });
+  }, [tap, role, tenantKey, queryClient, guarded, router]);
 
   return null;
 }

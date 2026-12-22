@@ -7,7 +7,7 @@ import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import * as IntentLauncher from 'expo-intent-launcher';
 import { Linking } from 'react-native';
-import type { PushPermission } from './model';
+import { LIST_URL, type PushPermission } from './model';
 import type { PushPhone, PushTap } from './phone';
 
 export type { PushPhone, PushTap } from './phone';
@@ -85,12 +85,16 @@ const hasFirebase = Constants.expoConfig?.extra?.push === true;
 if (hasFirebase) {
   // While the app is open Android shows nothing by itself.
   Notifications.setNotificationHandler({
-    handleNotification: async () => ({
-      shouldShowBanner: true,
-      shouldShowList: true,
-      shouldPlaySound: true,
-      shouldSetBadge: false,
-    }),
+    handleNotification: async ({ request }) => {
+      // The open app already says it: the bell and its "marksheets are ready" message.
+      const show = request.content.data?.url !== LIST_URL;
+      return {
+        shouldShowBanner: show,
+        shouldShowList: show,
+        shouldPlaySound: show,
+        shouldSetBadge: false,
+      };
+    },
   });
 }
 

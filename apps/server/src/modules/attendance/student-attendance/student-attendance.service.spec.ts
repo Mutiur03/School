@@ -16,6 +16,7 @@ jest.unstable_mockModule('@/config/prisma.js', () => ({
   prisma,
   rlsTransaction: (fn: (tx: unknown) => unknown) => fn(prisma),
 }));
+const { schoolDay } = await import('@/utils/school-day.js');
 const { StudentAttendanceService } = await import('./student-attendance.service.js');
 
 const invalidateFromRecords = jest.fn<Fn>();
@@ -110,6 +111,36 @@ describe('StudentAttendanceService.save', () => {
       data: { status: 'absent', send_msg: false },
     });
     expect(t.attendence.createMany).not.toHaveBeenCalled();
+  });
+
+  it('notes when a mark of today became absent, for the push notification', async () => {
+    const today = schoolDay(new Date());
+    t.students.count.mockResolvedValue(3);
+    t.attendence.findMany.mockResolvedValue([
+      { id: 100, student_id: 10, date: today, status: 'absent' },
+      { id: 101, student_id: 11, date: today, status: 'present' },
+    ]);
+    await service.save(1, {
+      records: [
+        { studentId: 10, date: today, status: 'present' },
+        { studentId: 11, date: today, status: 'absent' },
+        { studentId: 12, date: today, status: 'absent' },
+      ],
+    });
+    const updates = t.attendence.updateMany.mock.calls.map((c) => c[0].data);
+    expect(updates).toEqual([
+      { status: 'present', send_msg: false, absent_at: null },
+      { status: 'absent', send_msg: false, absent_at: expect.any(Date) },
+    ]);
+    expect(t.attendence.createMany.mock.calls[0]![0].data).toEqual([
+      {
+        student_id: 12,
+        date: today,
+        status: 'absent',
+        school_id: 1,
+        absent_at: expect.any(Date),
+      },
+    ]);
   });
 
   it('last write wins for a repeated student and day', async () => {

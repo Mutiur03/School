@@ -1,12 +1,12 @@
-import { Inject, Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { runWithRlsContext } from '@/config/rlsContextStore.js';
 import type { PrismaClient } from '@/generated/prisma/client.js';
 import { PRISMA } from '../../common/prisma.module.js';
 import { canSee } from '../notice/notice.service.js';
 import { FcmClient } from './fcm.client.js';
 import { PushService, type PushDevice } from './push.service.js';
+import { PushSweep } from './push-sweep.js';
 
-const EVERY_MS = 60 * 1000;
 /** Older notices are never announced, e.g. after push was off for a while. */
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const BODY_MAX = 200;
@@ -30,51 +30,20 @@ export const noticeText = (body: string | null) => {
 };
 
 /**
- * Announces notices on people's phones. Looks every minute for notices whose publish time has come,
- * so a scheduled notice needs nothing extra. Runs in the worker process (worker.ts calls start()).
+ * Announces notices on people's phones once their publish time has come, so a scheduled notice needs
+ * nothing extra.
  */
 @Injectable()
-export class NoticePushService implements OnModuleDestroy {
-  private readonly log = new Logger(NoticePushService.name);
-  private timer?: NodeJS.Timeout;
-  private running = false;
-
+export class NoticePushService extends PushSweep<Notice> {
   constructor(
     @Inject(PRISMA) private readonly prisma: PrismaClient,
     private readonly push: PushService,
-    private readonly fcm: FcmClient,
-  ) {}
-
-  start() {
-    if (!this.fcm.enabled) {
-      this.log.log('FCM_SERVICE_ACCOUNT_BASE64 is not set: no push notifications');
-      return;
-    }
-    this.timer = setInterval(() => void this.run(), EVERY_MS);
-    void this.run();
+    fcm: FcmClient,
+  ) {
+    super(fcm);
   }
 
-  onModuleDestroy() {
-    clearInterval(this.timer);
-  }
-
-  async run(now = new Date()) {
-    if (this.running) return;
-    this.running = true;
-    try {
-      for (const notice of await this.due(now)) {
-        await this.announce(notice, now).catch((error) =>
-          this.log.error(`Notice ${notice.id} was not announced`, error),
-        );
-      }
-    } catch (error) {
-      this.log.error('Looking for notices to announce failed', error);
-    } finally {
-      this.running = false;
-    }
-  }
-
-  private due(now: Date): Promise<Notice[]> {
+  protected due(now: Date): Promise<Notice[]> {
     return runWithRlsContext(
       { isSuperAdmin: true },
       async () =>
@@ -98,7 +67,7 @@ export class NoticePushService implements OnModuleDestroy {
     );
   }
 
-  private announce(notice: Notice, now: Date) {
+  protected announce(notice: Notice, now: Date) {
     const schoolId = notice.school_id;
     return runWithRlsContext({ schoolId, isSuperAdmin: false }, async () => {
       // Marked first: a crash halfway then misses some phones, but nobody hears twice.

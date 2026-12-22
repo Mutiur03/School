@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /** What a phone can be told about; each can be switched off on the phone. */
-export const PUSH_KINDS = ['notices'] as const;
+export const PUSH_KINDS = ['notices', 'results', 'absences', 'marksheets'] as const;
 export type PushKind = (typeof PUSH_KINDS)[number];
 
 /** PUT /push-devices/current: this phone's Firebase token and the kinds it switched off. */

@@ -546,6 +546,10 @@ model attendence {
   status     String
   send_msg   Boolean  @default(false)
   created_at DateTime @default(now())
+  /// When a mark of that same day last became absent: the push notification waits a while after it.
+  absent_at  DateTime?
+  /// When the student's phones were told.
+  pushed_at  DateTime?
   student    students @relation(fields: [student_id], references: [id], onDelete: Cascade)
   school_id  Int      @default(dbgenerated("app.current_school_id()"))
   school     School   @relation(fields: [school_id], references: [id], onDelete: Cascade)
@@ -592,6 +596,9 @@ model exams {
   return_date  String?             @db.VarChar(10)
   visible      Boolean             @default(false)
   created_at   DateTime            @default(now())
+  /// When `visible` was last turned on, and when the students' phones were told.
+  published_at DateTime?
+  pushed_at    DateTime?
   routine      String?
   download_url String?
   public_id    String?

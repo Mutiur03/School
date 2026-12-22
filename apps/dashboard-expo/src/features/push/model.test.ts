@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { KIND_ROWS, NO_CHOICE, parseChoice, shouldAsk, tapHref, toggled, viewOf } from './model';
+import { LIST_URL, NO_CHOICE, parseChoice, shouldAsk, tapTarget, toggled, viewOf } from './model';
 
 describe('push choices', () => {
   it('reads what was saved and ignores anything broken', () => {
@@ -33,17 +33,26 @@ describe('push choices', () => {
     assert.deepEqual(toggled(['notices'], 'notices', false), ['notices']);
     assert.deepEqual(toggled(['notices', 'later'], 'notices', true), ['later']);
   });
-
-  it('gives a page only to roles that get something', () => {
-    assert.equal(KIND_ROWS.student.length > 0 && KIND_ROWS.teacher.length > 0, true);
-    assert.equal(KIND_ROWS.admin.length, 0);
-  });
 });
 
-describe('tapHref', () => {
+describe('tapTarget', () => {
   it('opens pages of the signed-in role', () => {
-    assert.equal(tapHref('/student/notices?id=12', 'student'), '/student/notices?id=12');
-    assert.equal(tapHref('/teacher/notices?id=12', 'teacher'), '/teacher/notices?id=12');
+    for (const href of [
+      '/student/notices?id=12',
+      '/student/attendance',
+      '/student/results/Half%20Yearly?year=2026',
+      `/student/results/${encodeURIComponent('অর্ধবার্ষিক (২০২৬)')}?year=2026`,
+    ])
+      assert.deepEqual(tapTarget(href, 'student'), { href });
+    assert.deepEqual(tapTarget('/teacher/notices?id=12', 'teacher'), {
+      href: '/teacher/notices?id=12',
+    });
+  });
+
+  it('opens the bell’s list for the people who have a bell', () => {
+    assert.equal(tapTarget(LIST_URL, 'admin'), 'list');
+    assert.equal(tapTarget(LIST_URL, 'teacher'), 'list');
+    assert.equal(tapTarget(LIST_URL, 'student'), null);
   });
 
   it('drops everything else', () => {
@@ -58,7 +67,7 @@ describe('tapHref', () => {
       undefined,
       7,
     ])
-      assert.equal(tapHref(url, 'student'), null, String(url));
-    assert.equal(tapHref('/notices?id=1', 'admin'), null);
+      assert.equal(tapTarget(url, 'student'), null, String(url));
+    assert.equal(tapTarget('/notices?id=1', 'admin'), null);
   });
 });

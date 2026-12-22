@@ -44,6 +44,7 @@ import type { NavHref } from '@/navigation/nav-items';
 import { resolveFileUrl } from '@/tenant/branding';
 import { useTheme } from '@/theme/ThemeProvider';
 import { todayYmd } from '@/features/holidays/model';
+import { PushAskCard } from '@/features/push/PushAskCard';
 import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import { nextSchoolDay, offDaysText, useWeeklyOffDays } from '@/features/school/weekly-off';
 import { useBillingSummary, useDashboard, useSmsSettings } from './hooks';
@@ -839,6 +840,7 @@ export function OverviewScreen() {
     return frame(
       <>
         <Greeting now={now} sub={sub} wide={false} />
+        <PushAskCard wide={false} />
         {needsBlock}
         <PhoneActions />
         <PhoneKpis kpis={kpis} />
@@ -952,6 +954,7 @@ export function OverviewScreen() {
         <Greeting now={now} sub={sub} wide />
         <WideActions />
       </View>
+      <PushAskCard wide />
       <WideKpis kpis={kpis} large={lg} />
       {split ? (
         <View className="flex-row items-start gap-6">

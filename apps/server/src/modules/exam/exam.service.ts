@@ -140,7 +140,8 @@ export class ExamService {
   async setVisibility(schoolId: number, id: number, visible: boolean) {
     const exam = await this.prisma.exams.update({
       where: { id, school_id: schoolId },
-      data: { visible },
+      // The time lets the push notification sender see it as new (once per exam).
+      data: { visible, published_at: visible ? new Date() : null },
     });
     const queued = visible ? await this.enqueueMarksheets(exam) : 0;
     return { exam, queued };
