@@ -200,20 +200,6 @@ export function admissionClasses(classList: string, schoolClasses: readonly numb
   return hit.length ? hit : [...schoolClasses];
 }
 
-export function admissionResultSummary(
-  rows: readonly AdmissionResultRow[],
-  year: number,
-  classes: readonly string[],
-) {
-  const forYear = rows.filter((r) => r.admission_year === year);
-  const pdfs = forYear.reduce(
-    (n, r) => n + [r.merit_list, r.waiting_list_1, r.waiting_list_2].filter(Boolean).length,
-    0,
-  );
-  const published = classes.filter((c) => forYear.some((r) => r.class_name === c)).length;
-  return `${published} of ${classes.length} classes published · ${pdfs} PDF${pdfs === 1 ? '' : 's'}`;
-}
-
 export function gallerySummary(
   groups: readonly GalleryGroup[],
   mode: 'approved' | 'pending' | 'rejected',

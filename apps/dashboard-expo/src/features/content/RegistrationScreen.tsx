@@ -5,12 +5,12 @@
  * Live data: /api/registration-settings/<variant>, /api/registrations/<variant>/* (src/lib/api/registration.ts).
  */
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useState, type ComponentProps, type ReactNode } from 'react';
+import { useState, type ComponentProps } from 'react';
+import { View } from 'react-native';
 import { PageLayout } from '@/components/layout/PageLayout';
 import { Button } from '@/components/ui/Button';
 import { ClipboardList } from '@/components/ui/icons';
 import { headerSortValue, parseSortValue } from '@/components/ui/table-sort';
-import { Skeleton } from '@/components/ui/states';
 import { plural } from '@/features/admin/errors';
 import { useAdminMutation } from '@/features/admin/useAdminMutation';
 import { FilterSelect } from '@/features/finance/kit';
@@ -29,6 +29,7 @@ import {
 } from '@/lib/api';
 import { pdfFileName } from '@/lib/files/pdf-name';
 import { XLSX_MIME } from '@/lib/files/save-file';
+import { useGuardedAction } from '@/navigation/LeaveGuard';
 import { useApi } from '@/session/ApiProvider';
 import { privateQueryKey } from '@/tenant/query-keys';
 import { useTenant } from '@/tenant/TenantProvider';
@@ -46,7 +47,7 @@ import {
 } from './forms/model';
 import { OpenPill, UnderlineTabs } from './forms/parts';
 import { datedName, regYearOptions } from './model';
-import { RegistrationSettingsCard } from './RegistrationSettingsCard';
+import { RegistrationSettings } from './RegistrationSettings';
 import { useFileTasks, ZIP_MIME } from './ui';
 
 type Tab = 'registrations' | 'settings';
@@ -103,10 +104,8 @@ export function RegistrationScreen({ variant }: { variant: RegVariant }) {
   const phone = useBreakpoint() === 'mobile';
   const laptop = useMinWidth('lg');
   const [tab, setTab] = useState<Tab>('registrations');
-  const [settingsYear, setSettingsYear] = useState<string | null>(null);
-  // The settings card's unsaved bar, shown as the page footer (floating, like Admission settings).
-  const [settingsBar, setSettingsBar] = useState<ReactNode>(null);
-  const [listYear, setListYear] = useState<string | null>(null);
+  const guarded = useGuardedAction();
+  const [picked, setPicked] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<StatusFilter>('all');
@@ -122,13 +121,11 @@ export function RegistrationScreen({ variant }: { variant: RegVariant }) {
     queryFn: ({ signal }) => registration.settings(cfg, null, signal),
   });
   const baseYear = latest.data?.year ?? new Date().getFullYear();
-  const year = listYear ?? String(baseYear);
-  const sYear = settingsYear ?? String(baseYear);
-  const shownYear = tab === 'settings' ? sYear : year;
+  const year = picked ?? String(baseYear);
   // The picked year's own settings, for the Open / Closed pill.
   const ofYear = useQuery({
-    queryKey: privateQueryKey(resolution.tenantKey, 'registration', variant, 'settings', shownYear),
-    queryFn: ({ signal }) => registration.settings(cfg, shownYear, signal),
+    queryKey: privateQueryKey(resolution.tenantKey, 'registration', variant, 'settings', year),
+    queryFn: ({ signal }) => registration.settings(cfg, year, signal),
     enabled: !latest.isPending,
   });
   const isOpen = !!ofYear.data?.reg_open;
@@ -228,11 +225,12 @@ export function RegistrationScreen({ variant }: { variant: RegVariant }) {
     <FilterSelect
       label={cfg.yearShort}
       value={year}
-      options={regYearOptions(baseYear, [year]).map((y) => ({
+      // Settings also offers the year after, so it can be created ahead of time.
+      options={regYearOptions(baseYear, [year], tab === 'settings').map((y) => ({
         value: String(y),
         label: cfg.yearText(y),
       }))}
-      onChange={reset((v: string) => setListYear(v))}
+      onChange={(v) => guarded(() => reset(setPicked)(v))}
       className={cfg.yearShort === 'Year' ? 'w-[130px]' : 'w-[164px]'}
       testID="reg-year"
     />
@@ -301,103 +299,130 @@ export function RegistrationScreen({ variant }: { variant: RegVariant }) {
     />
   );
 
+  const badge = ofYear.data ? <OpenPill open={isOpen} /> : undefined;
+  const tabs = (
+    <View className={phone ? '-mt-3' : '-mt-2'}>
+      <UnderlineTabs
+        tabs={TABS}
+        value={tab}
+        onChange={(t) => guarded(() => setTab(t))}
+        testID="reg-tab"
+      />
+    </View>
+  );
+
+  if (tab === 'settings') {
+    return (
+      <RegistrationSettings
+        cfg={cfg}
+        year={year}
+        ready={!latest.isPending}
+        frame={(f) => (
+          <PageLayout
+            title={cfg.title}
+            hideHeader={phone}
+            badge={badge}
+            description={
+              ofYear.data && !ofYear.data.exists
+                ? `No settings for ${cfg.yearText(year)} yet.`
+                : cfg.settingsDesc
+            }
+            actions={yearSelect}
+            footer={f.footer}
+            dockFooter
+            onRefresh={f.refresh}
+            refreshing={f.refreshing}
+          >
+            {f.step ? null : (
+              <>
+                {tabs}
+                {phone ? <View className="-mb-2 flex-row">{yearSelect}</View> : null}
+              </>
+            )}
+            {f.children}
+          </PageLayout>
+        )}
+      />
+    );
+  }
+
   return (
     <PageLayout
       title={cfg.title}
       hideHeader={phone}
-      badge={ofYear.data ? <OpenPill open={isOpen} /> : undefined}
+      badge={badge}
       description={
-        tab === 'settings'
-          ? cfg.settingsDesc
-          : state === 'loading'
-            ? 'Loading'
-            : state === 'error'
-              ? 'Not loaded'
-              : state === 'empty'
-                ? `No one has registered for ${cfg.yearText(year)} yet.`
-                : meta
-                  ? listSummary(
-                      meta,
-                      narrowed,
-                      'registration',
-                      (n) => `${n.toLocaleString()} registered for ${cfg.yearText(year)}`,
-                    )
-                  : ''
+        state === 'loading'
+          ? 'Loading'
+          : state === 'error'
+            ? 'Not loaded'
+            : state === 'empty'
+              ? `No one has registered for ${cfg.yearText(year)} yet.`
+              : meta
+                ? listSummary(
+                    meta,
+                    narrowed,
+                    'registration',
+                    (n) => `${n.toLocaleString()} registered for ${cfg.yearText(year)}`,
+                  )
+                : ''
       }
       actions={
-        tab === 'registrations' ? (
-          <>
-            {yearSelect}
-            {state === 'empty' ? null : download}
-          </>
-        ) : undefined
+        <>
+          {yearSelect}
+          {state === 'empty' ? null : download}
+        </>
       }
-      footer={tab === 'settings' ? settingsBar : null}
       onRefresh={() => void q.refetch()}
       refreshing={q.isRefetching}
     >
-      <UnderlineTabs tabs={TABS} value={tab} onChange={setTab} testID="reg-tab" />
-      {tab === 'settings' ? (
-        latest.isPending ? (
-          <Skeleton height={240} />
-        ) : (
-          <RegistrationSettingsCard
-            cfg={cfg}
-            year={sYear}
-            baseYear={baseYear}
-            onYear={setSettingsYear}
-            onUseLatest={() => setSettingsYear(null)}
-            onBar={setSettingsBar}
-          />
-        )
-      ) : (
-        <FormList
-          testID="registrations"
-          noun="registration"
-          cols={variant === 'class-9' ? COLS_9 : COLS}
-          widths={variant === 'class-9' ? WIDTHS_9 : WIDTHS}
-          rows={rows.map(toRow)}
-          state={state}
-          empty={empty}
-          onRetry={() => void q.refetch()}
-          onClear={clear}
-          status={status}
-          onStatus={reset(setStatus)}
-          counts={state === 'loading' || state === 'error' ? undefined : meta}
-          search={search}
-          onSearch={reset(setSearch)}
-          searchPlaceholder="Name, roll or birth no."
-          searchWidth={280}
-          searchTestID="reg-search"
-          filter={sectionSelect}
-          phoneTools={
-            <>
-              {yearSelect}
-              {state === 'empty' ? null : (
-                <>
-                  {sectionSelect}
-                  {download}
-                </>
-              )}
-            </>
-          }
-          sort={parseSortValue(sort, SORT_KEYS)}
-          onSort={(next) => reset(setSort)(headerSortValue(next, sort, ''))}
-          pager={{
-            page,
-            limit: LIMIT,
-            total: meta?.total ?? 0,
-            totalPages: meta?.totalPages ?? 1,
-            busy: q.isPlaceholderData,
-            onPage: setPage,
-          }}
-          onOpen={(id) => setOpenReg(byId(id) ?? null)}
-          menu={(row) => {
-            const r = byId(row.id);
-            return r ? formMenu(row.confirmed, 'registration', actionsFor(r)) : [];
-          }}
-        />
-      )}
+      {tabs}
+      <FormList
+        testID="registrations"
+        noun="registration"
+        cols={variant === 'class-9' ? COLS_9 : COLS}
+        widths={variant === 'class-9' ? WIDTHS_9 : WIDTHS}
+        rows={rows.map(toRow)}
+        state={state}
+        empty={empty}
+        onRetry={() => void q.refetch()}
+        onClear={clear}
+        status={status}
+        onStatus={reset(setStatus)}
+        counts={state === 'loading' || state === 'error' ? undefined : meta}
+        search={search}
+        onSearch={reset(setSearch)}
+        searchPlaceholder="Name, roll or birth no."
+        searchWidth={280}
+        searchTestID="reg-search"
+        filter={sectionSelect}
+        phoneTools={
+          <>
+            {yearSelect}
+            {state === 'empty' ? null : (
+              <>
+                {sectionSelect}
+                {download}
+              </>
+            )}
+          </>
+        }
+        sort={parseSortValue(sort, SORT_KEYS)}
+        onSort={(next) => reset(setSort)(headerSortValue(next, sort, ''))}
+        pager={{
+          page,
+          limit: LIMIT,
+          total: meta?.total ?? 0,
+          totalPages: meta?.totalPages ?? 1,
+          busy: q.isPlaceholderData,
+          onPage: setPage,
+        }}
+        onOpen={(id) => setOpenReg(byId(id) ?? null)}
+        menu={(row) => {
+          const r = byId(row.id);
+          return r ? formMenu(row.confirmed, 'registration', actionsFor(r)) : [];
+        }}
+      />
       <FormDetail
         form={openReg && !deleting ? toDetail(cfg, openReg) : null}
         noun="registration"

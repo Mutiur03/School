@@ -3,6 +3,7 @@
 import { sectionSetting } from '@school/shared-schemas';
 import { z } from 'zod';
 import type { RegSettings, RegSettingsInput } from '@/lib/api';
+import { nameLines } from './forms/settings-model';
 
 const rollRange = z
   .string()
@@ -34,6 +35,7 @@ export const regFormValues = (
     return { section, rolls: saved?.rolls ?? '', instruction: saved?.instruction ?? '' };
   }),
   attachment_instruction: s?.attachment_instruction ?? '',
-  classmates: s?.classmates_source === 'custom' ? s.classmates : '',
+  // Lists saved with commas open one name per line (the Class 9 form reads only those).
+  classmates: s?.classmates_source === 'custom' ? nameLines(s.classmates).join('\n') : '',
   classmates_source: s?.classmates_source ?? 'default',
 });

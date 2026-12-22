@@ -1,68 +1,77 @@
 /**
- * Admission results, replicating dashboard/src/pages/Admin/AdmissionResult.tsx: per year, one row
- * per admission class (the settings' class list) with the 1st Result List and two waiting lists as PDFs, upload / edit (pick any
- * of the three PDFs) and delete.
+ * Admission results (mockup "Registration and admission redesign"): for one year, a row per
+ * admission class with its three PDF lists. Each list is added, opened, replaced or removed on its
+ * own, and shows on the website straight away. Phones get a card per class.
  * Live data: GET/POST/PATCH/DELETE /api/admission-results, POST /api/admission-results/upload-urls
  * (presigned direct upload to R2; the server re-checks each key belongs to this school). Files
- * over 50 MB go up in 10 MB parts (multipart/sign-part + complete), as on the web; the save
- * button shows the progress.
+ * over 50 MB go up in 10 MB parts; Cancel stops an upload before anything is saved.
  */
-import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import { classFromLabel } from '@school/shared-schemas';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { PageLayout } from '@/components/layout/PageLayout';
-import { ActionButton } from '@/components/ui/ActionButton';
 import { Button } from '@/components/ui/Button';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { DataTable, type Column } from '@/components/ui/DataTable';
-import { Dialog } from '@/components/ui/Dialog';
-import { Field } from '@/components/ui/Field';
-import { FilePicker } from '@/components/ui/FilePicker';
-import { ExternalLink, Pencil, Trash2, Upload } from '@/components/ui/icons';
-import { Select } from '@/components/ui/Select';
-import { ErrorState } from '@/components/ui/states';
+import {
+  Ellipsis,
+  FileText,
+  Plus,
+  RefreshCw,
+  Trash2,
+  TriangleAlert,
+  Upload,
+} from '@/components/ui/icons';
+import { Skeleton } from '@/components/ui/states';
 import { Text } from '@/components/ui/Text';
 import { useToast } from '@/components/ui/Toast';
 import { openStoredFile } from '@/features/admin/open-file';
 import { useAdminMutation } from '@/features/admin/useAdminMutation';
+import { FilterSelect, FinanceDialog, TableHead, TableRow, type Col } from '@/features/finance/kit';
+import { Card, StateMessage } from '@/features/platform/kit';
+import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
+import { useBreakpoint } from '@/hooks/useBreakpoint';
 import {
+  formatBytes,
   isPdf,
   RESULT_LISTS,
   RESULT_MAX_BYTES,
-  formatBytes,
   type AdmissionResultRow,
   type PickedFile,
-  type ResultListKey,
+  type ResultProgress,
 } from '@/lib/api';
+import { pickFile } from '@/lib/files/pick-file';
 import { useApi } from '@/session/ApiProvider';
 import { privateQueryKey } from '@/tenant/query-keys';
 import { useTenant } from '@/tenant/TenantProvider';
-import {
-  admissionClasses,
-  admissionResultRows,
-  admissionResultSummary,
-  dateTimeOf,
-  resultYearOptions,
-} from './model';
+import { ActionMenu, IconButton } from './forms/parts';
+import { FileLine, PDF_ONLY } from './forms/settings-ui';
+import { admissionClasses, admissionResultRows, dayOf, resultYearOptions } from './model';
 
-interface ResultForm {
-  id: number | null;
+const COLS: readonly Col[] = [
+  { label: 'Class', w: 16 },
+  ...RESULT_LISTS.map((l) => ({ label: l.label, w: 22 })),
+  { label: 'Added', w: 18 },
+];
+
+/** One list of one class: what a cell's buttons act on. */
+interface Slot {
+  /** Stored class name: a class number ("6"). */
   cls: string;
-  year: string;
-  files: Partial<Record<ResultListKey, PickedFile>>;
-  current: AdmissionResultRow | null;
+  list: (typeof RESULT_LISTS)[number];
+  row: AdmissionResultRow | null;
 }
 
 export function AdmissionResultScreen() {
   const { admission } = useApi();
   const { resolution } = useTenant();
   const toast = useToast();
+  const phone = useBreakpoint() === 'mobile';
   const { classes: schoolClasses, label } = useSchoolClasses();
   const [picked, setPicked] = useState<number | null>(null);
-  const [form, setForm] = useState<ResultForm | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<AdmissionResultRow | null>(null);
+  const [adding, setAdding] = useState<(Slot & { file: PickedFile }) | null>(null);
+  const [removing, setRemoving] = useState<(Slot & { row: AdmissionResultRow }) | null>(null);
+  const [progress, setProgress] = useState<ResultProgress | null>(null);
+  const abort = useRef<AbortController | null>(null);
 
   const settings = useQuery({
     queryKey: privateQueryKey(resolution.tenantKey, 'admission', 'settings'),
@@ -84,273 +93,328 @@ export function AdmissionResultScreen() {
     const n = classFromLabel(c);
     return n === null ? c : label(n);
   };
+  const slotText = (s: Slot) => `${classText(s.cls)}, ${s.list.label.toLowerCase()}`;
 
-  const [progress, setProgress] = useState<string | null>(null);
   const save = useAdminMutation({
-    mutationFn: (f: ResultForm) =>
-      admission
-        .saveResult(
-          f.id,
-          { class_name: f.cls, admission_year: Number(f.year), files: f.files },
+    mutationFn: async (a: Slot & { file: PickedFile }) => {
+      const stop = new AbortController();
+      abort.current = stop;
+      try {
+        await admission.saveResult(
+          a.row?.id ?? null,
+          {
+            class_name: a.row?.class_name ?? a.cls,
+            admission_year: year,
+            files: { [a.list.key]: a.file },
+          },
           setProgress,
-        )
-        .finally(() => setProgress(null)),
+          stop.signal,
+        );
+      } catch (e) {
+        if (!stop.signal.aborted) throw e;
+      } finally {
+        setProgress(null);
+      }
+      return !stop.signal.aborted;
+    },
     invalidate: [['admission', 'results']],
-    success: () =>
-      form?.id ? 'Admission result updated successfully' : 'Admission result uploaded successfully',
-    failure: 'Failed to upload admission result',
-    onSuccess: () => setForm(null),
+    success: (done) => (done ? 'The list is on the website.' : null),
+    failure: 'Couldn’t add the list.',
+    onSuccess: () => setAdding(null),
   });
   const remove = useAdminMutation({
-    mutationFn: (id: number) => admission.removeResult(id),
+    mutationFn: (r: Slot & { row: AdmissionResultRow }) =>
+      admission.removeResultList(r.row, r.list.key),
     invalidate: [['admission', 'results']],
-    success: 'Result deleted successfully',
-    failure: 'Failed to delete result',
-    onSuccess: () => setDeleteTarget(null),
+    success: 'The list is off the website.',
+    failure: 'Couldn’t remove the list.',
+    onSuccess: () => setRemoving(null),
   });
 
-  const openForm = (cls: string, r: AdmissionResultRow | null) =>
-    setForm({
-      id: r?.id ?? null,
-      cls: r?.class_name ?? cls,
-      year: String(r?.admission_year ?? year),
-      files: {},
-      current: r,
-    });
-  const submit = () => {
-    if (!form) return;
-    if (!/^\d{4}$/.test(form.year.trim())) {
-      toast.error('Enter a 4-digit admission year');
-      return;
-    }
-    if (!form.id && !Object.values(form.files).some(Boolean)) {
-      toast.error('Please upload at least one PDF file');
-      return;
-    }
-    save.mutate(form);
+  const choose = async (slot: Slot) => {
+    const file = await pickFile(PDF_ONLY);
+    if (!file) return;
+    if (!isPdf(file)) toast.error('The list has to be a PDF.');
+    else if (file.size > RESULT_MAX_BYTES) {
+      toast.error(`${file.name} is larger than ${formatBytes(RESULT_MAX_BYTES)}.`);
+    } else setAdding({ ...slot, file });
   };
-  const pick = (key: ResultListKey, f: PickedFile | null) => {
-    if (!form) return;
-    if (f && !isPdf(f)) {
-      toast.error('Please upload only PDF files');
-      return;
-    }
-    if (f && f.size > RESULT_MAX_BYTES) {
-      toast.error(`${f.name} is larger than ${formatBytes(RESULT_MAX_BYTES)}`);
-      return;
-    }
-    const files = { ...form.files };
-    if (f) files[key] = f;
-    else delete files[key];
-    setForm({ ...form, files });
+  const cancel = () => {
+    if (save.isPending) abort.current?.abort();
+    else setAdding(null);
   };
-  const open = async (key: string | null) => {
-    if (!(await openStoredFile(key))) toast.error('No file stored.');
+  const open = async (key: string) => {
+    if (!(await openStoredFile(key))) toast.error('Couldn’t open the PDF.');
   };
 
-  type Row = (typeof rows)[number];
-  const listCell = (r: Row, key: ResultListKey) => {
-    const stored = r.result?.[key];
-    return stored ? (
-      <Button
-        variant="link"
-        size="sm"
-        icon={ExternalLink}
-        label="View PDF"
-        onPress={() => void open(stored)}
-        className="self-start px-0"
-      />
-    ) : (
-      <Text size="sm" color="mutedForeground">
-        Not uploaded
-      </Text>
-    );
-  };
-  const actions = (r: Row) =>
-    r.result ? (
-      <View className="flex-row gap-0.5">
-        <ActionButton
-          icon={Pencil}
-          label={`Edit ${classText(r.cls)} result`}
-          tone="emerald"
-          onPress={() => openForm(r.cls, r.result)}
+  const cell = (slot: Slot) => {
+    const stored = slot.row?.[slot.list.key];
+    const id = `result-${slot.cls}-${slot.list.key}`;
+    if (!stored) {
+      // As wide as its words, so it lines up with the Open buttons above and below it.
+      return (
+        <View key={slot.list.key} className="items-start">
+          <Button
+            variant="outline"
+            size={phone ? 'default' : 'sm'}
+            icon={Plus}
+            label="Add PDF"
+            accessibilityLabel={`Add PDF: ${slotText(slot)}`}
+            onPress={() => void choose(slot)}
+            testID={`${id}-add`}
+          />
+        </View>
+      );
+    }
+    return (
+      <View key={slot.list.key} className={phone ? 'flex-row items-center' : '-ml-2 flex-row'}>
+        <Button
+          variant="ghost"
+          size={phone ? 'default' : 'sm'}
+          icon={phone ? undefined : FileText}
+          label="Open"
+          accessibilityLabel={`Open ${slotText(slot)}`}
+          onPress={() => void open(stored)}
+          testID={`${id}-open`}
         />
-        <ActionButton
-          icon={Trash2}
-          label={`Delete ${classText(r.cls)} result`}
-          tone="red"
-          onPress={() => setDeleteTarget(r.result)}
+        <ActionMenu
+          title={slotText(slot)}
+          width={240}
+          items={[
+            { icon: Upload, label: 'Replace the PDF', onPress: () => void choose(slot) },
+            {
+              icon: Trash2,
+              label: 'Remove the PDF',
+              danger: true,
+              onPress: () => setRemoving({ ...slot, row: slot.row! }),
+            },
+          ]}
+          trigger={(show) => (
+            <IconButton
+              icon={Ellipsis}
+              size={phone ? 44 : 36}
+              label={`More actions for ${slotText(slot)}`}
+              onPress={show}
+              testID={`${id}-more`}
+            />
+          )}
         />
       </View>
-    ) : (
-      <Button
-        variant="outline"
-        size="sm"
-        icon={Upload}
-        label="Upload"
-        onPress={() => openForm(r.cls, null)}
-      />
     );
-  const columns: Column<Row>[] = [
-    {
-      key: 'class',
-      label: 'Class',
-      className: 'w-24',
-      render: (r) => <Text weight="medium">{classText(r.cls)}</Text>,
-    },
-    ...RESULT_LISTS.map((l): Column<Row> => ({
-      key: l.key,
-      label: l.label,
-      className: 'min-w-0 flex-1',
-      render: (r) => listCell(r, l.key),
-    })),
-    {
-      key: 'uploaded',
-      label: 'Uploaded',
-      className: 'w-32',
-      render: (r) => (
-        <Text size="sm" color="mutedForeground" tabular>
-          {r.result ? dateTimeOf(r.result.created_at) : '—'}
-        </Text>
-      ),
-    },
-    { key: 'actions', label: ' ', className: 'w-[110px]', align: 'right', render: actions },
-  ];
+  };
 
+  const yearSelect = (
+    <FilterSelect
+      label="Year"
+      value={year}
+      options={resultYearOptions(all, base, year).map((y) => ({ value: y, label: String(y) }))}
+      onChange={setPicked}
+      className="w-[130px]"
+      testID="result-year"
+    />
+  );
+
+  const body =
+    q.isError && !q.data ? (
+      <Card flush>
+        <StateMessage
+          icon={TriangleAlert}
+          title="Couldn’t load the results"
+          text="Check your internet, then try again. Nothing is lost."
+          action={<Button icon={RefreshCw} label="Try again" onPress={() => void q.refetch()} />}
+        />
+      </Card>
+    ) : q.isPending || settings.isPending ? (
+      <Card flush testID="admission-results">
+        {phone ? null : <TableHead cols={COLS} />}
+        {[0, 1, 2].map((i) => (
+          <TableRow
+            key={i}
+            cols={phone ? [COLS[0]!, COLS[1]!] : COLS}
+            height={64}
+            cells={(phone ? [0, 1] : COLS).map((_, c) => (
+              <Skeleton key={c} width="60%" height={16} />
+            ))}
+          />
+        ))}
+      </Card>
+    ) : phone ? (
+      rows.map((r) => (
+        <Card key={r.key} flush testID="admission-results">
+          <Text
+            weight="bold"
+            accessibilityRole="header"
+            className="px-4 py-3 text-[16px] leading-6"
+          >
+            {classText(r.cls)}
+          </Text>
+          {RESULT_LISTS.map((list) => (
+            <View
+              key={list.key}
+              className="min-h-14 flex-row items-center gap-3 border-t border-slate-100 py-1.5 pl-4 pr-2"
+            >
+              <Text style={{ flex: 1 }} className="min-w-0 text-[15px] leading-5 text-slate-700">
+                {list.label}
+              </Text>
+              {cell({ cls: r.cls, list, row: r.result })}
+            </View>
+          ))}
+        </Card>
+      ))
+    ) : (
+      <Card flush testID="admission-results">
+        <TableHead cols={COLS} />
+        {rows.map((r) => (
+          <TableRow
+            key={r.key}
+            cols={COLS}
+            height={64}
+            cells={[
+              <Text key="c" weight="semibold" className="text-[15px] leading-[22px]">
+                {classText(r.cls)}
+              </Text>,
+              ...RESULT_LISTS.map((list) => cell({ cls: r.cls, list, row: r.result })),
+              r.result ? (
+                dayOf(r.result.created_at)
+              ) : (
+                <Text key="a" className="text-[14px] leading-5 text-slate-500">
+                  Nothing yet
+                </Text>
+              ),
+            ]}
+          />
+        ))}
+      </Card>
+    );
+
+  const size = phone ? 'lg' : 'default';
+  const parts = progress && typeof progress === 'object' ? progress : null;
+  const replacing = !!adding?.row?.[adding.list.key];
   return (
     <PageLayout
       title="Admission results"
-      description={q.isPending ? 'Loading…' : admissionResultSummary(all, year, classes)}
-      titleAccessory={
-        <Select
-          label="Admission year"
-          value={year}
-          options={resultYearOptions(all, base, year).map((y) => ({ value: y, label: String(y) }))}
-          onChange={setPicked}
-          testID="result-year"
-        />
-      }
-      actions={
-        <Button
-          icon={Upload}
-          label="Upload result"
-          onPress={() => openForm('6', null)}
-          testID="result-new"
-        />
-      }
+      description="PDF lists for each class. They show on the website as soon as you add them."
+      hideHeader={phone}
+      actions={yearSelect}
       onRefresh={() => void q.refetch()}
       refreshing={q.isRefetching}
     >
-      {q.isError ? (
-        <ErrorState
-          title="Couldn't load admission results"
-          message={q.error.message}
-          onRetry={() => void q.refetch()}
-        />
-      ) : (
-        <DataTable
-          testID="admission-results"
-          rows={rows}
-          columns={columns}
-          rowKey={(r) => r.key}
-          loading={q.isPending}
-          empty="No classes."
-          renderMobile={(r) => (
-            <View className="gap-2">
-              <View className="flex-row items-center justify-between">
-                <Text weight="medium">{classText(r.cls)}</Text>
-                {actions(r)}
-              </View>
-              {RESULT_LISTS.map((l) => (
-                <View key={l.key} className="flex-row items-center justify-between gap-2">
-                  <Text size="sm" color="mutedForeground">
-                    {l.label}
-                  </Text>
-                  {listCell(r, l.key)}
-                </View>
-              ))}
-            </View>
-          )}
-        />
-      )}
+      <View className={phone ? 'gap-4' : 'gap-6'}>
+        {phone ? <View className="flex-row">{yearSelect}</View> : null}
+        {body}
+      </View>
 
-      <Dialog
-        open={form !== null}
-        onClose={() => (save.isPending ? undefined : setForm(null))}
-        title={form?.id ? 'Edit admission result' : 'Upload admission result'}
+      <FinanceDialog
+        open={adding !== null}
+        onClose={cancel}
+        width={520}
+        busy={save.isPending}
         testID="result-form"
+        title={replacing ? 'Replace a result list' : 'Add a result list'}
+        sub={adding ? `${slotText(adding)}, ${year}` : undefined}
         footer={
           <>
             <Button
               variant="outline"
+              size={size}
               label="Cancel"
-              onPress={() => setForm(null)}
-              disabled={save.isPending}
+              onPress={cancel}
+              disabled={progress === 'saving'}
+              testID="result-cancel"
             />
             <Button
-              label={
-                save.isPending ? (progress ?? 'Uploading…') : form?.id ? 'Save changes' : 'Upload'
-              }
-              onPress={submit}
+              size={size}
+              label={save.isPending ? 'Uploading' : replacing ? 'Replace list' : 'Add list'}
+              onPress={() => adding && save.mutate(adding)}
               disabled={save.isPending}
               testID="result-submit"
             />
           </>
         }
       >
-        {form ? (
+        {adding ? (
           <>
-            <View className="flex-row flex-wrap gap-4">
-              <View className="min-w-[140px] flex-1">
-                <Field label="Class" required>
-                  <Select
-                    label="Class"
-                    value={form.cls}
-                    options={classes.map((c) => ({ value: c, label: classText(c) }))}
-                    onChange={(cls) => setForm({ ...form, cls })}
-                  />
-                </Field>
-              </View>
-              <View className="min-w-[140px] flex-1">
-                <Field label="Admission year">
-                  <View className="min-h-10 justify-center" testID="result-form-year">
-                    <Text weight="medium" tabular>
-                      {form.year}
-                    </Text>
-                  </View>
-                </Field>
-              </View>
-            </View>
-            {RESULT_LISTS.map((l) => (
-              <Field
-                key={l.key}
-                label={`${l.label} PDF`}
-                hint="PDF. Files over 50 MB upload in parts."
-              >
-                <FilePicker
-                  label={`${l.label} PDF`}
-                  accept="application/pdf,.pdf"
-                  value={form.files[l.key] ?? null}
-                  onChange={(f) => pick(l.key, f)}
-                  currentLabel={form.current?.[l.key] ? 'Current PDF' : undefined}
-                  onOpenCurrent={
-                    form.current?.[l.key] ? () => void open(form.current![l.key]) : undefined
+            <View className="flex-row items-center gap-3">
+              <View style={{ flex: 1 }} className="min-w-0">
+                <FileLine
+                  name={adding.file.name}
+                  sub={
+                    replacing
+                      ? `${formatBytes(adding.file.size)}, takes the old PDF’s place`
+                      : formatBytes(adding.file.size)
                   }
                 />
-              </Field>
-            ))}
+              </View>
+              {save.isPending ? null : (
+                <Button
+                  variant="outline"
+                  label="Change"
+                  onPress={() => void choose(adding)}
+                  testID="result-change"
+                />
+              )}
+            </View>
+            {save.isPending ? (
+              <View className="gap-1.5" testID="result-progress">
+                <View className="flex-row items-center gap-2">
+                  <Text style={{ flex: 1 }} className="text-[13px] leading-[18px] text-slate-700">
+                    {progress === 'saving' ? 'Saving' : 'Uploading'}
+                  </Text>
+                  {parts ? (
+                    <Text tabular className="text-[13px] leading-[18px] text-slate-500">
+                      {`Part ${parts.part} of ${parts.parts}`}
+                    </Text>
+                  ) : null}
+                </View>
+                {parts || progress === 'saving' ? (
+                  <View className="h-2 overflow-hidden rounded-full bg-slate-200">
+                    <View
+                      className="h-2 rounded-full bg-slate-900"
+                      style={{ width: `${parts ? (parts.part / parts.parts) * 100 : 100}%` }}
+                    />
+                  </View>
+                ) : (
+                  <Skeleton height={8} className="rounded-full" />
+                )}
+              </View>
+            ) : null}
           </>
         ) : null}
-      </Dialog>
-      <ConfirmDialog
-        open={deleteTarget !== null}
-        title="Delete result?"
-        message={`Delete the ${deleteTarget ? classText(deleteTarget.class_name) : ''} ${deleteTarget?.admission_year ?? ''} result and its PDFs? This cannot be undone.`}
-        confirmLabel="Delete"
+      </FinanceDialog>
+      <FinanceDialog
+        open={removing !== null}
+        onClose={() => setRemoving(null)}
         busy={remove.isPending}
-        onClose={() => setDeleteTarget(null)}
-        onConfirm={() => deleteTarget && remove.mutate(deleteTarget.id)}
-      />
+        width={480}
+        testID="confirm-dialog"
+        title="Remove this list?"
+        sub={removing ? `${slotText(removing)}, ${removing.row.admission_year}` : undefined}
+        footer={
+          <>
+            <Button
+              variant="outline"
+              size={size}
+              label="Keep it"
+              disabled={remove.isPending}
+              onPress={() => setRemoving(null)}
+              testID="confirm-dialog-cancel"
+            />
+            <Button
+              variant="destructive"
+              size={size}
+              icon={Trash2}
+              label={remove.isPending ? 'Removing…' : 'Remove list'}
+              disabled={remove.isPending}
+              onPress={() => removing && remove.mutate(removing)}
+              testID="confirm-dialog-confirm"
+            />
+          </>
+        }
+      >
+        <Text className="text-[15px] leading-[22px] text-slate-700">
+          The PDF is deleted and leaves the website right away. This can’t be undone.
+        </Text>
+      </FinanceDialog>
     </PageLayout>
   );
 }
