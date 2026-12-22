@@ -196,6 +196,7 @@ export function WideRunningAway({
       />
     </View>
   );
+  // A fifth tile (Not marked) leaves less room, so the long labels shorten to "Present AM".
   const tiles = (
     <View className="flex-row gap-2.5">
       {counts.map((t) => (
@@ -207,7 +208,7 @@ export function WideRunningAway({
           <View className="flex-row items-center gap-1.5">
             <View className={cn('h-2 w-2 rounded-full', t.dot)} />
             <Text size="xs" color="mutedForeground" numberOfLines={1} className="shrink">
-              {t.label}
+              {counts.length > 4 ? t.label.replace('this morning', 'AM') : t.label}
             </Text>
           </View>
           <Text size="2xl" weight="semibold" tabular>

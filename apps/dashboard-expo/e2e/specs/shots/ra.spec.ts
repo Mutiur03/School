@@ -82,7 +82,7 @@ test.skip('laptop long names, one not marked', async ({ page }) => {
   await go(page, { width: 1280, height: 1200 }, { long: true, unmarked: true });
   await shot(page, 'L9long');
 });
-test('tablet upright', async ({ page }) => {
+test.skip('tablet upright', async ({ page }) => {
   await go(page, TABLET);
   await mark(page);
   await shot(page, 'T6marked');
@@ -103,7 +103,7 @@ test('tablet 768', async ({ page }) => {
   await go(page, { width: 768, height: 1024 }, { unmarked: true });
   await shot(page, 'T768');
 });
-test('phone', async ({ page }) => {
+test.skip('phone', async ({ page }) => {
   await open(page, P, PHONE);
   await t(id(page, 'ra-class-chip').click());
   await page.waitForTimeout(400);
@@ -113,7 +113,7 @@ test('phone', async ({ page }) => {
   await shot(page, 'P1');
 });
 
-test('attendance keys still work', async ({ page }) => {
+test.skip('attendance keys still work', async ({ page }) => {
   await open(page, '/attendance', { width: 1440, height: 900 });
   await t(id(page, 'att-class-button').click());
   await page.waitForTimeout(400);

@@ -41,7 +41,7 @@ export function AwayCard({
   testID?: string;
 }) {
   const word = ranAway ? 'Ran away' : 'Here';
-  const note = !changed ? word : ranAway ? 'Not saved yet' : 'Changed from ran away, not saved';
+  const note = !changed ? word : ranAway ? 'Not saved yet' : 'Here, not saved';
   return (
     <View
       testID={testID}
