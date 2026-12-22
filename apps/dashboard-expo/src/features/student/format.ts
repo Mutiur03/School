@@ -38,3 +38,10 @@ export function calendarCells(year: number, month: number) {
   }
   return cells;
 }
+
+/** "20 July 2026" from a `YYYY-MM-DD` date or timestamp, read as written; '' when unparseable. */
+export function longDate(value: string): string {
+  const [y, m, d] = value.slice(0, 10).split('-').map(Number);
+  const month = m ? MONTHS[m - 1] : undefined;
+  return y && month && d ? `${d} ${month} ${y}` : '';
+}

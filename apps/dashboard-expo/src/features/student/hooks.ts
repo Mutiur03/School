@@ -30,12 +30,24 @@ export function useMyProfile(year: number) {
   });
 }
 
-export function useMyAttendance(month: number, year: number) {
+/** A whole year of attendance; months are worked out from it (attendance/model.ts). */
+export function useMyYearAttendance(year: number) {
   const { student } = useApi();
   const key = useStudentKey();
   return useQuery({
-    queryKey: key('attendance', year, month),
-    queryFn: ({ signal }) => student.attendance({ month, year }, signal),
+    queryKey: key('attendance', year),
+    queryFn: ({ signal }) => student.attendance({ year }, signal),
+  });
+}
+
+/** The school's holidays, for the attendance calendar. */
+export function useSchoolHolidays() {
+  const { holidays } = useApi();
+  const key = useStudentKey();
+  return useQuery({
+    queryKey: key('holidays'),
+    queryFn: ({ signal }) => holidays.list(signal),
+    staleTime: 60_000,
   });
 }
 

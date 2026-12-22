@@ -4,9 +4,10 @@
  * Only home-screen data is ever written, from an explicit allowlist:
  *   - admin home   (app/(dashboard)/index.tsx): ['dashboard', <userId>, 'overview'], i.e. counts,
  *     announcement and event titles, exam dates. Its attendance chart is NOT kept.
- *   - student home (app/student/index.tsx): the student's own profile, this month's attendance,
- *     result years, published exams, latest marks and the school notice list, all under
- *     ['student', <userId>, ...].
+ *   - student home (StudentHomeScreen) and attendance: ['student', <userId>, 'home'] (the student's
+ *     class line, this month's attendance figures, latest result, notice and event titles, exam and
+ *     holiday dates), their own profile, attendance by year, result years, published exams, marks
+ *     and the school notice list, all under ['student', <userId>, ...].
  *   - teacher home (TeacherHomeScreen): ['teacher', <userId>, 'home'], i.e. counts for the
  *     teacher's own classes, notice and event titles, exam and holiday dates. No student names.
  * Home data of students and teachers is their own, on their own device, scoped to that user and
@@ -25,10 +26,11 @@ export const MAX_AGE_MS = 24 * 60 * 60 * 1000;
  */
 const ALLOWLIST: readonly (readonly string[])[] = [
   ['dashboard', '*', 'overview'], // admin home
-  // student home
+  // student home and attendance
+  ['student', '*', 'home'],
   ['student', '*', 'notices'],
   ['student', '*', 'profile', '*'],
-  ['student', '*', 'attendance', '*', '*'],
+  ['student', '*', 'attendance', '*'],
   ['student', '*', 'result-years'],
   ['student', '*', 'exams', '*'],
   ['student', '*', 'marks', '*', '?'],

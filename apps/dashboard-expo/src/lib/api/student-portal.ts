@@ -4,7 +4,7 @@
  * against server/:
  *
  *   GET /api/students/me?year                 student only; id from the token (req.user.id)
- *   GET /api/students/me/attendance?month&year student only; id from the token
+ *   GET /api/students/me/attendance?month&year student only; id from the token (no month: the year)
  *   GET /api/exams                   no auth, school from host; ALL exams, the page
  *                                             keeps `visible === true` (published) itself
  *   GET /api/marks/students/:id?year&exam     Nest; a student may only pass their own id
@@ -308,8 +308,8 @@ export function createStudentPortalApi(client: ApiClient) {
     async me(year: number, signal?: AbortSignal) {
       return parseProfile(await client.get(STUDENT_PORTAL_PATHS.me, { query: { year }, signal }));
     },
-    /** `month` is 0-11 like the server and the web page. */
-    async attendance(p: { month: number; year: number }, signal?: AbortSignal) {
+    /** `month` is 0-11 like the server and the web page; without it, the whole year. */
+    async attendance(p: { month?: number; year: number }, signal?: AbortSignal) {
       return parseStudentAttendance(
         await client.get(STUDENT_PORTAL_PATHS.attendance, { query: p, signal }),
       );
