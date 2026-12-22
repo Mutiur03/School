@@ -21,6 +21,4 @@ export function fileProblem(
 }
 
 export const passwordChanged = (devices: number | undefined) =>
-  devices === 1
-    ? 'Password changed.'
-    : 'Password changed. Other devices are still signed in.';
+  devices === 1 ? 'Password changed.' : 'Password changed. Other devices are still signed in.';

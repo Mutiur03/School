@@ -62,15 +62,7 @@ import {
   type UpcomingItem,
   type WeekBar,
 } from './model';
-import {
-  Card,
-  Greeting,
-  OfflineBanner,
-  Row,
-  SectionTitle,
-  TextLink,
-  WideListCard,
-} from './parts';
+import { Card, Greeting, OfflineBanner, Row, SectionTitle, TextLink, WideListCard } from './parts';
 
 type IconType = typeof Bell;
 

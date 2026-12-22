@@ -17,7 +17,10 @@ describe('my profile', () => {
     assert.equal(fileProblem('image', { type: 'image/png', size: 2 * MB }), null);
   });
   it('refuses a file that is not an image', () => {
-    assert.match(fileProblem('image', { type: 'application/pdf', size: 1 }) ?? '', /isn’t an image/);
+    assert.match(
+      fileProblem('image', { type: 'application/pdf', size: 1 }) ?? '',
+      /isn’t an image/,
+    );
   });
   it('mentions other devices unless this is the only one', () => {
     assert.equal(passwordChanged(1), 'Password changed.');

@@ -191,7 +191,9 @@ export function levelsText(levels: readonly number[]): string {
   const last = classSectionLabel(ls[ls.length - 1]!);
   if (ls.length > 2 && ls[ls.length - 1]! - ls[0]! === ls.length - 1)
     return `${first} to ${last.replace(/^Class /, '')}`;
-  return ls.length > 3 ? plural(ls.length, 'class', 'classes') : ls.map((l) => classSectionLabel(l)).join(', ');
+  return ls.length > 3
+    ? plural(ls.length, 'class', 'classes')
+    : ls.map((l) => classSectionLabel(l)).join(', ');
 }
 
 /** Holidays, exams, result days and events from today on, soonest first. */

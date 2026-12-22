@@ -157,13 +157,7 @@ export function PhoneStudents({ v }: { v: StudentsView }) {
         accessibilityLabel="Class"
       >
         {v.mine.map((m) => (
-          <Chip
-            key={m.key}
-            label={m.label}
-            on={m.on}
-            onPress={m.pick}
-            testID={`mine-${m.key}`}
-          />
+          <Chip key={m.key} label={m.label} on={m.on} onPress={m.pick} testID={`mine-${m.key}`} />
         ))}
         <Chip
           label="All classes"

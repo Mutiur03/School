@@ -41,7 +41,17 @@ function StatePill({ taken }: { taken: boolean }) {
   );
 }
 
-function Figure({ label, value, dot, red }: { label: string; value: number; dot: string; red?: boolean }) {
+function Figure({
+  label,
+  value,
+  dot,
+  red,
+}: {
+  label: string;
+  value: number;
+  dot: string;
+  red?: boolean;
+}) {
   return (
     <View style={FLEX} accessible accessibilityLabel={`${label}: ${value}`}>
       <View className="flex-row items-center gap-1.5">

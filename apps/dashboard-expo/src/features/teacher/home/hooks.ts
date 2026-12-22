@@ -1,11 +1,7 @@
 /** Data and links of the teacher home. */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
-import {
-  CLASS_STORAGE,
-  RECENT_STORAGE,
-  todayQueryKey,
-} from '@/features/attendance/useClassPicker';
+import { CLASS_STORAGE, RECENT_STORAGE, todayQueryKey } from '@/features/attendance/useClassPicker';
 import { parseRecent, pushRecent, serializeRecent } from '@/features/attendance/picker';
 import { scopeRoster } from '@/features/marks/entry';
 import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
@@ -80,9 +76,7 @@ export function useTeacherHome(today: string) {
       );
       const classes = await Promise.all(
         mine.map(async ({ cls, section }): Promise<HomeClass> => {
-          const done = day.classes.some(
-            (c) => c.level === cls && c.section === section && c.done,
-          );
+          const done = day.classes.some((c) => c.level === cls && c.section === section && c.done);
           const stats = done
             ? await orNull(attendance.stats({ year, level: cls, section, date: today }, signal))
             : null;

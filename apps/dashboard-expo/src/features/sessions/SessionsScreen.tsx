@@ -223,9 +223,7 @@ export function SessionsScreen() {
                 {wide ? null : <View className="mt-1">{allOthers}</View>}
               </View>
             ) : (
-              <Text
-                className={cn('text-[14px] leading-5 text-slate-500', !wide && 'text-center')}
-              >
+              <Text className={cn('text-[14px] leading-5 text-slate-500', !wide && 'text-center')}>
                 You’re signed in on this device only.
               </Text>
             )}

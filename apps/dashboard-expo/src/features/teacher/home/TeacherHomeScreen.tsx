@@ -8,10 +8,18 @@ import { useRouter } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Pressable, RefreshControl, View, type LayoutChangeEvent } from 'react-native';
 import { PageWidth } from '@/components/layout/PageWidth';
-import { Bell, CalendarCheck, CalendarDays, Footprints, GraduationCap } from '@/components/ui/icons';
+import { Button } from '@/components/ui/Button';
+import {
+  Bell,
+  CalendarCheck,
+  CalendarDays,
+  Footprints,
+  GraduationCap,
+  TriangleAlert,
+} from '@/components/ui/icons';
 import { Icon, type LucideIcon } from '@/components/ui/Icon';
 import { ScrollView } from '@/components/ui/ScrollView';
-import { ErrorState, Skeleton } from '@/components/ui/states';
+import { Skeleton } from '@/components/ui/states';
 import { Text } from '@/components/ui/Text';
 import { todayYmd } from '@/features/holidays/model';
 import { unreadIds } from '@/features/notices/model';
@@ -56,6 +64,31 @@ const PAGES: { label: string; icon: LucideIcon; to: NavHref }[] = [
   { label: 'Notices', icon: Bell, to: NOTICES },
 ];
 
+function LoadError({ onRetry }: { onRetry: () => void }) {
+  return (
+    <Card>
+      <View
+        accessibilityRole="alert"
+        testID="error-state"
+        className="items-center gap-3 px-5 py-12"
+      >
+        <View className="bg-muted h-14 w-14 items-center justify-center rounded-full">
+          <Icon icon={TriangleAlert} size={24} color="mutedForeground" />
+        </View>
+        <View className="gap-1">
+          <Text weight="semibold" className="text-center text-[17px] leading-6">
+            Couldn’t load the dashboard
+          </Text>
+          <Text size="sm" color="mutedForeground" className="text-center">
+            Check the internet and try again.
+          </Text>
+        </View>
+        <Button label="Try again" onPress={onRetry} />
+      </View>
+    </Card>
+  );
+}
+
 function PageTiles() {
   const router = useRouter();
   const { shadows } = useTheme();
@@ -66,13 +99,13 @@ function PageTiles() {
           key={p.label}
           accessibilityRole="link"
           {...linkProps(p.to, () => router.navigate(p.to))}
-          className="border-border bg-card active:bg-muted/60 hover:bg-muted/50 min-h-[84px] items-center justify-center gap-1.5 rounded-xl border px-1 py-2"
+          className="border-border bg-card active:bg-muted/60 hover:bg-muted/50 min-h-[84px] items-center justify-center gap-1.5 rounded-xl border py-2"
           style={[FLEX, { boxShadow: shadows.sm }]}
         >
           <View className="bg-muted h-9 w-9 items-center justify-center rounded-full">
             <Icon icon={p.icon} size={18} />
           </View>
-          <Text size="xs" weight="medium" className="text-center leading-[15px]">
+          <Text weight="medium" className="text-center text-[11.5px] leading-[15px]">
             {p.label}
           </Text>
         </Pressable>
@@ -184,7 +217,10 @@ function NoticeRows({
             className="min-h-[52px] px-3.5 py-2"
           >
             <View
-              className={cn('-mr-0.5 h-2 w-2 rounded-full', fresh ? 'bg-blue-600' : 'bg-transparent')}
+              className={cn(
+                '-mr-0.5 h-2 w-2 rounded-full',
+                fresh ? 'bg-blue-600' : 'bg-transparent',
+              )}
             />
             <Text
               weight={fresh ? 'semibold' : 'medium'}
@@ -252,15 +288,7 @@ export function TeacherHomeScreen() {
   );
 
   if (!home.data) {
-    return home.isError ? (
-      <ErrorState
-        title="Couldn’t load the dashboard"
-        message="Check the internet and try again."
-        onRetry={refresh}
-      />
-    ) : (
-      frame(<Loading wide={wide} />)
-    );
+    return frame(home.isError ? <LoadError onRetry={refresh} /> : <Loading wide={wide} />);
   }
 
   const { classes, date } = home.data;

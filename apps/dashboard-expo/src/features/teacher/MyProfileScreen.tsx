@@ -84,7 +84,8 @@ function useFiles(t: TeacherProfile, say: (n: Notice | null) => void) {
       say(null);
       return run(
         kind,
-        () => (kind === 'image' ? teacherSelf.removeImage(t.id) : teacherSelf.removeSignature(t.id)),
+        () =>
+          kind === 'image' ? teacherSelf.removeImage(t.id) : teacherSelf.removeSignature(t.id),
         kind === 'image' ? 'Photo removed' : 'Signature removed',
       );
     },
@@ -106,10 +107,7 @@ function Face({ t, size, busy }: { t: TeacherProfile; size: number; busy: boolea
   const photo = fileUrl(t.image);
   return (
     <View
-      className={cn(
-        'shrink-0 items-center justify-center overflow-hidden rounded-full border border-slate-200',
-        photo ? 'bg-slate-100' : 'bg-blue-100',
-      )}
+      className="shrink-0 items-center justify-center overflow-hidden rounded-full border border-slate-200 bg-slate-100"
       style={{ width: size, height: size }}
     >
       {photo ? (
@@ -122,7 +120,7 @@ function Face({ t, size, busy }: { t: TeacherProfile; size: number; busy: boolea
       ) : (
         <Text
           weight="semibold"
-          className="text-blue-900"
+          className="text-slate-500"
           style={{ fontSize: Math.round(size * 0.32), lineHeight: Math.round(size * 0.4) }}
         >
           {initials(t.name)}
@@ -182,7 +180,17 @@ function PhotoButtons({ t, files, ask }: { t: TeacherProfile; files: Files; ask:
   );
 }
 
-function Identity({ t, size, files, ask }: { t: TeacherProfile; size: Size; files: Files; ask: Ask }) {
+function Identity({
+  t,
+  size,
+  files,
+  ask,
+}: {
+  t: TeacherProfile;
+  size: Size;
+  files: Files;
+  ask: Ask;
+}) {
   const busy = files.busy === 'image';
   const buttons = <PhotoButtons t={t} files={files} ask={ask} />;
   if (size === 'phone')
@@ -356,9 +364,7 @@ function SignatureCard({
               />
             ) : null}
           </View>
-          <Text
-            className={cn('text-[13px] leading-[18px] text-slate-500', !wide && 'text-center')}
-          >
+          <Text className={cn('text-[13px] leading-[18px] text-slate-500', !wide && 'text-center')}>
             An image, up to 1 MB
           </Text>
         </View>
@@ -454,7 +460,9 @@ function SigningIn({
         wide={wide}
         icon={Smartphone}
         title="Signed-in devices"
-        sub={devices === undefined ? undefined : `${devices} ${devices === 1 ? 'device' : 'devices'}`}
+        sub={
+          devices === undefined ? undefined : `${devices} ${devices === 1 ? 'device' : 'devices'}`
+        }
         href={DEVICES}
         onPress={() => navigate(DEVICES)}
         testID="open-devices"
@@ -545,7 +553,8 @@ function Profile({ t }: { t: TeacherProfile }) {
     setPassword(false);
     setNotice({ tone: 'ok', text: passwordChanged(devices), devices: devices !== 1 });
   };
-  if (password && !wide) return <PhonePassword onBack={() => setPassword(false)} onDone={changed} />;
+  if (password && !wide)
+    return <PhonePassword onBack={() => setPassword(false)} onDone={changed} />;
 
   const identity = <Identity t={t} size={size} files={files} ask={setRemoving} />;
   const rest = (

@@ -46,7 +46,15 @@ export function SectionTitle({
   );
 }
 
-export function TextLink({ label, to, chevron }: { label: string; to: NavHref; chevron?: boolean }) {
+export function TextLink({
+  label,
+  to,
+  chevron,
+}: {
+  label: string;
+  to: NavHref;
+  chevron?: boolean;
+}) {
   const router = useRouter();
   const [hovered, setHovered] = useState(false);
   return (
