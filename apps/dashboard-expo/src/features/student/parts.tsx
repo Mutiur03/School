@@ -82,9 +82,12 @@ export function Section({
     );
   return (
     <View className="gap-2" testID={testID}>
-      <SectionTitle title={title} wide={false}>
-        {more}
-      </SectionTitle>
+      {/* The same height with or without a link. */}
+      <View className="min-h-8 justify-center">
+        <SectionTitle title={title} wide={false}>
+          {more}
+        </SectionTitle>
+      </View>
       <Card>{children}</Card>
     </View>
   );

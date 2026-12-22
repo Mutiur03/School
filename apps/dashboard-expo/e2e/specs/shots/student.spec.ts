@@ -79,6 +79,12 @@ test('year', async ({ page }) => {
   await page.waitForTimeout(1500);
   await shot(page, '34opened');
 });
+test('tablet password and download', async ({ page }) => {
+  await open(page, res, PHONE);
+  await t(id(page, 'download-marksheet').click());
+  await page.waitForTimeout(1500);
+  await shot(page, '35downErr');
+});
 const fill = async (page: Page, again: string) => {
   await t(id(page, 'open-password').click());
   await page.waitForTimeout(500);

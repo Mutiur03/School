@@ -112,11 +112,11 @@ function columns(v: MarksView): Col[] {
     ];
   if (!v.parts.length)
     return [
-      { label: 'Subject', w: 36 },
-      { label: 'Marks', w: 18, right },
-      { label: 'Grade', w: 12, right },
+      { label: 'Subject', w: 34 },
+      { label: 'Marks', w: 17, right },
+      { label: 'Grade', w: 11, right },
       { label: 'Grade point', w: 16, right },
-      { label: 'Highest in class', w: 18, right },
+      { label: 'Highest in class', w: 22, right },
     ];
   return [
     { label: 'Subject', w: 28 },

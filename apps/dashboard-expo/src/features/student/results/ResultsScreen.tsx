@@ -22,6 +22,7 @@ import { useTenant } from '@/tenant/TenantProvider';
 import { longDate } from '../format';
 import { useMyId, usePublishedExams, useResultYears } from '../hooks';
 import { FLEX, LoadError, MessageCard } from '../parts';
+import { retryResult } from './model';
 import {
   examSheetQuery,
   examSummary,
@@ -48,6 +49,7 @@ function useSummaries(exams: readonly PublishedExam[], year: number) {
         ...sheet,
         enabled: id !== undefined,
         staleTime: 60_000,
+        retry: retryResult,
       } as UseQueryOptions<any, Error, ResultSummary | null>;
     }),
   });

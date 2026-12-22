@@ -24,7 +24,7 @@ import { useMyId, useMyMarks, useMyProfile, usePublishedExams } from '../hooks';
 import { classLine, Figure, FLEX, LoadError, MessageCard } from '../parts';
 import { Marks } from './Marks';
 import { MarksheetButtons, useMarksheet } from './MarksheetButtons';
-import { examView, plainView, sessionView, type MarksView } from './model';
+import { examView, plainView, retryResult, sessionView, type MarksView } from './model';
 import {
   examSheetQuery,
   examSummary,
@@ -46,10 +46,12 @@ function useResult(year: number, exam: string) {
   const sheet = useQuery({
     ...examSheetQuery(api, resolution.tenantKey, p),
     enabled: id !== undefined && !!info && !yearEnd,
+    retry: retryResult,
   });
   const session = useQuery({
     ...sessionSheetQuery(api, resolution.tenantKey, p),
     enabled: id !== undefined && !!info && yearEnd,
+    retry: retryResult,
   });
   const graded = yearEnd ? session : sheet;
   const s = yearEnd ? sessionSummary(session.data) : examSummary(sheet.data);
@@ -129,7 +131,10 @@ export function ResultScreen() {
   const m = useMarksheet(year, exam);
 
   const back = { label: 'All results', onPress: () => router.navigate('/student/results') };
-  const sub = [`Session ${year}`, profile.data ? classLine(profile.data, label) : '']
+  const sub = [
+    `Session ${year}`,
+    profile.data ? classLine({ ...profile.data, section: '' }, label) : '',
+  ]
     .filter(Boolean)
     .join(' · ');
   const ready = r.state === 'ready' && r.view;

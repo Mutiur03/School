@@ -2,7 +2,13 @@
  * One shape for the marks a student sees, from an exam's sheet, the session sheet of a year-end
  * exam, or the plain marks when neither can be read. No React, so it can be unit tested.
  */
-import type { ExamSheet, ExamSheetPaper, ExamSheetRow, SubjectMark } from '@/lib/api';
+import {
+  isApiError,
+  type ExamSheet,
+  type ExamSheetPaper,
+  type ExamSheetRow,
+  type SubjectMark,
+} from '@/lib/api';
 import type { SessionMarksheet, SessionRow } from '@/lib/api/promotions';
 
 export interface MarkLine {
@@ -37,11 +43,21 @@ export interface MarksView {
   grand: MarksTotal;
 }
 
+/** Asking again helps with a lost connection, not when the server says there is no such result. */
+export const retryResult = (count: number, e: unknown) =>
+  count < 3 && !(isApiError(e) && e.status != null && e.status < 500);
+
 const val = (n: number | null | undefined) => (n == null ? null : String(n));
 const cell = (s: string | undefined) => (!s || s === '-' ? null : s);
 
 /** "Half Yearly" from "Half Yearly Exam", for column heads and lines. */
 export const shortExam = (name: string) => name.replace(/\s+exam(ination)?s?$/i, '').trim() || name;
+
+/** "1st Paper" for "Bangla 1st Paper" under Bangla. */
+export const paperName = (paper: string, subject: string) =>
+  paper.toLowerCase().startsWith(`${subject.toLowerCase()} `)
+    ? paper.slice(subject.length + 1).trim() || paper
+    : paper;
 
 const fullOf = (r: ExamSheetRow): number | null => {
   if (r.full_mark) return r.full_mark;
@@ -74,7 +90,7 @@ export function examView(m: ExamSheet): MarksView {
     gp: r.gp,
     highest: r.papers.length ? null : val(r.highest),
     papers: r.papers.map((p) => ({
-      subject: p.subject,
+      subject: paperName(p.subject, r.subject),
       parts: parts(p),
       marks: val(p.marks),
       full: val(p.full_mark),
@@ -120,7 +136,7 @@ export function sessionView(m: SessionMarksheet): MarksView {
     gp: cell(r.gp),
     highest: r.papers.length ? null : cell(r.highestMark),
     papers: r.papers.map((p) => ({
-      subject: p.subject,
+      subject: paperName(p.subject, r.subject),
       parts: parts(p.marks),
       marks: last(p.marks),
       full: cell(p.fullMark),
@@ -142,7 +158,7 @@ export function sessionView(m: SessionMarksheet): MarksView {
       : null,
     continuous: m.continuousRows.map(line),
     grand: {
-      label: more ? 'Grand total' : 'Total',
+      label: 'Grand total',
       marks: m.grandTotal,
       full: cell(m.grandFull),
       highest: cell(m.classHighestGrandTotal),

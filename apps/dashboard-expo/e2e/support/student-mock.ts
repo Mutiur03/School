@@ -239,7 +239,7 @@ export async function mock(page: Page, o: Opts) {
     gp: string,
     highest: number | null,
     papers: unknown[] = [],
-    assessment_type = 'EXAM',
+    assessment_type = 'exam',
   ) => ({ subject, assessment_type, full_mark, marks, grade, gp, highest, papers });
   const paper = (subject: string, marks: number, full_mark: number, highest: number) => ({
     subject,
@@ -270,8 +270,8 @@ export async function mock(page: Page, o: Opts) {
         row('Religion', 88, 100, 'A+', '5.00', 96),
         row('ICT', 42, 50, 'A+', '5.00', 49),
         row('Agriculture', 80, 100, 'A+', '5.00', 94),
-        row('Physical Education', 45, 50, 'A+', '5.00', 48, [], 'CONTINUOUS'),
-        row('Arts and Crafts', 44, 50, 'A+', '5.00', 49, [], 'CONTINUOUS'),
+        row('Physical Education', 45, 50, 'A+', '5.00', 48, [], 'continuous'),
+        row('Arts and Crafts', 44, 50, 'A+', '5.00', 49, [], 'continuous'),
       ],
       total: 675,
       grand_total: first ? 731 : 764,

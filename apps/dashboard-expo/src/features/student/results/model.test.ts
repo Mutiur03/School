@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { ExamSheet, ExamSheetRow } from '@/lib/api';
+import { ApiError, type ExamSheet, type ExamSheetRow } from '@/lib/api';
 import type { SessionMarksheet } from '@/lib/api/promotions';
-import { examView, plainView, sessionView, shortExam, subLines } from './model';
+import { examView, plainView, retryResult, sessionView, shortExam, subLines } from './model';
 
 const row = (x: Partial<ExamSheetRow>): ExamSheetRow => ({
   subject: 'Mathematics',
@@ -51,7 +51,7 @@ describe('student marks', () => {
             marks: 118,
             grade: 'A',
             gp: '4.00',
-            papers: [paper('1st paper', 78, 100, 92), paper('2nd paper', 40, 50, 46)],
+            papers: [paper('Bangla 1st paper', 78, 100, 92), paper('2nd paper', 40, 50, 46)],
           }),
           row({}),
           row({ subject: 'Arts', assessment_type: 'continuous', full_mark: 50, marks: 44 }),
@@ -120,6 +120,14 @@ describe('student marks', () => {
     assert.equal(v.grand.marks, '70');
     assert.equal(v.rows[1]!.marks, null);
     assert.deepEqual(subLines(v.rows[0]!, []), []);
+  });
+
+  it('asks again after a lost connection, not after a refusal', () => {
+    const of = (status?: number) => new ApiError({ kind: 'http', message: 'x', path: '/', status });
+    assert.equal(retryResult(0, of(404)), false);
+    assert.equal(retryResult(0, of(500)), true);
+    assert.equal(retryResult(0, of()), true);
+    assert.equal(retryResult(3, of(500)), false);
   });
 
   it('shortens exam names', () => {
