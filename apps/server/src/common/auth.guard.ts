@@ -16,6 +16,7 @@ import { recordAppUse } from '@/modules/app-usage/app-usage.recorder.js';
 import { AuthSessionStore, type SessionOwner } from '@/modules/auth/auth-sessions.js';
 import { verifyAccessToken } from '@/modules/auth/auth-tokens.js';
 import { assertSuperAdminHostAllowed } from '@/utils/superAdminDomain.js';
+import { bearerTokenOf } from './bearer-token.js';
 import { PRISMA } from './prisma.module.js';
 
 const TOUCH_TTL_S = 60;
@@ -52,7 +53,7 @@ export async function authenticateRequest(
   req: Request,
   roles: readonly string[],
 ): Promise<void> {
-  const token = req.headers.authorization?.split(' ')[1];
+  const token = bearerTokenOf(req);
   if (!token) throw new UnauthorizedException('Unauthorized');
 
   let decoded;
@@ -126,7 +127,7 @@ const build = (roles: string[], optional: boolean) => {
         return true;
       }
       // Attach req.user when a valid token is present; continue anonymously otherwise.
-      if (!req.headers.authorization?.split(' ')[1]) return true;
+      if (!bearerTokenOf(req)) return true;
       try {
         await authenticateRequest(this.db, req, roles);
       } catch {
