@@ -115,7 +115,10 @@ export function WideRunningAway({
   }, [classes, sectionsOf, picker.isDone]);
   const unsaved = Object.keys(edits).length;
   const ranAway = (s: AttendanceStudent) => statusOf(edits, saved, s.id) === 'run-awayed';
-  const { here, away, inactive } = useMemo(() => groupByMorning(students, saved), [students, saved]);
+  const { here, away, inactive } = useMemo(
+    () => groupByMorning(students, saved),
+    [students, saved],
+  );
   const ran = here.filter(ranAway);
   const ready = !!sel && !loading && students.length > 0 && taken;
   const canReview = ready && unsaved > 0 && !saving;
