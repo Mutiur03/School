@@ -90,7 +90,7 @@ jobs:
 
       - name: Install system deps only (browser cached)
         if: steps.pw-cache.outputs.cache-hit == 'true'
-        run: pnpm --filter dashboard-expo exec playwright install-deps chromium
+        run: timeout 90 pnpm --filter dashboard-expo exec playwright install-deps chromium || true
 
       - name: E2E
         working-directory: apps/dashboard-expo

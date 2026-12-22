@@ -115,6 +115,7 @@ export async function mock(page: Page, o: Opts) {
     ),
   );
   await on(/\/api\/auth\/sessions\/(b|c|others)$/, (r) => ok(r, null));
+  await on(/\/api\/teachers\/me\/password/, (r) => ok(r, null));
   await on(/\/api\/school(\?|$)/, (r) =>
     ok(r, {
       id: 1,

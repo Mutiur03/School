@@ -83,3 +83,71 @@ test('admin home unchanged parts', async ({ page }) => {
   await open(page, '/students', { width: 1440, height: 500 }, { role: 'admin' });
   await shot(page, '41adminstudents');
 });
+const settings = '/teacher/settings';
+test('laptop profile', async ({ page }) => {
+  await open(page, settings, { width: 1440, height: 900 });
+  await shot(page, '10profile');
+  await t(id(page, 'open-password').click());
+  await page.waitForTimeout(500);
+  await t(page.getByLabel('Current password', { exact: true }).fill('oldpass1'));
+  await t(page.getByLabel('New password', { exact: true }).fill('Shapla#2027'));
+  await t(page.getByLabel('New password again', { exact: true }).fill('Shapla#2'));
+  await shot(page, '11password');
+});
+test('tablet profile, password changed', async ({ page }) => {
+  await open(page, settings, TABLET);
+  await t(id(page, 'open-password').click());
+  await page.waitForTimeout(500);
+  await t(page.getByLabel('Current password', { exact: true }).fill('oldpass1'));
+  await t(page.getByLabel('New password', { exact: true }).fill('Shapla#2027'));
+  await t(page.getByLabel('New password again', { exact: true }).fill('Shapla#2027'));
+  await t(id(page, 'change-password').click());
+  await page.waitForTimeout(800);
+  await shot(page, '12tablet');
+});
+test('phone profile', async ({ page }) => {
+  await open(page, settings, { width: 390, height: 1180 });
+  await shot(page, '13phone');
+  await t(id(page, 'remove-signature').click());
+  await shot(page, '16remove');
+  await t(id(page, 'confirm-dialog-cancel').click());
+  await page.waitForTimeout(400);
+  await page.setViewportSize(PHONE);
+  await t(id(page, 'open-password').click());
+  await page.waitForTimeout(500);
+  await t(page.getByLabel('Current password', { exact: true }).fill('oldpass1'));
+  await t(page.getByLabel('New password', { exact: true }).fill('Shapla#2027'));
+  await t(page.getByLabel('New password again', { exact: true }).fill('Shapla#2'));
+  await shot(page, '15password');
+});
+test('phone new teacher', async ({ page }) => {
+  await open(page, settings, { width: 390, height: 1240 }, { noPhoto: true });
+  const chooser = page.waitForEvent('filechooser', { timeout: 6000 });
+  await t(id(page, 'upload-photo').click());
+  await t(
+    chooser.then((c) =>
+      c.setFiles({ name: 'me.jpg', mimeType: 'image/jpeg', buffer: Buffer.alloc(3_560_000) }),
+    ),
+  );
+  await shot(page, '14new');
+});
+test('devices', async ({ page }) => {
+  await open(page, '/teacher/sessions', LAPTOP);
+  await shot(page, '17devices');
+  await page.setViewportSize(PHONE);
+  await shot(page, '18phone');
+  await t(id(page, 'sign-out-others').click());
+  await shot(page, '19out');
+});
+test('only this device', async ({ page }) => {
+  await open(page, '/teacher/sessions', PHONE, { oneDevice: true });
+  await shot(page, '20one');
+});
+test('admin devices', async ({ page }) => {
+  await open(page, '/sessions', LAPTOP, { role: 'admin' });
+  await shot(page, '42admindevices');
+});
+test('student devices', async ({ page }) => {
+  await open(page, '/student/sessions', PHONE, { role: 'student' });
+  await shot(page, '43studentdevices');
+});
