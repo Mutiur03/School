@@ -1,64 +1,104 @@
 /**
- * Fee Receipts, replicating dashboard/src/pages/Admin/Fees/FeeReceipts.tsx: From / To / Class /
- * Receipt no. filters, the receipts table (Receipt, Date, Student + ID, Class, Account(s) + the
- * voucher no., Total, Print / Delete) and the count + integer total under it. Delete is behind a
- * confirm (it also deletes the voucher and makes the fees due again) and can't be sent twice.
- * Live data: GET /api/fee-receipts, GET /api/fee-receipts/:id/pdf, DELETE /api/fee-receipts/:id.
+ * Fee Receipts (mockup "Accounts and fees redesign", Receipts): receipt number, class and dates in
+ * one bar with the count and total, then the receipts under their day with each day's total. A row
+ * opens the receipt (what it paid for, print, delete); its ⋯ menu prints or deletes straight away.
+ * Phones keep the number search in view and the other filters in a sheet.
+ * Live data: GET /api/fee-receipts (latest 500), GET /:id, GET /:id/pdf, DELETE /:id.
  */
-import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import { useQuery } from '@tanstack/react-query';
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { View, Platform } from 'react-native';
-import { PageLayout } from '@/components/layout/PageLayout';
-import { ActionButton } from '@/components/ui/ActionButton';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { DataTable, type Column } from '@/components/ui/DataTable';
-import { Printer, Share2, Trash2 } from '@/components/ui/icons';
-import { Input } from '@/components/ui/Input';
-import { ErrorState } from '@/components/ui/states';
-import { Text } from '@/components/ui/Text';
-import { useToast } from '@/components/ui/Toast';
-import { mutationErrorMessage, plural } from '@/features/admin/errors';
-import { useAdminMutation } from '@/features/admin/useAdminMutation';
-import { useSingleFlight } from '@/features/admin/useSingleFlight';
-import { formatDay, todayYmd } from '@/features/holidays/model';
-import { monthStartYmd } from '@/features/fees/model';
-import { MONEY_KEYS, useFinanceKey } from '@/features/finance/queries';
+import { Platform, Pressable, View } from 'react-native';
+import { Button } from '@/components/ui/Button';
+import { DateInput } from '@/components/ui/DateInput';
+import { Icon } from '@/components/ui/Icon';
 import {
-  ClassSelect,
-  DateField,
-  FilterField,
-  Filters,
-  Money,
-  TotalBar,
-} from '@/features/finance/ui';
+  Banknote,
+  Eye,
+  Printer,
+  Search,
+  Share2,
+  SlidersHorizontal,
+  Trash2,
+  TriangleAlert,
+  XIcon,
+} from '@/components/ui/icons';
+import { Input } from '@/components/ui/Input';
+import { RowMenu } from '@/components/ui/RowMenu';
+import { Skeleton } from '@/components/ui/states';
+import { Text } from '@/components/ui/Text';
+import { plural } from '@/features/admin/errors';
+import {
+  Amount,
+  FilterSelect,
+  FinanceDialog,
+  FinancePage,
+  ListRow,
+  Note,
+  TableGroup,
+  TableHead,
+  TableRow,
+  TwoLine,
+  type Col,
+} from '@/features/finance/kit';
+import { useFinanceKey } from '@/features/finance/queries';
+import { formatDay, todayYmd } from '@/features/holidays/model';
+import { Cap, Card, StateMessage } from '@/features/platform/kit';
+import { ALL_CLASSES } from '@/features/school-classes/model';
+import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
+import { useBreakpoint } from '@/hooks/useBreakpoint';
+import { useDebounced } from '@/hooks/useDebounced';
 import type { FeeReceiptListItem } from '@/lib/api';
-import { openPdf, sharePdf } from '@/lib/files/open-pdf';
-import { pdfFileName } from '@/lib/files/pdf-name';
-import { formatMoney, sumPaisa, ZERO } from '@/lib/money/money';
+import { formatMoney, sumPaisa } from '@/lib/money/money';
+import { cn } from '@/lib/utils';
 import { useApi } from '@/session/ApiProvider';
+import { accountNames, dayHeading, monthStartYmd, receiptDays } from './model';
+import {
+  DeleteReceiptDialog,
+  ReceiptDialog,
+  usePrintReceipt,
+  type ReceiptRef,
+} from './ReceiptDialog';
 
-const accountLabel = (r: FeeReceiptListItem) =>
-  r.accounts.length > 1
-    ? `Multiple: ${r.accounts.map((a) => a.name).join(', ')}`
-    : (r.accounts[0]?.name ?? '—');
+/** The server's cap on one list. */
+const MAX_ROWS = 500;
+
+const COLS: readonly Col[] = [
+  { label: 'Receipt', w: 10 },
+  { label: 'Student', w: 25 },
+  { label: 'Class', w: 20 },
+  { label: 'Received in', w: 25 },
+  { label: 'Amount', w: 13, right: true },
+  { label: '', w: 7, right: true },
+];
+
+/** The day's heading: its date over the first columns, its total over Amount. */
+const DAY_COLS: readonly Col[] = [
+  { label: 'Day', w: 80 },
+  { label: 'Total', w: 13, right: true },
+  { label: '', w: 7 },
+];
 
 export function FeeReceiptsScreen() {
   const { fees } = useApi();
-  const { label } = useSchoolClasses();
+  const { label, classOptions } = useSchoolClasses();
   const key = useFinanceKey();
-  const toast = useToast();
-  const flight = useSingleFlight();
+  const router = useRouter();
+  const print = usePrintReceipt();
+  const phone = useBreakpoint() === 'mobile';
   const [from, setFrom] = useState(monthStartYmd());
   const [to, setTo] = useState(todayYmd());
   const [cls, setCls] = useState<number | null>(null);
   const [receiptNo, setReceiptNo] = useState('');
-  const [deleteTarget, setDeleteTarget] = useState<FeeReceiptListItem | null>(null);
+  const [sheet, setSheet] = useState(false);
+  const [openId, setOpenId] = useState<number | null>(null);
+  const [deleting, setDeleting] = useState<ReceiptRef | null>(null);
+  const no = useDebounced(receiptNo, 250);
   const filters = {
     from: from.length === 10 ? from : undefined,
     to: to.length === 10 ? to : undefined,
     class: cls ?? undefined,
-    receipt_no: receiptNo ? Number(receiptNo) : undefined,
+    receipt_no: no ? Number(no) : undefined,
   };
   const q = useQuery({
     queryKey: key('fee-receipts', filters),
@@ -66,195 +106,293 @@ export function FeeReceiptsScreen() {
     staleTime: 15_000,
   });
   const receipts = q.data ?? [];
+  const days = receiptDays(receipts);
   const total = sumPaisa(receipts, (r) => r.total);
-
-  const remove = useAdminMutation({
-    mutationFn: (id: number) => fees.deleteReceipt(id),
-    invalidate: MONEY_KEYS,
-    success: 'Receipt deleted.',
-    failure: 'Failed to delete the receipt.',
-    onSuccess: () => setDeleteTarget(null),
-  });
-
-  const print = async (r: FeeReceiptListItem, mode: 'view' | 'share' = 'view') => {
-    try {
-      const res = await (mode === 'share' ? sharePdf : openPdf)(
-        () => fees.receiptPdf(r.id),
-        pdfFileName(['receipt', r.receipt_no, r.student?.name]),
-      );
-      if (res !== 'opened') toast.error('This device cannot open the receipt.');
-    } catch (e) {
-      toast.error(mutationErrorMessage(e, 'Failed to open the receipt'));
-    }
+  const today = todayYmd();
+  const filtered = receiptNo !== '' || cls !== null || from !== monthStartYmd() || to !== today;
+  const clear = () => {
+    setReceiptNo('');
+    setCls(null);
+    setFrom(monthStartYmd());
+    setTo(todayYmd());
   };
 
-  const actions = (r: FeeReceiptListItem) => (
-    <View className="flex-row gap-0.5">
-      <ActionButton
-        icon={Printer}
-        label={`Print receipt ${r.receipt_no}`}
-        tone="blue"
-        onPress={() => void print(r)}
-      />
-      {Platform.OS !== 'web' ? (
-        <ActionButton
-          icon={Share2}
-          label={`Share receipt ${r.receipt_no}`}
-          tone="blue"
-          onPress={() => void print(r, 'share')}
-        />
-      ) : null}
-      <ActionButton
-        icon={Trash2}
-        label={`Delete receipt ${r.receipt_no}`}
-        tone="red"
-        onPress={() => setDeleteTarget(r)}
-      />
-    </View>
+  const search = (
+    <Input
+      kind="number"
+      value={receiptNo}
+      onChangeText={(t) => setReceiptNo(t.replace(/\D/g, '').slice(0, 9))}
+      placeholder="Receipt number"
+      accessibilityLabel="Receipt number"
+      testID="fee-receipt-no"
+      style={{ height: phone ? 44 : 40, borderRadius: 10, fontSize: phone ? 16 : 14 }}
+      leading={<Icon icon={Search} size={16} rawColor="#94a3b8" />}
+      trailing={
+        receiptNo ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Clear receipt number"
+            onPress={() => setReceiptNo('')}
+            hitSlop={8}
+            className="h-8 w-8 items-center justify-center rounded-full active:opacity-60"
+          >
+            <Icon icon={XIcon} size={16} rawColor="#64748b" />
+          </Pressable>
+        ) : undefined
+      }
+    />
   );
-  const columns: Column<FeeReceiptListItem>[] = [
-    {
-      key: 'no',
-      label: 'Receipt',
-      className: 'w-24',
-      render: (r) => (
-        <Text size="sm" weight="medium" tabular>
-          #{r.receipt_no}
-        </Text>
-      ),
-    },
-    {
-      key: 'date',
-      label: 'Date',
-      className: 'w-32',
-      render: (r) => (
-        <Text size="sm" color="mutedForeground">
-          {formatDay(r.date)}
-        </Text>
-      ),
-    },
-    {
-      key: 'student',
-      label: 'Student',
-      className: 'min-w-0 flex-1',
-      render: (r) => (
-        <View>
-          <Text size="sm" weight="medium" numberOfLines={1}>
-            {r.student?.name ?? '—'}
-          </Text>
-          <Text size="xs" color="mutedForeground">
-            ID {r.student?.login_id ?? '—'}
-          </Text>
-        </View>
-      ),
-    },
-    {
-      key: 'class',
-      label: 'Class',
-      className: 'w-28',
-      render: (r) => <Text size="sm">{`${label(r.class, r.section)} · ${r.roll}`}</Text>,
-    },
-    {
-      key: 'account',
-      label: 'Account',
-      className: 'min-w-0 flex-1',
-      render: (r) => (
-        <Text size="sm" color="mutedForeground" numberOfLines={2}>
-          {accountLabel(r)}
-          <Text size="xs" color="mutedForeground">{`  ${r.voucher_no}`}</Text>
-        </Text>
-      ),
-    },
-    {
-      key: 'total',
-      label: 'Total',
-      className: 'w-32',
-      align: 'right',
-      render: (r) => <Money value={r.total} />,
-    },
-    { key: 'actions', label: 'Actions', className: 'w-[96px]', align: 'right', render: actions },
-  ];
+  const classSelect = (
+    <FilterSelect
+      label="Class"
+      testID="fee-class"
+      value={cls ?? ALL_CLASSES}
+      onChange={(c) => setCls(c === ALL_CLASSES ? null : c)}
+      options={[{ value: ALL_CLASSES, label: 'All' }, ...classOptions]}
+      className={phone ? undefined : 'w-[160px]'}
+    />
+  );
+  const dates = (
+    <>
+      <View className={phone ? undefined : 'w-[180px]'}>
+        <DateInput prefix="From" label="From" value={from} onChange={setFrom} />
+      </View>
+      <View className={phone ? undefined : 'w-[165px]'}>
+        <DateInput prefix="To" label="To" value={to} onChange={setTo} />
+      </View>
+    </>
+  );
+
+  const menu = (r: FeeReceiptListItem) => {
+    const ref = { id: r.id, receipt_no: r.receipt_no, name: r.student?.name };
+    return (
+      <RowMenu
+        title={`Receipt #${r.receipt_no}`}
+        testID={`fee-receipt-menu-${r.id}`}
+        buttonClassName="h-9 w-9 items-center justify-center rounded-[10px] hover:bg-slate-100 active:bg-slate-100"
+        items={[
+          { icon: Eye, label: 'Open receipt', onPress: () => setOpenId(r.id) },
+          { icon: Printer, label: 'Print', onPress: () => void print(ref) },
+          ...(Platform.OS !== 'web'
+            ? [{ icon: Share2, label: 'Share', onPress: () => void print(ref, 'share') }]
+            : []),
+          {
+            icon: Trash2,
+            label: 'Delete receipt',
+            destructive: true,
+            onPress: () => setDeleting(r),
+          },
+        ]}
+      />
+    );
+  };
+
+  const none = (
+    <StateMessage
+      icon={Search}
+      testID="empty-state"
+      title={
+        receiptNo ? `No receipt #${receiptNo} in these dates` : 'No receipts for these filters'
+      }
+      text="Try wider dates, or clear the filters."
+      action={
+        filtered ? <Button variant="outline" label="Clear filters" onPress={clear} /> : undefined
+      }
+    />
+  );
+  const failed = (
+    <StateMessage
+      icon={TriangleAlert}
+      tone="red"
+      title="Couldn't load receipts"
+      text={q.error?.message}
+      action={<Button label="Try again" onPress={() => void q.refetch()} />}
+    />
+  );
+  const loading = Array.from({ length: 5 }, (_, i) => (
+    <View key={i} className="h-[60px] justify-center border-t border-slate-100 px-5">
+      <Skeleton height={20} />
+    </View>
+  ));
+  const capped =
+    receipts.length >= MAX_ROWS ? (
+      <Note text="These are the latest 500 receipts. Pick shorter dates to see older ones." />
+    ) : null;
 
   return (
-    <PageLayout
-      title="Fee Receipts"
-      description="Every collection, with its voucher in the ledger."
+    <FinancePage
+      title="Fee receipts"
+      description="Every payment collected, newest first."
       onRefresh={() => void q.refetch()}
       refreshing={q.isRefetching}
-    >
-      <Filters>
-        <DateField label="From" value={from} onChange={setFrom} />
-        <DateField label="To" value={to} onChange={setTo} />
-        <ClassSelect value={cls} onChange={setCls} allowAll />
-        <FilterField label="Receipt no." className="w-28">
-          <Input
-            value={receiptNo}
-            onChangeText={(t) => setReceiptNo(t.replace(/\D/g, '').slice(0, 9))}
-            keyboardType="number-pad"
-            accessibilityLabel="Receipt number"
-          />
-        </FilterField>
-      </Filters>
-      {q.isError && !q.data ? (
-        <ErrorState
-          title="Couldn't load receipts"
-          message={q.error.message}
-          onRetry={() => void q.refetch()}
+      actions={
+        <Button
+          icon={Banknote}
+          label="Collect fees"
+          onPress={() => router.push('/fees/collect')}
+          testID="fee-receipts-collect"
         />
-      ) : (
-        <>
-          <DataTable
-            testID="fee-receipts"
-            rows={receipts}
-            columns={columns}
-            rowKey={(r) => r.id}
-            loading={q.isPending}
-            empty="No receipts for these filters."
-            renderMobile={(r) => (
-              <View className="flex-row items-center gap-3">
-                <View className="min-w-0 flex-1">
-                  <Text
-                    size="sm"
-                    weight="medium"
-                    numberOfLines={1}
-                  >{`#${r.receipt_no} · ${r.student?.name ?? '—'}`}</Text>
-                  <Text size="xs" color="mutedForeground" numberOfLines={1}>
-                    {`${formatDay(r.date)} · ${label(r.class, r.section)} · ${r.roll} · ${accountLabel(r)}`}
-                  </Text>
-                </View>
-                <Money value={r.total} weight="semibold" />
-                {actions(r)}
-              </View>
-            )}
-          />
-          {receipts.length > 0 ? (
-            <TotalBar testID="fee-receipts-total">
-              <Text size="sm" weight="semibold">
-                {plural(receipts.length, 'receipt')}
+      }
+    >
+      {phone ? (
+        <View className="gap-3" testID="fee-receipts">
+          <View className="flex-row gap-2">
+            <View className="min-w-0 flex-1">{search}</View>
+            <Pressable
+              testID="fee-receipts-filter"
+              accessibilityRole="button"
+              accessibilityLabel="Filters"
+              onPress={() => setSheet(true)}
+              className={cn(
+                'h-11 w-11 items-center justify-center rounded-[10px] border bg-white',
+                filtered ? 'border-slate-900' : 'border-slate-300',
+              )}
+            >
+              <Icon icon={SlidersHorizontal} size={18} rawColor="#0f172a" />
+            </Pressable>
+          </View>
+          {receipts.length ? (
+            <View className="flex-row items-center gap-2 px-1" testID="fee-receipts-total">
+              <Text numberOfLines={1} className="min-w-0 flex-1 text-[13px] text-slate-500">
+                {`${formatDay(from)} to ${formatDay(to)} · ${plural(receipts.length, 'receipt')}`}
               </Text>
-              <Text size="sm" weight="semibold" tabular>
+              <Text weight="bold" tabular className="text-[15px]">
                 {formatMoney(total)}
               </Text>
-            </TotalBar>
+            </View>
           ) : null}
-          {receipts.length >= 500 ? (
-            <Text size="xs" color="mutedForeground">
-              Showing the latest 500 receipts. Narrow the dates to see older ones.
-            </Text>
-          ) : null}
+          {capped}
+          {q.isError && !q.data ? (
+            <Card>{failed}</Card>
+          ) : q.isPending ? (
+            <Card flush>{loading}</Card>
+          ) : receipts.length === 0 ? (
+            <Card>{none}</Card>
+          ) : (
+            days.map((d) => (
+              <View key={d.date} className="gap-3">
+                <View className="flex-row items-center gap-2 px-1">
+                  <Cap className="min-w-0 flex-1">{dayHeading(d.date, today)}</Cap>
+                  <Text weight="bold" tabular className="text-[13px]">
+                    {formatMoney(d.total)}
+                  </Text>
+                </View>
+                <Card flush>
+                  {d.rows.map((r, i) => (
+                    <ListRow
+                      key={r.id}
+                      first={i === 0}
+                      testID="fee-receipts-card"
+                      title={r.student?.name ?? '–'}
+                      sub={`#${r.receipt_no} · ${label(r.class, r.section)} · Roll ${r.roll}`}
+                      right={<Amount value={r.total} strong className="text-[15px]" />}
+                      onPress={() => setOpenId(r.id)}
+                    />
+                  ))}
+                </Card>
+              </View>
+            ))
+          )}
+        </View>
+      ) : (
+        <>
+          {capped}
+          <Card flush testID="fee-receipts">
+            <View className="flex-row flex-wrap items-center gap-3 p-4">
+              <View className="w-[210px]">{search}</View>
+              {classSelect}
+              {dates}
+              {receipts.length ? (
+                <View
+                  className="grow flex-row items-center justify-end gap-3"
+                  testID="fee-receipts-total"
+                >
+                  <Text className="text-[14px] text-slate-500">
+                    {plural(receipts.length, 'receipt')}
+                  </Text>
+                  <Text weight="bold" tabular className="text-[16px]">
+                    {formatMoney(total)}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+            {q.isError && !q.data ? (
+              <View className="border-t border-slate-100">{failed}</View>
+            ) : q.isPending ? (
+              loading
+            ) : receipts.length === 0 ? (
+              <View className="border-t border-slate-100">{none}</View>
+            ) : (
+              <>
+                <TableHead cols={COLS} />
+                {days.map((d) => (
+                  <View key={d.date}>
+                    <TableGroup
+                      cols={DAY_COLS}
+                      cells={[
+                        <View key="d" className="flex-row items-center gap-3">
+                          <Text weight="semibold" className="text-[14px]">
+                            {dayHeading(d.date, today)}
+                          </Text>
+                          <Text className="text-[13px] text-slate-500">
+                            {plural(d.rows.length, 'receipt')}
+                          </Text>
+                        </View>,
+                        <Text key="t" weight="bold" tabular className="text-[14px]">
+                          {formatMoney(d.total)}
+                        </Text>,
+                        null,
+                      ]}
+                    />
+                    {d.rows.map((r) => (
+                      <TableRow
+                        key={r.id}
+                        testID="fee-receipts-row"
+                        cols={COLS}
+                        height={60}
+                        onPress={() => setOpenId(r.id)}
+                        cells={[
+                          <Text key="n" weight="semibold" tabular className="text-[14px]">
+                            {`#${r.receipt_no}`}
+                          </Text>,
+                          <TwoLine key="s" title={r.student?.name ?? '–'} />,
+                          `${label(r.class, r.section)} · ${r.roll}`,
+                          <TwoLine key="a" plain title={accountNames(r)} sub={r.voucher_no} />,
+                          <Amount key="t" value={r.total} strong />,
+                          menu(r),
+                        ]}
+                      />
+                    ))}
+                  </View>
+                ))}
+              </>
+            )}
+          </Card>
         </>
       )}
-      <ConfirmDialog
-        open={deleteTarget !== null}
-        message={`Delete receipt #${deleteTarget?.receipt_no ?? ''} (${formatMoney(deleteTarget?.total ?? ZERO)}) and its voucher ${deleteTarget?.voucher_no ?? ''}? The fees become due again.`}
-        confirmLabel={remove.isPending ? 'Deleting…' : 'Delete receipt'}
-        busy={remove.isPending}
-        onClose={() => setDeleteTarget(null)}
-        onConfirm={() => {
-          if (deleteTarget)
-            void flight.run(() => remove.mutateAsync(deleteTarget.id)).catch(() => {});
-        }}
-      />
-    </PageLayout>
+
+      <FinanceDialog
+        open={sheet && phone}
+        onClose={() => setSheet(false)}
+        title="Filters"
+        footer={
+          <>
+            <Button
+              variant="outline"
+              size="lg"
+              label="Clear filters"
+              disabled={!filtered}
+              onPress={clear}
+            />
+            <Button size="lg" label="Done" onPress={() => setSheet(false)} />
+          </>
+        }
+      >
+        {classSelect}
+        {dates}
+      </FinanceDialog>
+      <ReceiptDialog id={openId} onClose={() => setOpenId(null)} />
+      <DeleteReceiptDialog receipt={deleting} onClose={() => setDeleting(null)} />
+    </FinancePage>
   );
 }

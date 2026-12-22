@@ -29,10 +29,12 @@ export interface DateInputProps {
   onChange: (value: string) => void;
   label: string;
   invalid?: boolean;
+  /** Filter bars: the label sits inside the field ("From  1 Oct 2026"), 40px (44px touch) tall. */
+  prefix?: string;
   testID?: string;
 }
 
-export function DateInput({ value, onChange, label, invalid, testID }: DateInputProps) {
+export function DateInput({ value, onChange, label, invalid, prefix, testID }: DateInputProps) {
   const [iosOpen, setIosOpen] = useState(false);
   const [draft, setDraft] = useState<Date | null>(null);
   const { colors, shadows } = useTheme();
@@ -62,7 +64,10 @@ export function DateInput({ value, onChange, label, invalid, testID }: DateInput
     <View>
       <View
         className={cn('flex-row items-center', controlClassName(control))}
-        style={controlFrameStyle(colors, control)}
+        style={[
+          controlFrameStyle(colors, control),
+          prefix ? { height: 44, borderRadius: 10 } : null,
+        ]}
       >
         <Pressable
           onPress={open}
@@ -76,9 +81,14 @@ export function DateInput({ value, onChange, label, invalid, testID }: DateInput
             paddingRight: controlPadX(control),
           }}
         >
-          <Icon icon={CalendarDays} size={touch ? 18 : 16} color="mutedForeground" />
+          {prefix ? (
+            <Text className="text-[13px] text-slate-500">{prefix}</Text>
+          ) : (
+            <Icon icon={CalendarDays} size={touch ? 18 : 16} color="mutedForeground" />
+          )}
           <Text
-            size={touch ? 'base' : 'sm'}
+            size={touch && !prefix ? 'base' : 'sm'}
+            weight={prefix ? 'semibold' : 'regular'}
             color={value ? 'foreground' : 'mutedForeground'}
             numberOfLines={1}
             className="shrink"
@@ -91,7 +101,7 @@ export function DateInput({ value, onChange, label, invalid, testID }: DateInput
             <Icon icon={AlertCircle} size={16} color="destructive" />
           </View>
         ) : null}
-        {value ? (
+        {value && !prefix ? (
           <Pressable
             onPress={() => onChange('')}
             accessibilityRole="button"

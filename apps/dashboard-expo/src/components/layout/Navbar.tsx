@@ -1,3 +1,44 @@
+/** Phone bar of a page that is one step in (NavbarSlot `heading`): back arrow, title and a sub line. */
+function StepNavbar({
+  back,
+  heading,
+}: {
+  back: NavbarBack;
+  heading: { title: string; sub?: string };
+}) {
+  return (
+    <View
+      testID="navbar"
+      className="border-border bg-sidebar z-[3] h-14 flex-row items-center gap-1 border-b pl-1.5 pr-4"
+    >
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={back.label}
+        testID="navbar-back"
+        onPress={back.onPress}
+        className="active:bg-sidebar-accent h-11 w-11 items-center justify-center rounded-lg"
+      >
+        <Icon icon={ChevronLeft} size={22} />
+      </Pressable>
+      <View className="min-w-0 flex-1 pl-0.5" testID="navbar-title">
+        <Text
+          weight="semibold"
+          accessibilityRole="header"
+          numberOfLines={1}
+          className="text-[17px] leading-[22px]"
+        >
+          {heading.title}
+        </Text>
+        {heading.sub ? (
+          <Text size="xs" color="mutedForeground" numberOfLines={1}>
+            {heading.sub}
+          </Text>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
 /**
  * Navbar. The web dashboard's (dashboard/src/components/Navbar.tsx) shows the role title and a
  * Power button; the Expo app shows the current page instead, and the school lives in the drawer,
@@ -16,7 +57,7 @@ import { Icon } from '@/components/ui/Icon';
 import { ChevronLeft, Ellipsis, Menu } from '@/components/ui/icons';
 import { Text } from '@/components/ui/Text';
 import { useNav } from '@/navigation/nav-context';
-import { useNavbarSlot } from '@/navigation/navbar-slot';
+import { useNavbarSlot, type NavbarBack } from '@/navigation/navbar-slot';
 import { crumbForPath, titleForPath } from '@/navigation/nav-items';
 import { useTenant } from '@/tenant/TenantProvider';
 import { NotificationBell } from '@/features/notifications/NotificationBell';
@@ -27,7 +68,8 @@ function CompactNavbar({ menuOpen, onOpenMenu }: { menuOpen: boolean; onOpenMenu
   const { branding } = useTenant();
   const pathname = usePathname();
   const pageTitle = titleForPath(pathname, entries, homeHref) ?? title;
-  const { more } = useNavbarSlot();
+  const { more, back, heading } = useNavbarSlot();
+  if (back && heading) return <StepNavbar back={back} heading={heading} />;
   return (
     <View
       testID="navbar"
