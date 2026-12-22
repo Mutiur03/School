@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PageLayout } from '@/components/layout/PageLayout';
 import { AnimatedModal } from '@/components/ui/AnimatedModal';
 import { CloseButton } from '@/components/ui/Dialog';
+import { Fab } from '@/components/ui/Fab';
 import { FormChain } from '@/components/ui/form-chain';
 import { Icon } from '@/components/ui/Icon';
 import {
@@ -18,6 +19,7 @@ import {
   ChevronDown,
   Info,
   TriangleAlert,
+  XIcon,
   type LucideIcon,
 } from '@/components/ui/icons';
 import { KeyboardAwareScrollView } from '@/components/ui/KeyboardAwareScrollView';
@@ -37,6 +39,7 @@ export function FinancePage({
   description,
   actions,
   footer,
+  fab,
   onRefresh,
   refreshing,
   children,
@@ -46,12 +49,14 @@ export function FinancePage({
   actions?: ReactNode;
   /** Full-width bar under the page (pass null to keep it out for now). */
   footer?: ReactNode;
+  /** Phones: the page's add button, floating at the bottom right. */
+  fab?: { label: string; onPress: () => void; testID?: string };
   onRefresh?: () => void;
   refreshing?: boolean;
   children: ReactNode;
 }) {
   const phone = useBreakpoint() === 'mobile';
-  return (
+  const page = (
     <PageLayout
       title={title}
       description={description}
@@ -62,8 +67,15 @@ export function FinancePage({
       onRefresh={onRefresh}
       refreshing={refreshing}
     >
-      <View className={phone ? 'gap-4' : 'gap-6'}>{children}</View>
+      <View className={cn(phone ? 'gap-4' : 'gap-6', phone && fab && 'pb-20')}>{children}</View>
     </PageLayout>
+  );
+  if (!fab) return page;
+  return (
+    <View className="flex-1">
+      {page}
+      {phone ? <Fab {...fab} /> : null}
+    </View>
   );
 }
 
@@ -332,6 +344,10 @@ export function TableFoot({
   );
 }
 
+/** The ⋯ button at the end of a table row (RowMenu `buttonClassName`). */
+export const MENU_BUTTON =
+  'h-9 w-9 items-center justify-center rounded-[10px] hover:bg-slate-100 active:bg-slate-100';
+
 /** Name in bold with a grey line under it. */
 export function TwoLine({ title, sub, plain }: { title: string; sub?: string; plain?: boolean }) {
   return (
@@ -392,7 +408,7 @@ export function ListRow({
           </Text>
         ) : null}
       </View>
-      {right}
+      {right ? <View className="shrink-0">{right}</View> : null}
     </Pressable>
   );
 }
@@ -511,6 +527,7 @@ export function FinanceDialog({
   title,
   sub,
   width = 560,
+  phoneFull = false,
   busy,
   footerLeft,
   footer,
@@ -522,6 +539,8 @@ export function FinanceDialog({
   title: string;
   sub?: string;
   width?: number;
+  /** Phones: a full screen with ✕ in a top bar (long forms) instead of a bottom sheet. */
+  phoneFull?: boolean;
   /** While saving: the backdrop, ✕ and Android back don't close it. */
   busy?: boolean;
   /** Quiet or destructive action kept apart on the left (below the others on phones). */
@@ -538,6 +557,7 @@ export function FinanceDialog({
   if (open) last.current = { title, sub, footerLeft, footer, children };
   const c = last.current;
   const close = busy ? () => {} : onClose;
+  const full = phone && phoneFull;
   return (
     <AnimatedModal
       visible={open}
@@ -555,33 +575,73 @@ export function FinanceDialog({
           accessibilityViewIsModal
           className={cn(
             'w-full overflow-hidden bg-white',
-            phone ? 'max-h-[92%] rounded-t-[20px]' : 'max-h-[92%] rounded-[16px]',
+            full ? 'flex-1' : phone ? 'max-h-[92%] rounded-t-[20px]' : 'max-h-[92%] rounded-[16px]',
           )}
           style={{
             maxWidth: phone ? undefined : width,
+            paddingTop: full ? insets.top : 0,
             boxShadow: '0 20px 50px rgba(15, 23, 42, 0.25)',
           }}
         >
-          {phone ? (
-            <View className="mt-2.5 h-1 w-10 self-center rounded-full bg-slate-300" />
-          ) : null}
-          <View
-            className={cn(
-              'flex-row items-start gap-3',
-              phone ? 'px-4 pt-3' : 'pb-1 pl-5 pr-4 pt-5',
-            )}
-          >
-            <View className="min-w-0 flex-1 gap-0.5">
-              <Text weight="bold" accessibilityRole="header" className="text-[18px] leading-[26px]">
-                {c.title}
-              </Text>
-              {c.sub ? <Text className="text-[14px] leading-5 text-slate-500">{c.sub}</Text> : null}
+          {full ? (
+            <View className="h-14 flex-row items-center gap-1 border-b border-slate-200 pl-1.5 pr-4">
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Close"
+                onPress={close}
+                className="h-11 w-11 items-center justify-center rounded-lg active:bg-slate-100"
+              >
+                <Icon icon={XIcon} size={22} rawColor="#0f172a" />
+              </Pressable>
+              <View className="min-w-0 flex-1 pl-0.5">
+                <Text
+                  weight="semibold"
+                  accessibilityRole="header"
+                  numberOfLines={1}
+                  className="text-[17px] leading-[22px]"
+                >
+                  {c.title}
+                </Text>
+                {c.sub ? (
+                  <Text numberOfLines={1} className="text-[12px] leading-4 text-slate-500">
+                    {c.sub}
+                  </Text>
+                ) : null}
+              </View>
             </View>
-            {phone ? null : <CloseButton onPress={close} />}
-          </View>
+          ) : (
+            <>
+              {phone ? (
+                <View className="mt-2.5 h-1 w-10 self-center rounded-full bg-slate-300" />
+              ) : null}
+              <View
+                className={cn(
+                  'flex-row items-start gap-3',
+                  phone ? 'px-4 pt-3' : 'pb-1 pl-5 pr-4 pt-5',
+                )}
+              >
+                <View className="min-w-0 flex-1 gap-0.5">
+                  <Text
+                    weight="bold"
+                    accessibilityRole="header"
+                    className="text-[18px] leading-[26px]"
+                  >
+                    {c.title}
+                  </Text>
+                  {c.sub ? (
+                    <Text className="text-[14px] leading-5 text-slate-500">{c.sub}</Text>
+                  ) : null}
+                </View>
+                {phone ? null : <CloseButton onPress={close} />}
+              </View>
+            </>
+          )}
           <KeyboardAwareScrollView
-            frame="shrink"
-            contentContainerClassName={cn('gap-4', phone ? 'px-4 pb-4 pt-3' : 'px-5 pb-5 pt-4')}
+            frame={full ? 'fill' : 'shrink'}
+            contentContainerClassName={cn(
+              'gap-4',
+              full ? 'p-4' : phone ? 'px-4 pb-4 pt-3' : 'px-5 pb-5 pt-4',
+            )}
           >
             <FormChain>{c.children}</FormChain>
           </KeyboardAwareScrollView>

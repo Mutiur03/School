@@ -133,3 +133,4 @@ export { default as Sheet } from 'lucide-react-native/icons/sheet';
 export { default as ArrowDownWideNarrow } from 'lucide-react-native/icons/arrow-down-wide-narrow';
 export { default as History } from 'lucide-react-native/icons/rotate-ccw-clock';
 export { default as Star } from 'lucide-react-native/icons/star';
+export { default as Tag } from 'lucide-react-native/icons/tag';
