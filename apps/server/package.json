@@ -130,7 +130,7 @@
       ]
     },
     "setupFiles": [
-      "dotenv/config"
+      "<rootDir>/test/unit-env.ts"
     ],
     "collectCoverageFrom": [
       "**/*.(t|j)s"
