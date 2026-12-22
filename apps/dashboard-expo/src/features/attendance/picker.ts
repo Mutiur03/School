@@ -149,8 +149,8 @@ export function pickerItems({
   return out;
 }
 
-/** "7 of 30 done today". */
-export function doneSummary(
+/** Classes whose attendance is taken today, out of all classes and sections. */
+export function doneCount(
   classes: readonly number[],
   sectionsOf: SectionsOf,
   isDone: (level: number, section: string) => boolean,
@@ -162,6 +162,12 @@ export function doneSummary(
       total += 1;
       if (isDone(c, s)) done += 1;
     }
+  return { done, total };
+}
+
+/** "7 of 30 done today". */
+export function doneSummary(...args: Parameters<typeof doneCount>) {
+  const { done, total } = doneCount(...args);
   return `${done} of ${total} done today`;
 }
 

@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import type { AttendanceStudent, PublicSmsSettings } from '@/lib/api/attendance';
 import {
   fillSmsTemplate,
+  groupByMorning,
   isLocked,
   morningTaken,
   runAwayPayload,
@@ -160,5 +161,15 @@ describe('running away model', () => {
       ],
     });
     assert.equal('school_id' in p, false);
+  });
+});
+
+describe('groupByMorning', () => {
+  it('splits present, absent (or no record) and inactive students', () => {
+    const g = groupByMorning(students, maps.saved);
+    assert.deepEqual(
+      [g.here, g.away, g.inactive].map((l) => l.map((s) => s.id)),
+      [[1, 3, 6], [2, 5], [4]],
+    );
   });
 });
