@@ -25,6 +25,7 @@ describe('titleForPath', () => {
     assert.equal(titleForPath('/teacher', ENTRIES, '/teacher'), 'Dashboard');
     assert.equal(titleForPath('/teacher/sessions', ENTRIES, '/teacher'), null);
     assert.equal(offMenuTitle('/teacher/sessions'), 'Signed-in devices');
+    assert.equal(offMenuTitle('/student/notifications'), 'Notifications');
     assert.equal(offMenuTitle('/teacher'), null);
   });
 

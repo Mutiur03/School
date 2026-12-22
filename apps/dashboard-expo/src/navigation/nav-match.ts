@@ -32,7 +32,11 @@ export function titleForPath(
 
 /** Title of a page that sits in the account menu only. Every role has its own address for it. */
 export const offMenuTitle = (pathname: string): string | null =>
-  /(^|\/)sessions\/?$/.test(pathname) ? 'Signed-in devices' : null;
+  /(^|\/)sessions\/?$/.test(pathname)
+    ? 'Signed-in devices'
+    : /(^|\/)notifications\/?$/.test(pathname)
+      ? 'Notifications'
+      : null;
 
 export interface NavSearchHit<I = NavEntry['icon']> {
   id: string;

@@ -92,6 +92,18 @@ jobs:
       - name: Test
         run: pnpm --filter dashboard-expo test
 
+      # Push notifications. Part of the native fingerprint, so every job that builds, publishes or
+      # compares a runtime needs it. Without the secret the app is built with notifications left out.
+      - name: Add Firebase config
+        if: github.event_name == 'push' && github.ref == 'refs/heads/staging'
+        working-directory: apps/dashboard-expo
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > google-services.json
+          fi
+
       # Native change = no staging build has this checkout's runtime (fingerprint) yet: then the
       # push builds an APK, otherwise it publishes an OTA update. Any native change counts,
       # lockfile-only ones included. If the check itself fails, it builds (the safe side).
@@ -144,6 +156,17 @@ jobs:
 
       - name: Install workspace dependencies
         run: HUSKY=0 pnpm install --frozen-lockfile
+
+      # Push notifications. Part of the native fingerprint, so every job that builds, publishes or
+      # compares a runtime needs it. Without the secret the app is built with notifications left out.
+      - name: Add Firebase config
+        working-directory: apps/dashboard-expo
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > google-services.json
+          fi
 
       # Self-hosted OTA (workers/expo-updates): bundle + manifest uploaded to R2 via wrangler.
       - name: Publish staging update
@@ -202,6 +225,17 @@ jobs:
 
       - name: Install workspace dependencies
         run: HUSKY=0 pnpm install --frozen-lockfile
+
+      # Push notifications. Part of the native fingerprint, so every job that builds, publishes or
+      # compares a runtime needs it. Without the secret the app is built with notifications left out.
+      - name: Add Firebase config
+        working-directory: apps/dashboard-expo
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > google-services.json
+          fi
 
       - name: Generate android project
         working-directory: apps/dashboard-expo
@@ -315,6 +349,17 @@ jobs:
 
       - name: Install workspace dependencies
         run: HUSKY=0 pnpm install --frozen-lockfile
+
+      # Push notifications. Part of the native fingerprint, so every job that builds, publishes or
+      # compares a runtime needs it. Without the secret the app is built with notifications left out.
+      - name: Add Firebase config
+        working-directory: apps/dashboard-expo
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > google-services.json
+          fi
 
       - name: Generate android project
         working-directory: apps/dashboard-expo
