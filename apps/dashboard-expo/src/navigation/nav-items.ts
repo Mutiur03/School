@@ -206,8 +206,20 @@ export const ADMIN_NAV: readonly NavEntry[] = [
     UserPlus,
     [
       leaf('admission-form', 'Form', '/admin/admission/form', '/admission/form', 'Admission forms'),
-      leaf('admission-settings', 'Settings', '/admin/admission/settings', '/admission/settings'),
-      leaf('admission-result', 'Result', '/admin/admission/result', '/admission/result'),
+      leaf(
+        'admission-settings',
+        'Settings',
+        '/admin/admission/settings',
+        '/admission/settings',
+        'Admission settings',
+      ),
+      leaf(
+        'admission-result',
+        'Result',
+        '/admin/admission/result',
+        '/admission/result',
+        'Admission results',
+      ),
     ],
     'Admissions',
   ),

@@ -47,7 +47,6 @@ export interface RegConfig {
   exportPrefix: string;
   pdfPrefix: string;
   settingsDesc: string;
-  enrollmentHint: string;
 }
 
 export const REG_CONFIG: Record<RegVariant, RegConfig> = {
@@ -65,7 +64,6 @@ export const REG_CONFIG: Record<RegVariant, RegConfig> = {
     exportPrefix: 'Class6_',
     pdfPrefix: 'Class6_Registration_',
     settingsDesc: 'Settings are kept separately for each year.',
-    enrollmentHint: 'Automatically uses names from the Class 6 enrollment list.',
   },
   'class-8': {
     variant: 'class-8',
@@ -81,7 +79,6 @@ export const REG_CONFIG: Record<RegVariant, RegConfig> = {
     exportPrefix: 'Class8_',
     pdfPrefix: 'Class8_Registration_',
     settingsDesc: 'Settings are kept separately for each year.',
-    enrollmentHint: 'Automatically uses names from the Class 8 enrollment list.',
   },
   'class-9': {
     variant: 'class-9',
@@ -97,7 +94,6 @@ export const REG_CONFIG: Record<RegVariant, RegConfig> = {
     exportPrefix: 'Class_9_',
     pdfPrefix: 'Class9_Registration_',
     settingsDesc: 'Settings are kept separately for each batch.',
-    enrollmentHint: 'Automatically uses names from the Class 9 enrollment list.',
   },
   'junior-scholarship': {
     variant: 'junior-scholarship',
@@ -113,7 +109,6 @@ export const REG_CONFIG: Record<RegVariant, RegConfig> = {
     exportPrefix: 'JuniorScholarship_',
     pdfPrefix: 'JuniorScholarship_',
     settingsDesc: 'Settings are kept separately for each exam year.',
-    enrollmentHint: 'Automatically uses names from the Class 8 enrollment list.',
   },
 };
 

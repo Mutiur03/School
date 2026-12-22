@@ -15,7 +15,6 @@ import {
   admissionClasses,
   toggleClassList,
   admissionResultRows,
-  admissionResultSummary,
   certificateSummary,
   fieldLabel,
   fileNameOf,
@@ -31,6 +30,16 @@ import {
   dateTimeOf,
   wrapIndex,
 } from './model';
+import {
+  admissionWarning,
+  classGap,
+  classmatesText,
+  idsText,
+  nameLines,
+  rollCount,
+  rollsWarning,
+  serialText,
+} from './forms/settings-model';
 import { regFormValues, regSettingsFormSchema } from './registration-model';
 
 const syl = (id: number, cls: number, year: number): SyllabusRow => ({
@@ -208,7 +217,7 @@ describe('admission model', () => {
     assert.equal(toggleClassList('Six', school, 6, false), '');
   });
 
-  it('result rows: one per record, empty classes still listed; summary counts PDFs', () => {
+  it('result rows: one per record, empty classes still listed', () => {
     const rows = [
       res(1, '6', 2026, 3),
       res(2, '6', 2026, 1),
@@ -227,8 +236,49 @@ describe('admission model', () => {
         ['5', 4],
       ],
     );
-    assert.equal(admissionResultSummary(rows, 2026, classes), '1 of 4 classes published · 4 PDFs');
     assert.deepEqual(resultYearOptions(rows, 2026, 2030), [2030, 2026, 2025, 2024]);
+  });
+});
+
+describe('settings lines', () => {
+  it('admission: IDs, serials and what a class still lacks', () => {
+    assert.equal(idsText('A1, A2,, A3'), '3 IDs');
+    assert.equal(idsText(''), 'Any ID');
+    assert.equal(serialText('1–120'), '1 to 120');
+    assert.equal(serialText('1-20, 35'), '1-20, 35');
+    assert.equal(classGap(undefined), 'lists');
+    assert.equal(classGap({ list_type: 'Merit list' }), 'serials');
+    assert.equal(classGap({ list_type: 'Merit list', serial_no: '1-9' }), null);
+    const six = { name: 'Class Six', gap: null };
+    const eight = { name: 'Class Eight', gap: 'lists' as const };
+    assert.equal(admissionWarning([six], false), null);
+    assert.equal(
+      admissionWarning([six, eight], false),
+      'Class Eight has no list yet, so its students can’t finish the form. Add it below before you open admission.',
+    );
+    assert.equal(
+      admissionWarning([eight, { name: 'Class Nine', gap: 'serials' }], true),
+      'Class Eight has no list, Class Nine has no serial numbers yet, so their students can’t finish the form.',
+    );
+  });
+  it('registration: rolls, missing sections and names one per line', () => {
+    assert.equal(rollCount('01-45'), 45);
+    assert.equal(rollCount(''), 0);
+    const a = { section: 'A', rolls: '01-50' };
+    const c = { section: 'C', rolls: '' };
+    assert.equal(rollsWarning([a], false), null);
+    assert.equal(
+      rollsWarning([a, c], true),
+      'Section C has no rolls, so its students can’t register.',
+    );
+    assert.match(rollsWarning([c], false)!, /^There are no rolls yet/);
+    assert.deepEqual(nameLines('করিম, রহিম\nসালমা\n'), ['করিম', 'রহিম', 'সালমা']);
+    const saved = { classmates_source: 'custom', classmates: 'করিম, রহিম' } as never;
+    assert.equal(regFormValues(saved, '2026', []).classmates, 'করিম\nরহিম');
+    assert.equal(
+      classmatesText({ classmates_source: 'custom', classmates: 'করিম\nরহিম' }, 'Class 9'),
+      '2 names of your own',
+    );
   });
 });
 
