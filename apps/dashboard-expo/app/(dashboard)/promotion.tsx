@@ -74,6 +74,8 @@ import {
   stepState,
   changeLabels,
   resetConfirm,
+  retainFinalConfirm,
+  giveRollsConfirm,
   classesReady,
   groupStatus,
   isRefreshing,
@@ -239,6 +241,8 @@ export default function PromotionScreen() {
     status: EnrollmentStatus;
     text: string;
   } | null>(null);
+  /** Which "place the failed students" step waits for a confirm: entry-class rolls or final-class places. */
+  const [placing, setPlacing] = useState<'entry' | 'final' | null>(null);
   const [resetTarget, setResetTarget] = useState<ChangedResult | null>(null);
   const [preview, setPreview] = useState<{ id: number; name: string } | null>(null);
   const [pdfBusy, setPdfBusy] = useState<string | null>(null);
@@ -393,8 +397,9 @@ export default function PromotionScreen() {
   const retained = useAdminMutation({
     mutationFn: (_: void) => promotions.assignRetained(year),
     invalidate: INVALIDATE,
-    success: (r) => `${r.assigned} retained ${entryName} students numbered in ${r.newYear}`,
-    failure: 'Failed to assign retained students',
+    success: (r) => `${r.assigned} failed ${entryName} students got a ${r.newYear} roll`,
+    failure: 'Failed to give rolls',
+    onSuccess: () => setPlacing(null),
   });
   const retainClass10 = useAdminMutation({
     mutationFn: (_: void) => promotions.retainClass10(year),
@@ -402,6 +407,7 @@ export default function PromotionScreen() {
     success: (r) =>
       `${r.retained} failed ${finalName} students added to ${finalName} in ${r.newYear}`,
     failure: `Failed to retain ${finalName} students`,
+    onSuccess: () => setPlacing(null),
   });
   const graduate = useAdminMutation({
     mutationFn: (_: void) => promotions.graduate(year),
@@ -530,6 +536,12 @@ export default function PromotionScreen() {
   const sections = (meta?.availableSections ?? []).filter(Boolean);
   const promoteBusy = loadPlan.isPending || promote.isPending;
   const gradBusy = loadGradPlan.isPending || graduate.isPending;
+  const placingText =
+    placing === 'entry'
+      ? giveRollsConfirm(st.awaitingRoll, entryName, year)
+      : placing === 'final'
+        ? retainFinalConfirm(st.awaitingRetain, finalName, year)
+        : null;
   const hold = holdTarget ? holdConfirm(holdTarget.name, holdTarget.result_held, year) : null;
   const planData = plan && plan !== 'loading' ? plan : null;
   const gradData = gradPlan && gradPlan !== 'loading' ? gradPlan : null;
@@ -666,8 +678,8 @@ export default function PromotionScreen() {
       ) : null}
       {st.awaitingRoll > 0 ? (
         <ExamRow
-          name={`${st.awaitingRoll} ${entryName} student${st.awaitingRoll === 1 ? '' : 's'} wait for a roll`}
-          note={`Give rolls once the ${year + 1} ${entryName} admissions are imported`}
+          name={`${st.awaitingRoll} failed ${entryName} student${st.awaitingRoll === 1 ? ' waits' : 's wait'} for a roll`}
+          note={`They repeat ${entryName} in ${year + 1}. Import the new ${entryName} admissions first, then give rolls: they are numbered after the new students.`}
           warn
           right={
             <StepButton
@@ -675,7 +687,7 @@ export default function PromotionScreen() {
               icon={Check}
               primary
               disabled={retained.isPending}
-              onPress={() => retained.mutate()}
+              onPress={() => setPlacing('entry')}
               testID="give-rolls"
             />
           }
@@ -723,7 +735,7 @@ export default function PromotionScreen() {
               label={retainClass10.isPending ? 'Retaining…' : 'Retain failed'}
               primary
               disabled={retainClass10.isPending}
-              onPress={() => retainClass10.mutate()}
+              onPress={() => setPlacing('final')}
             />
           }
         />
@@ -1463,6 +1475,16 @@ export default function PromotionScreen() {
         message={generateConfirmText(year, rules, confirmGenerate ?? undefined)}
         confirmLabel="Generate"
         onConfirm={() => confirmGenerate && generate.mutate(confirmGenerate.classes)}
+      />
+      <ConfirmDialog
+        open={placing !== null}
+        onClose={() => setPlacing(null)}
+        busy={retained.isPending || retainClass10.isPending}
+        tone="default"
+        title={placingText?.title}
+        message={placingText?.message ?? ''}
+        confirmLabel={placingText?.confirmLabel ?? 'OK'}
+        onConfirm={() => (placing === 'entry' ? retained : retainClass10).mutate()}
       />
       <ConfirmDialog
         open={holdTarget !== null}

@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import type { PromotionPlan, PromotionStats } from '@/lib/api';
 import {
   classesReady,
+  giveRollsConfirm,
   graduateLine,
   notReadyReason,
   pageSubtitle,
@@ -97,6 +98,15 @@ describe('passRulesSummary', () => {
     const rules = [6, 7, 8, 9].map((c) => ({ class: c, max_failed: 2 }));
     assert.equal(passRulesSummary([...rules, { class: 10, max_failed: 0 }]), '6–9: 2 · 10: 0');
     assert.equal(passRulesSummary([{ class: 6, max_failed: 1 }]), '6: 1');
+  });
+});
+
+describe('give rolls confirm', () => {
+  it('says who, which class and year, and to import admissions first', () => {
+    const c = giveRollsConfirm(3, 'Class Six', 2026);
+    assert.equal(c.title, 'Give 2027 rolls to 3 failed students?');
+    assert.match(c.message, /imported all 2027 Class Six admissions/);
+    assert.match(giveRollsConfirm(1, 'Class Six', 2026).title, /1 failed student\?/);
   });
 });
 

@@ -145,7 +145,7 @@ export function PromotionStatus({ stats }: { stats?: PromotionStats }) {
             <View className="flex-row gap-2">
               <AlertTriangle size={16} color="#b45309" />
               <Text size="sm" className="min-w-0 flex-1 text-amber-800">
-                {`${waiting} failed ${label(stats.entry_class)} ${plural(waiting, 'student', 'students')} still ${plural(waiting, 'has', 'have')} no ${newYear} roll. Import the admissions, then tap Assign retained.`}
+                {`${waiting} failed ${label(stats.entry_class)} ${plural(waiting, 'student', 'students')} still ${plural(waiting, 'has', 'have')} no ${newYear} roll. Import the admissions, then tap Give rolls.`}
               </Text>
             </View>
           ) : null}

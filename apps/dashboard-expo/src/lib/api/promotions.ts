@@ -129,7 +129,7 @@ export interface Placement {
   enrollment_id: number;
   name: string;
   class: number;
-  /** none = class not promoted yet; move with new_roll null = waits for Assign retained. */
+  /** none = class not promoted yet; move with new_roll null = waits for Give rolls. */
   action: 'none' | 'remove' | 'graduate' | 'unchanged' | 'move';
   new_class: number | null;
   new_section: string | null;

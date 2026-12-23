@@ -282,7 +282,7 @@ export function promoteMessages(r: {
 }): Messages {
   const errors: string[] = [];
   if (r.awaitingRoll)
-    errors.push(`${r.awaitingRoll} failed entry-class students wait for "Assign retained"`);
+    errors.push(`${r.awaitingRoll} failed entry-class students wait for "Give rolls"`);
   if (r.skipped) errors.push(`${r.skipped} skipped (status not Passed/Failed)`);
   return {
     success:
@@ -297,6 +297,26 @@ export const graduateMessage = (r: { graduated: number | null; held: number }) =
   r.graduated !== null
     ? `Graduation complete: ${r.graduated} passed, ${r.held} held`
     : 'Graduation complete';
+
+/** "Give rolls": failed entry-class students get their next-year place, after the admissions. */
+export const giveRollsConfirm = (n: number, entryName: string, year: number) => ({
+  title: `Give ${year + 1} rolls to ${s(n, 'failed student')}?`,
+  message: `Have you imported all ${year + 1} ${entryName} admissions? If not, cancel and import them first.
+
+${n === 1 ? 'This student' : 'These students'} failed ${entryName} in ${year} and will repeat it in ${year + 1}. Each one is added to ${entryName} for ${year + 1}, in merit order, with the next roll after the students already in that section. Nobody else's roll changes.
+
+If you do this too early, they take the first rolls, and new students whose roll is already taken are moved to the end of the section.`,
+  confirmLabel: 'Give rolls',
+});
+
+/** "Retain failed": final-class students still Failed get a next-year place in the same class. */
+export const retainFinalConfirm = (n: number, finalName: string, year: number) => ({
+  title: `Retain ${s(n, 'failed student')} in ${finalName}?`,
+  message: `Have you finished passing students by hand? If not, cancel and do that first.
+
+${n === 1 ? 'This student' : 'These students'} failed ${finalName} in ${year} and will repeat it in ${year + 1}. Each one is added to ${finalName} for ${year + 1}, in merit order, with the next roll after the students already in that section. Nobody else's roll changes.`,
+  confirmLabel: 'Retain failed',
+});
 
 export const holdConfirm = (name: string, held: boolean, year: number) =>
   held
@@ -351,7 +371,7 @@ export function placementText(p: Placement, nextYear: number): string | null {
       return `${p.name} will be graduated and their ${nextYear} ${p.new_class === null ? 'final-class' : classSectionLabel(p.new_class)} row removed.`;
     case 'move':
       return p.new_roll == null
-        ? `${p.name} will stay in ${placeLabel(p)} for ${nextYear} without a roll until you click Assign retained.`
+        ? `${p.name} will stay in ${placeLabel(p)} for ${nextYear} without a roll until you use Give rolls.`
         : `${p.name} will move to ${placeLabel(p)}, roll ${p.new_roll} for ${nextYear} (end of the section; nobody else moves).`;
     default:
       return null;
