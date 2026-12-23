@@ -60,7 +60,7 @@ type Column = {
 };
 /** `width` is the smallest that fits the values; the name column takes the space that is left. */
 const COLUMNS: Record<FinalResultColumnKey, Pick<Column, 'width' | 'value'>> = {
-  rank: { width: 40, value: (r) => (r.result === 'Failed' ? '-' : String(r.rank)) },
+  rank: { width: 40, value: (r) => (r.result === 'Failed' ? 'Failed' : String(r.rank)) },
   name: { width: 120, value: (r) => r.name },
   roll: { width: 60, value: (r) => r.secRoll },
   total: { width: 50, value: (r) => r.total.toLocaleString('en-US') },

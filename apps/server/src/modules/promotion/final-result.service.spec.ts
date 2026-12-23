@@ -171,6 +171,14 @@ test('sort=roll lists by section then roll; the default is by rank', async () =>
   expect(await names('roll')).toEqual(['Student 3', 'Student 2', 'Student 1', 'Student 4']);
 });
 
+test('a failed student has Failed in the Rank column', async () => {
+  const failed = { ...result(1, 6, 1), saved: { status: 'Failed', merit: 1, failCount: 3 } };
+  loadSessionResults.mockResolvedValue({ results: [failed] });
+  findMany.mockResolvedValue([{ id: 1, class: 6, next_year_roll: 1 }]);
+  const lines = texts(await service.generate(7, 2025));
+  expect(lines[lines.indexOf('Student 1') - 1]).toBe('Failed');
+});
+
 describe('withheld students', () => {
   const held = (id: number, classLevel: number, roll: number) => ({
     ...result(id, classLevel, 0),
