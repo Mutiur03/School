@@ -64,6 +64,7 @@ const COLUMNS: Record<FinalResultColumnKey, Pick<Column, 'width' | 'value'>> = {
   result: { width: 60, value: (r) => r.result },
 };
 const HEAD_FONT_SIZE = 10;
+const HEAD_FONT_SIZE_MIN = 7;
 // The built-in Times fonts only draw Latin text; other titles (Bangla) use this one.
 const BANGLA_FONT = path.resolve('public/fonts/SolaimanLipi.ttf');
 const NOT_LATIN = /[^\u0020-\u00ff\u2013\u2014\u2018\u2019\u201c\u201d\u2026]/;
@@ -162,42 +163,51 @@ export class FinalResultService {
     const chunks: Buffer[] = [];
     doc.on('data', (chunk: Buffer) => chunks.push(chunk));
 
+    let headSize = HEAD_FONT_SIZE;
     const headFont = (label: string) => {
       if (NOT_LATIN.test(label)) doc.font(BANGLA_FONT);
       else doc.font('Times-Bold');
-      return doc.fontSize(HEAD_FONT_SIZE);
+      return doc.fontSize(headSize);
     };
-    // Columns widen to fit the longest word of their title, at the cost of the name column.
+    // Columns widen to fit the longest word of their title, at the cost of the name column. When
+    // many long titles don't fit together, they all print smaller.
     const columnsFor = (lastClass: boolean): Column[] => {
       const shown = choices.filter(
         (c) => finalResultColumnApplies(c.key, lastClass) && (withFails || c.key !== 'fails'),
       );
       // Every chosen column belongs to the other kind of class: still list the students.
       if (!shown.length) shown.push({ key: 'name' });
-      const columns = shown.map(({ key, title }): Column => {
-        const label = title || FINAL_RESULT_COLUMNS[key];
-        headFont(label);
-        const word = Math.max(...label.split(' ').map((w) => doc.widthOfString(w)));
-        return {
-          key,
-          label,
-          align: key === 'name' ? 'left' : 'center',
-          value: COLUMNS[key].value,
-          width: Math.max(COLUMNS[key].width, Math.ceil(word + CELL_PAD * 2)),
-        };
-      });
-      const total = () => columns.reduce((sum, c) => sum + c.width, 0);
-      const over = total() - CONTENT_WIDTH;
+      const fit = () =>
+        shown.map(({ key, title }): Column => {
+          const label = title || FINAL_RESULT_COLUMNS[key];
+          headFont(label);
+          const word = Math.max(...label.split(' ').map((w) => doc.widthOfString(w)));
+          return {
+            key,
+            label,
+            align: key === 'name' ? 'left' : 'center',
+            value: COLUMNS[key].value,
+            width: Math.max(COLUMNS[key].width, Math.ceil(word + CELL_PAD * 2)),
+          };
+        });
+      const sum = (list: { width: number }[]) => list.reduce((w, c) => w + c.width, 0);
+      headSize = HEAD_FONT_SIZE;
+      let columns = fit();
+      while (sum(columns) > CONTENT_WIDTH && headSize > HEAD_FONT_SIZE_MIN) {
+        headSize -= 0.5;
+        columns = fit();
+      }
+      const over = sum(columns) - CONTENT_WIDTH;
       if (over > 0) {
-        // Too many long titles: give back the widening evenly, never the room the values need.
-        const widened = total() - columns.reduce((sum, c) => sum + COLUMNS[c.key].width, 0);
+        // Still too wide: give back the widening evenly, never the room the values need.
+        const widened = sum(columns) - sum(columns.map((c) => COLUMNS[c.key]));
         for (const c of columns) c.width -= ((c.width - COLUMNS[c.key].width) / widened) * over;
         return columns;
       }
       const nameColumn = columns.find((c) => c.key === 'name');
       if (nameColumn) nameColumn.width -= over;
       else {
-        const scale = CONTENT_WIDTH / total();
+        const scale = CONTENT_WIDTH / sum(columns);
         for (const c of columns) c.width *= scale;
       }
       return columns;
