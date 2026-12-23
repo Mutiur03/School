@@ -94,7 +94,8 @@ export class FinalResultService {
   /**
    * `withFails: false` drops the Fail Count column. `choices` picks the columns, their order and
    * titles; those that don't apply to a class are skipped on its pages. `sort` orders the
-   * students of a class; by rank, withheld ones come last (by section and roll).
+   * students of a class; by rank, withheld ones come last (by section and roll). By roll, every
+   * section is its own sheet; by rank, a class is one merit list across its sections.
    */
   async generate(
     schoolId: number,
@@ -246,11 +247,14 @@ export class FinalResultService {
       return columns;
     };
 
-    const byClass = new Map<number, FinalResultRow[]>();
+    // One sheet per class, or per section of it when listed by roll.
+    const sheets = new Map<string, FinalResultRow[]>();
     for (const row of rows) {
-      const list = byClass.get(row.classLevel);
+      const section = sort === 'roll' && row.section ? ` - Section ${row.section}` : '';
+      const sheet = `${classTitle(row.classLevel)}${section}`;
+      const list = sheets.get(sheet);
       if (list) list.push(row);
-      else byClass.set(row.classLevel, [row]);
+      else sheets.set(sheet, [row]);
     }
 
     const titleFor = (classLevel: number) => {
@@ -266,11 +270,15 @@ export class FinalResultService {
       y += doc.currentLineHeight() + gap;
     };
 
-    // School block, double rule, result title, then the class name centered under it.
-    const pageClass: number[] = []; // class of each page, for per-class page numbers
-    const addPage = (subtitle?: string, classLevel = 0) => {
+    const pageSheet: string[] = []; // sheet of each page, for per-sheet page numbers
+    const newPage = (sheet: string) => {
       doc.addPage({ size: 'A4', layout: 'portrait', margin: MARGIN });
-      pageClass.push(classLevel);
+      pageSheet.push(sheet);
+      y = MARGIN;
+    };
+    // School block, double rule, result title, then the class (and section) centered under it.
+    const addPage = (sheet = '', classLevel = 0) => {
+      newPage(sheet);
       y = MARGIN - 8;
       if (header.isGov) {
         centered(
@@ -297,7 +305,7 @@ export class FinalResultService {
       y += 14;
       title = titleFor(classLevel);
       centered(title, 'Times-Bold', 13, INK, 4);
-      if (subtitle) centered(subtitle, 'Times-Bold', 12, INK, 0);
+      if (sheet) centered(sheet, 'Times-Bold', 12, INK, 0);
       y += 12;
     };
 
@@ -380,7 +388,7 @@ export class FinalResultService {
       y += ROW_HEIGHT;
     };
 
-    if (byClass.size === 0) {
+    if (sheets.size === 0) {
       addPage();
       doc.font('Times-Roman').fontSize(11).fillColor(INK);
       doc.text('No finalized results are available.', MARGIN, y + 12, {
@@ -388,25 +396,27 @@ export class FinalResultService {
         align: 'center',
       });
     } else {
-      // Every class starts on a fresh page.
-      for (const [classLevel, classRows] of byClass) {
+      // Every sheet starts on a fresh page.
+      for (const [sheet, sheetRows] of sheets) {
+        const { classLevel } = sheetRows[0];
         const columns = columnsFor(
           classLevel === finalClass,
-          classRows.some((r) => r.held),
+          // The whole class, so its sections get the same columns.
+          rows.some((r) => r.classLevel === classLevel && r.held),
         );
-        addPage(classTitle(classLevel), classLevel);
+        addPage(sheet, classLevel);
         drawTableHeader(columns);
-        for (const row of classRows) {
+        for (const row of sheetRows) {
           if (y + ROW_HEIGHT > CONTENT_BOTTOM) {
-            addPage(`${classTitle(classLevel)} (continued)`, classLevel);
-            drawTableHeader(columns);
+            // Only the first page of a sheet has a header; the rows just carry on.
+            newPage(sheet);
           }
           drawRow(columns, row);
         }
       }
     }
 
-    // Footer on every page: rule, generation date, "Page X of Y" counted within the class.
+    // Footer on every page: rule, generation date, "Page X of Y" counted within the sheet.
     const generated = new Date().toLocaleDateString('en-GB', {
       day: '2-digit',
       month: 'long',
@@ -424,9 +434,9 @@ export class FinalResultService {
         .stroke(RULE);
       doc.font('Times-Roman').fontSize(8.5).fillColor(SUB_INK);
       doc.text(`Generated on ${generated}`, MARGIN, FOOTER_Y, { lineBreak: false });
-      const cls = pageClass[i - range.start];
-      const pageNo = pageClass.slice(0, i - range.start + 1).filter((c) => c === cls).length;
-      const pageTotal = pageClass.filter((c) => c === cls).length;
+      const sheet = pageSheet[i - range.start];
+      const pageNo = pageSheet.slice(0, i - range.start + 1).filter((s) => s === sheet).length;
+      const pageTotal = pageSheet.filter((s) => s === sheet).length;
       doc.text(`Page ${pageNo} of ${pageTotal}`, MARGIN, FOOTER_Y, {
         width: CONTENT_WIDTH,
         align: 'right',

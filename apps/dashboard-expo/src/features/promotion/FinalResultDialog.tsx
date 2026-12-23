@@ -385,8 +385,8 @@ const EXAMPLES = [
   ['Mim Akter', 'A-9', '1,040', '4.70'],
   ['Rakib Hasan', 'B-18', '1,023', '4.59'],
 ] as const;
-/** Section, then roll: "A-12" after "A-3", before "B-1". */
-const rollOrder = (roll: string) => roll.charCodeAt(0) * 1000 + Number(roll.slice(2));
+/** "A-12" after "A-3". */
+const rollOrder = (roll: string) => Number(roll.slice(2));
 const WITHHELD_EXAMPLE = ['Imran Kabir', 'A-5', '', ''] as const;
 
 /** The top of one class's page, as the PDF draws it. */
@@ -419,8 +419,11 @@ function SheetPreview({
   const widths = previewWidths(setup, cols, withheld);
   const ranked = EXAMPLES.slice(0, withheld ? count - 1 : count);
   const listed = withheld ? [...ranked, WITHHELD_EXAMPLE] : ranked;
-  const rows =
-    setup.sort === 'roll' ? [...listed].sort((a, b) => rollOrder(a[1]) - rollOrder(b[1])) : listed;
+  // By roll, every section is its own sheet: show the first one.
+  const byRoll = setup.sort === 'roll';
+  const rows = byRoll
+    ? listed.filter((r) => r[1].startsWith('A-')).sort((a, b) => rollOrder(a[1]) - rollOrder(b[1]))
+    : listed;
   const text = (s: number, bold?: boolean) => ({
     fontFamily: SERIF,
     fontSize: s,
@@ -466,7 +469,9 @@ function SheetPreview({
         style={{ height: 4, borderTopWidth: 1.5, borderBottomWidth: 1, borderColor: '#111111' }}
       />
       <RNText style={[text(size * 1.2, true), { textAlign: 'center' }]}>{exam}</RNText>
-      <RNText style={[text(size * 1.2, true), { textAlign: 'center' }]}>{classText}</RNText>
+      <RNText style={[text(size * 1.2, true), { textAlign: 'center' }]}>
+        {byRoll && classText ? `${classText} - Section A` : classText}
+      </RNText>
       <View className="mt-2.5" style={{ borderWidth: 1, borderColor: '#111111' }}>
         <View className="flex-row" style={{ minHeight: size * 3 }}>
           {cols.map((k, i) => (

@@ -75,7 +75,8 @@ export class PromotionsController {
    * `?classes=6,8` limits the sheet to those classes; omitted = every class.
    * `?columns=[{"key":"name","title":"Student"},…]` picks the columns, their order and titles;
    * omitted = the default ones (`?fails=false` then drops Fail Count, for older apps).
-   * `?sort=roll` lists each class by section and roll; omitted = by rank.
+   * `?sort=roll` lists each class by section and roll, every section on its own sheet;
+   * omitted = by rank.
    */
   @Get(':year/final-result')
   async findFinalResult(

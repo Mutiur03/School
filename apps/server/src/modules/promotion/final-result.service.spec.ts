@@ -151,6 +151,51 @@ test('chosen columns print in that order with their titles, per class', async ()
   expect(heads).toEqual(['Pupil', 'Goes', 'Position', 'Pupil', 'Result', 'Position']);
 });
 
+test('only the first page of each class has a header', async () => {
+  const results = [
+    ...Array.from({ length: 80 }, (_, i) => result(i + 1, 6, i + 1)),
+    result(81, 7, 1),
+  ];
+  loadSessionResults.mockResolvedValue({ results });
+  findMany.mockResolvedValue(
+    results.map((r) => ({ id: r.enrollmentId, class: r.classLevel, next_year_roll: 1 })),
+  );
+  const lines = texts(await service.generate(7, 2025));
+  const count = (t: string) => lines.filter((l) => l === t).length;
+  expect(lines).toContain('Page 2 of 3');
+  expect(count('Test School')).toBe(2);
+  expect(count('Student Name')).toBe(2);
+  expect(lines.some((l) => l.includes('continued'))).toBe(false);
+  expect(lines.filter((l) => /^Student \d/.test(l))).toHaveLength(81);
+});
+
+test('sort=roll: every section starts on its own page with a header', async () => {
+  const results = [
+    ...Array.from({ length: 50 }, (_, i) => result(i + 1, 6, i + 1)),
+    { ...result(51, 6, 51), section: 'B', roll: 1 },
+    result(52, 7, 1),
+  ];
+  loadSessionResults.mockResolvedValue({ results });
+  findMany.mockResolvedValue(
+    results.map((r) => ({ id: r.enrollmentId, class: r.classLevel, next_year_roll: 1 })),
+  );
+  const lines = texts(await service.generate(7, 2025, undefined, true, undefined, 'roll'));
+  expect(lines.filter((l) => / - Section /.test(l))).toEqual([
+    expect.stringMatching(/Six.* - Section A$/),
+    expect.stringMatching(/Six.* - Section B$/),
+    expect.stringMatching(/Seven.* - Section A$/),
+  ]);
+  expect(lines.filter((l) => l === 'Test School')).toHaveLength(3);
+  expect(lines.filter((l) => l === 'Student Name')).toHaveLength(3);
+  // Page numbers count within the section.
+  expect(lines.filter((l) => /^Page /.test(l))).toEqual([
+    'Page 1 of 2',
+    'Page 2 of 2',
+    'Page 1 of 1',
+    'Page 1 of 1',
+  ]);
+});
+
 test('sort=roll lists by section then roll; the default is by rank', async () => {
   const results = [
     { ...result(1, 6, 1), section: 'B', roll: 1 },
