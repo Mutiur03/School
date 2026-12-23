@@ -1,8 +1,8 @@
 # Deploy Server
 #
-# Promote flow: staging runs check + build and pushes a sha-tagged image to GHCR.
-# main looks up ghcr.io/<repo>:sha-<short> for github.sha (and merge 2nd parent) —
-# on hit, retag as latest and SSH deploy only; on miss, rebuild then deploy.
+# main looks up ghcr.io/<repo>:sha-<short> for exactly github.sha: on hit (a re-run), retag as
+# latest and SSH deploy only; on miss, check, test and build, then deploy. Never a parent commit's
+# image: a merge's parent can be the old main, which would redeploy the old code.
 
 name: Deploy Server
 
@@ -57,8 +57,6 @@ jobs:
     steps:
       - name: Resolve promote metadata
         id: meta
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           SHORT_SHA="${GITHUB_SHA:0:7}"
@@ -72,25 +70,10 @@ jobs:
             IS_MAIN_DEPLOY=true
             echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
 
-            # Prefer this commit; for merge commits also try 2nd parent (staging tip).
-            CANDIDATES=("$GITHUB_SHA")
-            while IFS= read -r parent; do
-              [ -n "$parent" ] && CANDIDATES+=("$parent")
-            done < <(gh api "repos/${{ github.repository }}/commits/${GITHUB_SHA}" \
-              --jq '.parents[1:][].sha // empty')
-
-            for cand in "${CANDIDATES[@]}"; do
-              CAND_SHORT="${cand:0:7}"
-              CAND_IMAGE="ghcr.io/${REPO}:sha-${CAND_SHORT}"
-              if docker manifest inspect "$CAND_IMAGE" >/dev/null 2>&1; then
-                HIT=true
-                SHORT_SHA="$CAND_SHORT"
-                IMAGE="$CAND_IMAGE"
-                echo "Promote hit: $CAND_IMAGE (from $cand)"
-                break
-              fi
-              echo "No image at $CAND_IMAGE"
-            done
+            if docker manifest inspect "$IMAGE" >/dev/null 2>&1; then
+              HIT=true
+              echo "Promote hit: $IMAGE"
+            fi
 
             if [ "$HIT" != true ]; then
               echo "Promote miss — will rebuild."
@@ -312,7 +295,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # The sha image: from staging (hit) or built by ci on this run (miss).
+      # The sha image: built by an earlier run of this commit (hit) or by ci on this run (miss).
       - name: Promote sha image to latest
         env:
           IMAGE_SHA: ${{ needs.promote-meta.outputs.image }}
