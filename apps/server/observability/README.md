@@ -22,9 +22,16 @@ GRAFANA_ADMIN_PASSWORD=<strong password>         # unset falls back to "admin": 
 OTEL_EXPORTER_OTLP_ENDPOINT=http://tempo:4318    # unset = no traces to Tempo
 ```
 
-The next deploy of `main` (`.github/workflows/deploy-server.yml`) runs
-`docker compose --env-file .env.lbp --profile observability up -d`, which starts the stack next to
-the API. Prometheus reaches the API as `school_backend:$PORT` and the API sends traces to
+Deploys do not start the stack: it needs more memory than a 1 GB server has. Start it by hand in
+`~/School/apps/server` (it then stays up across deploys and reboots until stopped):
+
+```
+export ENV_FILE=.env.lbp
+docker compose --env-file "$ENV_FILE" --profile observability up -d grafana prometheus loki tempo alloy
+docker compose --env-file "$ENV_FILE" --profile observability stop grafana prometheus loki tempo alloy
+```
+
+Prometheus reaches the API as `school_backend:$PORT` and the API sends traces to
 `tempo:4318` over the compose network; the only published port is Grafana on 127.0.0.1.
 
 Open Grafana through an SSH tunnel:
@@ -34,8 +41,7 @@ ssh -L 3030:127.0.0.1:3030 <user>@<server>
 # http://localhost:3030   user: admin   password: GRAFANA_ADMIN_PASSWORD
 ```
 
-Changing `GRAFANA_ADMIN_PASSWORD` later: edit the env file and restart Grafana (the next deploy
-does it). The container re-applies the password on every start.
+Changing `GRAFANA_ADMIN_PASSWORD` later: edit the env file and run the start command again. The container re-applies the password on every start.
 
 ## Dev (API on your machine)
 

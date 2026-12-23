@@ -15,12 +15,14 @@ jest.unstable_mockModule('@/config/prisma.js', () => ({ prisma: {}, rlsTransacti
 jest.unstable_mockModule('@/utils/logger.js', () => ({
   default: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
 }));
+const forceRequeue = jest.fn<Fn>().mockResolvedValue(undefined);
 jest.unstable_mockModule('@/utils/queueHelpers.js', () => ({
   PRIORITY_BACKFILL: 2,
   PRIORITY_USER: 1,
   defaultJobOpts: (priority: number) => ({ priority }),
   enqueueUserPriority: jest.fn<Fn>().mockResolvedValue(undefined),
   ensureJobQueued: jest.fn<Fn>().mockResolvedValue(true),
+  forceRequeue,
 }));
 jest.unstable_mockModule('../pdf/marksheet-renderer.js', () => ({ MarksheetRenderer: class {} }));
 jest.unstable_mockModule('../cache/marksheet-cache.service.js', () => ({
@@ -245,6 +247,55 @@ describe('processJob: bundle / session dispatch', () => {
     await service.processJob({ kind: 'session-student', studentId: 100, year: 2026, schoolId: S });
     expect(renderer.generateAllMarksheetsPDF).toHaveBeenCalledWith(S, 2026, 100);
     expect(hash.computeSessionStudentHash).toHaveBeenCalledWith(S, 100, 2026);
+  });
+});
+
+describe('full-year PDFs: no marks, startup recovery', () => {
+  const job = { kind: 'session-student' as const, studentId: 100, year: 2026, schoolId: S };
+
+  it('a student without marks ends as skipped, without a retry', async () => {
+    renderer.generateAllMarksheetsPDF.mockRejectedValue(new Error('No marks found'));
+    await service.processJob(job);
+    expect(db.marksheet_sessions.update).toHaveBeenCalledWith({
+      where: expect.anything(),
+      data: { status: 'skipped', error: null },
+    });
+  });
+
+  it('other errors still fail and retry', async () => {
+    renderer.generateAllMarksheetsPDF.mockRejectedValue(new Error('boom'));
+    await expect(service.processJob(job)).rejects.toThrow('boom');
+  });
+
+  it('recover: old no-marks failures become skipped, unfinished PDFs are queued again', async () => {
+    Object.assign(db, { school: { findMany: jest.fn<Fn>().mockResolvedValue([{ id: S }]) } });
+    db.marksheet_sessions.findMany.mockResolvedValue([
+      { student_id: 0, year: 2026 },
+      { student_id: 100, year: 2026 },
+    ]);
+    await service.recover();
+    expect(db.marksheet_sessions.updateMany.mock.calls.map(([a]) => a)).toEqual([
+      {
+        where: {
+          school_id: S,
+          status: 'failed',
+          student_id: { not: 0 },
+          error: { contains: 'No marks found' },
+        },
+        data: { status: 'skipped', error: null },
+      },
+      {
+        where: { school_id: S, status: { in: ['generating', 'failed'] } },
+        data: { status: 'pending', error: null, attempts: 0 },
+      },
+    ]);
+    expect(db.marksheet_sessions.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { school_id: S, status: 'pending' } }),
+    );
+    expect(forceRequeue.mock.calls.map(([, data]) => data)).toEqual([
+      { kind: 'session-year', year: 2026, schoolId: S },
+      { kind: 'session-student', studentId: 100, year: 2026, schoolId: S },
+    ]);
   });
 });
 

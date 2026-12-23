@@ -137,3 +137,4 @@ export { default as Star } from 'lucide-react-native/icons/star';
 export { default as Tag } from 'lucide-react-native/icons/tag';
 export { default as Laptop } from 'lucide-react-native/icons/laptop';
 export { default as Minus } from 'lucide-react-native/icons/minus';
+export { default as GripVertical } from 'lucide-react-native/icons/grip-vertical';

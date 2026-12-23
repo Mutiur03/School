@@ -175,13 +175,16 @@ export function resultGroups(stats: PromotionStats | undefined): ResultGroup[] {
   return [...groups.values()];
 }
 
+/** Generated, or nothing to generate: every student of the class is withheld. */
+const hasResults = (c: ResultClass) => c.generated || c.students === 0;
+
 /** Why `classesReady` is false, in words (null when ready or there are no classes). */
 export function notReadyReason(
   stats: PromotionStats | undefined,
   classes?: readonly number[],
 ): string | null {
   const rows = (stats?.result_classes ?? []).filter((c) => !classes || classes.includes(c.class));
-  const missing = rows.filter((c) => !c.generated).map((c) => c.class);
+  const missing = rows.filter((c) => !hasResults(c)).map((c) => c.class);
   if (missing.length) {
     return `${classList(missing)} not generated yet. Generate in step 1, or filter to generated classes.`;
   }
@@ -244,7 +247,7 @@ export function groupStatus(g: ResultGroup): string {
  */
 export function classesReady(stats: PromotionStats | undefined, classes?: readonly number[]) {
   const rows = (stats?.result_classes ?? []).filter((c) => !classes || classes.includes(c.class));
-  return rows.length > 0 && rows.every((c) => c.generated && !isRefreshing(c));
+  return rows.length > 0 && rows.every((c) => hasResults(c) && !isRefreshing(c));
 }
 
 /** "Class Six, Class Eight" (default names). */

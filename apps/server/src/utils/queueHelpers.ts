@@ -38,3 +38,17 @@ export async function ensureJobQueued<T>(
   await queue.add(data, { jobId: id, ...defaultJobOpts(priority) });
   return true;
 }
+
+/**
+ * Queue again even if Redis still lists the job (RabbitMQ may have lost the message), keeping its
+ * priority. An old message that does still exist is dropped on delivery: its token no longer matches.
+ * Startup only: a job running in another worker would run twice.
+ */
+export async function forceRequeue<T>(queue: RabbitQueue<T>, data: T, id: string): Promise<void> {
+  const existing = await queue.getJob(id);
+  await existing?.remove();
+  await queue.add(data, {
+    jobId: id,
+    ...defaultJobOpts(existing?.opts.priority ?? PRIORITY_BACKFILL),
+  });
+}

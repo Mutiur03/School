@@ -12,11 +12,16 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import {
+  finalResultColumnsQuerySchema,
+  type FinalResultColumnChoice,
+} from '@school/shared-schemas';
 import { Auth } from '../../common/auth.guard.js';
 import { pdfFile } from '../../common/pdf-file.js';
 import { SchoolId } from '../../common/school-id.decorator.js';
 import { CurrentUser } from '../../common/current-user.decorator.js';
 import type { AuthUser } from '../../common/current-user.decorator.js';
+import { ZodBodyPipe } from '../../common/zod-body.pipe.js';
 import { CorrectionsDto } from './dto/corrections.dto.js';
 import { PassRulesDto } from './dto/pass-rules.dto.js';
 import { ResultEnrollmentsDto } from './dto/result-enrollments.dto.js';
@@ -64,7 +69,11 @@ export class PromotionsController {
     return this.promotion.getResults(schoolId, year, classLevel);
   }
 
-  /** `?classes=6,8` limits the sheet to those classes; omitted = every class. */
+  /**
+   * `?classes=6,8` limits the sheet to those classes; omitted = every class.
+   * `?columns=[{"key":"name","title":"Student"},…]` picks the columns, their order and titles;
+   * omitted = the default ones (`?fails=false` then drops Fail Count, for older apps).
+   */
   @Get(':year/final-result')
   async findFinalResult(
     @SchoolId() schoolId: number,
@@ -72,9 +81,11 @@ export class PromotionsController {
     @Query('classes', new ParseArrayPipe({ items: Number, separator: ',', optional: true }))
     classes?: number[],
     @Query('fails') fails?: string,
+    @Query('columns', new ZodBodyPipe(finalResultColumnsQuerySchema))
+    columns?: FinalResultColumnChoice[],
   ) {
     const withFails = fails !== 'false';
-    const buffer = await this.finalResult.generate(schoolId, year, classes, withFails);
+    const buffer = await this.finalResult.generate(schoolId, year, classes, withFails, columns);
     const suffix =
       (classes?.length ? `_class-${classes.join('-')}` : '') + (withFails ? '' : '_no-fails');
     return pdfFile(buffer, `final-result_${year}${suffix}.pdf`, 'attachment');
