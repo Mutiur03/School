@@ -4,13 +4,14 @@
  * against server/:
  *
  *   GET /api/students/me?year                 student only; id from the token (req.user.id)
- *   GET /api/students/me/attendance?month&year student only; id from the token
+ *   GET /api/students/me/attendance?month&year student only; id from the token (no month: the year)
  *   GET /api/exams                   no auth, school from host; ALL exams, the page
  *                                             keeps `visible === true` (published) itself
  *   GET /api/marks/students/:id?year&exam     Nest; a student may only pass their own id
  *                                             (canAccessStudent) and only published exams
  *   GET /api/marksheets/students/:id?year&exam Nest; same checks; streams the PDF
  *   GET /api/notices?limit                    no auth, school from host; school-wide
+ *   PUT /api/students/me/password             student only; 400 when the current one is wrong
  *
  * The school is never sent. The student id in the marks/marksheet paths is the signed-in
  * user's own id from the session, exactly like the web page (`user.id`).
@@ -119,6 +120,7 @@ export interface NoticeSms {
 
 export const STUDENT_PORTAL_PATHS = {
   me: '/api/students/me',
+  password: '/api/students/me/password',
   attendance: '/api/students/me/attendance',
   /** admin / teacher: one student's attendance */
   attendanceOf: (studentId: number) => `/api/students/${studentId}/attendance`,
@@ -308,8 +310,8 @@ export function createStudentPortalApi(client: ApiClient) {
     async me(year: number, signal?: AbortSignal) {
       return parseProfile(await client.get(STUDENT_PORTAL_PATHS.me, { query: { year }, signal }));
     },
-    /** `month` is 0-11 like the server and the web page. */
-    async attendance(p: { month: number; year: number }, signal?: AbortSignal) {
+    /** `month` is 0-11 like the server and the web page; without it, the whole year. */
+    async attendance(p: { month?: number; year: number }, signal?: AbortSignal) {
       return parseStudentAttendance(
         await client.get(STUDENT_PORTAL_PATHS.attendance, { query: p, signal }),
       );
@@ -397,6 +399,9 @@ export function createStudentPortalApi(client: ApiClient) {
     },
     async notices(signal?: AbortSignal) {
       return parseNotices(await client.get(STUDENT_PORTAL_PATHS.notices, { signal }));
+    },
+    changePassword(body: { currentPassword: string; newPassword: string }) {
+      return client.put<unknown>(STUDENT_PORTAL_PATHS.password, body);
     },
   };
 }

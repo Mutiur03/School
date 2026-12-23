@@ -103,6 +103,7 @@ beforeEach(() => {
     renderer as any,
     {
       settleBundle: jest.fn(async () => undefined),
+      settleSessionYear: jest.fn(async () => undefined),
       requestBundle: jest.fn(),
       discardRequest: jest.fn(),
     } as any,
@@ -224,6 +225,22 @@ describe('processJob: bundle / session dispatch', () => {
     );
   });
 
+  it('session-year notifies when ready, and on failure only after the last attempt', async () => {
+    const settle = (service as any).notifications.settleSessionYear;
+    const job = { kind: 'session-year' as const, year: 2026, schoolId: S };
+    await service.processJob(job);
+    expect(settle).toHaveBeenCalledWith(S, 2026, { status: 'ready' });
+
+    settle.mockClear();
+    renderer.generateAllMarksheetsPDF.mockRejectedValue(new Error('boom'));
+    db.marksheet_sessions.update.mockResolvedValue({ attempts: 2 });
+    await expect(service.processJob(job)).rejects.toThrow('boom');
+    expect(settle).not.toHaveBeenCalled();
+    db.marksheet_sessions.update.mockResolvedValue({ attempts: 3 });
+    await expect(service.processJob(job)).rejects.toThrow('boom');
+    expect(settle).toHaveBeenCalledWith(S, 2026, { status: 'failed', error: 'boom' });
+  });
+
   it('session-student renders one student', async () => {
     await service.processJob({ kind: 'session-student', studentId: 100, year: 2026, schoolId: S });
     expect(renderer.generateAllMarksheetsPDF).toHaveBeenCalledWith(S, 2026, 100);
@@ -265,6 +282,25 @@ describe('statusCounts', () => {
     db.marksheet_bundles.findFirst.mockResolvedValue({ id: 1 });
     const out = await service.statusCounts(S, 9);
     expect(out).toMatchObject({ total: 5, done: 3, pending: 2, bundles: { generating: 1 } });
+  });
+});
+
+describe('sessionProgressCounts', () => {
+  it("tallies the year's full-year PDFs of this school", async () => {
+    const groupBy = jest.fn<Fn>().mockResolvedValue([
+      { status: 'ready', _count: { _all: 43 } },
+      { status: 'generating', _count: { _all: 1 } },
+      { status: 'pending', _count: { _all: 370 } },
+    ]);
+    Object.assign(db.marksheet_sessions, { groupBy });
+    await expect(service.sessionProgressCounts(S, 2026)).resolves.toMatchObject({
+      total: 414,
+      done: 43,
+      pending: 370,
+    });
+    expect(groupBy).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { school_id: S, year: 2026 } }),
+    );
   });
 });
 

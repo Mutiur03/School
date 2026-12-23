@@ -43,6 +43,8 @@ const PROTOCOL = 'live.v1';
  * To add live data, add a topic pattern here and a case in `frame()`.
  */
 const MARKSHEET_TOPIC = /^marksheet:(\d+)$/;
+/** Full-year (session) marksheets of one year. */
+const MARKSHEET_YEAR_TOPIC = /^marksheet-year:(\d{4})$/;
 /** The caller's own notifications (per user, not per school). */
 const NOTIFICATIONS_TOPIC = 'notifications';
 
@@ -183,7 +185,7 @@ export class MarksheetProgressGateway
     } catch {
       return;
     }
-    const topic = `marksheet:${msg.examId}`;
+    const topic = 'examId' in msg ? `marksheet:${msg.examId}` : `marksheet-year:${msg.year}`;
     const key = schoolRoom(msg.schoolId, topic);
     if (!this.rooms.get(key)?.size || this.timers.has(key)) return;
     this.timers.set(
@@ -214,6 +216,13 @@ export class MarksheetProgressGateway
         this.notifications.snapshot(schoolId, { id: who.id, role: who.role }),
       );
       return JSON.stringify({ event: 'notifications', data: { topic, ...data } });
+    }
+    const year = Number(MARKSHEET_YEAR_TOPIC.exec(topic)?.[1]);
+    if (year) {
+      const counts = await runWithRlsContext({ schoolId, isSuperAdmin: false }, () =>
+        this.jobs.sessionProgressCounts(schoolId, year),
+      );
+      return JSON.stringify({ event: 'progress', data: { topic, year, ...counts } });
     }
     const examId = Number(MARKSHEET_TOPIC.exec(topic)?.[1]);
     const counts = await runWithRlsContext({ schoolId, isSuperAdmin: false }, () =>
@@ -266,5 +275,8 @@ export class MarksheetProgressGateway
 
 function parseTopic(body: { topic?: unknown } | undefined): string | null {
   const t = body?.topic;
-  return typeof t === 'string' && (t === NOTIFICATIONS_TOPIC || MARKSHEET_TOPIC.test(t)) ? t : null;
+  return typeof t === 'string' &&
+    (t === NOTIFICATIONS_TOPIC || MARKSHEET_TOPIC.test(t) || MARKSHEET_YEAR_TOPIC.test(t))
+    ? t
+    : null;
 }

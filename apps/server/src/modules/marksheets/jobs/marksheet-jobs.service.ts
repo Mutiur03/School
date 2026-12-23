@@ -73,6 +73,9 @@ const isEmptyBundleError = (message: string) =>
  */
 const MAX_BUNDLE_ATTEMPTS = 5;
 
+/** Runs a session PDF job gets before its waiting requests are told it failed (defaultJobOpts). */
+const MAX_SESSION_ATTEMPTS = 3;
+
 /** Throttle gap-fill on generation-status polls (avoids heavy DB work every few seconds). */
 const ENSURE_QUEUED_COOLDOWN_MS = 30_000;
 
@@ -343,6 +346,19 @@ export class MarksheetJobsService {
       error: b.error,
     }));
     return { students, bundles };
+  }
+
+  /** Live counts of a year's full-year (session) PDFs: one per student plus the whole-year file. */
+  async sessionProgressCounts(schoolId: number, year: number) {
+    const grouped = await this.prisma.marksheet_sessions.groupBy({
+      by: ['status'],
+      where: { school_id: schoolId, year },
+      _count: { _all: true },
+    });
+    const counts = tallyStatuses(grouped);
+    counts.total = counts.ready + counts.pending + counts.generating + counts.failed;
+    counts.done = counts.ready;
+    return counts;
   }
 
   /** Status breakdown for an exam, for admin progress UI. Published: also re-queues lost jobs. */
@@ -1221,6 +1237,7 @@ export class MarksheetJobsService {
             data: { status: 'ready', error: null },
           });
           logger.info(`[marksheet] job(${label}): SKIP render`, logCtx);
+          if (isYear) await this.settleSessionYearSafely(schoolId, year, { status: 'ready' });
           return;
         }
 
@@ -1241,8 +1258,12 @@ export class MarksheetJobsService {
           const id = isYear
             ? sessionYearJobId(schoolId, year)
             : sessionStudentJobId(schoolId, year, studentId);
+          // This job still counts as active until its handler returns: retry until it is really
+          // queued, or the row stays pending with no job and waiting users are never notified.
           setImmediate(() => {
-            enqueueUserPriority(this.queue, job, id).catch(() => {});
+            void ensureJobQueuedAfterDefer(this.queue, job, id, PRIORITY_USER).then((ok) => {
+              if (!ok) logger.warn(`[marksheet] requeue(${label}) still not queued`, logCtx);
+            });
           });
           logger.info(`[marksheet] job(${label}): DEFER after render (concurrent edit)`, {
             ...logCtx,
@@ -1263,11 +1284,16 @@ export class MarksheetJobsService {
           },
         });
         logger.info(`[marksheet] job(${label}): READY`, { ...logCtx, bytes: buffer.length });
+        if (isYear) await this.settleSessionYearSafely(schoolId, year, { status: 'ready' });
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
-        await this.prisma.marksheet_sessions
+        const row = await this.prisma.marksheet_sessions
           .update({ where: whereKey, data: { status: 'failed', error: msg.slice(0, 500) } })
-          .catch(() => {});
+          .catch(() => null);
+        // Only the last automatic attempt settles the request; earlier ones are retried.
+        if (isYear && (row?.attempts ?? 0) >= MAX_SESSION_ATTEMPTS) {
+          await this.settleSessionYearSafely(schoolId, year, { status: 'failed', error: msg });
+        }
         throw e;
       }
     });
@@ -1375,6 +1401,18 @@ export class MarksheetJobsService {
         error: String(e),
       }),
     );
+  }
+
+  private async settleSessionYearSafely(
+    schoolId: number,
+    year: number,
+    outcome: { status: 'ready' | 'failed'; error?: string | null },
+  ): Promise<void> {
+    await this.notifications
+      .settleSessionYear(schoolId, year, outcome)
+      .catch((e) =>
+        logger.warn('[marksheet] notification settle failed', { year, error: String(e) }),
+      );
   }
 
   private async processBundleJob(job: BundleJob, redelivered = false): Promise<void> {

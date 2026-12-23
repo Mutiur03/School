@@ -258,25 +258,35 @@ export class MarksheetCacheService {
     );
   }
 
-  /** All session marksheets for a school year (admin). */
-  async serveSessionYear(
-    schoolId: number,
-    year: number,
-    user: AuthUser,
-  ): Promise<{ buffer: Buffer }> {
+  /**
+   * All session marksheets for a school year in one PDF (admin). The cached file when it is fresh,
+   * otherwise queued: it renders every student, so the user is notified instead of waiting.
+   */
+  async serveSessionYear(schoolId: number, year: number, user: AuthUser): Promise<BundleServed> {
     if (user.role !== 'admin') {
       throw new ForbiddenException('Only admins can download all session marksheets.');
     }
-    const t0 = Date.now();
     const hash = await this.hash.computeSessionYearHash(schoolId, year);
-    const job: SessionYearJob = { kind: 'session-year', year, schoolId };
-    return this.serveSession(
-      job,
+    const fresh = await this.hash.isSessionCacheFresh(
+      schoolId,
+      year,
       SESSION_YEAR_STUDENT_ID,
       hash,
-      sessionYearJobId(schoolId, year),
-      t0,
     );
+    if (fresh) return { url: withCacheBust(await getDownloadUrl(fresh.r2_key), hash) };
+
+    // Say so now rather than in a failed notification later.
+    const anyMark = await this.prisma.marks.findFirst({
+      where: { school_id: schoolId, marks: { not: null }, enrollment: { year } },
+      select: { id: true },
+    });
+    if (!anyMark) throw new NotFoundException(`No marks found for ${year}`);
+
+    // Row first: the worker settles only rows that exist when it finishes.
+    const request = await this.notifications.requestSessionYear(schoolId, user, year);
+    const job: SessionYearJob = { kind: 'session-year', year, schoolId };
+    await this.queueSession(job, SESSION_YEAR_STUDENT_ID, sessionYearJobId(schoolId, year));
+    return { queued: true, notificationId: request.id };
   }
 
   /**
@@ -600,9 +610,24 @@ export class MarksheetCacheService {
     if (isHead) await this.invalidateForSchoolSignatureChange(schoolId);
   }
 
-  /** Session PDFs: serve when fresh, else queue at user priority and wait (fails fast on 'failed'). */
-  private async serveSession(
+  /** Mark a session PDF pending and queue it at user priority, with a fresh retry budget. */
+  private async queueSession(
     job: SessionStudentJob | SessionYearJob,
+    studentId: number,
+    id: string,
+  ): Promise<void> {
+    const { schoolId, year } = job;
+    await this.prisma.marksheet_sessions.upsert({
+      where: marksheetSessionWhere(schoolId, year, studentId),
+      create: { school_id: schoolId, year, student_id: studentId, status: 'pending' },
+      update: { status: 'pending', error: null, attempts: 0 },
+    });
+    await enqueueUserPriority(this.queue, job, id).catch(() => {});
+  }
+
+  /** One student's session PDF: serve when fresh, else queue and wait (fails fast on 'failed'). */
+  private async serveSession(
+    job: SessionStudentJob,
     studentId: number,
     hash: string,
     id: string,
@@ -619,12 +644,7 @@ export class MarksheetCacheService {
     const fresh = await tryServeFresh();
     if (fresh) return fresh;
 
-    await this.prisma.marksheet_sessions.upsert({
-      where: marksheetSessionWhere(schoolId, year, studentId),
-      create: { school_id: schoolId, year, student_id: studentId, status: 'pending' },
-      update: { status: 'pending', error: null, attempts: 0 },
-    });
-    await enqueueUserPriority(this.queue, job, id).catch(() => {});
+    await this.queueSession(job, studentId, id);
 
     const deadline = Date.now() + SERVE_TIMEOUT_MS;
     while (Date.now() < deadline) {

@@ -16,6 +16,7 @@ import { ListSheet } from '@/features/students/list/ListSheet';
 import { cn } from '@/lib/utils';
 import { NavbarSlot } from '@/navigation/navbar-slot';
 import type { ResultsV } from './ClassResultsScreen';
+import { YearGenProgress } from './MarksheetGenPanel';
 import {
   GradeBadge,
   NoteBox,
@@ -146,7 +147,7 @@ export function PhoneResults({ v }: { v: ResultsV }) {
                 <View accessibilityRole="progressbar" className="gap-1.5 px-3 pb-2.5">
                   <View className="flex-row">
                     <Text className="flex-1 text-[13px] leading-[18px] text-slate-600">
-                      Making marksheets
+                      {v.genBar.label}
                     </Text>
                     <Text weight="semibold" tabular className="text-[13px] leading-[18px]">
                       {v.genBar.count}
@@ -181,6 +182,7 @@ export function PhoneResults({ v }: { v: ResultsV }) {
               </View>
             </View>
           ) : null}
+          <YearGenProgress year={v.year} className="mx-3 mt-2.5" />
 
           <View className="mx-3 mt-2.5">
             <Segment

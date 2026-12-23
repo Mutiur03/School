@@ -12,6 +12,7 @@ import { AlertTriangle, Check, ChevronDown, Copy, Plus, XIcon } from '@/componen
 import { ScrollView } from '@/components/ui/ScrollView';
 import { Text } from '@/components/ui/Text';
 import { LoadingRows, StateMessage } from '@/features/marks/parts';
+import { ExamGenProgress, YearGenProgress } from '@/features/results/MarksheetGenPanel';
 import { Segment } from '@/features/results/parts';
 import { PopOption, PopoverCard, usePopover } from '@/features/students/list/Popover';
 import { cn } from '@/lib/utils';
@@ -104,6 +105,8 @@ export function WideExams({ v }: { v: ExamsV }) {
                     <Text className="flex-1 text-sm leading-5 text-[#7b3306]">{v.gapText}</Text>
                   </View>
                 ) : null}
+
+                <YearGenProgress year={v.year} />
 
                 {/* Chips and class menu */}
                 <View className="z-10 flex-row flex-wrap items-center gap-2">
@@ -430,6 +433,7 @@ function Row({
         <Text numberOfLines={1} className="text-[13px] leading-[18px] text-slate-500">
           {r.classes}
         </Text>
+        {r.st.k === 'upcoming' ? null : <ExamGenProgress examId={r.e.id} />}
       </View>
       <Text tabular className="text-sm" style={{ width: datesW }}>
         {r.dates}
