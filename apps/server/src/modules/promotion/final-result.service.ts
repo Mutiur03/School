@@ -8,6 +8,9 @@ import {
   FINAL_RESULT_COLUMN_KEYS,
   FINAL_RESULT_COLUMNS,
   finalResultColumnApplies,
+  withheldCell,
+  withheldColumn,
+  WITHHELD_MARK,
   nextClass as nextClassOf,
   type FinalResultColumnChoice,
   type FinalResultColumnKey,
@@ -21,13 +24,16 @@ type FinalResultRow = {
   classLevel: number;
   rank: number;
   name: string;
+  section: string;
+  roll: number;
   /** This year's section and roll, e.g. "A-35". */
   secRoll: string;
   total: number;
   gpa: string;
   failCount: number;
-  /** Saved result: Passed / Failed. */
+  /** Saved result: Passed / Failed / Withheld. */
   result: string;
+  held: boolean;
   nextClass: string;
   nextRoll: string;
 };
@@ -63,6 +69,10 @@ const COLUMNS: Record<FinalResultColumnKey, Pick<Column, 'width' | 'value'>> = {
   new_roll: { width: 52, value: (r) => r.nextRoll },
   result: { width: 60, value: (r) => r.result },
 };
+// Whole points, so every column edge is where it has always been.
+const TABLE_WIDTH = 515;
+// "Withheld" in a cell.
+const WITHHELD_WIDTH = 54;
 const HEAD_FONT_SIZE = 10;
 const HEAD_FONT_SIZE_MIN = 7;
 // The built-in Times fonts only draw Latin text; other titles (Bangla) use this one.
@@ -114,19 +124,21 @@ export class FinalResultService {
     const examName = new Map(exams.map((e) => [e.id, e.exam_name]));
 
     const enrollmentById = new Map(enrollments.map((row) => [row.id, row]));
+    const listsHeld = new Set(
+      [...new Set(session.results.map((r) => r.classLevel))].filter((cls) => {
+        const others = session.results.filter((r) => r.classLevel === cls && !r.held);
+        return !others.length || others.some((r) => r.saved.merit > 0);
+      }),
+    );
     const rows: FinalResultRow[] = session.results
       .map((result) => {
         if (classes?.length && !classes.includes(result.classLevel)) return null;
         const enrollment = enrollmentById.get(result.enrollmentId);
-        // Only generated (saved) results: never the live calculation.
+        // Only generated (saved) results: never the live calculation. Withheld students are
+        // listed too, once their class has results (or nobody in it can have one).
         const official = officialResult(result);
-        if (
-          !enrollment ||
-          result.saved.merit <= 0 ||
-          (official !== 'Passed' && official !== 'Failed')
-        ) {
-          return null;
-        }
+        const ranked = result.saved.merit > 0 && (official === 'Passed' || official === 'Failed');
+        if (!enrollment || !(result.held ? listsHeld.has(result.classLevel) : ranked)) return null;
         const isFinal = result.classLevel === finalClass;
         const nextClass = isFinal
           ? ''
@@ -139,18 +151,25 @@ export class FinalResultService {
           classLevel: result.classLevel,
           rank: result.saved.merit,
           name: result.studentName,
+          section: result.section ?? '',
+          roll: result.roll,
           secRoll: result.section ? `${result.section}-${result.roll}` : String(result.roll),
           total: result.grandTotal, // exam + continuous
           gpa: result.gpa.toFixed(2),
           failCount: result.saved.failCount,
-          result: resultLabel(result) ?? official,
+          result: resultLabel(result) ?? '',
+          held: result.held,
           nextClass,
           nextRoll: isFinal || !enrollment.next_year_roll ? '' : String(enrollment.next_year_roll),
         };
       })
       .filter((row): row is FinalResultRow => row !== null)
       .sort(
-        (a, b) => a.classLevel - b.classLevel || a.rank - b.rank || a.name.localeCompare(b.name),
+        (a, b) =>
+          a.classLevel - b.classLevel ||
+          Number(a.held) - Number(b.held) ||
+          (a.held ? a.section.localeCompare(b.section) || a.roll - b.roll : a.rank - b.rank) ||
+          a.name.localeCompare(b.name),
       );
 
     const doc = new (PDFDocument as any)({
@@ -171,43 +190,52 @@ export class FinalResultService {
     };
     // Columns widen to fit the longest word of their title, at the cost of the name column. When
     // many long titles don't fit together, they all print smaller.
-    const columnsFor = (lastClass: boolean): Column[] => {
+    const columnsFor = (lastClass: boolean, anyHeld: boolean): Column[] => {
       const shown = choices.filter(
         (c) => finalResultColumnApplies(c.key, lastClass) && (withFails || c.key !== 'fails'),
       );
       // Every chosen column belongs to the other kind of class: still list the students.
       if (!shown.length) shown.push({ key: 'name' });
+      const keys = shown.map((c) => c.key);
+      const least = (key: FinalResultColumnKey) =>
+        anyHeld && key === withheldColumn(keys)
+          ? Math.max(COLUMNS[key].width, WITHHELD_WIDTH)
+          : COLUMNS[key].width;
       const fit = () =>
         shown.map(({ key, title }): Column => {
           const label = title || FINAL_RESULT_COLUMNS[key];
           headFont(label);
-          const word = Math.max(...label.split(' ').map((w) => doc.widthOfString(w)));
+          // pdfkit counts the space after a word when it decides where to wrap.
+          const word = Math.max(...label.split(/(?<= )/).map((w) => doc.widthOfString(w)));
           return {
             key,
             label,
             align: key === 'name' ? 'left' : 'center',
-            value: COLUMNS[key].value,
-            width: Math.max(COLUMNS[key].width, Math.ceil(word + CELL_PAD * 2)),
+            value: (r) => {
+              const value = COLUMNS[key].value(r);
+              return r.held ? withheldCell(key, value, keys) : value;
+            },
+            width: Math.max(least(key), Math.ceil(word + CELL_PAD * 2)),
           };
         });
       const sum = (list: { width: number }[]) => list.reduce((w, c) => w + c.width, 0);
       headSize = HEAD_FONT_SIZE;
       let columns = fit();
-      while (sum(columns) > CONTENT_WIDTH && headSize > HEAD_FONT_SIZE_MIN) {
+      while (sum(columns) > TABLE_WIDTH && headSize > HEAD_FONT_SIZE_MIN) {
         headSize -= 0.5;
         columns = fit();
       }
-      const over = sum(columns) - CONTENT_WIDTH;
+      const over = sum(columns) - TABLE_WIDTH;
       if (over > 0) {
         // Still too wide: give back the widening evenly, never the room the values need.
-        const widened = sum(columns) - sum(columns.map((c) => COLUMNS[c.key]));
-        for (const c of columns) c.width -= ((c.width - COLUMNS[c.key].width) / widened) * over;
+        const widened = sum(columns) - columns.reduce((w, c) => w + least(c.key), 0);
+        for (const c of columns) c.width -= ((c.width - least(c.key)) / widened) * over;
         return columns;
       }
       const nameColumn = columns.find((c) => c.key === 'name');
       if (nameColumn) nameColumn.width -= over;
       else {
-        const scale = CONTENT_WIDTH / sum(columns);
+        const scale = TABLE_WIDTH / sum(columns);
         for (const c of columns) c.width *= scale;
       }
       return columns;
@@ -332,7 +360,16 @@ export class FinalResultService {
       doc.font('Times-Roman').fontSize(10).fillColor(INK);
       let x = MARGIN;
       for (const col of columns) {
-        cellText(col.value(row) || '-', x, y, col, ROW_HEIGHT);
+        let text = col.value(row) || '-';
+        // A long name is cut before its "(Withheld)", never the mark itself.
+        if (row.held && text.endsWith(WITHHELD_MARK)) {
+          let name = text.slice(0, -WITHHELD_MARK.length);
+          while (name && doc.widthOfString(text) > col.width - CELL_PAD * 2) {
+            name = name.slice(0, -1).trimEnd();
+            text = `${name}…${WITHHELD_MARK}`;
+          }
+        }
+        cellText(text, x, y, col, ROW_HEIGHT);
         x += col.width;
       }
       y += ROW_HEIGHT;
@@ -348,7 +385,10 @@ export class FinalResultService {
     } else {
       // Every class starts on a fresh page.
       for (const [classLevel, classRows] of byClass) {
-        const columns = columnsFor(classLevel === finalClass);
+        const columns = columnsFor(
+          classLevel === finalClass,
+          classRows.some((r) => r.held),
+        );
         addPage(classTitle(classLevel), classLevel);
         drawTableHeader(columns);
         for (const row of classRows) {

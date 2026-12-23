@@ -7,6 +7,7 @@
 import {
   FINAL_RESULT_TITLE_MAX,
   className as gradeName,
+  withheldCell,
   type FinalResultColumnChoice,
   type FinalResultColumnKey,
 } from '@school/shared-schemas';
@@ -383,11 +384,13 @@ const EXAMPLES = [
   ['Mim Akter', 'A-9', '1,040', '4.70'],
   ['Rakib Hasan', 'B-18', '1,023', '4.59'],
 ] as const;
+const WITHHELD_EXAMPLE = ['Imran Kabir', 'B-44', '', ''] as const;
 
 /** The top of one class's page, as the PDF draws it. */
 function SheetPreview({
   setup,
   last,
+  withheld,
   count,
   width,
   size,
@@ -398,6 +401,8 @@ function SheetPreview({
 }: {
   setup: ColumnSetup;
   last: boolean;
+  /** The class has withheld students: the last row shows how they print. */
+  withheld: boolean;
   count: number;
   width?: number;
   /** Text size of the table. */
@@ -408,7 +413,10 @@ function SheetPreview({
   nextClass: string;
 }) {
   const cols = pageColumns(setup, last);
-  const widths = previewWidths(setup, cols);
+  const widths = previewWidths(setup, cols, withheld);
+  const rows = withheld
+    ? [...EXAMPLES.slice(0, count - 1), WITHHELD_EXAMPLE]
+    : EXAMPLES.slice(0, count);
   const text = (s: number, bold?: boolean) => ({
     fontFamily: SERIF,
     fontSize: s,
@@ -417,7 +425,7 @@ function SheetPreview({
     color: '#000000',
   });
   const value = (k: FinalResultColumnKey, i: number) => {
-    const e = EXAMPLES[i]!;
+    const e = rows[i]!;
     const cells: Record<FinalResultColumnKey, string> = {
       rank: String(i + 1),
       name: e[0],
@@ -429,7 +437,7 @@ function SheetPreview({
       new_roll: String(i + 1),
       result: 'Passed',
     };
-    return cells[k];
+    return e === WITHHELD_EXAMPLE ? withheldCell(k, cells[k], cols) : cells[k];
   };
   const cell = (i: number, k: FinalResultColumnKey) => ({
     width: `${(widths[i] ?? 0) * 100}%` as const,
@@ -467,7 +475,7 @@ function SheetPreview({
             </View>
           ))}
         </View>
-        {EXAMPLES.slice(0, count).map((e, r) => (
+        {rows.map((e, r) => (
           <View
             key={e[0]}
             className="flex-row"
@@ -497,6 +505,7 @@ export function FinalResultDialog({
   classText,
   nextClassOf,
   examOf,
+  withheldIn,
   school,
   busy,
   onDownload,
@@ -513,6 +522,8 @@ export function FinalResultDialog({
   nextClassOf: (cls: number) => number | undefined;
   /** Name of a class's year-end exam. */
   examOf: (cls: number) => string | undefined;
+  /** Whether a class has withheld students. */
+  withheldIn: (cls: number) => boolean;
   school: string;
   busy: boolean;
   /** Settles when the PDF has opened or failed. */
@@ -583,6 +594,7 @@ export function FinalResultDialog({
     <SheetPreview
       setup={setup}
       last={previewLast}
+      withheld={previewClass !== undefined && withheldIn(previewClass)}
       count={count}
       size={size}
       width={width}

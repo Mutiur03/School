@@ -8,6 +8,7 @@ import {
   FINAL_RESULT_TITLE_MAX,
   finalResultColumnApplies,
   type FinalResultColumnChoice,
+  withheldColumn,
   type FinalResultColumnKey,
 } from '@school/shared-schemas';
 
@@ -173,7 +174,11 @@ const MIN_WIDTH: Record<FinalResultColumnKey, number> = {
   result: 60,
 };
 /** Column widths of the preview, as shares of the table. */
-export function previewWidths(s: ColumnSetup, cols: readonly FinalResultColumnKey[]): number[] {
+export function previewWidths(
+  s: ColumnSetup,
+  cols: readonly FinalResultColumnKey[],
+  withheld = false,
+): number[] {
   const word = (k: FinalResultColumnKey) =>
     Math.max(
       ...titleOf(s, k)
@@ -182,7 +187,9 @@ export function previewWidths(s: ColumnSetup, cols: readonly FinalResultColumnKe
     ) *
       5.6 +
     14;
-  const widths = cols.map((k) => Math.max(MIN_WIDTH[k], word(k)));
+  const widths = cols.map((k) =>
+    Math.max(MIN_WIDTH[k], word(k), withheld && k === withheldColumn(cols) ? 54 : 0),
+  );
   const over = widths.reduce((a, b) => a + b, 0) - TABLE_WIDTH;
   const name = cols.indexOf('name');
   if (over < 0 && name >= 0) widths[name]! -= over;

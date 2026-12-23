@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { PromotionPlan, PromotionStats } from '@/lib/api';
 import {
+  classesReady,
   graduateLine,
+  notReadyReason,
   pageSubtitle,
   passRulesSummary,
   planByClass,
@@ -95,5 +97,25 @@ describe('passRulesSummary', () => {
     const rules = [6, 7, 8, 9].map((c) => ({ class: c, max_failed: 2 }));
     assert.equal(passRulesSummary([...rules, { class: 10, max_failed: 0 }]), '6–9: 2 · 10: 0');
     assert.equal(passRulesSummary([{ class: 6, max_failed: 1 }]), '6: 1');
+  });
+});
+
+describe('final result readiness', () => {
+  const cls = (o: object) =>
+    stats({
+      result_classes: [
+        { class: 6, generated: true, students: 30, outdated: 0, locked: false },
+        { class: 7, generated: false, students: 30, outdated: 0, locked: false, ...o },
+      ],
+    } as unknown as Partial<PromotionStats>);
+
+  it('waits for classes that are not generated', () => {
+    assert.equal(classesReady(cls({})), false);
+    assert.match(notReadyReason(cls({})) ?? '', /^Class Seven not generated yet/);
+  });
+
+  it('does not wait for a class whose students are all withheld', () => {
+    assert.equal(classesReady(cls({ students: 0 })), true);
+    assert.equal(notReadyReason(cls({ students: 0 })), null);
   });
 });
