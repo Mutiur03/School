@@ -418,6 +418,6 @@ jobs:
             # Seed is idempotent (skipDuplicates); don't block deploy if the runner image lacks seed tooling.
             docker compose --env-file "$ENV_FILE" run --rm --entrypoint "" school_backend sh -c 'if [ -n "$DIRECT_URL" ]; then DATABASE_URL="$DIRECT_URL" pnpm exec prisma db seed; else pnpm exec prisma db seed; fi' || echo "Seeding completed or skipped"
 
-            # Final restart with orphans cleanup. The observability profile adds Grafana, Loki,
-            # Tempo, Prometheus and Alloy (Grafana: 127.0.0.1:3030 on the server, SSH tunnel).
-            docker compose --env-file "$ENV_FILE" --profile observability up -d
+            # Final restart. Monitoring (Grafana, Loki, Tempo, Prometheus, Alloy) is not started: the
+            # server is too small for it. Start it by hand, see apps/server/observability/README.md.
+            docker compose --env-file "$ENV_FILE" up -d

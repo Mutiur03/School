@@ -725,7 +725,7 @@ model marksheet_sessions {
   id           Int       @id @default(autoincrement())
   year         Int
   student_id   Int // 0 = whole-year admin; otherwise one student
-  status       String    @default("pending") // pending | generating | ready | failed
+  status       String    @default("pending") // pending | generating | ready | failed | skipped (no marks)
   r2_key       String?
   input_hash   String?
   attempts     Int       @default(0)

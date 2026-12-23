@@ -10,6 +10,7 @@ import {
   defaultJobOpts,
   enqueueUserPriority,
   ensureJobQueued,
+  forceRequeue,
 } from '@/utils/queueHelpers.js';
 import { PRISMA } from '../../../common/prisma.module.js';
 import type { AccessUser } from '../access.js';
@@ -65,6 +66,9 @@ const EMPTY_BUNDLE_MESSAGES = ['No students found', 'No non-null marks found'];
 
 const isEmptyBundleError = (message: string) =>
   EMPTY_BUNDLE_MESSAGES.some((m) => message.includes(m));
+
+/** Renderer message for a student without a single mark. */
+const NO_MARKS_MESSAGE = 'No marks found';
 
 /**
  * Consecutive automatic retries allowed for a failed bundle before the poll
@@ -471,7 +475,7 @@ export class MarksheetJobsService {
   }
 
   /**
-   * Startup recovery: reset sheets stuck in `generating` or left `failed`,
+   * Startup recovery: reset sheets and full-year PDFs stuck in `generating` or left `failed`,
    * promote ready bundles pinned stale (`input_hash` null) to pending, and
    * re-enqueue them. Empty-bundle failures stay terminal (`skipped`).
    * Safe to run on every boot.
@@ -480,6 +484,7 @@ export class MarksheetJobsService {
     const schools = await this.prisma.school.findMany({ select: { id: true } });
     let totalStudents = 0;
     let totalBundles = 0;
+    let totalSessions = 0;
     let queuedStudents = 0;
     let queuedBundles = 0;
     let pinnedStaleBundles = 0;
@@ -490,16 +495,18 @@ export class MarksheetJobsService {
       );
       totalStudents += counts.students;
       totalBundles += counts.bundles;
+      totalSessions += counts.sessions;
       pinnedStaleBundles += counts.pinned;
       queuedStudents += counts.queuedStudents;
       queuedBundles += counts.queuedBundles;
     }
 
-    if (totalStudents === 0 && totalBundles === 0) return;
+    if (totalStudents === 0 && totalBundles === 0 && totalSessions === 0) return;
 
     logger.info('[marksheet] recover: re-enqueued pending/failed on startup', {
       students: totalStudents,
       bundles: totalBundles,
+      sessions: totalSessions,
       pinnedStaleBundles,
       queuedStudents,
       queuedBundles,
@@ -516,6 +523,15 @@ export class MarksheetJobsService {
       },
       data: { status: 'skipped', error: null, attempts: 0 },
     });
+    await this.prisma.marksheet_sessions.updateMany({
+      where: {
+        school_id: schoolId,
+        status: 'failed',
+        student_id: { not: SESSION_YEAR_STUDENT_ID },
+        error: { contains: NO_MARKS_MESSAGE },
+      },
+      data: { status: 'skipped', error: null },
+    });
 
     const pinned = await this.prisma.marksheet_bundles.updateMany({
       where: { school_id: schoolId, status: 'ready', input_hash: null },
@@ -531,6 +547,10 @@ export class MarksheetJobsService {
       this.prisma.marksheet_bundles.updateMany({
         where: stuck,
         data: { status: 'pending', error: null },
+      }),
+      this.prisma.marksheet_sessions.updateMany({
+        where: stuck,
+        data: { status: 'pending', error: null, attempts: 0 },
       }),
     ]);
 
@@ -591,9 +611,30 @@ export class MarksheetJobsService {
       if (ok) queuedBundles++;
     }
 
+    const pendingSessions = await this.prisma.marksheet_sessions.findMany({
+      where: { school_id: schoolId, status: 'pending' },
+      select: { student_id: true, year: true },
+    });
+    for (const { student_id: studentId, year } of pendingSessions) {
+      if (studentId === SESSION_YEAR_STUDENT_ID) {
+        await forceRequeue(
+          this.queue,
+          { kind: 'session-year' as const, year, schoolId },
+          sessionYearJobId(schoolId, year),
+        );
+      } else {
+        await forceRequeue(
+          this.queue,
+          { kind: 'session-student' as const, studentId, year, schoolId },
+          sessionStudentJobId(schoolId, year, studentId),
+        );
+      }
+    }
+
     return {
       students: pending.length,
       bundles: pendingBundles.length,
+      sessions: pendingSessions.length,
       pinned: pinned.count,
       queuedStudents,
       queuedBundles,
@@ -1287,6 +1328,15 @@ export class MarksheetJobsService {
         if (isYear) await this.settleSessionYearSafely(schoolId, year, { status: 'ready' });
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
+        // Nothing to print for this student: terminal, not a failure (progress leaves it out).
+        if (!isYear && msg.includes(NO_MARKS_MESSAGE)) {
+          await this.prisma.marksheet_sessions.update({
+            where: whereKey,
+            data: { status: 'skipped', error: null },
+          });
+          logger.info(`[marksheet] job(${label}): SKIP no marks`, logCtx);
+          return;
+        }
         const row = await this.prisma.marksheet_sessions
           .update({ where: whereKey, data: { status: 'failed', error: msg.slice(0, 500) } })
           .catch(() => null);

@@ -221,10 +221,10 @@ describe('serveBundle', () => {
 });
 
 describe('serveSession*', () => {
-  it('404 when the session worker failed with "No marks found"', async () => {
+  it('404 when the session worker skipped a student without marks', async () => {
     db.marksheet_sessions.findUnique.mockResolvedValue({
-      status: 'failed',
-      error: 'No marks found',
+      status: 'skipped',
+      error: null,
     });
     await expect(service.serveSessionStudent(S, 100, 2026, admin)).rejects.toBeInstanceOf(
       NotFoundException,

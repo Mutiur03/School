@@ -661,10 +661,10 @@ export class MarksheetCacheService {
         where: marksheetSessionWhere(schoolId, year, studentId),
         select: { status: true, error: true },
       });
+      if (row?.status === 'skipped') {
+        throw new NotFoundException('No session marks found for this student');
+      }
       if (row?.status === 'failed') {
-        if (row.error?.includes('No marks found')) {
-          throw new NotFoundException('No session marks found for this student');
-        }
         throw new InternalServerErrorException(row.error ?? 'Session marksheet generation failed');
       }
       await sleep(SERVE_POLL_MS);
