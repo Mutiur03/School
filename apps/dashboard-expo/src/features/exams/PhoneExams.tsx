@@ -12,6 +12,7 @@ import { ScrollView } from '@/components/ui/ScrollView';
 import { Text } from '@/components/ui/Text';
 import { LoadingRows, StateMessage } from '@/features/marks/parts';
 import { YearChips } from '@/features/marks/PhoneMarks';
+import { ExamGenProgress, YearGenProgress } from '@/features/results/MarksheetGenPanel';
 import { ListSheet, SheetButton } from '@/features/students/list/ListSheet';
 import { cn } from '@/lib/utils';
 import type { ExamRowV, ExamsV } from './ExamsScreen';
@@ -132,6 +133,7 @@ export function PhoneExams({ v }: { v: ExamsV }) {
             </View>
           ) : (
             <View className="gap-2.5 px-3 pt-2">
+              <YearGenProgress year={v.year} />
               {v.shown.map((r) => (
                 <ExamCard key={r.e.id} r={r} />
               ))}
@@ -292,6 +294,7 @@ function ExamCard({ r }: { r: ExamRowV }) {
             <Bar ratio={r.p.all ? r.p.done / r.p.all : 0} fill={r.st.bar} />
           </View>
         ) : null}
+        {r.st.k === 'upcoming' ? null : <ExamGenProgress examId={r.e.id} />}
       </View>
       <View className="flex-row items-center gap-3 border-t border-slate-100 bg-slate-50 px-3.5 py-2">
         <View className="flex-row items-center gap-1">

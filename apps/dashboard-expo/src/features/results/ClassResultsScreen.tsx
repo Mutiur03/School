@@ -30,6 +30,7 @@ import { narrowSections, narrowYears } from '@/features/teacher/scope';
 import { useClassScope } from '@/features/teacher/useClassScope';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import {
+  genPanelView,
   isGenComplete,
   type ClassResultsStudent,
   type ClassResultsSubject,
@@ -145,8 +146,8 @@ export interface ResultsV {
   loading: boolean;
   phoneStatus: StatusView | null;
   wideStatus: StatusView | null;
-  /** Marksheets being made after publishing. */
-  genBar: { count: string; ratio: number } | null;
+  /** Marksheets (then class bundles) of this exam being made. */
+  genBar: { label: string; count: string; ratio: number } | null;
   counts: ResultCounts;
   chips: ResultChip[];
   filter: ResultFilter;
@@ -433,11 +434,17 @@ export function ClassResultsScreen() {
 
   /* ------------------------------------------------------------- status */
 
-  const genQ = useMarksheetStatus(exam?.visible ? exam.id : undefined).data;
-  const genBar =
-    exam?.visible && genQ && genQ.total > 0 && !isGenComplete(genQ)
-      ? { count: `${genQ.done} of ${genQ.total}`, ratio: genQ.done / genQ.total }
-      : null;
+  // Unpublished exams too: a download makes their PDFs on demand. The server reports zeros when
+  // nothing runs, and the socket announces a start, so they need no idle polling.
+  const genQ = useMarksheetStatus(exam?.id, { idlePoll: !!exam?.visible }).data;
+  const gen = genQ && genQ.total > 0 && !isGenComplete(genQ) ? genPanelView(genQ) : null;
+  const genBar = gen
+    ? {
+        label: gen.bundlesOnly ? 'Making class PDFs' : 'Making marksheets',
+        count: gen.count.replace('/', ' of '),
+        ratio: gen.percent / 100,
+      }
+    : null;
   const statusFor = (wide: boolean) =>
     exam && showList
       ? statusView({

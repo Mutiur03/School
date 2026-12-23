@@ -87,6 +87,7 @@ beforeEach(() => {
     renderer as any,
     {
       requestBundle: jest.fn(async () => ({ id: 1, created: true })),
+      requestSessionYear: jest.fn(async () => ({ id: 5, created: true })),
       discardRequest: jest.fn(),
     } as any,
   );
@@ -229,6 +230,36 @@ describe('serveSession*', () => {
       NotFoundException,
     );
     expect(hash.computeSessionStudentHash).toHaveBeenCalledWith(S, 100, 2026);
+  });
+
+  it('year PDF: the cached file when fresh, without queueing or notifying', async () => {
+    hash.isSessionCacheFresh.mockResolvedValue({ r2_key: 'all.pdf' });
+    await expect(service.serveSessionYear(S, 2026, admin)).resolves.toEqual({
+      url: 'https://cdn.test/key.pdf?v=h1',
+    });
+    expect(enqueueUserPriority).not.toHaveBeenCalled();
+    expect((service as any).notifications.requestSessionYear).not.toHaveBeenCalled();
+  });
+
+  it('year PDF: queued with a notification when stale, without waiting', async () => {
+    db.marks.findFirst.mockResolvedValue({ id: 1 });
+    await expect(service.serveSessionYear(S, 2026, admin)).resolves.toEqual({
+      queued: true,
+      notificationId: 5,
+    });
+    expect((service as any).notifications.requestSessionYear).toHaveBeenCalledWith(S, admin, 2026);
+    expect(enqueueUserPriority).toHaveBeenCalledWith(
+      queue,
+      { kind: 'session-year', year: 2026, schoolId: S },
+      `msy:${S}:2026`,
+    );
+  });
+
+  it('year PDF: 404 at once when the year has no marks', async () => {
+    await expect(service.serveSessionYear(S, 2026, admin)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    expect(enqueueUserPriority).not.toHaveBeenCalled();
   });
 
   it('year PDF is admin only', async () => {

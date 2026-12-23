@@ -117,7 +117,7 @@ import {
   type PromotionPlan,
   type StudentRow,
 } from '@/lib/api';
-import { openPdf } from '@/lib/files/open-pdf';
+import { openPdf, openRemote, type OpenPdfResult } from '@/lib/files/open-pdf';
 import { pdfFileName } from '@/lib/files/pdf-name';
 import { cn } from '@/lib/utils';
 import { NavbarSlot } from '@/navigation/navbar-slot';
@@ -429,17 +429,12 @@ export default function PromotionScreen() {
     },
   });
 
-  const pdf = async (
-    label: string,
-    load: () => Promise<ArrayBuffer>,
-    name: string,
-    fail: string,
-  ) => {
+  const runPdf = async (label: string, open: () => Promise<OpenPdfResult>, fail: string) => {
     if (pdfLock.current) return;
     pdfLock.current = true;
     setPdfBusy(label);
     try {
-      const r = await openPdf(load, name);
+      const r = await open();
       if (r === 'unavailable') toast.error("This device can't open the PDF.");
     } catch (e) {
       toast.error(mutationErrorMessage(e, fail));
@@ -448,6 +443,8 @@ export default function PromotionScreen() {
       setPdfBusy(null);
     }
   };
+  const pdf = (label: string, load: () => Promise<ArrayBuffer>, name: string, fail: string) =>
+    runPdf(label, () => openPdf(load, name), fail);
   const sessionPdf = (row: StudentRow) =>
     void pdf(
       `s-${row.id}`,
@@ -761,10 +758,16 @@ export default function PromotionScreen() {
   // ---- menus ----
   const sessionText = `${year} → ${year + 1}`;
   const pdfAll = () =>
-    void pdf(
+    void runPdf(
       'all',
-      () => promotions.allSessionPdf(year),
-      pdfFileName(['session-marksheets', year]),
+      async () => {
+        const r = await promotions.allSessionPdf(year);
+        if ('queued' in r) {
+          toast.success("Preparing all session marksheets. We'll notify you when they're ready.");
+          return 'opened';
+        }
+        return openRemote(async () => r.url, pdfFileName(['session-marksheets', year]));
+      },
       'Failed to download all marksheets',
     );
   const pdfFinal = (fails: boolean) =>

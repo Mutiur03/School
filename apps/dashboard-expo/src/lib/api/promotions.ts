@@ -17,10 +17,12 @@
  *   POST  /api/promotions/:year/retained          number failed entry-class students
  *   GET   /api/graduations/:year/plan             dry run;  POST /api/graduations/:year  commits
  *   POST  /api/graduations/:year/retained         failed final-class students → next year's final class
- *   GET   /api/marksheets/students/:id/session?year   PDF;  GET /api/marksheets/session?year  PDF
+ *   GET   /api/marksheets/students/:id/session?year   PDF;  GET /api/marksheets/session?year
+ *         every student in one PDF: { url } when made, else 202 { queued } + a notification
  */
 import type { ApiClient } from './client';
 import { ApiError } from './errors';
+import { parseBundleResult } from './marks';
 import {
   bool,
   isObj,
@@ -614,7 +616,11 @@ export function createPromotionsApi(client: ApiClient) {
     },
     sessionPdf: (studentId: number, year: number) =>
       pdf(PROMOTION_PATHS.sessionPdf(studentId), { year }),
-    allSessionPdf: (year: number) => pdf(PROMOTION_PATHS.allSessionPdf, { year }),
+    allSessionPdf: async (year: number) =>
+      parseBundleResult(
+        await client.get<unknown>(PROMOTION_PATHS.allSessionPdf, { query: { year } }),
+        PROMOTION_PATHS.allSessionPdf,
+      ),
     /** `classes` empty = every class. */
     finalResultPdf: (year: number, classes: readonly number[] = [], withFails = true) =>
       pdf(PROMOTION_PATHS.finalResultPdf(year), {

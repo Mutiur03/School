@@ -117,6 +117,7 @@ export function genPanelView(s: MarksheetGenStatus) {
   return {
     complete,
     active: isQueueActive(s),
+    bundlesOnly,
     title: complete
       ? 'Marksheets ready'
       : bundlesOnly
@@ -151,6 +152,9 @@ export const LIVE_PROTOCOL = 'live.v1';
 
 /** Live topic of one exam's marksheet generation (server MARKSHEET_TOPIC). */
 export const marksheetTopic = (examId: number) => `marksheet:${examId}`;
+
+/** Live topic of a year's full-year marksheets (server MARKSHEET_YEAR_TOPIC). */
+export const marksheetYearTopic = (year: number) => `marksheet-year:${year}`;
 
 /**
  * ws(s) URL of the live progress socket. `tenantHost` is the dev `x-tenant-host` (browsers and RN
