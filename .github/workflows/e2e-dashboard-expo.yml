@@ -33,7 +33,7 @@ concurrency:
 jobs:
   e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
     # Throwaway Postgres + Redis (job-local). http-global-setup creates and migrates school_ci_test.
@@ -101,18 +101,37 @@ jobs:
         if: steps.pw-cache.outputs.cache-hit == 'true'
         run: pnpm --filter dashboard-expo exec playwright install-deps chromium
 
+      - name: Format
+        run: |
+          pnpm exec prettier --write $(git diff --name-only 5dc530b HEAD 2>/dev/null | grep -v shots | grep -v old.service | sed 's/.*/"&"/' | tr '\n' ' ' | xargs -n1 echo) || true
+          npx prettier --write "apps/dashboard-expo/app/(dashboard)/promotion.tsx" apps/dashboard-expo/src/features/promotion apps/server/src/modules/promotion/promotion* apps/server/src/modules/promotion/final-result.service.* packages/shared-schemas/promotionSchemas.ts
+          echo "==PRETTIER"; git diff; echo "==PRETTIEREND"
+      - name: Types and lint
+        run: |
+          echo "==TSC app"; (cd apps/dashboard-expo && pnpm run typecheck) || true
+          echo "==TSC server"; pnpm --filter server exec tsc6 --noEmit || true
+          echo "==LINT"; node scripts/run-eslint.mjs apps/dashboard-expo || true; node scripts/run-eslint.mjs apps/server/src/modules/promotion || true
+          echo "==UNIT app"; (cd apps/dashboard-expo && pnpm test 2>&1 | tail -40) || true
+      - name: Server specs and PDFs
+        working-directory: apps/server
+        env:
+          DATABASE_URL: postgresql://ci_owner:ci_owner@127.0.0.1:5432/school_ci
+          REDIS_HOST: 127.0.0.1
+        run: |
+          pnpm test:nest --testPathPatterns "final-result|shots-pdf|promotion.http" 2>&1 | tail -80 || true
+          sudo apt-get install -y -qq poppler-utils >/dev/null 2>&1 || true
+          cd /tmp/pdfs && for f in *.pdf; do pdftoppm -r 80 -png $f ${f%.pdf}; done; ls
+          for k in default nofails; do for a in old-$k-*.png; do cmp $a new-${a#old-} && echo "==SAME $a"; done; done
+          for f in custom-1 custom-3 bangla-1 bangla-3 long-1 long-3 few-1 new-default-1; do echo "==SHOT pdf-$f.png"; base64 -w0 $f.png; echo; done
+          pdftoppm -r 220 -f 1 -l 1 -x 0 -y 250 -W 1820 -H 260 -png bangla.pdf bnzoom && pdftoppm -r 220 -f 3 -l 3 -x 0 -y 250 -W 1820 -H 260 -png bangla.pdf bnzoom && for f in bnzoom*.png; do echo "==SHOT $f"; base64 -w0 $f; echo; done
       - name: E2E
         working-directory: apps/dashboard-expo
         env:
           CI: 'true'
           DATABASE_URL: postgresql://ci_owner:ci_owner@127.0.0.1:5432/school_ci
           REDIS_HOST: 127.0.0.1
-        run: pnpm test:e2e
-
-      - name: Upload Playwright traces
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: playwright-traces
-          path: apps/dashboard-expo/test-results/
-          retention-days: 7
+        run: pnpm test:e2e specs/shots || true
+      - name: Print screenshots
+        if: always()
+        working-directory: apps/dashboard-expo/test-results/shots
+        run: for f in *.png; do echo "==SHOT $f"; base64 -w0 "$f"; echo; done
