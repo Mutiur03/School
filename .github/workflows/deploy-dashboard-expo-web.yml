@@ -1,6 +1,6 @@
 # Deploy dashboard-expo web (Cloudflare Pages)
 #
-# Same promote flow as deploy-pages.yml: staging builds dist/roles and uploads it as an artifact.
+# Same promote flow as deploy-pages.yml: staging builds each role in parallel and uploads one artifact per role.
 # main looks up a successful staging run for github.sha (and merge 2nd parent): on hit, download
 # the dist and wrangler deploy only; on miss, rebuild. Only main deploys.
 #
@@ -33,8 +33,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # The role-locked exports, one folder each (admin, teacher, student, school, superadmin).
-  ROLES_ARTIFACT: pages-school-dashboard-expo-roles
+  # One artifact per role-locked export: <prefix>-admin, -teacher, -student, -school, -superadmin.
+  ARTIFACT_PREFIX: pages-school-dashboard-expo
 
 jobs:
   promote-meta:
@@ -79,13 +79,17 @@ jobs:
               [ -z "$CAND_RUN" ] && { echo "No staging run for $cand"; continue; }
               NAMES="$(gh api "repos/${{ github.repository }}/actions/runs/${CAND_RUN}/artifacts" \
                 --jq '.artifacts[].name')"
-              if grep -qx "$ROLES_ARTIFACT" <<<"$NAMES"; then
+              MISSING=
+              for dir in admin teacher student school superadmin; do
+                grep -qx "$ARTIFACT_PREFIX-$dir" <<<"$NAMES" || MISSING="$MISSING $dir"
+              done
+              if [ -z "$MISSING" ]; then
                 HIT=true
                 RUN_ID="$CAND_RUN"
                 echo "Promote hit: staging run $RUN_ID for $cand"
                 break
               fi
-              echo "Staging run $CAND_RUN missing artifact: $ROLES_ARTIFACT"
+              echo "Staging run $CAND_RUN missing artifacts:$MISSING"
             done
 
             [ "$HIT" = true ] || echo "Promote miss: will rebuild."
@@ -97,7 +101,7 @@ jobs:
             echo "run_id=$RUN_ID"
           } >> "$GITHUB_OUTPUT"
 
-  build:
+  check:
     needs: promote-meta
     if: needs.promote-meta.outputs.hit != 'true'
     runs-on: ubuntu-latest
@@ -126,6 +130,37 @@ jobs:
       - name: Test
         run: pnpm --filter dashboard-expo test
 
+  build:
+    needs: promote-meta
+    if: needs.promote-meta.outputs.hit != 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        include:
+          - { dir: admin, role: admin }
+          - { dir: teacher, role: teacher }
+          - { dir: student, role: student }
+          - { dir: school, role: school }
+          - { dir: superadmin, role: super_admin }
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install workspace dependencies
+        run: HUSKY=0 pnpm install --frozen-lockfile
+
       # --clear: EXPO_PUBLIC_* are inlined at transform time, so no cached module may carry
       # another role's value.
       - name: Build role-locked web
@@ -134,27 +169,23 @@ jobs:
           EXPO_PUBLIC_APP_ENV: production
           EXPO_PUBLIC_CDN_URL: ${{ secrets.LBP_VITE_CDN_URL }}
           EXPO_PUBLIC_DIRECTORY_URL: https://superadmin.mutiurrahman.com
-        run: |
-          set -euo pipefail
-          for pair in admin:admin teacher:teacher student:student school:school superadmin:super_admin; do
-            dir="${pair%%:*}"
-            EXPO_PUBLIC_APP_ROLE="${pair#*:}" pnpm exec expo export --platform web --clear \
-              --output-dir "dist/roles/$dir"
-          done
+          EXPO_PUBLIC_APP_ROLE: ${{ matrix.role }}
+        run: pnpm exec expo export --platform web --clear --output-dir dist/web
 
-      - name: Upload role-locked web dists
+      - name: Upload role-locked web dist
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ env.ROLES_ARTIFACT }}
-          path: apps/dashboard-expo/dist/roles
+          name: ${{ env.ARTIFACT_PREFIX }}-${{ matrix.dir }}
+          path: apps/dashboard-expo/dist/web
           retention-days: 14
 
   deploy:
-    needs: [promote-meta, build]
+    needs: [promote-meta, check, build]
     if: |
       always() && !cancelled() &&
       needs.promote-meta.outputs.is_main_deploy == 'true' &&
-      (needs.promote-meta.outputs.hit == 'true' || needs.build.result == 'success')
+      (needs.promote-meta.outputs.hit == 'true' ||
+        (needs.check.result == 'success' && needs.build.result == 'success'))
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -162,39 +193,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        site:
-          - {
-              project: school-dashboard-expo-admin,
-              artifact: pages-school-dashboard-expo-roles,
-              dir: admin,
-            }
-          - {
-              project: school-dashboard-expo-teacher,
-              artifact: pages-school-dashboard-expo-roles,
-              dir: teacher,
-            }
-          - {
-              project: school-dashboard-expo-student,
-              artifact: pages-school-dashboard-expo-roles,
-              dir: student,
-            }
-          - {
-              project: school-dashboard-expo-school,
-              artifact: pages-school-dashboard-expo-roles,
-              dir: school,
-            }
-          - {
-              project: school-dashboard-expo-superadmin,
-              artifact: pages-school-dashboard-expo-roles,
-              dir: superadmin,
-            }
+        dir: [admin, teacher, student, school, superadmin]
     env:
-      PROJECT_NAME: ${{ matrix.site.project }}
+      PROJECT_NAME: school-dashboard-expo-${{ matrix.dir }}
     steps:
       - name: Download web dist
         uses: actions/download-artifact@v4
         with:
-          name: ${{ matrix.site.artifact }}
+          name: ${{ env.ARTIFACT_PREFIX }}-${{ matrix.dir }}
           path: dist/web
           github-token: ${{ secrets.GITHUB_TOKEN }}
           run-id: ${{ needs.promote-meta.outputs.hit == 'true' && needs.promote-meta.outputs.run_id || github.run_id }}
@@ -219,7 +225,7 @@ jobs:
 
       - name: Deploy to Cloudflare Pages
         run: >
-          npx --yes wrangler@4 pages deploy dist/web/${{ matrix.site.dir }}
+          npx --yes wrangler@4 pages deploy dist/web
           --project-name=${{ env.PROJECT_NAME }} --branch=main --commit-hash=${{ github.sha }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
