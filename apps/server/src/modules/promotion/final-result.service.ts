@@ -94,7 +94,7 @@ export class FinalResultService {
   /**
    * `withFails: false` drops the Fail Count column. `choices` picks the columns, their order and
    * titles; those that don't apply to a class are skipped on its pages. `sort` orders the
-   * students of a class; withheld ones always come last, by section and roll.
+   * students of a class; by rank, withheld ones come last (by section and roll).
    */
   async generate(
     schoolId: number,
@@ -170,7 +170,7 @@ export class FinalResultService {
       .sort(
         (a, b) =>
           a.classLevel - b.classLevel ||
-          Number(a.held) - Number(b.held) ||
+          (sort === 'rank' ? Number(a.held) - Number(b.held) : 0) ||
           (a.held || sort === 'roll'
             ? a.section.localeCompare(b.section) || a.roll - b.roll
             : a.rank - b.rank) ||

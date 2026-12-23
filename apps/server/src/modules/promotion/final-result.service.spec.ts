@@ -167,8 +167,8 @@ test('sort=roll lists by section then roll; the default is by rank', async () =>
       /^Student \d/.test(t),
     );
   expect(await names()).toEqual(['Student 1', 'Student 2', 'Student 3', 'Student 4']);
-  // The withheld student stays last although their roll comes first.
-  expect(await names('roll')).toEqual(['Student 3', 'Student 2', 'Student 1', 'Student 4']);
+  // By roll the withheld student is listed in their place, not last.
+  expect(await names('roll')).toEqual(['Student 4', 'Student 3', 'Student 2', 'Student 1']);
 });
 
 test('a failed student has Failed in the Rank column', async () => {

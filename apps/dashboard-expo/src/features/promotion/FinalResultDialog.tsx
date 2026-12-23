@@ -387,7 +387,7 @@ const EXAMPLES = [
 ] as const;
 /** Section, then roll: "A-12" after "A-3", before "B-1". */
 const rollOrder = (roll: string) => roll.charCodeAt(0) * 1000 + Number(roll.slice(2));
-const WITHHELD_EXAMPLE = ['Imran Kabir', 'B-44', '', ''] as const;
+const WITHHELD_EXAMPLE = ['Imran Kabir', 'A-5', '', ''] as const;
 
 /** The top of one class's page, as the PDF draws it. */
 function SheetPreview({
@@ -404,7 +404,7 @@ function SheetPreview({
 }: {
   setup: ColumnSetup;
   last: boolean;
-  /** The class has withheld students: the last row shows how they print. */
+  /** The class has withheld students: one row shows how they print. */
   withheld: boolean;
   count: number;
   width?: number;
@@ -418,9 +418,9 @@ function SheetPreview({
   const cols = pageColumns(setup, last);
   const widths = previewWidths(setup, cols, withheld);
   const ranked = EXAMPLES.slice(0, withheld ? count - 1 : count);
-  const listed =
-    setup.sort === 'roll' ? [...ranked].sort((a, b) => rollOrder(a[1]) - rollOrder(b[1])) : ranked;
-  const rows = withheld ? [...listed, WITHHELD_EXAMPLE] : listed;
+  const listed = withheld ? [...ranked, WITHHELD_EXAMPLE] : ranked;
+  const rows =
+    setup.sort === 'roll' ? [...listed].sort((a, b) => rollOrder(a[1]) - rollOrder(b[1])) : listed;
   const text = (s: number, bold?: boolean) => ({
     fontFamily: SERIF,
     fontSize: s,
