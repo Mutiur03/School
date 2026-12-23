@@ -43,24 +43,21 @@ export class MarksheetWorker implements OnModuleDestroy {
           target:
             d?.kind === 'bundle'
               ? `class-${d?.class}:${d?.bundleSection ?? 'ALL'}`
-              : d?.kind === 'session-student'
-                ? `session-${d?.studentId}`
-                : d?.kind === 'session-year'
-                  ? `session-year-${d?.year}`
-                  : d?.studentId,
+              : d?.kind === 'session-year'
+                ? `session-year-${d?.year}`
+                : d?.studentId,
         });
         try {
           await this.jobs.processJob(job.data, job.redelivered);
         } finally {
           // Signal only; the gateway re-counts from the DB, so a lost message cannot skew the number.
-          const { schoolId } = job.data;
-          const msg: MarksheetProgressMessage =
-            'examId' in job.data
-              ? { schoolId, examId: job.data.examId }
-              : { schoolId, year: job.data.year };
-          this.redis
-            .publish(MARKSHEET_PROGRESS_CHANNEL, JSON.stringify(msg))
-            .catch(() => undefined);
+          if ('examId' in job.data) {
+            const { schoolId, examId } = job.data;
+            const msg: MarksheetProgressMessage = { schoolId, examId };
+            this.redis
+              .publish(MARKSHEET_PROGRESS_CHANNEL, JSON.stringify(msg))
+              .catch(() => undefined);
+          }
         }
       },
       onStarted: async () => {

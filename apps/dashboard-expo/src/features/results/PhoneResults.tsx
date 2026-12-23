@@ -16,7 +16,6 @@ import { ListSheet } from '@/features/students/list/ListSheet';
 import { cn } from '@/lib/utils';
 import { NavbarSlot } from '@/navigation/navbar-slot';
 import type { ResultsV } from './ClassResultsScreen';
-import { YearGenProgress } from './MarksheetGenPanel';
 import {
   GradeBadge,
   NoteBox,
@@ -182,7 +181,6 @@ export function PhoneResults({ v }: { v: ResultsV }) {
               </View>
             </View>
           ) : null}
-          <YearGenProgress year={v.year} className="mx-3 mt-2.5" />
 
           <View className="mx-3 mt-2.5">
             <Segment

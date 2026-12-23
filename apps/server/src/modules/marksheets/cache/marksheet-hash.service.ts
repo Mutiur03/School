@@ -496,64 +496,6 @@ export class MarksheetHashService {
     });
   }
 
-  async computeSessionStudentHash(
-    schoolId: number,
-    studentId: number,
-    year: number,
-  ): Promise<string> {
-    const enrollment = await this.prisma.student_enrollments.findFirst({
-      where: { school_id: schoolId, student_id: studentId, year },
-      select: {
-        roll: true,
-        fourth_subject_id: true,
-        class: true,
-        section: true,
-        status: true,
-        result_held: true,
-        result_manual: true,
-        release_batch: true,
-        fail_count: true,
-        final_merit: true,
-        student: { select: { name: true } },
-      },
-    });
-    const [markAgg, head, classTeacher, school] = await Promise.all([
-      this.prisma.marks.aggregate({
-        // Position ranks the whole class, so any class mark change refreshes the sheet.
-        where: {
-          school_id: schoolId,
-          enrollment: enrollment
-            ? { class: enrollment.class, year }
-            : { student_id: studentId, year },
-        },
-        _max: { updated_at: true },
-        _count: { _all: true },
-      }),
-      this.headMsgFingerprint(schoolId),
-      enrollment
-        ? this.classTeacherFingerprint(schoolId, enrollment.class, year, [enrollment.section])
-        : Promise.resolve([]),
-      this.schoolMarksheetFingerprint(schoolId),
-    ]);
-    return sha256({
-      n: markAgg._count?._all ?? 0,
-      m: isoStamp(markAgg._max?.updated_at),
-      h: head,
-      t: classTeacher,
-      r: enrollment?.roll ?? null,
-      f: enrollment?.fourth_subject_id ?? null,
-      st: enrollment?.status ?? null,
-      held: enrollment?.result_held ?? false,
-      manual: enrollment?.result_manual ?? false,
-      batch: enrollment?.release_batch ?? 0,
-      fails: enrollment?.fail_count ?? null,
-      merit: enrollment?.final_merit ?? null,
-      nm: enrollment?.student?.name ?? null,
-      sch: school,
-      d: MARKSHEET_DESIGN_VERSION,
-    });
-  }
-
   async computeSessionYearHash(schoolId: number, year: number): Promise<string> {
     const [markAgg, head, classTeachers, school, enrollments] = await Promise.all([
       this.prisma.marks.aggregate({

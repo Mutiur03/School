@@ -2,7 +2,11 @@ import { ForbiddenException, Inject, Injectable, NotFoundException } from '@nest
 import type { Prisma, PrismaClient } from '@/generated/prisma/client.js';
 import { getFileBuffer, headObjectEtag } from '@/config/r2.js';
 import { VALID_GROUPS } from '@school/shared-schemas';
-import { loadSessionResults, resultLabel } from '@/modules/promotion/session-results.js';
+import {
+  sheetMarksWhere,
+  loadSessionResults,
+  resultLabel,
+} from '@/modules/promotion/session-results.js';
 import { PRISMA } from '../../../common/prisma.module.js';
 import { canAccessStudent } from '../access.js';
 import type { AccessUser } from '../access.js';
@@ -69,18 +73,7 @@ export class MarksheetRenderer {
     if (!enrollment) {
       throw new NotFoundException('Student not enrolled for this year');
     }
-    const hasMarks = await this.prisma.marks.findFirst({
-      where: {
-        school_id: schoolId,
-        enrollment: { student_id: studentId, year },
-        ...(examName ? { exam: { exam_name: examName, exam_year: year } } : {}),
-        marks: { not: null },
-      },
-      select: { id: true },
-    });
-    if (!hasMarks) {
-      throw new NotFoundException('No marks found for this student');
-    }
+    await this.requireMarks(schoolId, studentId, year, examName);
     if (!canAccessStudent(user, studentId, enrollment.class, enrollment.section, year)) {
       throw new ForbiddenException('You are not authorized to download this marksheet');
     }
@@ -403,6 +396,25 @@ export class MarksheetRenderer {
     return { buffer: await finalizeMarksheetBuffer(buffer), ...used };
   }
 
+  /** 404 unless the student has a mark that earns this exam's sheet (see sheetMarksWhere). */
+  private async requireMarks(schoolId: number, studentId: number, year: number, examName: string) {
+    const exam = await this.prisma.exams.findFirst({
+      where: { school_id: schoolId, exam_name: examName, exam_year: year },
+      select: { id: true, is_year_end: true },
+    });
+    const mark =
+      exam &&
+      (await this.prisma.marks.findFirst({
+        where: await sheetMarksWhere(this.prisma, schoolId, exam.id, {
+          student_id: studentId,
+          year,
+        }),
+        select: { id: true },
+      }));
+    if (!mark) throw new NotFoundException('No marks found for this student');
+    return exam;
+  }
+
   /**
    * One student's per-exam marksheet data (the rows the PDF draws). Year-end exams return only
    * the enrollment: their sheet is the session marksheet.
@@ -414,6 +426,18 @@ export class MarksheetRenderer {
     exam: string,
     user: AccessUser,
   ) {
+    const { is_year_end } = await this.requireMarks(schoolId, studentId, year, exam);
+    if (is_year_end) {
+      const enrollment = await this.prisma.student_enrollments.findFirstOrThrow({
+        where: { school_id: schoolId, student_id: studentId, year },
+        include: { student: { select: { name: true } } },
+      });
+      if (!canAccessStudent(user, studentId, enrollment.class, enrollment.section, year)) {
+        throw new ForbiddenException('You are not authorized to download this marksheet');
+      }
+      return { isYearEnd: true as const, enrollment };
+    }
+
     const result = await this.prisma.marks.findMany({
       where: {
         school_id: schoolId,
@@ -444,7 +468,7 @@ export class MarksheetRenderer {
           },
         },
         exam: {
-          select: { exam_name: true, result_date: true, return_date: true, is_year_end: true },
+          select: { exam_name: true, result_date: true, return_date: true },
         },
       },
     });
@@ -456,7 +480,6 @@ export class MarksheetRenderer {
     if (!canAccessStudent(user, studentId, enrollment.class, enrollment.section, year)) {
       throw new ForbiddenException('You are not authorized to download this marksheet');
     }
-    if (result[0].exam?.is_year_end) return { isYearEnd: true as const, enrollment };
 
     const studentClass = enrollment.class;
     // Class-highest stats come from the exam_class_stats cache (refreshed on
@@ -507,66 +530,6 @@ export class MarksheetRenderer {
       })),
     );
     return { isYearEnd: false as const, enrollment, studentDetails, rows };
-  }
-
-  /** Session marksheet(s): one page per student, previous + year-end exams combined. */
-  async generateAllMarksheetsPDF(schoolId: number, year: number, studentId?: number) {
-    let scope: { classLevel?: number; enrollmentIds?: number[] } = {};
-    if (studentId) {
-      const en = await this.prisma.student_enrollments.findFirst({
-        where: { school_id: schoolId, student_id: studentId, year },
-        select: { id: true, class: true },
-      });
-      if (!en) throw new NotFoundException('No marks found');
-      scope = { classLevel: en.class, enrollmentIds: [en.id] };
-    }
-    const { version, pages } = await this.loadSessionMarksheetPages(schoolId, year, scope);
-    if (pages.length === 0) throw new NotFoundException('No marks found');
-
-    const [headMsg, schoolMeta] = await Promise.all([
-      this.getHeadMsgForMarks(schoolId),
-      this.getSchoolMarksheetMeta(schoolId),
-    ]);
-    const [logoBuffer, headSignature] = await Promise.all([
-      schoolMeta.logoKey ? getFileBuffer(schoolMeta.logoKey) : null,
-      headMsg?.teacher?.signature ? getFileBuffer(headMsg.teacher.signature) : null,
-    ]);
-    const teacherSigs = new Map<string, Promise<MarksheetSignatures>>();
-    const signaturesFor = (page: SessionMarksheetPage) => {
-      const { classLevel, section } = page.result;
-      const key = `${classLevel}_${section}`;
-      if (!teacherSigs.has(key)) {
-        teacherSigs.set(
-          key,
-          (async () => {
-            const lv = await this.prisma.levels.findFirst({
-              where: { school_id: schoolId, class_name: classLevel, section, year },
-              include: { teacher: true },
-            });
-            return {
-              teacher: lv?.teacher?.signature ? await getFileBuffer(lv.teacher.signature) : null,
-              teacherName: lv?.teacher?.name ?? null,
-              teacherPhone: lv?.teacher?.phone ?? null,
-              head: headSignature,
-              headName: headMsg?.teacher?.name ?? null,
-              headRole: headMsg?.head_role ?? 'Headmaster',
-              schoolPhone: schoolMeta.phone,
-            };
-          })(),
-        );
-      }
-      return teacherSigs.get(key)!;
-    };
-
-    const buffer = await renderSessionMarksheetsPDF(
-      year,
-      version,
-      pages,
-      signaturesFor,
-      schoolMeta,
-      logoBuffer,
-    );
-    return finalizeMarksheetBuffer(buffer);
   }
 
   /**

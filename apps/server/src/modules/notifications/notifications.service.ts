@@ -95,6 +95,11 @@ export class NotificationsService {
     return this.request(user, sessionYearKey(schoolId, year), { exam_name: 'Session', year });
   }
 
+  /** Is anyone waiting for the whole-year session PDF? */
+  async isSessionYearRequested(schoolId: number, year: number): Promise<boolean> {
+    return (await this.prisma.notifications.count({ where: sessionYearKey(schoolId, year) })) > 0;
+  }
+
   private async request(
     user: NotifyUser,
     target: RequestKey,

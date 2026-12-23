@@ -2,6 +2,7 @@ import { jest } from '@jest/globals';
 import type { PrismaClient } from '@/generated/prisma/client.js';
 
 type Fn = (...args: any[]) => Promise<any>;
+process.env.MARKSHEET_SESSION_DEFER_MS = '1';
 
 // No DB, no Redis, no R2, no pdfkit: collaborators are fakes passed to the constructor.
 const r2 = {
@@ -15,26 +16,44 @@ jest.unstable_mockModule('@/config/prisma.js', () => ({ prisma: {}, rlsTransacti
 jest.unstable_mockModule('@/utils/logger.js', () => ({
   default: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
 }));
+const ensureJobQueued = jest.fn<Fn>().mockResolvedValue(true);
+const enqueueUserPriority = jest.fn<Fn>().mockResolvedValue(undefined);
 const forceRequeue = jest.fn<Fn>().mockResolvedValue(undefined);
 jest.unstable_mockModule('@/utils/queueHelpers.js', () => ({
   PRIORITY_BACKFILL: 2,
+  PRIORITY_LAST: 3,
   PRIORITY_USER: 1,
   defaultJobOpts: (priority: number) => ({ priority }),
-  enqueueUserPriority: jest.fn<Fn>().mockResolvedValue(undefined),
-  ensureJobQueued: jest.fn<Fn>().mockResolvedValue(true),
+  enqueueUserPriority,
+  ensureJobQueued,
   forceRequeue,
 }));
 jest.unstable_mockModule('../pdf/marksheet-renderer.js', () => ({ MarksheetRenderer: class {} }));
+const mergeMarksheetPdfs = jest.fn<Fn>().mockResolvedValue(Buffer.from('%PDF'));
+jest.unstable_mockModule('./marksheet-bundle-merge.js', () => ({ mergeMarksheetPdfs }));
 jest.unstable_mockModule('../cache/marksheet-cache.service.js', () => ({
   MarksheetCacheService: class {},
 }));
 jest.unstable_mockModule('../cache/marksheet-hash.service.js', () => ({
   MarksheetHashService: class {},
 }));
+const yearEndOutClasses = jest.fn<Fn>().mockResolvedValue([]);
 const generatedClasses = jest.fn<Fn>().mockResolvedValue([]);
 const yearEndByClass = jest.fn<Fn>().mockResolvedValue(new Map());
 const writeSessionResults = jest.fn<Fn>().mockResolvedValue({ changedClasses: [6] });
 jest.unstable_mockModule('../../promotion/session-results.js', () => ({
+  yearEndOutClasses,
+  sheetMarksWhere: async (
+    _p: unknown,
+    school_id: number,
+    exam_id: number,
+    enrollment?: object,
+  ) => ({
+    school_id,
+    exam_id,
+    marks: { not: null },
+    ...(enrollment && { enrollment }),
+  }),
   generatedClasses,
   yearEndByClass,
   writeSessionResults,
@@ -46,10 +65,11 @@ const model = () => ({
   findUnique: jest.fn<Fn>().mockResolvedValue(null),
   findMany: jest.fn<Fn>().mockResolvedValue([]),
   update: jest.fn<Fn>().mockResolvedValue({}),
-  upsert: jest.fn<Fn>().mockResolvedValue({}),
+  upsert: jest.fn<Fn>().mockResolvedValue({ attempts: 1 }),
   updateMany: jest.fn<Fn>().mockResolvedValue({ count: 1 }),
   createMany: jest.fn<Fn>().mockResolvedValue({ count: 0 }),
   delete: jest.fn<Fn>().mockResolvedValue({}),
+  deleteMany: jest.fn<Fn>().mockResolvedValue({ count: 0 }),
 });
 const MODELS = [
   'exams',
@@ -78,8 +98,8 @@ beforeEach(() => {
   hash = {
     computeInputHash: jest.fn<Fn>().mockResolvedValue('h1'),
     computeBundleHash: jest.fn<Fn>().mockResolvedValue('b1'),
+    isStudentCacheFresh: jest.fn<Fn>().mockResolvedValue(true),
     isBundleObjectCurrent: jest.fn<Fn>().mockResolvedValue(true),
-    computeSessionStudentHash: jest.fn<Fn>().mockResolvedValue('s1'),
     computeSessionYearHash: jest.fn<Fn>().mockResolvedValue('y1'),
   };
   renderer = {
@@ -95,7 +115,6 @@ beforeEach(() => {
       usedTeacherSignature: null,
       usedTeacherPhone: null,
     }),
-    generateAllMarksheetsPDF: jest.fn<Fn>().mockResolvedValue(Buffer.from('%PDF')),
   };
   service = new MarksheetJobsService(
     db as unknown as PrismaClient,
@@ -106,6 +125,7 @@ beforeEach(() => {
     {
       settleBundle: jest.fn(async () => undefined),
       settleSessionYear: jest.fn(async () => undefined),
+      isSessionYearRequested: jest.fn(async () => false),
       requestBundle: jest.fn(),
       discardRequest: jest.fn(),
     } as any,
@@ -218,23 +238,118 @@ describe('processJob: bundle / session dispatch', () => {
     });
   });
 
-  it('session-year renders the all-students PDF under the year key', async () => {
-    await service.processJob({ kind: 'session-year', year: 2026, schoolId: S });
-    expect(renderer.generateAllMarksheetsPDF).toHaveBeenCalledWith(S, 2026, undefined);
-    expect(r2.uploadToR2).toHaveBeenCalledWith(
-      `${S}/marksheets/2026/session/all.pdf`,
-      expect.any(Buffer),
-    );
+  describe('session-year: the individual sheets first, then the final PDF', () => {
+    const job = { kind: 'session-year' as const, year: 2026, schoolId: S };
+    const ready = (student_id: number) => ({
+      student_id,
+      status: 'ready',
+      input_hash: 'h',
+      r2_key: `k${student_id}`,
+    });
+    // Class 6: students 61, 62 (Annual); class 10: 101 (Test).
+    const useFiles = (files: object[]) => {
+      yearEndByClass.mockResolvedValue(
+        new Map([
+          [10, { examId: 4, examName: 'Test' }],
+          [6, { examId: 3, examName: 'Annual' }],
+        ]),
+      );
+      db.exams.findUnique.mockResolvedValue({ is_year_end: true });
+      db.student_enrollments.findMany.mockImplementation(async ({ where }) =>
+        (where.class === 6 ? [61, 62] : [101]).map((id) => ({
+          id,
+          student_id: id,
+          section: 'A',
+        })),
+      );
+      db.marks.findMany.mockImplementation(async ({ where }) =>
+        where.enrollment.id.in.map((enrollment_id: number) => ({ enrollment_id })),
+      );
+      db.marksheet_files.findMany.mockImplementation(async ({ where }) =>
+        files.filter((f: any) => where.student_id.in.includes(f.student_id)),
+      );
+      r2.getFileBuffer.mockImplementation(async (key) => Buffer.from(key));
+    };
+    const queuedIds = () => ensureJobQueued.mock.calls.map(([, , id]) => id);
+    const settle = () => new Promise((r) => setTimeout(r, 30));
+
+    it('joins the ready sheets, class by class', async () => {
+      useFiles([ready(61), ready(62), ready(101)]);
+      await service.processJob(job);
+      expect(mergeMarksheetPdfs).toHaveBeenCalledWith(
+        ['k61', 'k62', 'k101'].map((k) => Buffer.from(k)),
+      );
+      expect(r2.uploadToR2).toHaveBeenCalledWith(
+        `${S}/marksheets/2026/session/all.pdf`,
+        expect.any(Buffer),
+      );
+    });
+
+    it('missing sheets: queues them and itself again, without joining or a slow check', async () => {
+      useFiles([ready(61), ready(101)]);
+      await service.processJob(job);
+      await settle();
+      expect(mergeMarksheetPdfs).not.toHaveBeenCalled();
+      expect(hash.isStudentCacheFresh).not.toHaveBeenCalled();
+      expect(queuedIds()).toEqual([`ms:${S}:3:62`, `msy:${S}:2026`]);
+      expect(db.marksheet_sessions.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: { status: 'pending', error: null, attempts: { decrement: 1 } },
+        }),
+      );
+    });
+
+    it('an admin is waiting: the sheets go first too', async () => {
+      useFiles([ready(61), ready(101)]);
+      (service as any).notifications.isSessionYearRequested.mockResolvedValue(true);
+      await service.processJob(job);
+      expect(enqueueUserPriority.mock.calls.map(([, , id]) => id)).toEqual([`ms:${S}:3:62`]);
+    });
+
+    it('an outdated sheet is made again before joining', async () => {
+      useFiles([ready(61), ready(62), ready(101)]);
+      hash.isStudentCacheFresh.mockImplementation(async (_s, id) => id !== 101);
+      await service.processJob(job);
+      expect(mergeMarksheetPdfs).not.toHaveBeenCalled();
+      expect(queuedIds()).toEqual([`ms:${S}:4:101`]);
+    });
+
+    it('a sheet that cannot be made: retried, then the PDF fails instead of waiting forever', async () => {
+      useFiles([{ ...ready(61), status: 'failed', error: 'boom' }, ready(62), ready(101)]);
+      await expect(service.processJob(job)).rejects.toThrow('could not be made: boom');
+      expect(queuedIds()).toEqual([`ms:${S}:3:61`]);
+      ensureJobQueued.mockClear();
+      db.marksheet_sessions.upsert.mockResolvedValue({ attempts: 3 });
+      await expect(service.processJob(job)).rejects.toThrow('could not be made: boom');
+      expect(ensureJobQueued).not.toHaveBeenCalled();
+    });
+  });
+
+  it.each([
+    ['last when nobody asked', false, 3],
+    ['first when an admin is waiting', true, 1],
+  ])('session-year changed while joining is queued again: %s', async (_, requested, priority) => {
+    (service as any).mergeYearEndSheets = jest.fn<Fn>().mockResolvedValue(Buffer.from('%PDF'));
+    (service as any).notifications.isSessionYearRequested.mockResolvedValue(requested);
+    hash.computeSessionYearHash.mockResolvedValueOnce('before').mockResolvedValue('after');
+    queue.getJob.mockResolvedValue(null);
+    const job = { kind: 'session-year' as const, year: 2026, schoolId: S };
+    await service.processJob(job);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(ensureJobQueued).toHaveBeenCalledWith(queue, job, expect.any(String), priority);
+    expect(r2.uploadToR2).not.toHaveBeenCalled();
   });
 
   it('session-year notifies when ready, and on failure only after the last attempt', async () => {
     const settle = (service as any).notifications.settleSessionYear;
     const job = { kind: 'session-year' as const, year: 2026, schoolId: S };
+    const merge = jest.fn<Fn>().mockResolvedValue(Buffer.from('%PDF'));
+    (service as any).mergeYearEndSheets = merge;
     await service.processJob(job);
     expect(settle).toHaveBeenCalledWith(S, 2026, { status: 'ready' });
 
     settle.mockClear();
-    renderer.generateAllMarksheetsPDF.mockRejectedValue(new Error('boom'));
+    merge.mockRejectedValue(new Error('boom'));
     db.marksheet_sessions.update.mockResolvedValue({ attempts: 2 });
     await expect(service.processJob(job)).rejects.toThrow('boom');
     expect(settle).not.toHaveBeenCalled();
@@ -243,59 +358,67 @@ describe('processJob: bundle / session dispatch', () => {
     expect(settle).toHaveBeenCalledWith(S, 2026, { status: 'failed', error: 'boom' });
   });
 
-  it('session-student renders one student', async () => {
-    await service.processJob({ kind: 'session-student', studentId: 100, year: 2026, schoolId: S });
-    expect(renderer.generateAllMarksheetsPDF).toHaveBeenCalledWith(S, 2026, 100);
-    expect(hash.computeSessionStudentHash).toHaveBeenCalledWith(S, 100, 2026);
+  it('ignores a per-student full-year job left in the queue by an older version', async () => {
+    await service.processJob({ kind: 'session-student', studentId: 100, year: 2026 } as any);
+    expect(renderer.generateMarksheetPDF).not.toHaveBeenCalled();
+    expect(r2.uploadToR2).not.toHaveBeenCalled();
   });
 });
 
-describe('full-year PDFs: no marks, startup recovery', () => {
-  const job = { kind: 'session-student' as const, studentId: 100, year: 2026, schoolId: S };
+describe('recover: exam sheets and class PDFs', () => {
+  it('queues every waiting one again, of unpublished exams too, even if Redis still lists it', async () => {
+    Object.assign(db, { school: { findMany: jest.fn<Fn>().mockResolvedValue([{ id: S }]) } });
+    const row = { exam_id: 9, exam_name: 'Annual', year: 2026 };
+    db.marksheet_files.findMany.mockResolvedValue([{ ...row, student_id: 100 }]);
+    db.marksheet_bundles.findMany.mockResolvedValue([{ ...row, class: 8, section: 'B' }]);
+    await service.recover();
+    for (const model of [db.marksheet_files, db.marksheet_bundles]) {
+      expect(model.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { school_id: S, status: 'pending' } }),
+      );
+    }
+    expect(forceRequeue.mock.calls.map(([, , id, priority]) => [id, priority])).toEqual([
+      [`ms:${S}:9:100`, 2],
+      [`msb:${S}:9:8:B`, 2],
+    ]);
+  });
+});
 
-  it('a student without marks ends as skipped, without a retry', async () => {
-    renderer.generateAllMarksheetsPDF.mockRejectedValue(new Error('No marks found'));
-    await service.processJob(job);
-    expect(db.marksheet_sessions.update).toHaveBeenCalledWith({
-      where: expect.anything(),
-      data: { status: 'skipped', error: null },
+describe('recover: whole-school PDF', () => {
+  const remove = jest.fn<Fn>();
+  beforeEach(() => {
+    Object.assign(db, { school: { findMany: jest.fn<Fn>().mockResolvedValue([{ id: S }]) } });
+    db.marksheet_sessions.findMany.mockResolvedValue([{ year: 2026 }]);
+    queue.getJob.mockResolvedValue({ remove });
+  });
+
+  it('deletes the per-student full-year rows of older versions', async () => {
+    await service.recover();
+    expect(db.marksheet_sessions.deleteMany).toHaveBeenCalledWith({
+      where: { school_id: S, student_id: { not: 0 } },
     });
   });
 
-  it('other errors still fail and retry', async () => {
-    renderer.generateAllMarksheetsPDF.mockRejectedValue(new Error('boom'));
-    await expect(service.processJob(job)).rejects.toThrow('boom');
+  it.each([
+    ['last, once a year-end exam is out', [10], false, 3],
+    ['first, when an admin is waiting', [], true, 1],
+  ])('queued again %s', async (_, out, requested, priority) => {
+    yearEndOutClasses.mockResolvedValueOnce(out);
+    (service as any).notifications.isSessionYearRequested.mockResolvedValue(requested);
+    await service.recover();
+    expect(forceRequeue.mock.calls).toEqual([
+      [queue, { kind: 'session-year', year: 2026, schoolId: S }, `msy:${S}:2026`, priority],
+    ]);
+    expect(remove).not.toHaveBeenCalled();
   });
 
-  it('recover: old no-marks failures become skipped, unfinished PDFs are queued again', async () => {
-    Object.assign(db, { school: { findMany: jest.fn<Fn>().mockResolvedValue([{ id: S }]) } });
-    db.marksheet_sessions.findMany.mockResolvedValue([
-      { student_id: 0, year: 2026 },
-      { student_id: 100, year: 2026 },
-    ]);
+  it('dropped with its job when no year-end exam is out and nobody asked', async () => {
     await service.recover();
-    expect(db.marksheet_sessions.updateMany.mock.calls.map(([a]) => a)).toEqual([
-      {
-        where: {
-          school_id: S,
-          status: 'failed',
-          student_id: { not: 0 },
-          error: { contains: 'No marks found' },
-        },
-        data: { status: 'skipped', error: null },
-      },
-      {
-        where: { school_id: S, status: { in: ['generating', 'failed'] } },
-        data: { status: 'pending', error: null, attempts: 0 },
-      },
-    ]);
-    expect(db.marksheet_sessions.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { school_id: S, status: 'pending' } }),
-    );
-    expect(forceRequeue.mock.calls.map(([, data]) => data)).toEqual([
-      { kind: 'session-year', year: 2026, schoolId: S },
-      { kind: 'session-student', studentId: 100, year: 2026, schoolId: S },
-    ]);
+    expect(forceRequeue).not.toHaveBeenCalled();
+    expect(remove).toHaveBeenCalledTimes(1);
+    expect(db.marksheet_sessions.deleteMany).toHaveBeenCalledWith({
+      where: { school_id: S, year: 2026, status: 'pending' },
+    });
   });
 });
 
@@ -336,28 +459,12 @@ describe('statusCounts', () => {
   });
 });
 
-describe('sessionProgressCounts', () => {
-  it("tallies the year's full-year PDFs of this school", async () => {
-    const groupBy = jest.fn<Fn>().mockResolvedValue([
-      { status: 'ready', _count: { _all: 43 } },
-      { status: 'generating', _count: { _all: 1 } },
-      { status: 'pending', _count: { _all: 370 } },
-    ]);
-    Object.assign(db.marksheet_sessions, { groupBy });
-    await expect(service.sessionProgressCounts(S, 2026)).resolves.toMatchObject({
-      total: 414,
-      done: 43,
-      pending: 370,
-    });
-    expect(groupBy).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { school_id: S, year: 2026 } }),
-    );
-  });
-});
-
 describe('processJob: session-results (automatic refresh, per class)', () => {
   const run = async (classes?: number[], rerender?: number[]) => {
-    const cache = { invalidateForResults: jest.fn<Fn>().mockResolvedValue(undefined) };
+    const cache = {
+      invalidateForResults: jest.fn<Fn>().mockResolvedValue(undefined),
+      queueSessionYear: jest.fn<Fn>().mockResolvedValue(undefined),
+    };
     (service as any).cache = cache;
     await service.processJob({
       kind: 'session-results',
@@ -387,6 +494,7 @@ describe('processJob: session-results (automatic refresh, per class)', () => {
     const cache = await run();
     expect(writeSessionResults).toHaveBeenCalledWith(S, 2026, { classes: [6] });
     expect(cache.invalidateForResults).toHaveBeenCalledWith(S, 2026, [6]);
+    expect(cache.queueSessionYear).not.toHaveBeenCalled();
   });
 
   it('pass rule change: re-creates marksheets of its open, generated classes even if nobody flipped', async () => {
@@ -398,7 +506,11 @@ describe('processJob: session-results (automatic refresh, per class)', () => {
   });
 
   it('publish passes its classes: generated even before, even if locked', async () => {
-    await run([10]);
+    writeSessionResults.mockResolvedValueOnce({ changedClasses: [] });
+    const cache = await run([10]);
     expect(writeSessionResults).toHaveBeenCalledWith(S, 2026, { classes: [10] });
+    // No result changed: no sheet re-renders, but the whole-school PDF is due.
+    expect(cache.invalidateForResults).toHaveBeenCalledWith(S, 2026, []);
+    expect(cache.queueSessionYear).toHaveBeenCalledWith(S, 2026, [10]);
   });
 });
