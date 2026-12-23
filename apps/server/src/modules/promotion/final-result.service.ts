@@ -1,7 +1,20 @@
+import path from 'node:path';
 import PDFDocument from 'pdfkit';
 import { Inject, Injectable } from '@nestjs/common';
 import type { PrismaClient } from '@/generated/prisma/client.js';
-import { classLabel, className, nextClass as nextClassOf } from '@school/shared-schemas';
+import {
+  classLabel,
+  className,
+  FINAL_RESULT_COLUMN_KEYS,
+  FINAL_RESULT_COLUMNS,
+  finalResultColumnApplies,
+  withheldCell,
+  withheldColumn,
+  WITHHELD_MARK,
+  nextClass as nextClassOf,
+  type FinalResultColumnChoice,
+  type FinalResultColumnKey,
+} from '@school/shared-schemas';
 import { PRISMA } from '../../common/prisma.module.js';
 import { SchoolClassesService } from '../school-classes/school-classes.service.js';
 import { loadSchoolHeader } from '../../common/school-pdf.js';
@@ -11,13 +24,16 @@ type FinalResultRow = {
   classLevel: number;
   rank: number;
   name: string;
+  section: string;
+  roll: number;
   /** This year's section and roll, e.g. "A-35". */
   secRoll: string;
   total: number;
   gpa: string;
   failCount: number;
-  /** Saved result: Passed / Failed. */
+  /** Saved result: Passed / Failed / Withheld. */
   result: string;
+  held: boolean;
   nextClass: string;
   nextRoll: string;
 };
@@ -28,64 +44,41 @@ const PAGE_HEIGHT = 841.89;
 const MARGIN = 40;
 const CONTENT_WIDTH = PAGE_WIDTH - MARGIN * 2;
 const ROW_HEIGHT = 21;
-// Two lines: labels such as "Total Marks" wrap in their narrow columns.
+// At least two lines: labels such as "Total Marks" wrap in their narrow columns.
 const HEAD_ROW_HEIGHT = 30;
 const CELL_PAD = 7;
 const FOOTER_Y = PAGE_HEIGHT - MARGIN + 6;
 // Rows end above the footer rule.
 const CONTENT_BOTTOM = FOOTER_Y - 14;
 type Column = {
+  key: FinalResultColumnKey;
   label: string;
   width: number;
   align: 'left' | 'center';
   value: (row: FinalResultRow) => string;
 };
-const RANK: Column = {
-  label: 'Rank',
-  width: 40,
-  align: 'center',
-  value: (r) => (r.result === 'Failed' ? '-' : String(r.rank)),
+/** `width` is the smallest that fits the values; the name column takes the space that is left. */
+const COLUMNS: Record<FinalResultColumnKey, Pick<Column, 'width' | 'value'>> = {
+  rank: { width: 40, value: (r) => (r.result === 'Failed' ? '-' : String(r.rank)) },
+  name: { width: 120, value: (r) => r.name },
+  roll: { width: 60, value: (r) => r.secRoll },
+  total: { width: 50, value: (r) => r.total.toLocaleString('en-US') },
+  gpa: { width: 40, value: (r) => r.gpa },
+  fails: { width: 42, value: (r) => String(r.failCount) },
+  next_class: { width: 46, value: (r) => r.nextClass },
+  new_roll: { width: 52, value: (r) => r.nextRoll },
+  result: { width: 60, value: (r) => r.result },
 };
-const TOTAL: Column = {
-  label: 'Total Marks',
-  width: 50,
-  align: 'center',
-  value: (r) => r.total.toLocaleString('en-US'),
-};
-const GPA: Column = { label: 'GPA', width: 40, align: 'center', value: (r) => r.gpa };
-const FAILS: Column = {
-  label: 'Fail Count',
-  width: 42,
-  align: 'center',
-  value: (r) => String(r.failCount),
-};
-const name = (width: number): Column => ({
-  label: 'Student Name',
-  width,
-  align: 'left',
-  value: (r) => r.name,
-});
-// Widths add up to the 515pt content width.
-const COLUMNS: Column[] = [
-  RANK,
-  name(185),
-  { label: 'Current Roll', width: 60, align: 'center', value: (r) => r.secRoll },
-  TOTAL,
-  GPA,
-  FAILS,
-  { label: 'Next Class', width: 46, align: 'center', value: (r) => r.nextClass },
-  { label: 'New Roll', width: 52, align: 'center', value: (r) => r.nextRoll },
-];
-// Graduating (last) class: no next class/roll, so the result is spelled out instead.
-const GRADUATING_COLUMNS: Column[] = [
-  RANK,
-  name(223),
-  { label: 'Current Roll', width: 60, align: 'center', value: (r) => r.secRoll },
-  TOTAL,
-  GPA,
-  FAILS,
-  { label: 'Result', width: 60, align: 'center', value: (r) => r.result },
-];
+// Whole points, so every column edge is where it has always been.
+const TABLE_WIDTH = 515;
+// "Withheld" in a cell.
+const WITHHELD_WIDTH = 54;
+const HEAD_FONT_SIZE = 10;
+const HEAD_FONT_SIZE_MIN = 7;
+// The built-in Times fonts only draw Latin text; other titles (Bangla) use this one.
+const BANGLA_FONT = path.resolve('public/fonts/SolaimanLipi.ttf');
+const NOT_LATIN = /[^\u0020-\u00ff\u2013\u2014\u2018\u2019\u201c\u201d\u2026]/;
+
 const INK = '#000000';
 const SUB_INK = '#333333';
 const RULE = '#000000';
@@ -97,19 +90,17 @@ export class FinalResultService {
     private readonly schoolClasses: SchoolClassesService,
   ) {}
 
-  /** `withFails: false` drops the Fail Count column; its width goes to the name column. */
+  /**
+   * `withFails: false` drops the Fail Count column. `choices` picks the columns, their order and
+   * titles; those that don't apply to a class are skipped on its pages.
+   */
   async generate(
     schoolId: number,
     year: number,
     classes?: number[],
     withFails = true,
+    choices: FinalResultColumnChoice[] = FINAL_RESULT_COLUMN_KEYS.map((key) => ({ key })),
   ): Promise<Buffer> {
-    const pickColumns = (all: Column[]) =>
-      withFails
-        ? all
-        : all
-            .filter((c) => c !== FAILS)
-            .map((c) => (c.label === 'Student Name' ? { ...c, width: c.width + FAILS.width } : c));
     const [header, session, enrollments, exams, list] = await Promise.all([
       loadSchoolHeader(this.prisma, schoolId),
       loadSessionResults(this.prisma, schoolId, year),
@@ -133,19 +124,21 @@ export class FinalResultService {
     const examName = new Map(exams.map((e) => [e.id, e.exam_name]));
 
     const enrollmentById = new Map(enrollments.map((row) => [row.id, row]));
+    const listsHeld = new Set(
+      [...new Set(session.results.map((r) => r.classLevel))].filter((cls) => {
+        const others = session.results.filter((r) => r.classLevel === cls && !r.held);
+        return !others.length || others.some((r) => r.saved.merit > 0);
+      }),
+    );
     const rows: FinalResultRow[] = session.results
       .map((result) => {
         if (classes?.length && !classes.includes(result.classLevel)) return null;
         const enrollment = enrollmentById.get(result.enrollmentId);
-        // Only generated (saved) results: never the live calculation.
+        // Only generated (saved) results: never the live calculation. Withheld students are
+        // listed too, once their class has results (or nobody in it can have one).
         const official = officialResult(result);
-        if (
-          !enrollment ||
-          result.saved.merit <= 0 ||
-          (official !== 'Passed' && official !== 'Failed')
-        ) {
-          return null;
-        }
+        const ranked = result.saved.merit > 0 && (official === 'Passed' || official === 'Failed');
+        if (!enrollment || !(result.held ? listsHeld.has(result.classLevel) : ranked)) return null;
         const isFinal = result.classLevel === finalClass;
         const nextClass = isFinal
           ? ''
@@ -158,18 +151,25 @@ export class FinalResultService {
           classLevel: result.classLevel,
           rank: result.saved.merit,
           name: result.studentName,
+          section: result.section ?? '',
+          roll: result.roll,
           secRoll: result.section ? `${result.section}-${result.roll}` : String(result.roll),
           total: result.grandTotal, // exam + continuous
           gpa: result.gpa.toFixed(2),
           failCount: result.saved.failCount,
-          result: resultLabel(result) ?? official,
+          result: resultLabel(result) ?? '',
+          held: result.held,
           nextClass,
           nextRoll: isFinal || !enrollment.next_year_roll ? '' : String(enrollment.next_year_roll),
         };
       })
       .filter((row): row is FinalResultRow => row !== null)
       .sort(
-        (a, b) => a.classLevel - b.classLevel || a.rank - b.rank || a.name.localeCompare(b.name),
+        (a, b) =>
+          a.classLevel - b.classLevel ||
+          Number(a.held) - Number(b.held) ||
+          (a.held ? a.section.localeCompare(b.section) || a.roll - b.roll : a.rank - b.rank) ||
+          a.name.localeCompare(b.name),
       );
 
     const doc = new (PDFDocument as any)({
@@ -181,6 +181,65 @@ export class FinalResultService {
     });
     const chunks: Buffer[] = [];
     doc.on('data', (chunk: Buffer) => chunks.push(chunk));
+
+    let headSize = HEAD_FONT_SIZE;
+    const headFont = (label: string) => {
+      if (NOT_LATIN.test(label)) doc.font(BANGLA_FONT);
+      else doc.font('Times-Bold');
+      return doc.fontSize(headSize);
+    };
+    // Columns widen to fit the longest word of their title, at the cost of the name column. When
+    // many long titles don't fit together, they all print smaller.
+    const columnsFor = (lastClass: boolean, anyHeld: boolean): Column[] => {
+      const shown = choices.filter(
+        (c) => finalResultColumnApplies(c.key, lastClass) && (withFails || c.key !== 'fails'),
+      );
+      // Every chosen column belongs to the other kind of class: still list the students.
+      if (!shown.length) shown.push({ key: 'name' });
+      const keys = shown.map((c) => c.key);
+      const least = (key: FinalResultColumnKey) =>
+        anyHeld && key === withheldColumn(keys)
+          ? Math.max(COLUMNS[key].width, WITHHELD_WIDTH)
+          : COLUMNS[key].width;
+      const fit = () =>
+        shown.map(({ key, title }): Column => {
+          const label = title || FINAL_RESULT_COLUMNS[key];
+          headFont(label);
+          // pdfkit counts the space after a word when it decides where to wrap.
+          const word = Math.max(...label.split(/(?<= )/).map((w) => doc.widthOfString(w)));
+          return {
+            key,
+            label,
+            align: key === 'name' ? 'left' : 'center',
+            value: (r) => {
+              const value = COLUMNS[key].value(r);
+              return r.held ? withheldCell(key, value, keys) : value;
+            },
+            width: Math.max(least(key), Math.ceil(word + CELL_PAD * 2)),
+          };
+        });
+      const sum = (list: { width: number }[]) => list.reduce((w, c) => w + c.width, 0);
+      headSize = HEAD_FONT_SIZE;
+      let columns = fit();
+      while (sum(columns) > TABLE_WIDTH && headSize > HEAD_FONT_SIZE_MIN) {
+        headSize -= 0.5;
+        columns = fit();
+      }
+      const over = sum(columns) - TABLE_WIDTH;
+      if (over > 0) {
+        // Still too wide: give back the widening evenly, never the room the values need.
+        const widened = sum(columns) - columns.reduce((w, c) => w + least(c.key), 0);
+        for (const c of columns) c.width -= ((c.width - least(c.key)) / widened) * over;
+        return columns;
+      }
+      const nameColumn = columns.find((c) => c.key === 'name');
+      if (nameColumn) nameColumn.width -= over;
+      else {
+        const scale = TABLE_WIDTH / sum(columns);
+        for (const c of columns) c.width *= scale;
+      }
+      return columns;
+    };
 
     const byClass = new Map<number, FinalResultRow[]>();
     for (const row of rows) {
@@ -271,20 +330,29 @@ export class FinalResultService {
     };
 
     const drawTableHeader = (columns: Column[]) => {
-      drawGridRow(columns, y, HEAD_ROW_HEIGHT, 1);
-      doc.font('Times-Bold').fontSize(10).fillColor(INK);
-      let x = MARGIN;
-      for (const col of columns) {
-        // Wraps to two lines when the column is narrow; centred vertically.
-        const w = col.width - CELL_PAD * 2;
-        const h = doc.heightOfString(col.label, { width: w, align: col.align });
-        doc.text(col.label, x + CELL_PAD, y + (HEAD_ROW_HEIGHT - h) / 2 + 1, {
-          width: w,
+      // Titles wrap in narrow columns; the row grows past two lines only when one needs it.
+      const heights = columns.map((col) =>
+        headFont(col.label).heightOfString(col.label, {
+          width: col.width - CELL_PAD * 2,
           align: col.align,
+        }),
+      );
+      const height = Math.max(HEAD_ROW_HEIGHT, Math.max(...heights) + 6);
+      drawGridRow(columns, y, height, 1);
+      let x = MARGIN;
+      columns.forEach((col, i) => {
+        const bangla = NOT_LATIN.test(col.label);
+        headFont(col.label).fillColor(INK);
+        // The Bangla font has no bold: a thin outline gives it the weight of the other titles.
+        if (bangla) doc.lineWidth(0.3).strokeColor(INK);
+        doc.text(col.label, x + CELL_PAD, y + (height - heights[i]) / 2 + 1, {
+          width: col.width - CELL_PAD * 2,
+          align: col.align,
+          ...(bangla ? { fill: true, stroke: true } : {}),
         });
         x += col.width;
-      }
-      y += HEAD_ROW_HEIGHT;
+      });
+      y += height;
     };
 
     const drawRow = (columns: Column[], row: FinalResultRow) => {
@@ -292,7 +360,16 @@ export class FinalResultService {
       doc.font('Times-Roman').fontSize(10).fillColor(INK);
       let x = MARGIN;
       for (const col of columns) {
-        cellText(col.value(row) || '-', x, y, col, ROW_HEIGHT);
+        let text = col.value(row) || '-';
+        // A long name is cut before its "(Withheld)", never the mark itself.
+        if (row.held && text.endsWith(WITHHELD_MARK)) {
+          let name = text.slice(0, -WITHHELD_MARK.length);
+          while (name && doc.widthOfString(text) > col.width - CELL_PAD * 2) {
+            name = name.slice(0, -1).trimEnd();
+            text = `${name}…${WITHHELD_MARK}`;
+          }
+        }
+        cellText(text, x, y, col, ROW_HEIGHT);
         x += col.width;
       }
       y += ROW_HEIGHT;
@@ -308,7 +385,10 @@ export class FinalResultService {
     } else {
       // Every class starts on a fresh page.
       for (const [classLevel, classRows] of byClass) {
-        const columns = pickColumns(classLevel === finalClass ? GRADUATING_COLUMNS : COLUMNS);
+        const columns = columnsFor(
+          classLevel === finalClass,
+          classRows.some((r) => r.held),
+        );
         addPage(classTitle(classLevel), classLevel);
         drawTableHeader(columns);
         for (const row of classRows) {
