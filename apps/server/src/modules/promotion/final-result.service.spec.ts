@@ -151,6 +151,64 @@ test('chosen columns print in that order with their titles, per class', async ()
   expect(heads).toEqual(['Pupil', 'Goes', 'Position', 'Pupil', 'Result', 'Position']);
 });
 
+describe('withheld students', () => {
+  const held = (id: number, classLevel: number, roll: number) => ({
+    ...result(id, classLevel, 0),
+    held: true,
+    roll,
+    studentName: `Held ${id}`,
+    // Left over from before the hold: never printed.
+    grandTotal: 987,
+    gpa: 3.21,
+    saved: { status: 'Withheld', merit: 0, failCount: 2 },
+  });
+  const load = (results: ReturnType<typeof result>[]) => {
+    loadSessionResults.mockResolvedValue({ results });
+    findMany.mockResolvedValue(
+      results.map((r) => ({ id: r.enrollmentId, class: r.classLevel, next_year_roll: 0 })),
+    );
+  };
+
+  test('come last in their class by roll, with Withheld as rank and no marks', async () => {
+    load([held(1, 6, 9), held(2, 6, 4), result(3, 6, 1), result(4, 7, 1)]);
+    const lines = texts(await service.generate(7, 2025));
+    const at = (t: string) => lines.indexOf(t);
+    expect(at('Student 3')).toBeLessThan(at('Held 2'));
+    expect(at('Held 2')).toBeLessThan(at('Held 1'));
+    expect(at('Held 1')).toBeLessThan(at('Student 4'));
+    expect(lines[at('Held 2') - 1]).toBe('Withheld');
+    expect(lines.slice(at('Held 2'), at('Held 2') + 7)).toEqual([
+      'Held 2',
+      'A-4',
+      '-',
+      '-',
+      '-',
+      '-',
+      '-',
+    ]);
+    expect(lines).not.toContain('987');
+    expect(lines).not.toContain('3.21');
+  });
+
+  test('stay marked without the Rank column', async () => {
+    load([held(1, 6, 9), result(2, 6, 1), held(3, 10, 1), result(4, 10, 1)]);
+    const lines = texts(
+      await service.generate(7, 2025, undefined, true, [{ key: 'name' }, { key: 'result' }]),
+    );
+    expect(lines).toContain('Held 1 (Withheld)');
+    expect(lines[lines.indexOf('Held 3') + 1]).toBe('Withheld');
+  });
+
+  test('a class of only withheld students prints; an ungenerated class does not', async () => {
+    const pending = { ...result(3, 7, 0), saved: { status: 'Pending', merit: 0, failCount: 0 } };
+    load([held(1, 6, 1), held(2, 7, 1), pending]);
+    const lines = texts(await service.generate(7, 2025));
+    expect(lines).toContain('Held 1');
+    expect(lines).not.toContain('Held 2');
+    expect(lines).not.toContain('Student 3');
+  });
+});
+
 test('only columns of the other kind of class: the page still lists the names', async () => {
   twoClasses();
   const lines = texts(await service.generate(7, 2025, [10], true, [{ key: 'new_roll' }]));

@@ -20,6 +20,26 @@ export const FINAL_RESULT_TITLE_MAX = 30;
 export const finalResultColumnApplies = (key: FinalResultColumnKey, lastClass: boolean) =>
   key === 'result' ? lastClass : key === 'next_class' || key === 'new_roll' ? !lastClass : true;
 
+/**
+ * Where a page says "Withheld" for a student whose result is held: in Rank, or in the next best
+ * column when Rank is left out. In the name and roll columns it follows the value.
+ */
+export const withheldColumn = (keys: readonly FinalResultColumnKey[]) =>
+  (['rank', 'result', 'name'] as const).find((k) => keys.includes(k)) ??
+  keys.find((k) => k !== 'roll') ??
+  'roll';
+export const WITHHELD_MARK = ' (Withheld)';
+/** A withheld student's cell: who it is and "Withheld", never a mark, a grade or a placement. */
+export const withheldCell = (
+  key: FinalResultColumnKey,
+  value: string,
+  keys: readonly FinalResultColumnKey[],
+) => {
+  const shown = key === 'name' || key === 'roll' ? value : '';
+  if (key !== withheldColumn(keys)) return shown || (key === 'result' ? 'Withheld' : '-');
+  return shown ? `${shown}${WITHHELD_MARK}` : 'Withheld';
+};
+
 /** Chosen columns, left to right. A blank title prints the default one. */
 export const finalResultColumnsSchema = z
   .array(

@@ -1331,6 +1331,7 @@ export default function PromotionScreen() {
         classText={(c) => label(c)}
         nextClassOf={(c) => schoolClasses[schoolClasses.indexOf(c) + 1]}
         examOf={(c) => statsQ.data?.result_classes.find((x) => x.class === c)?.exam_name}
+        withheldIn={(c) => changed.some((x) => x.held && x.class === c)}
         school={schoolName ?? ''}
         busy={pdfBusy === 'final-result'}
         onDownload={pdfFinal}

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { withheldCell } from '@school/shared-schemas';
 import {
   columnRows,
   DEFAULT_SETUP,
@@ -82,6 +83,21 @@ describe('final result PDF columns', () => {
     assert.equal(s.order[0], 'name');
     assert.deepEqual(s.titles, { name: 'Pupil' });
     assert.deepEqual(s.hidden, ['gpa']);
+  });
+
+  it('a withheld student is always marked, and shows no marks', () => {
+    const cells = (keys: Parameters<typeof withheldCell>[2]) =>
+      keys.map((k) => withheldCell(k, `${k} value`, keys));
+    assert.deepEqual(cells(['rank', 'name', 'roll', 'total', 'result']), [
+      'Withheld',
+      'name value',
+      'roll value',
+      '-',
+      'Withheld',
+    ]);
+    assert.deepEqual(cells(['name', 'gpa']), ['name value (Withheld)', '-']);
+    assert.deepEqual(cells(['roll', 'gpa', 'fails']), ['roll value', 'Withheld', '-']);
+    assert.deepEqual(cells(['roll']), ['roll value (Withheld)']);
   });
 
   it('preview widths fill the table', () => {
