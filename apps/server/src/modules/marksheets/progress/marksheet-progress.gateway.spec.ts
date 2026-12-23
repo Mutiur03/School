@@ -1,6 +1,7 @@
 import { jest } from '@jest/globals';
 import { WebSocket } from 'ws';
 import type Redis from 'ioredis';
+import { liveConnections, liveUsers } from '../../../common/metrics.js';
 import type { MarksheetJobsService } from '../jobs/marksheet-jobs.service.js';
 import type { TenantResolver } from '../../../common/tenant.resolver.js';
 import { MarksheetProgressGateway } from './marksheet-progress.gateway.js';
@@ -60,6 +61,33 @@ describe('MarksheetProgressGateway', () => {
     await jest.advanceTimersByTimeAsync(300);
     expect(jobs.progressCounts).toHaveBeenCalledTimes(1);
     expect(client.send).toHaveBeenCalledTimes(2);
+  });
+
+  it('counts online users once per person, and only logged-in sockets', async () => {
+    const { gw } = setup();
+    const connect = async (who: object | null) => {
+      const c = { readyState: WebSocket.OPEN, send: jest.fn(), close: jest.fn() } as any;
+      (gw as any).authenticate.mockResolvedValueOnce(who);
+      gw.handleConnection(c, { url: '/', headers: {} } as any);
+      await jest.advanceTimersByTimeAsync(0);
+      return c;
+    };
+    const read = async (g: typeof liveUsers) =>
+      Object.fromEntries((await g.get()).values.map((v) => [v.labels.role, v.value]));
+
+    const admin = { schoolId: SCHOOL, role: 'admin', id: 1 };
+    const tab1 = await connect(admin);
+    const tab2 = await connect(admin);
+    await connect({ ...admin, schoolId: SCHOOL + 1 });
+    await connect({ ...admin, role: 'teacher' });
+    await connect(null);
+    expect(await read(liveUsers)).toEqual({ admin: 2, teacher: 1 });
+    expect(await read(liveConnections)).toEqual({ admin: 3, teacher: 1 });
+
+    gw.handleDisconnect(tab1);
+    expect(await read(liveUsers)).toEqual({ admin: 2, teacher: 1 });
+    gw.handleDisconnect(tab2);
+    expect(await read(liveUsers)).toEqual({ admin: 1, teacher: 1 });
   });
 
   it('rejects topics it does not know', async () => {
