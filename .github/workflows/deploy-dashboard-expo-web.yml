@@ -161,6 +161,10 @@ jobs:
       - name: Install workspace dependencies
         run: HUSKY=0 pnpm install --frozen-lockfile
 
+      # Metro resolves @school/* from their dist folders, which are not in git.
+      - name: Build workspace packages
+        run: pnpm run build:packages
+
       # --clear: EXPO_PUBLIC_* are inlined at transform time, so no cached module may carry
       # another role's value.
       - name: Build role-locked web
