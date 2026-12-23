@@ -1,6 +1,6 @@
 /**
  * Year-end promotion (mockup "Year-end promotion"): the session picker, a Download menu (all
- * session PDFs, final result with and without fail counts) and ⋯ (Correct mistakes); three step
+ * session PDFs, the final result after choosing its columns) and ⋯ (Correct mistakes); three step
  * cards (pass / fail per year-end exam with pass rules, promote every class but the last, graduate
  * the last); and the students with result chips (All, Passed, Failed, Pending, Held, Changed by
  * hand), class and section pickers, merit, fails / allowed, the result menu (set by hand, hold,
@@ -11,6 +11,7 @@
  * /api/marksheets/students/:id/session, /api/marksheets/session.
  */
 import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
+import type { FinalResultColumnChoice } from '@school/shared-schemas';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
@@ -47,6 +48,7 @@ import { useAdminMutation } from '@/features/admin/useAdminMutation';
 import { CenterDialog } from '@/features/exams/parts';
 import { LoadingRows, PickerButton } from '@/features/marks/parts';
 import { CorrectionsDialog } from '@/features/promotion/CorrectionsDialog';
+import { FinalResultDialog } from '@/features/promotion/FinalResultDialog';
 import { SkippedStudents } from '@/features/promotion/SkippedStudents';
 import { SessionMarksheetDialog } from '@/features/marksheet/SessionMarksheetScreen';
 import {
@@ -123,6 +125,7 @@ import { cn } from '@/lib/utils';
 import { NavbarSlot } from '@/navigation/navbar-slot';
 import { useApi } from '@/session/ApiProvider';
 import { privateQueryKey } from '@/tenant/query-keys';
+import { schoolInfoQuery } from '@/tenant/school-info-query';
 import { useTenant } from '@/tenant/TenantProvider';
 import {
   asNumber,
@@ -191,7 +194,7 @@ function PreviewTable({ head, rows }: { head: string[]; rows: ReactNode[][] }) {
 }
 
 export default function PromotionScreen() {
-  const { promotions, students, exams } = useApi();
+  const { promotions, students, exams, school } = useApi();
   const { classes: schoolClasses, label } = useSchoolClasses();
   // Every class but the last promotes (step 2); the last graduates (step 3); the first takes admissions.
   const promotionClasses = schoolClasses.slice(0, -1);
@@ -239,6 +242,7 @@ export default function PromotionScreen() {
   const [resetTarget, setResetTarget] = useState<ChangedResult | null>(null);
   const [preview, setPreview] = useState<{ id: number; name: string } | null>(null);
   const [pdfBusy, setPdfBusy] = useState<string | null>(null);
+  const [finalOpen, setFinalOpen] = useState(false);
 
   // Reopen on the last session year, class / section / group filters and page size.
   useRememberedFilters('promotion-filters', { year, cls, section }, (v) => {
@@ -249,6 +253,10 @@ export default function PromotionScreen() {
   });
   const pdfLock = useRef(false);
 
+  const schoolName = useQuery({
+    ...schoolInfoQuery(resolution.tenantKey, school),
+    select: (info) => info.name,
+  }).data;
   const examsQ = useQuery({
     queryKey: key('exams'),
     queryFn: ({ signal }) => exams.list(signal),
@@ -770,16 +778,11 @@ export default function PromotionScreen() {
       },
       'Failed to download all marksheets',
     );
-  const pdfFinal = (fails: boolean) =>
-    void pdf(
-      fails ? 'final-result' : 'final-result-no-fails',
-      () => promotions.finalResultPdf(year, cls, fails ? undefined : false),
-      pdfFileName([
-        'final-result',
-        year,
-        ...(cls.length ? [`class-${cls.join('-')}`] : []),
-        ...(fails ? [] : ['no-fails']),
-      ]),
+  const pdfFinal = (columns?: FinalResultColumnChoice[]) =>
+    pdf(
+      'final-result',
+      () => promotions.finalResultPdf(year, cls, columns),
+      pdfFileName(['final-result', year, ...(cls.length ? [`class-${cls.join('-')}`] : [])]),
       'Failed to download final result',
     );
   const finalScope = cls.length ? classesText([...cls].sort((a, b) => a - b)) : 'all classes';
@@ -794,19 +797,11 @@ export default function PromotionScreen() {
     },
     {
       id: 'final-result',
-      label: pdfBusy === 'final-result' ? 'Preparing…' : `Final result (${finalScope})`,
-      hint: notReadyText ? `Not ready: ${notReadyText}` : 'With each student’s fail count',
+      label: pdfBusy === 'final-result' ? 'Preparing…' : `Final result (${finalScope})…`,
+      hint: notReadyText ? `Not ready: ${notReadyText}` : 'Choose the columns, then download',
       icon: FileText,
       disabled: !anyRows || pdfBusy !== null || !finalReady,
-      run: () => pdfFinal(true),
-    },
-    {
-      id: 'final-result-no-fails',
-      label: pdfBusy === 'final-result-no-fails' ? 'Preparing…' : 'Final result (no fail count)',
-      hint: notReadyText ? `Not ready: ${notReadyText}` : `Same list for ${finalScope}`,
-      icon: FileText,
-      disabled: !anyRows || pdfBusy !== null || !finalReady,
-      run: () => pdfFinal(false),
+      run: () => setFinalOpen(true),
     },
   ];
   const correctItem = {
@@ -1325,6 +1320,21 @@ export default function PromotionScreen() {
           </View>
         ) : null}
       </PopoverCard>
+
+      <FinalResultDialog
+        open={finalOpen}
+        onClose={() => setFinalOpen(false)}
+        year={year}
+        scope={finalScope}
+        classes={cls.length ? schoolClasses.filter((c) => cls.includes(c)) : schoolClasses}
+        finalClass={finalClass}
+        classText={(c) => label(c)}
+        nextClassOf={(c) => schoolClasses[schoolClasses.indexOf(c) + 1]}
+        examOf={(c) => statsQ.data?.result_classes.find((x) => x.class === c)?.exam_name}
+        school={schoolName ?? ''}
+        busy={pdfBusy === 'final-result'}
+        onDownload={pdfFinal}
+      />
 
       {/* Phone: ⋯ sheet and one student's sheet. */}
       <ListSheet open={phoneMenu} onClose={() => setPhoneMenu(false)} title="Promotion">

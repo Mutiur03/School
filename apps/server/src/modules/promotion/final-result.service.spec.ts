@@ -1,3 +1,4 @@
+import zlib from 'node:zlib';
 import { jest } from '@jest/globals';
 import type { PrismaClient } from '@/generated/prisma/client.js';
 
@@ -108,4 +109,62 @@ test('classes filter keeps only those classes', async () => {
   const pages = (pdf: string) => pdf.match(/\/Type \/Page\b/g)?.length;
   expect(pages(all)).toBe(2); // one page per class
   expect(pages(only7)).toBe(1);
+});
+
+/** Text drawn with the built-in fonts, line by line, in drawing order. */
+const texts = (pdf: Buffer) =>
+  [...pdf.toString('latin1').matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)].flatMap((m) => {
+    let body: string;
+    try {
+      body = zlib.inflateSync(Buffer.from(m[1], 'latin1')).toString('latin1');
+    } catch {
+      return [];
+    }
+    return [...body.matchAll(/\[(.*?)\] TJ/g)].map((t) =>
+      [...t[1].matchAll(/<([0-9a-f]+)>/g)]
+        .map((h) => Buffer.from(h[1], 'hex').toString('latin1'))
+        .join('')
+        .trim(),
+    );
+  });
+
+const twoClasses = () => {
+  const results = [result(1, 6, 1), result(2, 10, 1)];
+  loadSessionResults.mockResolvedValue({ results });
+  findMany.mockResolvedValue(
+    results.map((r) => ({ id: r.enrollmentId, class: r.classLevel, next_year_roll: 1 })),
+  );
+};
+
+test('chosen columns print in that order with their titles, per class', async () => {
+  twoClasses();
+  const lines = texts(
+    await service.generate(7, 2025, undefined, true, [
+      { key: 'name', title: 'Pupil' },
+      { key: 'next_class', title: 'Goes' },
+      { key: 'result', title: '' },
+      { key: 'rank', title: 'Position' },
+    ]),
+  );
+  const heads = lines.filter((t) => ['Pupil', 'Goes', 'Result', 'Position', 'GPA'].includes(t));
+  // Class Six skips Result, the last class skips Next Class; a blank title prints the default.
+  expect(heads).toEqual(['Pupil', 'Goes', 'Position', 'Pupil', 'Result', 'Position']);
+});
+
+test('only columns of the other kind of class: the page still lists the names', async () => {
+  twoClasses();
+  const lines = texts(await service.generate(7, 2025, [10], true, [{ key: 'new_roll' }]));
+  expect(lines).toContain('Student Name');
+  expect(lines).toContain('Student 2');
+});
+
+test('Bangla titles embed the Bangla font; long titles still build', async () => {
+  twoClasses();
+  const pdf = await service.generate(7, 2025, undefined, true, [
+    { key: 'name', title: 'শিক্ষার্থীর নাম' },
+    { key: 'rank', title: 'মেধাক্রম' },
+    { key: 'gpa', title: 'Supercalifragilisticexpialido' },
+    { key: 'total', title: 'Counterrevolutionaries Number' },
+  ]);
+  expect(pdf.toString('latin1')).toMatch(/Solaiman/i);
 });
