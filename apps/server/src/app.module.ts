@@ -42,6 +42,7 @@ import { TeacherModule } from './modules/teacher/teacher.module.js';
 import { StudentModule } from './modules/student/student.module.js';
 import { AttendanceModule } from './modules/attendance/attendance.module.js';
 import { AdmissionModule } from './modules/admission/admission.module.js';
+import { VisitorPingsModule } from './modules/visitor-pings/visitor-pings.module.js';
 import { RegistrationModule } from './modules/registration/registration.module.js';
 
 /** Every route of the API. */
@@ -88,6 +89,7 @@ import { RegistrationModule } from './modules/registration/registration.module.j
     AttendanceModule,
     AdmissionModule,
     RegistrationModule,
+    VisitorPingsModule,
   ],
 })
 export class AppModule implements NestModule {

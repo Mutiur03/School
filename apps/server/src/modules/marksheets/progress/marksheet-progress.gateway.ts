@@ -16,6 +16,7 @@ import { verifyAccessToken } from '@/modules/auth/auth-tokens.js';
 import { BillingService } from '@/modules/billing/billing.service.js';
 import logger from '@/utils/logger.js';
 import { resolveTenantHostname } from '@/utils/tenantHost.util.js';
+import { liveConnections, liveUsers } from '../../../common/metrics.js';
 import { REDIS } from '../../../common/redis.module.js';
 import { TenantResolver } from '../../../common/tenant.resolver.js';
 import { MarksheetJobsService } from '../jobs/marksheet-jobs.service.js';
@@ -108,13 +109,17 @@ export class MarksheetProgressGateway
     this.clients.add(client);
     const ready = this.authenticate(req).then((who) => {
       if (who === null) client.close(UNAUTHORIZED, 'Unauthorized');
+      session.who = who;
+      this.updateGauges();
       return who;
     });
-    this.sessions.set(client, { ready, who: null, rooms: new Set() });
+    const session: Session = { ready, who: null, rooms: new Set() };
+    this.sessions.set(client, session);
   }
 
   handleDisconnect(client: WebSocket): void {
     this.clients.delete(client);
+    this.updateGauges();
     const session = this.sessions.get(client);
     if (!session) return;
     for (const key of session.rooms) this.leave(key, client);
@@ -149,7 +154,6 @@ export class MarksheetProgressGateway
     let set = this.rooms.get(key);
     if (!set) this.rooms.set(key, (set = new Set()));
     set.add(client);
-    session.who = who;
     session.rooms.add(key);
 
     this.sendTo(client, await this.frame(who, topic));
@@ -224,6 +228,17 @@ export class MarksheetProgressGateway
       event: 'progress',
       data: { topic, examId, ...counts.students, bundles: counts.bundles },
     });
+  }
+
+  /** Recount from the open sockets, so the gauges cannot drift. */
+  private updateGauges(): void {
+    for (const role of ALLOWED_ROLES) {
+      const online = [...this.clients]
+        .map((c) => this.sessions.get(c)?.who)
+        .filter((who) => who?.role === role);
+      liveConnections.set({ role }, online.length);
+      liveUsers.set({ role }, new Set(online.map((who) => `${who!.schoolId}:${who!.id}`)).size);
+    }
   }
 
   private leave(key: string, client: WebSocket): void {
