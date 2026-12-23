@@ -20,7 +20,6 @@ function setup() {
   const redis = { duplicate: jest.fn(() => subscriber) } as unknown as Redis;
   const jobs = {
     progressCounts: jest.fn(async () => counts),
-    sessionProgressCounts: jest.fn(async () => ({ done: 43, total: 414 })),
   };
   const gw = new MarksheetProgressGateway(
     redis,
@@ -60,27 +59,6 @@ describe('MarksheetProgressGateway', () => {
     for (let i = 0; i < 402; i++) signal();
     await jest.advanceTimersByTimeAsync(300);
     expect(jobs.progressCounts).toHaveBeenCalledTimes(1);
-    expect(client.send).toHaveBeenCalledTimes(2);
-  });
-
-  it('pushes full-year counts on the year topic only', async () => {
-    const { gw, jobs, client, signal } = setup();
-    gw.handleConnection(client, { url: '/', headers: {} } as any);
-    await gw.subscribe(client, { topic: 'marksheet-year:2026' });
-    expect(client.send).toHaveBeenLastCalledWith(
-      JSON.stringify({
-        event: 'progress',
-        data: { topic: 'marksheet-year:2026', year: 2026, done: 43, total: 414 },
-      }),
-    );
-    expect(jobs.sessionProgressCounts).toHaveBeenCalledWith(SCHOOL, 2026);
-
-    signal(); // an exam job: nobody watches that exam
-    signal({ year: 2025 });
-    await jest.advanceTimersByTimeAsync(300);
-    expect(client.send).toHaveBeenCalledTimes(1);
-    signal({ year: 2026 });
-    await jest.advanceTimersByTimeAsync(300);
     expect(client.send).toHaveBeenCalledTimes(2);
   });
 

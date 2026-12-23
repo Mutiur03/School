@@ -1,6 +1,6 @@
 /**
  * The admin's setup of the final result PDF: which columns print, in what order, under which
- * titles. One setup covers every class; columns that don't apply to a class are skipped there.
+ * titles, and how the students are sorted. One setup covers every class; columns that don't apply to a class are skipped there.
  */
 import {
   FINAL_RESULT_COLUMN_KEYS,
@@ -10,6 +10,7 @@ import {
   type FinalResultColumnChoice,
   withheldColumn,
   type FinalResultColumnKey,
+  type FinalResultSort,
 } from '@school/shared-schemas';
 
 export interface ColumnSetup {
@@ -17,6 +18,7 @@ export interface ColumnSetup {
   order: FinalResultColumnKey[];
   titles: Partial<Record<FinalResultColumnKey, string>>;
   hidden: FinalResultColumnKey[];
+  sort: FinalResultSort;
 }
 /** The kinds of class page in the PDF being made. */
 export interface PageKinds {
@@ -30,6 +32,7 @@ export const DEFAULT_SETUP: ColumnSetup = {
   order: [...FINAL_RESULT_COLUMN_KEYS],
   titles: {},
   hidden: [],
+  sort: 'rank',
 };
 
 const isKey = (v: unknown): v is FinalResultColumnKey =>
@@ -50,6 +53,7 @@ export function parseSetup(raw: string | null): ColumnSetup {
       order: [...order, ...FINAL_RESULT_COLUMN_KEYS.filter((k) => !order.includes(k))],
       titles,
       hidden: keys(v.hidden),
+      sort: v.sort === 'roll' ? 'roll' : 'rank',
     };
   } catch {
     return DEFAULT_SETUP;
@@ -150,6 +154,7 @@ export const toggleColumn = (s: ColumnSetup, key: FinalResultColumnKey): ColumnS
 });
 
 export const isDefaultSetup = (s: ColumnSetup) =>
+  s.sort === 'rank' &&
   s.hidden.length === 0 &&
   s.order.join() === DEFAULT_SETUP.order.join() &&
   s.order.every((k) => titleOf(s, k) === FINAL_RESULT_COLUMNS[k]);

@@ -6,6 +6,7 @@ import { isExamFrozen } from '@/modules/exam-type/exam-year-end.js';
 import logger from '@/utils/logger.js';
 import {
   PRIORITY_BACKFILL,
+  PRIORITY_LAST,
   PRIORITY_USER,
   defaultJobOpts,
   enqueueUserPriority,
@@ -34,22 +35,22 @@ import {
   bundleJobId,
   ensureJobQueuedAfterDefer,
   jobId,
-  sessionStudentJobId,
   sessionYearJobId,
 } from './marksheet.queue.js';
 import type {
   BundleJob,
   MarksheetJob,
   MarksheetQueue,
-  SessionStudentJob,
   SessionResultsJob,
   SessionYearJob,
   StudentJob,
 } from './marksheet.queue.js';
 import {
   generatedClasses,
+  sheetMarksWhere,
   writeSessionResults,
   yearEndByClass,
+  yearEndOutClasses,
 } from '../../promotion/session-results.js';
 
 // The worker has no HTTP user; every query is school-scoped, so an admin-role
@@ -67,9 +68,6 @@ const EMPTY_BUNDLE_MESSAGES = ['No students found', 'No non-null marks found'];
 const isEmptyBundleError = (message: string) =>
   EMPTY_BUNDLE_MESSAGES.some((m) => message.includes(m));
 
-/** Renderer message for a student without a single mark. */
-const NO_MARKS_MESSAGE = 'No marks found';
-
 /**
  * Consecutive automatic retries allowed for a failed bundle before the poll
  * driven re-queue gives up. Reset on an explicit download and on success, so
@@ -79,6 +77,11 @@ const MAX_BUNDLE_ATTEMPTS = 5;
 
 /** Runs a session PDF job gets before its waiting requests are told it failed (defaultJobOpts). */
 const MAX_SESSION_ATTEMPTS = 3;
+
+/** Whole-school PDF: pause before looking again whether every student's sheet is there. */
+const SESSION_DEFER_MS = Number(process.env.MARKSHEET_SESSION_DEFER_MS) || 1500;
+const FRESH_CHECK_CONCURRENCY = 5;
+const DOWNLOAD_CONCURRENCY = 20;
 
 /** Throttle gap-fill on generation-status polls (avoids heavy DB work every few seconds). */
 const ENSURE_QUEUED_COOLDOWN_MS = 30_000;
@@ -104,9 +107,6 @@ const r2BundleKey = (
     bundleSection === 'ALL' ? 'all' : encodeURIComponent(bundleSection).replace(/%/g, '_');
   return `${schoolId}/marksheets/${year}/bundles/${examId}/class-${cls}-${sectionPart}.pdf`;
 };
-
-const r2SessionStudentKey = (schoolId: number, year: number, studentId: number) =>
-  `${schoolId}/marksheets/${year}/session/student-${studentId}.pdf`;
 
 const r2SessionYearKey = (schoolId: number, year: number) =>
   `${schoolId}/marksheets/${year}/session/all.pdf`;
@@ -231,7 +231,7 @@ export class MarksheetJobsService {
     const marks = await this.prisma.marks.findMany({
       // Only students with at least one real mark — an enrollment with only
       // null marks would make the renderer throw "No marks found".
-      where: { school_id: schoolId, exam_id: examId, marks: { not: null } },
+      where: await sheetMarksWhere(this.prisma, schoolId, examId),
       distinct: ['enrollment_id'],
       select: { enrollment: { select: { student_id: true, year: true } } },
     });
@@ -352,19 +352,6 @@ export class MarksheetJobsService {
     return { students, bundles };
   }
 
-  /** Live counts of a year's full-year (session) PDFs: one per student plus the whole-year file. */
-  async sessionProgressCounts(schoolId: number, year: number) {
-    const grouped = await this.prisma.marksheet_sessions.groupBy({
-      by: ['status'],
-      where: { school_id: schoolId, year },
-      _count: { _all: true },
-    });
-    const counts = tallyStatuses(grouped);
-    counts.total = counts.ready + counts.pending + counts.generating + counts.failed;
-    counts.done = counts.ready;
-    return counts;
-  }
-
   /** Status breakdown for an exam, for admin progress UI. Published: also re-queues lost jobs. */
   async statusCounts(schoolId: number, examId: number) {
     const where = { school_id: schoolId, exam_id: examId };
@@ -399,11 +386,10 @@ export class MarksheetJobsService {
     if (job.kind === 'bundle') {
       return this.processBundleJob(job, redelivered);
     }
-    if (job.kind === 'session-student') {
-      return this.processSessionJob(job, job.studentId);
-    }
+    // Per-student full-year PDFs are gone (the year-end sheet replaced them): drop leftover jobs.
+    if ((job.kind as string) === 'session-student') return;
     if (job.kind === 'session-year') {
-      return this.processSessionJob(job, SESSION_YEAR_STUDENT_ID);
+      return this.processSessionYearJob(job);
     }
     if (job.kind === 'session-results') {
       return this.processResultsJob(job);
@@ -437,6 +423,8 @@ export class MarksheetJobsService {
       await this.cache.invalidateForResults(schoolId, year, [
         ...new Set([...changedClasses, ...rerender]),
       ]);
+      // Just published: the whole-school PDF is due even when no result changed.
+      if (job.classes) await this.cache.queueSessionYear(schoolId, year, job.classes);
     });
   }
 
@@ -475,7 +463,7 @@ export class MarksheetJobsService {
   }
 
   /**
-   * Startup recovery: reset sheets and full-year PDFs stuck in `generating` or left `failed`,
+   * Startup recovery: reset sheets and whole-school PDFs stuck in `generating` or left `failed`,
    * promote ready bundles pinned stale (`input_hash` null) to pending, and
    * re-enqueue them. Empty-bundle failures stay terminal (`skipped`).
    * Safe to run on every boot.
@@ -485,8 +473,6 @@ export class MarksheetJobsService {
     let totalStudents = 0;
     let totalBundles = 0;
     let totalSessions = 0;
-    let queuedStudents = 0;
-    let queuedBundles = 0;
     let pinnedStaleBundles = 0;
 
     for (const { id: schoolId } of schools) {
@@ -497,8 +483,6 @@ export class MarksheetJobsService {
       totalBundles += counts.bundles;
       totalSessions += counts.sessions;
       pinnedStaleBundles += counts.pinned;
-      queuedStudents += counts.queuedStudents;
-      queuedBundles += counts.queuedBundles;
     }
 
     if (totalStudents === 0 && totalBundles === 0 && totalSessions === 0) return;
@@ -508,8 +492,6 @@ export class MarksheetJobsService {
       bundles: totalBundles,
       sessions: totalSessions,
       pinnedStaleBundles,
-      queuedStudents,
-      queuedBundles,
       schools: schools.length,
     });
   }
@@ -523,14 +505,9 @@ export class MarksheetJobsService {
       },
       data: { status: 'skipped', error: null, attempts: 0 },
     });
-    await this.prisma.marksheet_sessions.updateMany({
-      where: {
-        school_id: schoolId,
-        status: 'failed',
-        student_id: { not: SESSION_YEAR_STUDENT_ID },
-        error: { contains: NO_MARKS_MESSAGE },
-      },
-      data: { status: 'skipped', error: null },
+    // Rows of the former per-student full-year PDFs.
+    await this.prisma.marksheet_sessions.deleteMany({
+      where: { school_id: schoolId, student_id: { not: SESSION_YEAR_STUDENT_ID } },
     });
 
     const pinned = await this.prisma.marksheet_bundles.updateMany({
@@ -554,30 +531,21 @@ export class MarksheetJobsService {
       }),
     ]);
 
-    const published = {
-      exam_id: {
-        in: (
-          await this.prisma.exams.findMany({
-            where: { school_id: schoolId, visible: true },
-            select: { id: true },
-          })
-        ).map((e) => e.id),
-      },
-    };
+    // Every unfinished PDF, of unpublished exams too (an admin can ask for those), even if Redis still
+    // lists its job: RabbitMQ may have lost the message, and a new download request would not re-add it.
     const [pending, pendingBundles] = await Promise.all([
       this.prisma.marksheet_files.findMany({
-        where: { school_id: schoolId, status: 'pending', ...published },
+        where: { school_id: schoolId, status: 'pending' },
         select: { student_id: true, exam_id: true, exam_name: true, year: true },
       }),
       this.prisma.marksheet_bundles.findMany({
-        where: { school_id: schoolId, status: 'pending', ...published },
+        where: { school_id: schoolId, status: 'pending' },
         select: { exam_id: true, exam_name: true, year: true, class: true, section: true },
       }),
     ]);
 
-    let queuedStudents = 0;
     for (const r of pending) {
-      const ok = await ensureJobQueued(
+      await forceRequeue(
         this.queue,
         {
           studentId: r.student_id,
@@ -589,12 +557,10 @@ export class MarksheetJobsService {
         jobId(schoolId, r.exam_id, r.student_id),
         PRIORITY_BACKFILL,
       );
-      if (ok) queuedStudents++;
     }
 
-    let queuedBundles = 0;
     for (const r of pendingBundles) {
-      const ok = await ensureJobQueued(
+      await forceRequeue(
         this.queue,
         {
           kind: 'bundle' as const,
@@ -608,37 +574,43 @@ export class MarksheetJobsService {
         bundleJobId(schoolId, r.exam_id, r.class, r.section),
         PRIORITY_BACKFILL,
       );
-      if (ok) queuedBundles++;
     }
 
-    const pendingSessions = await this.prisma.marksheet_sessions.findMany({
-      where: { school_id: schoolId, status: 'pending' },
-      select: { student_id: true, year: true },
-    });
-    for (const { student_id: studentId, year } of pendingSessions) {
-      if (studentId === SESSION_YEAR_STUDENT_ID) {
-        await forceRequeue(
-          this.queue,
-          { kind: 'session-year' as const, year, schoolId },
-          sessionYearJobId(schoolId, year),
-        );
-      } else {
-        await forceRequeue(
-          this.queue,
-          { kind: 'session-student' as const, studentId, year, schoolId },
-          sessionStudentJobId(schoolId, year, studentId),
-        );
-      }
-    }
+    const sessions = await this.recoverSessionYears(schoolId);
 
     return {
       students: pending.length,
       bundles: pendingBundles.length,
-      sessions: pendingSessions.length,
+      sessions,
       pinned: pinned.count,
-      queuedStudents,
-      queuedBundles,
     };
+  }
+
+  /**
+   * Queue unfinished whole-school PDFs again. One nobody asked for, of a year without any year-end
+   * exam out, was queued too early: drop it.
+   */
+  private async recoverSessionYears(schoolId: number): Promise<number> {
+    const pending = await this.prisma.marksheet_sessions.findMany({
+      where: { school_id: schoolId, status: 'pending' },
+      select: { year: true },
+    });
+    let queued = 0;
+    for (const { year } of pending) {
+      const id = sessionYearJobId(schoolId, year);
+      const priority = await this.sessionYearPriority(schoolId, year);
+      const due = (await yearEndOutClasses(this.prisma, schoolId, year)).length > 0;
+      if (due || priority === PRIORITY_USER) {
+        await forceRequeue(this.queue, { kind: 'session-year', year, schoolId }, id, priority);
+        queued++;
+        continue;
+      }
+      await (await this.queue.getJob(id))?.remove();
+      await this.prisma.marksheet_sessions.deleteMany({
+        where: { school_id: schoolId, year, status: 'pending' },
+      });
+    }
+    return queued;
   }
 
   /** Re-attach RabbitMQ jobs for DB pending/failed rows only (no gap-fill invalidate). */
@@ -664,7 +636,7 @@ export class MarksheetJobsService {
     if (!exam || !(exam.visible || isExamFrozen(exam.result_date))) return 0;
 
     const marks = await this.prisma.marks.findMany({
-      where: { school_id: schoolId, exam_id: examId, marks: { not: null } },
+      where: await sheetMarksWhere(this.prisma, schoolId, examId),
       distinct: ['enrollment_id'],
       select: { enrollment: { select: { student_id: true } } },
     });
@@ -1234,28 +1206,106 @@ export class MarksheetJobsService {
     });
   }
 
-  /** Session PDF (one student, or the school-year "all" PDF when studentId is 0). */
-  private async processSessionJob(
-    job: SessionStudentJob | SessionYearJob,
-    studentId: number,
-  ): Promise<void> {
+  /** The whole-school PDF is built last, unless an admin is waiting for it. */
+  private async sessionYearPriority(schoolId: number, year: number): Promise<number> {
+    const requested = await this.notifications.isSessionYearRequested(schoolId, year);
+    return requested ? PRIORITY_USER : PRIORITY_LAST;
+  }
+
+  /**
+   * The whole-school PDF of a year: every student's year-end sheet, class by class, joined into one
+   * file. Missing or outdated sheets are made first; null while any of them is still being made.
+   */
+  private async mergeYearEndSheets(
+    schoolId: number,
+    year: number,
+    priority: number,
+    lastAttempt: boolean,
+  ): Promise<Buffer | null> {
+    const yearEnd = await yearEndByClass(this.prisma, schoolId, year);
+    type Row = { status: string; input_hash: string | null; r2_key: string | null };
+    type Sheet = {
+      id: number;
+      examId: number;
+      row: Row | null;
+      enqueue: (ids: number[]) => Promise<void>;
+    };
+    const sheets: Sheet[] = [];
+    const outdated: Sheet[] = [];
+    let waiting = 0;
+    for (const [cls, { examId, examName }] of [...yearEnd].sort(([a], [b]) => a - b)) {
+      const members = await this.listBundleMembers(schoolId, examId, cls, year, 'ALL');
+      const ids = members.map((m) => m.studentId);
+      const rows = await this.prisma.marksheet_files.findMany({
+        where: { school_id: schoolId, exam_id: examId, student_id: { in: ids } },
+        select: { student_id: true, status: true, error: true, input_hash: true, r2_key: true },
+      });
+      const byStudent = new Map(rows.map((r) => [r.student_id, r]));
+      const enqueue = (studentIds: number[]) =>
+        this.enqueueStaleBundleMembers(schoolId, studentIds, examId, examName, year, priority);
+
+      // Tried, but no sheet came out: try again, a limited number of times.
+      const broken = rows.filter((r) => r.status === 'failed' || r.status === 'skipped');
+      if (broken.length > 0) {
+        if (!lastAttempt) await enqueue(broken.map((r) => r.student_id));
+        throw new Error(
+          `${broken.length} marksheet(s) of class ${cls} could not be made: ${broken[0].error ?? 'no marks found'}`,
+        );
+      }
+
+      const todo = ids.filter((id) => byStudent.get(id)?.status !== 'ready');
+      await enqueue(todo);
+      waiting += todo.length;
+      sheets.push(...ids.map((id) => ({ id, examId, row: byStudent.get(id) ?? null, enqueue })));
+    }
+
+    // Slow per student, so only once every sheet is there.
+    for (let i = 0; waiting === 0 && i < sheets.length; i += FRESH_CHECK_CONCURRENCY) {
+      await Promise.all(
+        sheets.slice(i, i + FRESH_CHECK_CONCURRENCY).map(async (x) => {
+          if (await this.hash.isStudentCacheFresh(schoolId, x.id, x.examId, year, x.row)) return;
+          outdated.push(x);
+        }),
+      );
+    }
+    for (const x of outdated) await x.enqueue([x.id]);
+    waiting += outdated.length;
+
+    if (waiting > 0) {
+      logger.info('[marksheet] job(session-year): DEFER waiting for student PDFs', {
+        year,
+        waiting,
+        total: sheets.length,
+      });
+      return null;
+    }
+    if (sheets.length === 0) throw new Error('No marks found');
+
+    const buffers: Buffer[] = [];
+    for (let i = 0; i < sheets.length; i += DOWNLOAD_CONCURRENCY) {
+      const chunk = await Promise.all(
+        sheets.slice(i, i + DOWNLOAD_CONCURRENCY).map((x) => getFileBuffer(x.row!.r2_key!)),
+      );
+      if (chunk.some((b) => !b)) throw new Error('A student marksheet file is missing');
+      buffers.push(...(chunk as Buffer[]));
+    }
+    return mergeMarksheetPdfs(buffers);
+  }
+
+  /** The whole-school PDF job: see mergeYearEndSheets. */
+  private async processSessionYearJob(job: SessionYearJob): Promise<void> {
     const { year, schoolId } = job;
-    const isYear = job.kind === 'session-year';
-    const label = isYear ? 'session-year' : 'session-student';
-    const logCtx = isYear ? { year } : { studentId, year };
-    const computeHash = () =>
-      isYear
-        ? this.hash.computeSessionYearHash(schoolId, year)
-        : this.hash.computeSessionStudentHash(schoolId, studentId, year);
+    const logCtx = { year };
+    const computeHash = () => this.hash.computeSessionYearHash(schoolId, year);
 
     await runWithRlsContext(workerRls(schoolId), async () => {
-      const whereKey = marksheetSessionWhere(schoolId, year, studentId);
-      await this.prisma.marksheet_sessions.upsert({
+      const whereKey = marksheetSessionWhere(schoolId, year, SESSION_YEAR_STUDENT_ID);
+      const { attempts } = await this.prisma.marksheet_sessions.upsert({
         where: whereKey,
         create: {
           school_id: schoolId,
           year,
-          student_id: studentId,
+          student_id: SESSION_YEAR_STUDENT_ID,
           status: 'generating',
           attempts: 1,
         },
@@ -1277,39 +1327,40 @@ export class MarksheetJobsService {
             where: whereKey,
             data: { status: 'ready', error: null },
           });
-          logger.info(`[marksheet] job(${label}): SKIP render`, logCtx);
-          if (isYear) await this.settleSessionYearSafely(schoolId, year, { status: 'ready' });
+          logger.info('[marksheet] job(session-year): SKIP render', logCtx);
+          await this.settleSessionYearSafely(schoolId, year, { status: 'ready' });
           return;
         }
 
-        const buffer = await this.renderer.generateAllMarksheetsPDF(
+        const priority = await this.sessionYearPriority(schoolId, year);
+        const buffer = await this.mergeYearEndSheets(
           schoolId,
           year,
-          isYear ? undefined : studentId,
+          Math.min(priority, PRIORITY_BACKFILL),
+          attempts >= MAX_SESSION_ATTEMPTS,
         );
-        const key = isYear
-          ? r2SessionYearKey(schoolId, year)
-          : r2SessionStudentKey(schoolId, year, studentId);
+        const key = r2SessionYearKey(schoolId, year);
         const hashAtEnd = await computeHash();
-        if (hashAtEnd !== hashAtStart) {
+        if (!buffer || hashAtEnd !== hashAtStart) {
           await this.prisma.marksheet_sessions.update({
             where: whereKey,
-            data: { status: 'pending', error: null },
+            // Waiting is not a failed attempt.
+            data: { status: 'pending', error: null, attempts: { decrement: 1 } },
           });
-          const id = isYear
-            ? sessionYearJobId(schoolId, year)
-            : sessionStudentJobId(schoolId, year, studentId);
+          const id = sessionYearJobId(schoolId, year);
           // This job still counts as active until its handler returns: retry until it is really
           // queued, or the row stays pending with no job and waiting users are never notified.
-          setImmediate(() => {
-            void ensureJobQueuedAfterDefer(this.queue, job, id, PRIORITY_USER).then((ok) => {
-              if (!ok) logger.warn(`[marksheet] requeue(${label}) still not queued`, logCtx);
+          setTimeout(() => {
+            void ensureJobQueuedAfterDefer(this.queue, job, id, priority).then((ok) => {
+              if (!ok) logger.warn('[marksheet] requeue(session-year) still not queued', logCtx);
             });
-          });
-          logger.info(`[marksheet] job(${label}): DEFER after render (concurrent edit)`, {
-            ...logCtx,
-            bytes: buffer.length,
-          });
+          }, SESSION_DEFER_MS);
+          if (buffer) {
+            logger.info(
+              '[marksheet] job(session-year): DEFER after merge (concurrent edit)',
+              logCtx,
+            );
+          }
           return;
         }
 
@@ -1324,24 +1375,15 @@ export class MarksheetJobsService {
             error: null,
           },
         });
-        logger.info(`[marksheet] job(${label}): READY`, { ...logCtx, bytes: buffer.length });
-        if (isYear) await this.settleSessionYearSafely(schoolId, year, { status: 'ready' });
+        logger.info('[marksheet] job(session-year): READY', { ...logCtx, bytes: buffer.length });
+        await this.settleSessionYearSafely(schoolId, year, { status: 'ready' });
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
-        // Nothing to print for this student: terminal, not a failure (progress leaves it out).
-        if (!isYear && msg.includes(NO_MARKS_MESSAGE)) {
-          await this.prisma.marksheet_sessions.update({
-            where: whereKey,
-            data: { status: 'skipped', error: null },
-          });
-          logger.info(`[marksheet] job(${label}): SKIP no marks`, logCtx);
-          return;
-        }
         const row = await this.prisma.marksheet_sessions
           .update({ where: whereKey, data: { status: 'failed', error: msg.slice(0, 500) } })
           .catch(() => null);
         // Only the last automatic attempt settles the request; earlier ones are retried.
-        if (isYear && (row?.attempts ?? 0) >= MAX_SESSION_ATTEMPTS) {
+        if ((row?.attempts ?? 0) >= MAX_SESSION_ATTEMPTS) {
           await this.settleSessionYearSafely(schoolId, year, { status: 'failed', error: msg });
         }
         throw e;
@@ -1368,12 +1410,9 @@ export class MarksheetJobsService {
     if (enrollments.length === 0) return [];
 
     const withMarks = await this.prisma.marks.findMany({
-      where: {
-        school_id: schoolId,
-        exam_id: examId,
-        marks: { not: null },
-        enrollment_id: { in: enrollments.map((e) => e.id) },
-      },
+      where: await sheetMarksWhere(this.prisma, schoolId, examId, {
+        id: { in: enrollments.map((e) => e.id) },
+      }),
       distinct: ['enrollment_id'],
       select: { enrollment_id: true },
     });
@@ -1383,13 +1422,14 @@ export class MarksheetJobsService {
       .map((e) => ({ studentId: e.student_id, section: e.section }));
   }
 
-  /** Queue user-priority student jobs for members that are missing or stale. */
+  /** Queue student jobs (user priority by default) for members that are missing or stale. */
   private async enqueueStaleBundleMembers(
     schoolId: number,
     staleStudentIds: number[],
     examId: number,
     examName: string,
     year: number,
+    priority = PRIORITY_USER,
   ): Promise<void> {
     if (staleStudentIds.length === 0) return;
 
@@ -1427,7 +1467,7 @@ export class MarksheetJobsService {
 
     await Promise.all(
       staleStudentIds.map((studentId) =>
-        enqueueUserPriority(
+        (priority === PRIORITY_USER ? enqueueUserPriority : ensureJobQueued)(
           this.queue,
           { studentId, examId, examName, year, schoolId },
           jobId(schoolId, examId, studentId),

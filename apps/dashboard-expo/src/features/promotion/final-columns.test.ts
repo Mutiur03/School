@@ -4,6 +4,7 @@ import { withheldCell } from '@school/shared-schemas';
 import {
   columnRows,
   DEFAULT_SETUP,
+  isDefaultSetup,
   moveColumn,
   pageColumns,
   parseSetup,
@@ -83,6 +84,12 @@ describe('final result PDF columns', () => {
     assert.equal(s.order[0], 'name');
     assert.deepEqual(s.titles, { name: 'Pupil' });
     assert.deepEqual(s.hidden, ['gpa']);
+    // Saved before sorting existed, or with an unknown one: by rank.
+    assert.equal(s.sort, 'rank');
+    assert.equal(parseSetup('{"sort":"name"}').sort, 'rank');
+    const roll = parseSetup('{"sort":"roll"}');
+    assert.equal(roll.sort, 'roll');
+    assert.equal(isDefaultSetup(roll), false);
   });
 
   it('a withheld student is always marked, and shows no marks', () => {

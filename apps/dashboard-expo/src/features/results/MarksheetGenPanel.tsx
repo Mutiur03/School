@@ -18,7 +18,6 @@ import {
   isGenComplete,
   marksheetPollMs,
   marksheetTopic,
-  marksheetYearTopic,
   parseMarksheetStatus,
   type MarksheetGenStatus,
 } from '@/lib/api';
@@ -135,51 +134,6 @@ function Bar({ percent, complete, thin }: { percent: number; complete: boolean; 
 export function ExamGenProgress({ examId }: { examId: number }) {
   const { data } = useMarksheetStatus(examId, { idlePoll: false });
   return <MarksheetGenPanel status={data} compact testID={`exam-gen-${examId}`} />;
-}
-
-/**
- * Live progress of the year's full-year marksheets (one PDF per student with all exams). They
- * belong to no single exam, so they get their own line. Hidden once all are made. Socket only: the
- * server sends a snapshot on subscribe, so there is nothing to fetch.
- */
-export function YearGenProgress({ year, className }: { year: number; className?: string }) {
-  const { live } = useApi();
-  const [got, setGot] = useState<{ year: number; status: MarksheetGenStatus } | null>(null);
-  useEffect(
-    () =>
-      live.subscribe(marksheetYearTopic(year), {
-        onMessage: (event, data) => {
-          if (event === 'progress') setGot({ year, status: parseMarksheetStatus(data) });
-        },
-      }),
-    [live, year],
-  );
-  const s = got?.year === year ? got.status : null;
-  if (!s || s.total === 0 || isGenComplete(s)) return null;
-  return (
-    <View
-      className={cn(
-        'gap-1.5 rounded-[12px] border border-slate-200 bg-white px-3.5 py-2.5',
-        className,
-      )}
-      testID="year-gen"
-    >
-      <View className="flex-row justify-between gap-3">
-        <Text weight="medium" className="flex-1 text-[13px]">
-          {`Full-year marksheets ${year}`}
-        </Text>
-        <Text tabular className="text-[13px] text-slate-500">
-          {`${s.done.toLocaleString('en-US')} of ${s.total.toLocaleString('en-US')}`}
-        </Text>
-      </View>
-      <Bar percent={genPanelView(s).percent} complete={false} thin />
-      {s.failed > 0 ? (
-        <Text size="xs" color="destructive">
-          {plural(s.failed, 'marksheet')} failed to generate
-        </Text>
-      ) : null}
-    </View>
-  );
 }
 
 export function MarksheetGenPanel({

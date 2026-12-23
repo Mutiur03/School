@@ -12,7 +12,7 @@ import { ScrollView } from '@/components/ui/ScrollView';
 import { Text } from '@/components/ui/Text';
 import { LoadingRows, StateMessage } from '@/features/marks/parts';
 import { YearChips } from '@/features/marks/PhoneMarks';
-import { ExamGenProgress, YearGenProgress } from '@/features/results/MarksheetGenPanel';
+import { ExamGenProgress } from '@/features/results/MarksheetGenPanel';
 import { ListSheet, SheetButton } from '@/features/students/list/ListSheet';
 import { cn } from '@/lib/utils';
 import type { ExamRowV, ExamsV } from './ExamsScreen';
@@ -133,7 +133,6 @@ export function PhoneExams({ v }: { v: ExamsV }) {
             </View>
           ) : (
             <View className="gap-2.5 px-3 pt-2">
-              <YearGenProgress year={v.year} />
               {v.shown.map((r) => (
                 <ExamCard key={r.e.id} r={r} />
               ))}

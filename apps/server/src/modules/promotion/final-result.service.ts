@@ -14,6 +14,7 @@ import {
   nextClass as nextClassOf,
   type FinalResultColumnChoice,
   type FinalResultColumnKey,
+  type FinalResultSort,
 } from '@school/shared-schemas';
 import { PRISMA } from '../../common/prisma.module.js';
 import { SchoolClassesService } from '../school-classes/school-classes.service.js';
@@ -92,7 +93,8 @@ export class FinalResultService {
 
   /**
    * `withFails: false` drops the Fail Count column. `choices` picks the columns, their order and
-   * titles; those that don't apply to a class are skipped on its pages.
+   * titles; those that don't apply to a class are skipped on its pages. `sort` orders the
+   * students of a class; withheld ones always come last, by section and roll.
    */
   async generate(
     schoolId: number,
@@ -100,6 +102,7 @@ export class FinalResultService {
     classes?: number[],
     withFails = true,
     choices: FinalResultColumnChoice[] = FINAL_RESULT_COLUMN_KEYS.map((key) => ({ key })),
+    sort: FinalResultSort = 'rank',
   ): Promise<Buffer> {
     const [header, session, enrollments, exams, list] = await Promise.all([
       loadSchoolHeader(this.prisma, schoolId),
@@ -168,7 +171,9 @@ export class FinalResultService {
         (a, b) =>
           a.classLevel - b.classLevel ||
           Number(a.held) - Number(b.held) ||
-          (a.held ? a.section.localeCompare(b.section) || a.roll - b.roll : a.rank - b.rank) ||
+          (a.held || sort === 'roll'
+            ? a.section.localeCompare(b.section) || a.roll - b.roll
+            : a.rank - b.rank) ||
           a.name.localeCompare(b.name),
       );
 

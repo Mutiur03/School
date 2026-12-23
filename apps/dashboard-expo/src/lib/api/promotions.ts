@@ -20,7 +20,7 @@
  *   GET   /api/marksheets/students/:id/session?year   PDF;  GET /api/marksheets/session?year
  *         every student in one PDF: { url } when made, else 202 { queued } + a notification
  */
-import type { FinalResultColumnChoice } from '@school/shared-schemas';
+import type { FinalResultColumnChoice, FinalResultSort } from '@school/shared-schemas';
 import type { ApiClient } from './client';
 import { ApiError } from './errors';
 import { parseBundleResult } from './marks';
@@ -627,10 +627,12 @@ export function createPromotionsApi(client: ApiClient) {
       year: number,
       classes: readonly number[] = [],
       columns?: readonly FinalResultColumnChoice[],
+      sort: FinalResultSort = 'rank',
     ) =>
       pdf(PROMOTION_PATHS.finalResultPdf(year), {
         ...(classes.length ? { classes: classes.join(',') } : {}),
         ...(columns ? { columns: JSON.stringify(columns) } : {}),
+        ...(sort !== 'rank' ? { sort } : {}),
       }),
   };
 }

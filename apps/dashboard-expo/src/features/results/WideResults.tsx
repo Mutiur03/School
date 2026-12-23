@@ -49,7 +49,6 @@ import {
   StudentWait,
   SubjectLines,
 } from './parts';
-import { YearGenProgress } from './MarksheetGenPanel';
 import { GroupChips } from './PhoneResults';
 import {
   bySubject,
@@ -250,7 +249,6 @@ export function WideResults({ v }: { v: ResultsV }) {
                     ) : null}
                   </View>
                 ) : null}
-                <YearGenProgress year={v.year} />
 
                 <Tiles v={v} />
 

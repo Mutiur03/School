@@ -11,7 +11,7 @@
  * /api/marksheets/students/:id/session, /api/marksheets/session.
  */
 import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
-import type { FinalResultColumnChoice } from '@school/shared-schemas';
+import type { FinalResultColumnChoice, FinalResultSort } from '@school/shared-schemas';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
@@ -778,10 +778,10 @@ export default function PromotionScreen() {
       },
       'Failed to download all marksheets',
     );
-  const pdfFinal = (columns?: FinalResultColumnChoice[]) =>
+  const pdfFinal = (columns: FinalResultColumnChoice[] | undefined, sort: FinalResultSort) =>
     pdf(
       'final-result',
-      () => promotions.finalResultPdf(year, cls, columns),
+      () => promotions.finalResultPdf(year, cls, columns, sort),
       pdfFileName(['final-result', year, ...(cls.length ? [`class-${cls.join('-')}`] : [])]),
       'Failed to download final result',
     );
