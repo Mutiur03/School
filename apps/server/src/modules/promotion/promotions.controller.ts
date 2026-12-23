@@ -14,7 +14,9 @@ import {
 } from '@nestjs/common';
 import {
   finalResultColumnsQuerySchema,
+  finalResultSortSchema,
   type FinalResultColumnChoice,
+  type FinalResultSort,
 } from '@school/shared-schemas';
 import { Auth } from '../../common/auth.guard.js';
 import { pdfFile } from '../../common/pdf-file.js';
@@ -73,6 +75,7 @@ export class PromotionsController {
    * `?classes=6,8` limits the sheet to those classes; omitted = every class.
    * `?columns=[{"key":"name","title":"Student"},…]` picks the columns, their order and titles;
    * omitted = the default ones (`?fails=false` then drops Fail Count, for older apps).
+   * `?sort=roll` lists each class by section and roll; omitted = by rank.
    */
   @Get(':year/final-result')
   async findFinalResult(
@@ -83,9 +86,17 @@ export class PromotionsController {
     @Query('fails') fails?: string,
     @Query('columns', new ZodBodyPipe(finalResultColumnsQuerySchema))
     columns?: FinalResultColumnChoice[],
+    @Query('sort', new ZodBodyPipe(finalResultSortSchema)) sort?: FinalResultSort,
   ) {
     const withFails = fails !== 'false';
-    const buffer = await this.finalResult.generate(schoolId, year, classes, withFails, columns);
+    const buffer = await this.finalResult.generate(
+      schoolId,
+      year,
+      classes,
+      withFails,
+      columns,
+      sort,
+    );
     const suffix =
       (classes?.length ? `_class-${classes.join('-')}` : '') + (withFails ? '' : '_no-fails');
     return pdfFile(buffer, `final-result_${year}${suffix}.pdf`, 'attachment');

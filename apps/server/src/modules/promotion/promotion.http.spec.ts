@@ -130,6 +130,15 @@ test('GET final-result?columns= → 200 for a valid list, 400 otherwise', async 
   expect(await get(`[{"key":"name","title":"${'x'.repeat(31)}"}]`)).toBe(400);
 });
 
+test('GET final-result?sort= → 200 for roll, 400 otherwise', async () => {
+  const get = (sort: string) =>
+    fetch(`${base}/api/promotions/${YEAR}/final-result?sort=${sort}`, {
+      headers: { 'x-tenant-host': host, authorization: `Bearer ${token}` },
+    }).then((res) => res.status);
+  expect(await get('roll')).toBe(200);
+  expect(await get('name')).toBe(400);
+});
+
 test('GET final-result?classes=x → 400', async () => {
   const { status } = await call('GET', `/api/promotions/${YEAR}/final-result?classes=x`, {
     auth: true,

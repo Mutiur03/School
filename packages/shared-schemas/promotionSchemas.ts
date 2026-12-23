@@ -40,6 +40,10 @@ export const withheldCell = (
   return shown ? `${shown}${WITHHELD_MARK}` : 'Withheld';
 };
 
+/** Order of the students in each class: by rank, or by this year's section and roll. */
+export const finalResultSortSchema = z.enum(['rank', 'roll']).default('rank');
+export type FinalResultSort = z.infer<typeof finalResultSortSchema>;
+
 /** Chosen columns, left to right. A blank title prints the default one. */
 export const finalResultColumnsSchema = z
   .array(

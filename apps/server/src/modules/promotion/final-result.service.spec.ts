@@ -151,6 +151,26 @@ test('chosen columns print in that order with their titles, per class', async ()
   expect(heads).toEqual(['Pupil', 'Goes', 'Position', 'Pupil', 'Result', 'Position']);
 });
 
+test('sort=roll lists by section then roll; the default is by rank', async () => {
+  const results = [
+    { ...result(1, 6, 1), section: 'B', roll: 1 },
+    { ...result(2, 6, 2), section: 'A', roll: 12 },
+    { ...result(3, 6, 3), section: 'A', roll: 3 },
+    { ...result(4, 6, 0), section: 'A', roll: 1, held: true },
+  ];
+  loadSessionResults.mockResolvedValue({ results });
+  findMany.mockResolvedValue(
+    results.map((r) => ({ id: r.enrollmentId, class: 6, next_year_roll: 1 })),
+  );
+  const names = async (sort?: 'rank' | 'roll') =>
+    texts(await service.generate(7, 2025, undefined, true, undefined, sort)).filter((t) =>
+      /^Student \d/.test(t),
+    );
+  expect(await names()).toEqual(['Student 1', 'Student 2', 'Student 3', 'Student 4']);
+  // The withheld student stays last although their roll comes first.
+  expect(await names('roll')).toEqual(['Student 3', 'Student 2', 'Student 1', 'Student 4']);
+});
+
 describe('withheld students', () => {
   const held = (id: number, classLevel: number, roll: number) => ({
     ...result(id, classLevel, 0),

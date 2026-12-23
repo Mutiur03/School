@@ -1,7 +1,7 @@
 /**
  * Columns of the final result PDF (mockup "Final result PDF columns"), asked before every
  * download: rename a column, drag it (or use its arrows) to another place, or hide it with the
- * eye. A preview with example students follows along: beside the list on laptops, under it on
+ * eye. The students of a class print by rank or by roll. A preview with example students follows along: beside the list on laptops, under it on
  * tablets, on its own tab on phones. The setup is kept on this device once a PDF is downloaded.
  */
 import {
@@ -10,6 +10,7 @@ import {
   withheldCell,
   type FinalResultColumnChoice,
   type FinalResultColumnKey,
+  type FinalResultSort,
 } from '@school/shared-schemas';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
@@ -384,6 +385,8 @@ const EXAMPLES = [
   ['Mim Akter', 'A-9', '1,040', '4.70'],
   ['Rakib Hasan', 'B-18', '1,023', '4.59'],
 ] as const;
+/** Section, then roll: "A-12" after "A-3", before "B-1". */
+const rollOrder = (roll: string) => roll.charCodeAt(0) * 1000 + Number(roll.slice(2));
 const WITHHELD_EXAMPLE = ['Imran Kabir', 'B-44', '', ''] as const;
 
 /** The top of one class's page, as the PDF draws it. */
@@ -414,9 +417,10 @@ function SheetPreview({
 }) {
   const cols = pageColumns(setup, last);
   const widths = previewWidths(setup, cols, withheld);
-  const rows = withheld
-    ? [...EXAMPLES.slice(0, count - 1), WITHHELD_EXAMPLE]
-    : EXAMPLES.slice(0, count);
+  const ranked = EXAMPLES.slice(0, withheld ? count - 1 : count);
+  const listed =
+    setup.sort === 'roll' ? [...ranked].sort((a, b) => rollOrder(a[1]) - rollOrder(b[1])) : ranked;
+  const rows = withheld ? [...listed, WITHHELD_EXAMPLE] : listed;
   const text = (s: number, bold?: boolean) => ({
     fontFamily: SERIF,
     fontSize: s,
@@ -426,15 +430,16 @@ function SheetPreview({
   });
   const value = (k: FinalResultColumnKey, i: number) => {
     const e = rows[i]!;
+    const rank = String(ranked.findIndex((r) => r === e) + 1);
     const cells: Record<FinalResultColumnKey, string> = {
-      rank: String(i + 1),
+      rank,
       name: e[0],
       roll: e[1],
       total: e[2],
       gpa: e[3],
       fails: '0',
       next_class: nextClass,
-      new_roll: String(i + 1),
+      new_roll: rank,
       result: 'Passed',
     };
     return e === WITHHELD_EXAMPLE ? withheldCell(k, cells[k], cols) : cells[k];
@@ -527,7 +532,10 @@ export function FinalResultDialog({
   school: string;
   busy: boolean;
   /** Settles when the PDF has opened or failed. */
-  onDownload: (columns: FinalResultColumnChoice[] | undefined) => Promise<void>;
+  onDownload: (
+    columns: FinalResultColumnChoice[] | undefined,
+    sort: FinalResultSort,
+  ) => Promise<void>;
 }) {
   const insets = useSafeAreaInsets();
   const win = useWindowDimensions();
@@ -565,7 +573,7 @@ export function FinalResultDialog({
   };
   const close = busy ? () => {} : onClose;
   const download = async () => {
-    await onDownload(setupChoices(setup));
+    await onDownload(setupChoices(setup), setup.sort);
     save(setup);
     onClose();
   };
@@ -613,6 +621,24 @@ export function FinalResultDialog({
       drag={drag}
       setDrag={setDrag}
     />
+  );
+  const sorter = (
+    <View className="flex-row items-center gap-3">
+      <Text weight="semibold" className="shrink-0 text-sm leading-[18px]">
+        Sort students by
+      </Text>
+      <Segment<FinalResultSort>
+        className="flex-1"
+        label="Sort students by"
+        height={36}
+        value={setup.sort}
+        onChange={(sort) => change({ ...setup, sort })}
+        items={[
+          { key: 'rank', label: 'Rank' },
+          { key: 'roll', label: 'Current roll' },
+        ]}
+      />
+    </View>
   );
   const resetButton = (
     <ActionButton
@@ -685,9 +711,10 @@ export function FinalResultDialog({
           {view === 'columns' ? (
             <KeyboardAwareScrollView
               scrollEnabled={!drag}
-              contentContainerClassName="px-3 pb-3"
+              contentContainerClassName="gap-2 px-3 pb-3"
               testID="final-columns"
             >
+              {sorter}
               {list}
             </KeyboardAwareScrollView>
           ) : (
@@ -733,7 +760,7 @@ export function FinalResultDialog({
                 Final result PDF
               </Text>
               <Text className="text-sm leading-5 text-slate-500">
-                {`Session ${year} · ${scope} · choose the columns, their titles and order`}
+                {`Session ${year} · ${scope} · choose the columns, their titles and the sorting`}
               </Text>
             </View>
             <Pressable
@@ -751,6 +778,7 @@ export function FinalResultDialog({
             contentContainerClassName={cn('px-6', laptop ? 'flex-row gap-6' : 'gap-3.5')}
           >
             <View className="gap-2" style={laptop ? { width: 520, flexShrink: 1 } : undefined}>
+              {sorter}
               {hint(HELP)}
               {list}
             </View>
