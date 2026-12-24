@@ -17,6 +17,7 @@ import {
   FileCheck,
   Footprints,
   GraduationCap,
+  History,
   Home,
   Image as ImageIcon,
   Landmark,
@@ -69,6 +70,7 @@ export type BuiltHref =
   | '/sms'
   | '/billing'
   | '/school-codes'
+  | '/activity'
   | '/fees/overview'
   | '/fees/collect'
   | '/fees/receipts'
@@ -121,7 +123,8 @@ export type BuiltHref =
   | '/platform/classes'
   | '/platform/sessions'
   | '/platform/sms'
-  | '/platform/app-usage';
+  | '/platform/app-usage'
+  | '/platform/activity';
 export type NavHref = BuiltHref | `/soon/${string}`;
 
 export interface NavLink {
@@ -343,6 +346,8 @@ export const ADMIN_NAV: readonly NavEntry[] = [
   ),
   link('billing', 'Billing', CreditCard, '/admin/settings/billing', '/billing', 'System'),
   link('school-codes', 'School Codes', QrCode, '/admin/settings/school-codes', '/school-codes'),
+  // Expo-only: who saved, deleted or sent what.
+  { ...link('activity', 'Activity', History, '', '/activity'), webPath: null, expoOnly: true },
   // Signed-in devices lives in the account menu (UserMenu), not in the role menus.
   // Expo-only school settings hub (not in the web dashboard); app diagnostics sit under About.
   {

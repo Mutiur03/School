@@ -136,6 +136,7 @@ export function FilterSelect<T extends string | number>({
   onChange,
   disabled,
   className,
+  icon = ChevronDown,
   testID,
 }: {
   label: string;
@@ -147,6 +148,8 @@ export function FilterSelect<T extends string | number>({
   disabled?: boolean;
   /** Width, e.g. `w-[150px]`. */
   className?: string;
+  /** At the end of the field, in place of the arrow. */
+  icon?: LucideIcon;
   testID?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -172,7 +175,7 @@ export function FilterSelect<T extends string | number>({
         <Text weight="semibold" numberOfLines={1} className="min-w-0 flex-1 text-[14px]">
           {text}
         </Text>
-        <Icon icon={ChevronDown} size={16} rawColor="#64748b" />
+        <Icon icon={icon} size={16} rawColor="#64748b" />
       </Pressable>
       <OptionSheet
         open={open}
@@ -578,6 +581,7 @@ export function FinanceDialog({
   onClose,
   title,
   sub,
+  lead,
   width = 560,
   phoneFull = false,
   busy,
@@ -590,6 +594,8 @@ export function FinanceDialog({
   onClose: () => void;
   title: string;
   sub?: string;
+  /** Beside the title, e.g. an icon tile (not on full-screen phones). */
+  lead?: ReactNode;
   width?: number;
   /** Phones: a full screen with ✕ in a top bar (long forms) instead of a bottom sheet. */
   phoneFull?: boolean;
@@ -605,8 +611,8 @@ export function FinanceDialog({
   const insets = useSafeAreaInsets();
   const phone = useBreakpoint() === 'mobile';
   // Keep the last open content on screen while the dialog fades out.
-  const last = useRef({ title, sub, footerLeft, footer, children });
-  if (open) last.current = { title, sub, footerLeft, footer, children };
+  const last = useRef({ title, sub, lead, footerLeft, footer, children });
+  if (open) last.current = { title, sub, lead, footerLeft, footer, children };
   const c = last.current;
   const close = busy ? () => {} : onClose;
   const full = phone && phoneFull;
@@ -672,6 +678,7 @@ export function FinanceDialog({
                   phone ? 'px-4 pt-3' : 'pb-1 pl-5 pr-4 pt-5',
                 )}
               >
+                {c.lead}
                 <View className="min-w-0 flex-1 gap-0.5">
                   <Text
                     weight="bold"
