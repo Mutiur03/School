@@ -234,7 +234,7 @@ export function groupStatus(g: ResultGroup): string {
   if (!g.generated) return `Partly generated · ${date}`;
   if (g.locked)
     return g.outdated
-      ? `Final (${date} passed) · ${s(g.outdated, 'result')} differ from marks — generate again to apply`
+      ? `Final (${date} passed) · ${s(g.outdated, 'result')} out of date — generate again to apply`
       : `Final · ${date} passed`;
   return g.outdated
     ? `Updating ${s(g.outdated, 'result')} automatically…`
