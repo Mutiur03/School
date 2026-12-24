@@ -1268,7 +1268,7 @@ export default function PromotionScreen() {
         role="menu"
       >
         {menuRow ? (
-          <View testID="promotion-result-menu">
+          <ScrollView testID="promotion-result-menu">
             <Text className="px-2 pb-2 pt-1 text-xs text-slate-500">
               {canSet(menuRow) ? 'Set result by hand' : 'Release the result to change it'}
             </Text>
@@ -1329,7 +1329,7 @@ export default function PromotionScreen() {
                 Reset to normal
               </Text>
             </Pressable>
-          </View>
+          </ScrollView>
         ) : null}
       </PopoverCard>
 
