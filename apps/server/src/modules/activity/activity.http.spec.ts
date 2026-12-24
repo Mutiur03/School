@@ -212,6 +212,88 @@ describeHttp('activity (http)', () => {
     });
   });
 
+  it('money and results: the fee structure, a receipt, a voucher, a result set by hand', async () => {
+    const post = async (path: string, body: object) => {
+      const res = await call(w, 'adminA', 'post', path).send(body);
+      expect([path, res.status, res.status < 300 ? '' : res.body]).toEqual([path, 201, '']);
+      return res.body.data;
+    };
+    const cash = await post('/api/acc-heads', { name: 'Cash', type: 'asset', is_cash_bank: true });
+    const income = await post('/api/acc-heads', { name: 'Fee income', type: 'income' });
+    const fee = await post('/api/fee-heads', {
+      name: 'Tuition',
+      frequency: 'monthly',
+      income_head_id: income.id,
+    });
+
+    const structure = (amount: number) =>
+      call(w, 'adminA', 'put', '/api/fee-structures').send({
+        year: 2026,
+        class: 6,
+        items: [{ fee_head_id: fee.id, amount }],
+      });
+    expect((await structure(400)).status).toBe(200);
+    expect((await entryOf('Changed the fee structure', 1)).changes!.first).toEqual([
+      { label: 'Tuition', before: null, after: '৳400' },
+    ]);
+    expect((await structure(500)).status).toBe(200);
+    expect((await entryOf('Changed the fee structure', 2)).changes!.changed).toEqual([
+      { label: 'Tuition', before: '৳400', after: '৳500' },
+    ]);
+
+    const receipt = await post('/api/fee-receipts', {
+      student_id: w.fx.a.student.id,
+      year: 2026,
+      date: '2026-03-05',
+      pay_head_id: cash.id,
+      items: [{ fee_head_id: fee.id, month: 1 }],
+    });
+    const collected = await entryOf('Collected fees', 1);
+    expect(collected.detail).toBe(`${w.fx.a.student.name} · Class Six A · ৳500`);
+    expect(collected.changes!.first).toContainEqual({
+      label: 'Total',
+      before: null,
+      after: '৳500',
+    });
+    const removed = await call(w, 'adminA', 'delete', `/api/fee-receipts/${receipt.id}`);
+    expect(removed.status).toBeLessThan(300);
+    expect((await entryOf('Deleted a fee receipt', 1)).changes!.changed).toContainEqual({
+      label: 'Tuition',
+      before: '৳500',
+      after: null,
+    });
+
+    const lines = (amount: number) => [
+      { head_id: cash.id, debit: amount, credit: 0 },
+      { head_id: income.id, debit: 0, credit: amount },
+    ];
+    const voucher = await post('/api/vouchers', {
+      type: 'receipt',
+      date: '2026-03-06',
+      lines: lines(300),
+    });
+    const patched = await call(w, 'adminA', 'patch', `/api/vouchers/${voucher.id}`).send({
+      lines: lines(350),
+    });
+    expect(patched.status).toBe(200);
+    expect((await entryOf('Changed a voucher', 1)).changes!.changed).toEqual([
+      { label: 'Cash, debit', before: '৳300', after: '৳350' },
+      { label: 'Fee income, credit', before: '৳300', after: '৳350' },
+    ]);
+
+    const enrollment = await asSuperAdmin(async () =>
+      prisma.student_enrollments.findFirstOrThrow({
+        where: { student_id: w.fx.a.student.id, year: 2026 },
+      }),
+    );
+    const path = `/api/promotions/2026/results/${enrollment.id}`;
+    const set = await call(w, 'adminA', 'patch', path).send({ status: 'Failed' });
+    expect(set.status).toBe(200);
+    expect((await entryOf('Set a result by hand', 1)).changes!.changed).toEqual([
+      { label: 'Result', before: enrollment.status, after: 'Failed' },
+    ]);
+  });
+
   it('a refused change is not recorded', async () => {
     const before = await list('adminA');
     expect((await call(w, 'adminA', 'post', '/api/events').send({})).status).toBe(400);
