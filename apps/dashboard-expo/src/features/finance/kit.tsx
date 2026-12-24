@@ -293,6 +293,7 @@ export function TableRow({
   height = 56,
   first,
   onPress,
+  button,
   checked,
   disabled,
   label,
@@ -304,6 +305,8 @@ export function TableRow({
   /** No line above (a table without its own header). */
   first?: boolean;
   onPress?: () => void;
+  /** Announce the row as a button. Only for rows without buttons in their cells. */
+  button?: boolean;
   /** Set on rows that tick: the whole row is the checkbox. */
   checked?: boolean;
   disabled?: boolean;
@@ -315,7 +318,7 @@ export function TableRow({
   return onPress ? (
     <Pressable
       testID={testID}
-      accessibilityRole={checked === undefined ? undefined : 'checkbox'}
+      accessibilityRole={checked !== undefined ? 'checkbox' : button ? 'button' : undefined}
       accessibilityState={checked === undefined ? undefined : { checked, disabled: !!disabled }}
       accessibilityLabel={label}
       disabled={disabled}

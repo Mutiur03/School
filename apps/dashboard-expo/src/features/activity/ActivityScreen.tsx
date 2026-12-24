@@ -291,6 +291,7 @@ export function ActivityScreen({ platform = false }: { platform?: boolean }) {
         cells={cells}
         height={64}
         first={first}
+        button
         onPress={() => setOpen(item)}
       />
     );
