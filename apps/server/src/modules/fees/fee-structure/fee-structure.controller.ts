@@ -1,4 +1,6 @@
 import { Body, Controller, Get, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { Activity } from '../../../common/activity/activity.decorator.js';
+import { line, classText } from '../../../common/activity/targets.js';
 import { Auth } from '../../../common/auth.guard.js';
 import { SchoolId } from '../../../common/school-id.decorator.js';
 import { CopyStructureDto, SetStructureDto, StructureQueryDto } from './dto/fee-structure.dto.js';
@@ -15,11 +17,17 @@ export class FeeStructureController {
   }
 
   @Put()
+  @Activity('fees', 'changed', 'Changed the fee structure', {
+    detail: ({ body }) => line(classText(body.class), body.year),
+  })
   update(@SchoolId() schoolId: number, @Body() dto: SetStructureDto) {
     return this.structures.update(schoolId, dto);
   }
 
   @Post()
+  @Activity('fees', 'added', 'Copied the fee structure', {
+    detail: ({ body }) => `${body.from_year} to ${body.to_year}`,
+  })
   create(@SchoolId() schoolId: number, @Body() dto: CopyStructureDto) {
     return this.structures.create(schoolId, dto);
   }

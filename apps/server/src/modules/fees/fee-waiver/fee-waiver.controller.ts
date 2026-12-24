@@ -10,6 +10,8 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { Activity } from '../../../common/activity/activity.decorator.js';
+import { of, studentById } from '../../../common/activity/targets.js';
 import { Auth } from '../../../common/auth.guard.js';
 import { SchoolId } from '../../../common/school-id.decorator.js';
 import { CreateFeeWaiverDto, WaiverQueryDto } from './dto/create-fee-waiver.dto.js';
@@ -27,11 +29,15 @@ export class FeeWaiverController {
   }
 
   @Post()
+  @Activity('fees', 'added', 'Added a fee waiver', {
+    detail: (c) => studentById(c, c.body.student_id),
+  })
   create(@SchoolId() schoolId: number, @Body() dto: CreateFeeWaiverDto) {
     return this.waivers.create(schoolId, dto);
   }
 
   @Patch(':id')
+  @Activity('fees', 'changed', 'Changed a fee waiver', { target: of.feeWaiver })
   update(
     @SchoolId() schoolId: number,
     @Param('id', ParseIntPipe) id: number,
@@ -41,6 +47,7 @@ export class FeeWaiverController {
   }
 
   @Delete(':id')
+  @Activity('fees', 'deleted', 'Deleted a fee waiver', { target: of.feeWaiver })
   remove(@SchoolId() schoolId: number, @Param('id', ParseIntPipe) id: number) {
     return this.waivers.remove(schoolId, id);
   }

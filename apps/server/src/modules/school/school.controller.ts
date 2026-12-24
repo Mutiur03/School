@@ -1,6 +1,7 @@
 import { Body, Controller, Get, NotFoundException, Patch, UseGuards } from '@nestjs/common';
 import { schoolSettingsSchema, type SchoolSettingsInput } from '@school/shared-schemas';
 import { BillingService } from '@/modules/billing/billing.service.js';
+import { Activity } from '../../common/activity/activity.decorator.js';
 import { Auth } from '../../common/auth.guard.js';
 import { SchoolId } from '../../common/school-id.decorator.js';
 import { ZodBodyPipe } from '../../common/zod-body.pipe.js';
@@ -19,6 +20,7 @@ export class SchoolController {
 
   /** The school's own settings (weekly off days). Admins only; the rest of the profile is platform-managed. */
   @Patch()
+  @Activity('settings', 'changed', 'Changed the school settings')
   @UseGuards(Auth('admin'))
   update(
     @SchoolId() schoolId: number,

@@ -11,6 +11,8 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { registrationNoticeUploadSchema } from '@school/shared-schemas';
+import { Activity, NoActivity } from '../../common/activity/activity.decorator.js';
+import { programText } from '../../common/activity/targets.js';
 import { Auth } from '../../common/auth.guard.js';
 import { SchoolId } from '../../common/school-id.decorator.js';
 import { ZodBodyPipe } from '../../common/zod-body.pipe.js';
@@ -39,6 +41,7 @@ export class RegistrationSettingsController {
 
   /** Create or update the year's row (idempotent), hence PUT. */
   @Put()
+  @Activity('registration', 'changed', 'Changed the registration settings', { detail: programText })
   @UseGuards(Auth('admin'))
   upsert(
     @SchoolId() schoolId: number,
@@ -53,6 +56,7 @@ export class RegistrationSettingsController {
   }
 
   @Delete('notice')
+  @Activity('registration', 'deleted', 'Deleted the registration notice', { detail: programText })
   @UseGuards(Auth('admin'))
   removeNotice(
     @SchoolId() schoolId: number,
@@ -63,6 +67,7 @@ export class RegistrationSettingsController {
   }
 
   @Post('notice-upload-url')
+  @NoActivity('upload link')
   @HttpCode(200)
   @UseGuards(Auth('admin'))
   noticeUploadUrl(

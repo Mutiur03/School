@@ -16,6 +16,8 @@ import {
   updateStudentSchema,
 } from '@school/shared-schemas';
 import type { z } from 'zod';
+import { Activity } from '../../../common/activity/activity.decorator.js';
+import { count, of } from '../../../common/activity/targets.js';
 import { Auth } from '../../../common/auth.guard.js';
 import { CurrentUser } from '../../../common/current-user.decorator.js';
 import type { AuthUser } from '../../../common/current-user.decorator.js';
@@ -102,6 +104,7 @@ export class StudentController {
 
   /** Personal fields; `available: false/true` issues a transfer certificate / reactivates. */
   @Patch(':id')
+  @Activity('students', 'changed', 'Changed a student', { target: of.student })
   @UseGuards(Auth('admin'))
   update(
     @SchoolId() schoolId: number,
@@ -112,12 +115,16 @@ export class StudentController {
   }
 
   @Delete(':id')
+  @Activity('students', 'deleted', 'Deleted a student', { target: of.student })
   @UseGuards(Auth('admin'))
   async remove(@SchoolId() schoolId: number, @Param('id', ParseIntPipe) id: number) {
     await this.students.remove(schoolId, id);
   }
 
   @Delete()
+  @Activity('students', 'deleted', 'Deleted students', {
+    detail: ({ body }) => count(body.studentIds?.length, 'student'),
+  })
   @UseGuards(Auth('admin'))
   async removeMany(
     @SchoolId() schoolId: number,
@@ -138,6 +145,7 @@ export class StudentController {
   }
 
   @Put(':id/image')
+  @Activity('students', 'changed', 'Changed a student photo', { target: of.student })
   @UseGuards(Auth('admin'))
   saveImage(
     @SchoolId() schoolId: number,
@@ -148,6 +156,7 @@ export class StudentController {
   }
 
   @Delete(':id/image')
+  @Activity('students', 'deleted', 'Deleted a student photo', { target: of.student })
   @UseGuards(Auth('admin'))
   removeImage(@SchoolId() schoolId: number, @Param('id', ParseIntPipe) id: number) {
     return this.photos.save(schoolId, id, null);

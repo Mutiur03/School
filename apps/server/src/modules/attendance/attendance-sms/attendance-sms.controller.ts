@@ -1,6 +1,8 @@
 import { Body, Controller, Post, UseGuards } from '@nestjs/common';
 import { attendanceSmsSchema } from '@school/shared-schemas';
 import type { AttendanceSmsData } from '@school/shared-schemas';
+import { Activity } from '../../../common/activity/activity.decorator.js';
+import { line, classText } from '../../../common/activity/targets.js';
 import { Auth } from '../../../common/auth.guard.js';
 import { CurrentUser } from '../../../common/current-user.decorator.js';
 import type { AuthUser } from '../../../common/current-user.decorator.js';
@@ -16,6 +18,9 @@ export class AttendanceSmsController {
   constructor(private readonly sms: AttendanceSmsService) {}
 
   @Post()
+  @Activity('sms', 'sent', 'Sent attendance texts', {
+    detail: ({ body }) => line(classText(body.level, body.section), body.date),
+  })
   create(
     @SchoolId() schoolId: number,
     @Body(new ZodBodyPipe(attendanceSmsSchema)) dto: AttendanceSmsData,

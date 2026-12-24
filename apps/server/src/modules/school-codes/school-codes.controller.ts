@@ -9,6 +9,8 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
+import { Activity, NoActivity } from '../../common/activity/activity.decorator.js';
+import { of } from '../../common/activity/targets.js';
 import { Auth } from '../../common/auth.guard.js';
 import { CurrentUser, type AuthUser } from '../../common/current-user.decorator.js';
 import { SchoolId } from '../../common/school-id.decorator.js';
@@ -34,6 +36,9 @@ export class SchoolCodesController {
   }
 
   @Post()
+  @Activity('settings', 'added', 'Added a school code', {
+    detail: ({ body }) => (body.role_hint ? `For ${body.role_hint}s` : 'For everyone'),
+  })
   create(
     @SchoolId() schoolId: number,
     @CurrentUser() user: AuthUser,
@@ -43,6 +48,7 @@ export class SchoolCodesController {
   }
 
   @Delete(':id')
+  @Activity('settings', 'deleted', 'Cancelled a school code', { target: of.schoolCode })
   remove(@SchoolId() schoolId: number, @Param('id', ParseIntPipe) id: number) {
     return this.codes.remove(schoolId, id);
   }
@@ -58,6 +64,7 @@ export class SchoolCodeLookupsController {
   constructor(private readonly lookups: SchoolCodeLookupService) {}
 
   @Post()
+  @NoActivity('a lookup')
   @HttpCode(200)
   @PreTenant()
   @Limit('lookup')

@@ -20,6 +20,8 @@ import {
   type UpdateSubscriptionData,
 } from '@school/shared-schemas';
 import { BillingService } from '@/modules/billing/billing.service.js';
+import { Activity } from '../../common/activity/activity.decorator.js';
+import { count, inPath } from '../../common/activity/targets.js';
 import { Auth } from '../../common/auth.guard.js';
 import { ZodBodyPipe } from '../../common/zod-body.pipe.js';
 import { SmsSettingsService } from '../sms-settings/sms-settings.service.js';
@@ -52,6 +54,10 @@ export class PlatformSchoolsController {
   }
 
   @Post('schools')
+  @Activity('settings', 'added', 'Added a school', {
+    school: ({ result }) => result?.id ?? null,
+    detail: ({ body }) => body.name,
+  })
   create(@Body(new ZodBodyPipe(createSchoolSchema)) dto: CreateSchoolSchemaData) {
     return SchoolService.createSchool(dto);
   }
@@ -62,6 +68,7 @@ export class PlatformSchoolsController {
   }
 
   @Put('schools/:id')
+  @Activity('settings', 'changed', 'Changed the school details', { school: inPath })
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body(new ZodBodyPipe(updateSchoolSchema)) dto: UpdateSchoolSchemaData,
@@ -75,6 +82,7 @@ export class PlatformSchoolsController {
   }
 
   @Put('schools/:id/billing')
+  @Activity('billing', 'changed', 'Changed the subscription', { school: inPath })
   updateBilling(
     @Param('id', ParseIntPipe) id: number,
     @Body(new ZodBodyPipe(updateSubscriptionSchema)) dto: UpdateSubscriptionData,
@@ -83,6 +91,7 @@ export class PlatformSchoolsController {
   }
 
   @Post('schools/:id/student-password-rotations')
+  @Activity('students', 'changed', 'Reset every student password', { school: inPath })
   async rotateStudentPasswords(@Param('id', ParseIntPipe) id: number) {
     const buffer = await SchoolService.rotateStudentPasswords(id);
     return xlsx(buffer, `school-${id}-rotated-passwords.xlsx`);
@@ -105,6 +114,7 @@ export class PlatformSchoolsController {
   }
 
   @Patch('schools/:id/sms-credentials')
+  @Activity('sms', 'changed', 'Changed the SMS account', { school: inPath })
   updateSmsCredentials(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateSmsCredentialsDto,
@@ -113,6 +123,10 @@ export class PlatformSchoolsController {
   }
 
   @Post('schools/:id/sms-balance-topups')
+  @Activity('sms', 'added', 'Added texts to the SMS balance', {
+    school: inPath,
+    detail: ({ body }) => count(body.amount, 'text'),
+  })
   topUpSms(@Param('id', ParseIntPipe) id: number, @Body() dto: SmsBalanceTopupDto) {
     return SmsSettingsService.addBalanceForSchool(id, dto.amount);
   }

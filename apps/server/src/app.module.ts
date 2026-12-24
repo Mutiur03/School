@@ -4,6 +4,7 @@ import { RequestLoggerMiddleware } from './common/middleware/request-logger.midd
 import { RlsContextMiddleware } from './common/middleware/rls-context.middleware.js';
 import { CoreModule } from './common/core.module.js';
 import { PrismaModule } from './common/prisma.module.js';
+import { ActivityModule } from './modules/activity/activity.module.js';
 import { AccountsModule } from './modules/accounts/accounts.module.js';
 import { FeesModule } from './modules/fees/fees.module.js';
 import { HolidayModule } from './modules/holiday/holiday.module.js';
@@ -50,6 +51,7 @@ import { RegistrationModule } from './modules/registration/registration.module.j
   imports: [
     PrismaModule,
     CoreModule,
+    ActivityModule,
     HolidayModule,
     AccountsModule,
     FeesModule,
