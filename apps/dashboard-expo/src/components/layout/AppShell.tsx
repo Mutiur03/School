@@ -14,6 +14,7 @@ import { View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { navLayoutForWidth } from '@/hooks/nav-layout';
 import { useCoarsePointer } from '@/hooks/useCoarsePointer';
+import { PushTaps } from '@/features/push/PushProvider';
 import { LeaveGuardProvider } from '@/navigation/LeaveGuard';
 import { NavbarSlotProvider } from '@/navigation/navbar-slot';
 import { UpdateStrip } from '@/features/app-update/indicators';
@@ -74,6 +75,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <LeaveGuardProvider>
+      <PushTaps />
       <NavbarSlotProvider>
         <View
           className="bg-background flex-1"

@@ -26,6 +26,7 @@ import { useApi, useSession } from '@/session/ApiProvider';
 import { privateQueryKey } from '@/tenant/query-keys';
 import { useTenant } from '@/tenant/TenantProvider';
 import { cn } from '@/lib/utils';
+import { onNotificationListRequest } from './open-request';
 
 const NOTIFY_ROLES = ['admin', 'teacher'];
 
@@ -161,6 +162,13 @@ function NotificationBellButton() {
     );
     void notifications.markAllRead().catch(() => undefined);
   };
+
+  // A tapped "marksheets are ready" notification opens the list too.
+  const openNow = useRef(onOpen);
+  useEffect(() => {
+    openNow.current = onOpen;
+  });
+  useEffect(() => onNotificationListRequest(() => openNow.current()), []);
 
   return (
     <>

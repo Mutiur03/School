@@ -15,6 +15,7 @@
  * school-code screen.
  */
 import {
+  Bell,
   ChevronDown,
   ChevronUp,
   Download,
@@ -39,6 +40,7 @@ import { Icon, type LucideIcon } from '@/components/ui/Icon';
 import { Text } from '@/components/ui/Text';
 import { useAppUpdate } from '@/features/app-update/AppUpdateProvider';
 import { UpdateDot, UpdateMenuRow, useUpdateDot } from '@/features/app-update/indicators';
+import { usePush } from '@/features/push/PushProvider';
 import { PlatformCodeDialog } from '@/features/platform/PlatformCodeDialog';
 import { useSwitchSchool } from '@/school/useSwitchSchool';
 import { useSession } from '@/session/ApiProvider';
@@ -58,9 +60,13 @@ const sessionsHref = (role: string | undefined, platform: boolean) =>
       ? `/${role}/sessions`
       : '/sessions';
 
+const pushHref = (role: string | undefined) =>
+  role === 'teacher' || role === 'student' ? `/${role}/notifications` : '/notifications';
+
 function MenuItem({
   icon,
   label,
+  value,
   hint,
   disabled,
   destructive,
@@ -73,6 +79,8 @@ function MenuItem({
   metrics: { row: number; font: number; radius: number };
   icon: LucideIcon;
   label: string;
+  /** How it stands now, in grey at the end of the row ("On"). */
+  value?: string;
   hint?: string;
   disabled?: boolean;
   destructive?: boolean;
@@ -100,6 +108,11 @@ function MenuItem({
       >
         {label}
       </Text>
+      {value ? (
+        <Text color="mutedForeground" className="text-[14px] leading-5">
+          {value}
+        </Text>
+      ) : null}
       {hint ? <Badge label={hint} variant="secondary" /> : null}
     </Pressable>
   );
@@ -136,6 +149,7 @@ export function UserMenu({
   // and publish date (same id/createdAt the publish script prints).
   const { currentlyRunning, isUpdatePending } = Updates.useUpdates();
   const updateStatus = useAppUpdate().status;
+  const push = usePush();
   const build = currentlyRunning.isEmbeddedLaunch
     ? 'built-in'
     : `${currentlyRunning.updateId?.slice(0, 8)} · ${currentlyRunning.createdAt?.toLocaleString() ?? ''}`;
@@ -328,6 +342,20 @@ export function UserMenu({
               onPress={() => {
                 setOpen(false);
                 navigate(sessionsHref(session.user?.role, platformMode));
+              }}
+            />
+          ) : null}
+          {push ? (
+            <MenuItem
+              metrics={item}
+              testID="user-menu-notifications"
+              icon={Bell}
+              label="Notifications"
+              value={push.view === 'on' ? 'On' : 'Off'}
+              href={pushHref(session.user?.role)}
+              onPress={() => {
+                setOpen(false);
+                navigate(pushHref(session.user?.role));
               }}
             />
           ) : null}

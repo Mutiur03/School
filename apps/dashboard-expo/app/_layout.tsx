@@ -18,6 +18,7 @@ import { BootScreen } from '@/components/layout/BootScreen';
 import { ToastProvider } from '@/components/ui/Toast';
 import { AppUpdateOverlay } from '@/features/app-update/AppUpdateOverlay';
 import { AppUpdateProvider } from '@/features/app-update/AppUpdateProvider';
+import { PushProvider } from '@/features/push/PushProvider';
 import { DeploymentGuard } from '@/navigation/DeploymentGuard';
 import { SchoolProvider, useSchool } from '@/school/SchoolProvider';
 import { ApiProvider } from '@/session/ApiProvider';
@@ -78,9 +79,11 @@ function TenantRoot({ fontsReady }: { fontsReady: boolean }) {
         <TenantTheme>
           {fontsReady ? (
             <>
-              <DeploymentGuard>
-                <Slot />
-              </DeploymentGuard>
+              <PushProvider>
+                <DeploymentGuard>
+                  <Slot />
+                </DeploymentGuard>
+              </PushProvider>
               {/* New app build (Android): prompt, download progress, blocked screen. */}
               <AppUpdateOverlay />
             </>

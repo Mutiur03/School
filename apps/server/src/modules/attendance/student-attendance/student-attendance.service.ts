@@ -3,6 +3,7 @@ import type { SaveAttendanceData } from '@school/shared-schemas';
 import type { PrismaClient } from '@/generated/prisma/client.js';
 import { rlsTransaction } from '@/config/prisma.js';
 import logger from '@/utils/logger.js';
+import { schoolDay } from '@/utils/school-day.js';
 import { noteActivity } from '../../../common/activity/activity-notes.js';
 import { attendanceChanges } from '../../../common/activity/values.js';
 import { PRISMA } from '../../../common/prisma.module.js';
@@ -10,15 +11,6 @@ import { AttendanceSheetService } from '../attendance-sheet/attendance-sheet.ser
 import { AttendanceSmsService } from '../attendance-sms/attendance-sms.service.js';
 
 type Filters = { month?: number; year?: number; level?: number; section?: string };
-
-/** School calendar day (YYYY-MM-DD, Asia/Dhaka) of any date input. */
-const schoolDay = (date: string) =>
-  new Date(date).toLocaleDateString('en-CA', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    timeZone: 'Asia/Dhaka',
-  });
 
 @Injectable()
 export class StudentAttendanceService {
@@ -173,6 +165,10 @@ export class StudentAttendanceService {
         // A class of 60 students used to mean 60 sequential round trips (blew the 5s tx timeout).
         const updateBuckets = new Map<string, number[]>();
         const toCreate = new Map<string, { student_id: number; date: string; status: string }>();
+        // Phones are only told about today (AbsencePushService), so only today's marks get a time.
+        const now = new Date();
+        const today = schoolDay(now);
+        const absentAt = (status: string) => (status === 'absent' ? now : null);
         const seen = new Set<string>();
         const processed: { studentId: number; date: string; status: string }[] = [];
         let absent = 0;
@@ -193,7 +189,7 @@ export class StudentAttendanceService {
           seen.add(key);
 
           if (row) {
-            const bucket = `${status}|${row.status !== status}`;
+            const bucket = `${status}|${row.status !== status}|${date === today}`;
             updateBuckets.set(bucket, [...(updateBuckets.get(bucket) ?? []), row.id]);
           } else {
             toCreate.set(key, { student_id: studentId, date, status });
@@ -206,16 +202,24 @@ export class StudentAttendanceService {
 
         for (const [bucket, ids] of updateBuckets) {
           if (!ids.length) continue;
-          const [status, changed] = bucket.split('|');
+          const [status, changed, isToday] = bucket.split('|') as [string, string, string];
           await tx.attendence.updateMany({
             where: { school_id: schoolId, id: { in: ids } },
             // A changed status must be texted again.
-            data: { status, ...(changed === 'true' ? { send_msg: false } : {}) },
+            data: {
+              status,
+              ...(changed === 'true' && { send_msg: false }),
+              ...(changed === 'true' && isToday === 'true' && { absent_at: absentAt(status) }),
+            },
           });
         }
         if (toCreate.size) {
           await tx.attendence.createMany({
-            data: [...toCreate.values()].map((r) => ({ ...r, school_id: schoolId })),
+            data: [...toCreate.values()].map((r) => ({
+              ...r,
+              school_id: schoolId,
+              ...(r.date === today && { absent_at: absentAt(r.status) }),
+            })),
           });
         }
         return { processed, present, absent, existingByKey };

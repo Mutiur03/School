@@ -107,6 +107,7 @@ model School {
   access_codes             school_access_codes[]
   auth_sessions            auth_sessions[]
   app_devices              app_devices[]
+  push_devices push_devices[]
   notifications            notifications[]
   app_active_days          app_active_days[]
   app_active_hours         app_active_hours[]
@@ -546,6 +547,10 @@ model attendence {
   status     String
   send_msg   Boolean  @default(false)
   created_at DateTime @default(now())
+  /// When a mark of that same day last became absent: the push notification waits a while after it.
+  absent_at  DateTime?
+  /// When the student's phones were told.
+  pushed_at  DateTime?
   student    students @relation(fields: [student_id], references: [id], onDelete: Cascade)
   school_id  Int      @default(dbgenerated("app.current_school_id()"))
   school     School   @relation(fields: [school_id], references: [id], onDelete: Cascade)
@@ -592,6 +597,9 @@ model exams {
   return_date  String?             @db.VarChar(10)
   visible      Boolean             @default(false)
   created_at   DateTime            @default(now())
+  /// When `visible` was last turned on, and when the students' phones were told.
+  published_at DateTime?
+  pushed_at    DateTime?
   routine      String?
   download_url String?
   public_id    String?
@@ -1102,6 +1110,8 @@ model notices {
   sms_sent     Int?
   sms_failed   Int?
   sms_sent_at  DateTime?
+  /// When the app notifications for this notice went out; null = not yet (a scheduled notice).
+  pushed_at    DateTime?
   sms_logs     sms_logs[]
   school_id    Int       @default(dbgenerated("app.current_school_id()"))
   school       School    @relation(fields: [school_id], references: [id], onDelete: Cascade)
@@ -1837,6 +1847,26 @@ model app_devices {
 
 /// One row per person per day (Asia/Dhaka) and client (native app or web) they used.
 /// One row per person per hour (Asia/Dhaka) and client they used: feeds the busy-hours grid.
+/// A phone that may get push notifications: its Firebase token and the sign-in it belongs to.
+/// Only sent to while that sign-in (auth_sessions family) is live.
+model push_devices {
+  id         Int      @id @default(autoincrement())
+  /// Firebase registration token of the app install.
+  token      String   @unique @db.VarChar(512)
+  user_role  String   @db.VarChar(16)
+  user_id    Int
+  /// auth_sessions.family_id of the sign-in that registered the phone.
+  family_id  String   @unique @db.Uuid
+  /// Kinds switched off on this phone, e.g. ["notices"].
+  off_kinds  String[] @default([])
+  school_id  Int      @default(dbgenerated("app.current_school_id()"))
+  school     School   @relation(fields: [school_id], references: [id], onDelete: Cascade)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@index([school_id, user_role, user_id])
+}
+
 model app_active_hours {
   day       DateTime @db.Date
   /// 0-23, Dhaka

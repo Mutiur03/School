@@ -1,9 +1,12 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { classLabel } from '@school/shared-schemas';
 import type Redis from 'ioredis';
 import { rlsTransaction } from '@/config/prisma.js';
 import type { PrismaClient } from '@/generated/prisma/client.js';
 import { REDIS } from '../../common/redis.module.js';
 import { PRISMA } from '../../common/prisma.module.js';
+import { PushService } from '../push/push.service.js';
+import type { PushMessage } from '../push/fcm.client.js';
 import {
   SESSION_YEAR_STUDENT_ID,
   marksheetSessionWhere,
@@ -17,6 +20,8 @@ export const BUNDLE_NOTIFICATION = 'marksheet_bundle';
 /** Every student's session marksheets of a year in one PDF. No exam or class: those hold 0. */
 export const SESSION_YEAR_NOTIFICATION = 'marksheet_session_year';
 const LIST_SIZE = 30;
+/** The app opens its notifications list for this, wherever the bell is (features/push/model.ts). */
+const LIST_URL = '/notification-list';
 
 const sessionYearKey = (schoolId: number, year: number) => ({
   school_id: schoolId,
@@ -37,6 +42,23 @@ type RequestKey = {
   class: number;
   section: string;
   year?: number;
+};
+
+/** What the phone shows, in the same words as the app's own message. */
+const readyText = (key: RequestKey, { exam_name, year }: { exam_name: string; year: number }) => {
+  if (key.type === SESSION_YEAR_NOTIFICATION) {
+    return {
+      title: 'All session marksheets are ready',
+      body: `${year}. Tap to download.`,
+      tag: `marksheets-session-${year}`,
+    };
+  }
+  const { exam_id, class: cls, section } = key;
+  return {
+    title: `${classLabel(cls)}${section === 'ALL' ? '' : ` (${section})`} marksheets are ready`,
+    body: `${exam_name} ${year}. Tap to download.`,
+    tag: `marksheets-${exam_id}-${cls}-${section}`,
+  };
 };
 
 export type NotifyUser = { id: number; role: string };
@@ -64,9 +86,12 @@ const select = {
 
 @Injectable()
 export class NotificationsService {
+  private readonly log = new Logger(NotificationsService.name);
+
   constructor(
     @Inject(PRISMA) private readonly prisma: PrismaClient,
     @Inject(REDIS) private readonly redis: Redis,
+    private readonly push: PushService,
   ) {}
 
   /**
@@ -174,7 +199,7 @@ export class NotificationsService {
   ): Promise<void> {
     const rows = await this.prisma.notifications.findMany({
       where,
-      select: { user_role: true, user_id: true },
+      select: { user_role: true, user_id: true, exam_name: true, year: true },
     });
     if (rows.length === 0) return;
     // A later request or mark edit can set the PDF back to pending after this job wrote ready.
@@ -190,6 +215,21 @@ export class NotificationsService {
     );
     const msg: NotificationsChangedMessage = { schoolId: where.school_id, users };
     await this.redis.publish(NOTIFICATIONS_CHANNEL, JSON.stringify(msg)).catch(() => undefined);
+    if (outcome.status !== 'ready') return;
+    await this.pushReady(where.school_id, users, {
+      ...readyText(where, rows[0]!),
+      url: LIST_URL,
+    }).catch((error) => this.log.error('Marksheets ready was not pushed', error));
+  }
+
+  /** Same news on their phones, for when the app is closed. */
+  private async pushReady(schoolId: number, users: NotifyUser[], message: PushMessage) {
+    const devices = await this.push.devices(schoolId, ['admin', 'teacher'], 'marksheets');
+    const phones = devices.filter((d) =>
+      users.some((u) => u.role === d.user_role && u.id === d.user_id),
+    );
+    if (!phones.length || !(await this.push.schoolIsOpen(schoolId))) return;
+    await this.push.send(schoolId, phones, message);
   }
 
   /** The user's latest notifications plus the unread count (settled rows the user has not opened). */

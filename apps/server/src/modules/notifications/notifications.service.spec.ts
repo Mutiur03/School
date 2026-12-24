@@ -1,6 +1,7 @@
 import { jest } from '@jest/globals';
 import type Redis from 'ioredis';
 import type { PrismaClient } from '@/generated/prisma/client.js';
+import type { PushService } from '../push/push.service.js';
 import { NOTIFICATIONS_CHANNEL } from './notifications.channel.js';
 
 // ESM: mock before importing the service. rlsTransaction just hands the current fake db to the callback.
@@ -9,6 +10,7 @@ jest.unstable_mockModule('@/config/prisma.js', () => ({
   prisma: {},
   rlsTransaction: (fn: (tx: unknown) => unknown) => fn(currentDb),
 }));
+jest.unstable_mockModule('@/config/redis.js', () => ({ redis: {} }));
 const { NotificationsService } = await import('./notifications.service.js');
 
 const SCHOOL = 7;
@@ -34,11 +36,17 @@ function setup() {
   };
   currentDb = db;
   const redis = { publish: jest.fn(async () => 1) };
+  const push = {
+    devices: jest.fn(async () => [] as object[]),
+    schoolIsOpen: jest.fn(async () => true),
+    send: jest.fn(async () => 1),
+  };
   const service = new NotificationsService(
     db as unknown as PrismaClient,
     redis as unknown as Redis,
+    push as unknown as PushService,
   );
-  return { db, redis, service };
+  return { db, redis, push, service };
 }
 
 describe('NotificationsService', () => {
@@ -115,6 +123,26 @@ describe('NotificationsService', () => {
     expect(redis.publish).not.toHaveBeenCalled();
   });
 
+  it('tells the phones of the people who asked, only when it is ready', async () => {
+    const { db, push, service } = setup();
+    const row = { user_role: 'teacher', user_id: 3, exam_name: 'Final', year: 2026 };
+    db.notifications.findMany.mockResolvedValue([row] as never);
+    const mine = { id: 1, token: 'a', user_role: 'teacher', user_id: 3 };
+    push.devices.mockResolvedValue([mine, { ...mine, id: 2, user_role: 'admin' }]);
+
+    await service.settleBundle(SCHOOL, 12, 8, 'A', { status: 'failed', error: 'boom' });
+    expect(push.devices).not.toHaveBeenCalled();
+
+    await service.settleBundle(SCHOOL, 12, 8, 'A', { status: 'ready' });
+    expect(push.devices).toHaveBeenCalledWith(SCHOOL, ['admin', 'teacher'], 'marksheets');
+    expect(push.send).toHaveBeenCalledWith(SCHOOL, [mine], {
+      title: 'Class Eight (A) marksheets are ready',
+      body: 'Final 2026. Tap to download.',
+      url: '/notification-list',
+      tag: 'marksheets-12-8-A',
+    });
+  });
+
   it('requests and settles the whole-year PDF per year', async () => {
     const { db, redis, service } = setup();
     const target = {
@@ -144,6 +172,21 @@ describe('NotificationsService', () => {
       data: { status: 'ready', error: null },
     });
     expect(redis.publish).toHaveBeenCalledTimes(1);
+  });
+
+  it('pushes the whole-year PDF with its own words, not a class', async () => {
+    const { db, push, service } = setup();
+    const row = { user_role: 'admin', user_id: 3, exam_name: 'Session', year: 2026 };
+    db.notifications.findMany.mockResolvedValue([row] as never);
+    const phone = { id: 1, token: 'a', user_role: 'admin', user_id: 3 };
+    push.devices.mockResolvedValue([phone]);
+    await service.settleSessionYear(SCHOOL, 2026, { status: 'ready' });
+    expect(push.send).toHaveBeenCalledWith(SCHOOL, [phone], {
+      title: 'All session marksheets are ready',
+      body: '2026. Tap to download.',
+      url: '/notification-list',
+      tag: 'marksheets-session-2026',
+    });
   });
 
   it('does nothing when no request is waiting on the bundle', async () => {

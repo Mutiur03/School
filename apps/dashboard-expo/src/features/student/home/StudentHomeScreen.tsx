@@ -17,6 +17,7 @@ import { unreadIds } from '@/features/notices/model';
 import { useReadNotices } from '@/features/notices/read-state';
 import { dayParts } from '@/features/overview/model';
 import { Card, Greeting, OfflineBanner, Row, timeOf } from '@/features/overview/parts';
+import { PushAskCard } from '@/features/push/PushAskCard';
 import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import { useWeeklyOffDays } from '@/features/school/weekly-off';
 import { comingUp, noticeDate, type ComingItem } from '@/features/teacher/home/model';
@@ -347,6 +348,7 @@ export function StudentHomeScreen() {
           sub={home.isError ? `This may have changed since ${since}.` : homeLine(mark, !!off)}
           wide={wide}
         />
+        <PushAskCard wide={wide} />
         {split ? (
           <View className="flex-row items-start gap-6">
             <View className="gap-6" style={{ flex: 2 }}>
