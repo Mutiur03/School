@@ -1,0 +1,32 @@
+# Copies the Postgres image the tests use to ghcr.io. The public registries limit anonymous
+# downloads per IP, and GitHub's runners share theirs, so tests failed at random.
+# To change the version: edit it here, push, then update deploy-server.yml and e2e-dashboard-expo.yml.
+
+name: Mirror CI Postgres
+
+on:
+  push:
+    paths: ['.github/workflows/mirror-ci-postgres.yml']
+  workflow_dispatch:
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    env:
+      SOURCE: public.ecr.aws/docker/library/postgres:17
+      TARGET: ghcr.io/mutiur03/school/ci-postgres:17
+    steps:
+      - name: Log in to the Container registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Copy the image
+        run: |
+          docker pull "$SOURCE"
+          docker tag "$SOURCE" "$TARGET"
+          docker push "$TARGET"
