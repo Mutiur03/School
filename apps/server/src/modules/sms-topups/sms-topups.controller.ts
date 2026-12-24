@@ -9,6 +9,8 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { Activity } from '../../common/activity/activity.decorator.js';
+import { count } from '../../common/activity/targets.js';
 import { Auth } from '../../common/auth.guard.js';
 import { CurrentUser } from '../../common/current-user.decorator.js';
 import type { AuthUser } from '../../common/current-user.decorator.js';
@@ -34,6 +36,9 @@ export class SmsTopupsController {
   }
 
   @Post()
+  @Activity('sms', 'added', 'Asked for more texts', {
+    detail: ({ body }) => count(body.amount, 'text'),
+  })
   create(
     @SchoolId() schoolId: number,
     @Body() dto: CreateSmsTopupDto,
@@ -56,6 +61,16 @@ export class PlatformSmsTopupsController {
   }
 
   @Patch(':id')
+  @Activity(
+    'sms',
+    'changed',
+    ({ body }) =>
+      body.status === 'approved' ? 'Approved an SMS top-up' : 'Declined an SMS top-up',
+    {
+      school: ({ result }) => result?.school_id ?? null,
+      detail: ({ result }) => count(result?.amount, 'text'),
+    },
+  )
   decide(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: DecideSmsTopupDto,

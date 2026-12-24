@@ -17,7 +17,7 @@ export function startRabbitWorker<T>(opts: {
 }): void {
   const onStarted = () => {
     logger.info(`[${opts.name}] RabbitMQ worker started`, { concurrency: opts.concurrency });
-    opts.onStarted?.();
+    return opts.onStarted?.();
   };
   void opts.queue.process(opts.concurrency, opts.process, onStarted).catch((error) =>
     logger.error(`[${opts.name}] RabbitMQ worker failed to start`, {

@@ -10,6 +10,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { Activity } from '../../common/activity/activity.decorator.js';
 import { Auth } from '../../common/auth.guard.js';
 import { R2KeyDto, UploadUrlQueryDto } from '../../common/upload-url.dto.js';
 import { ClassRoutineService } from './class-routine.service.js';
@@ -31,6 +32,7 @@ export class ClassRoutineController {
   }
 
   @Post()
+  @Activity('documents', 'added', 'Added a class routine')
   @UseGuards(Auth('admin'))
   create(@Body() dto: R2KeyDto) {
     return this.routines.createPdf(dto.key);
@@ -38,12 +40,14 @@ export class ClassRoutineController {
 
   /** Replace the PDF (the old object is removed from storage). */
   @Patch(':id')
+  @Activity('documents', 'changed', 'Changed the class routine')
   @UseGuards(Auth('admin'))
   update(@Param('id', ParseIntPipe) id: number, @Body() dto: R2KeyDto) {
     return this.routines.updatePdf(id, dto.key);
   }
 
   @Delete(':id')
+  @Activity('documents', 'deleted', 'Deleted a class routine')
   @UseGuards(Auth('admin'))
   async remove(@Param('id', ParseIntPipe) id: number) {
     await this.routines.deletePdf(id);

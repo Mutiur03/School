@@ -100,6 +100,11 @@ test('GET /api/marksheets/exams/abc/status → 400', async () => {
   expect(body.message).toContain('numeric string is expected');
 });
 
+test('whole-year PDF → 404 at once for a year without marks', async () => {
+  const { status } = await call('GET', `/api/marksheets/session?year=${YEAR}`, { auth: true });
+  expect(status).toBe(404);
+});
+
 test('generation status → 200, never cached', async () => {
   const { status, headers } = await call('GET', `/api/marksheets/exams/${examId}/status`, {
     auth: true,

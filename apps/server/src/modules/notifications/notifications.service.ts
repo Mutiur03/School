@@ -8,14 +8,58 @@ import { PRISMA } from '../../common/prisma.module.js';
 import { PushService } from '../push/push.service.js';
 import type { PushMessage } from '../push/fcm.client.js';
 import {
+  SESSION_YEAR_STUDENT_ID,
+  marksheetSessionWhere,
+} from '../marksheets/cache/marksheet-cache.helpers.js';
+import {
   NOTIFICATIONS_CHANNEL,
   type NotificationsChangedMessage,
 } from './notifications.channel.js';
 
 export const BUNDLE_NOTIFICATION = 'marksheet_bundle';
+/** Every student's session marksheets of a year in one PDF. No exam or class: those hold 0. */
+export const SESSION_YEAR_NOTIFICATION = 'marksheet_session_year';
 const LIST_SIZE = 30;
 /** The app opens its notifications list for this, wherever the bell is (features/push/model.ts). */
 const LIST_URL = '/notification-list';
+
+const sessionYearKey = (schoolId: number, year: number) => ({
+  school_id: schoolId,
+  type: SESSION_YEAR_NOTIFICATION,
+  status: 'pending',
+  exam_id: 0,
+  year,
+  class: 0,
+  section: 'ALL',
+});
+
+type Outcome = { status: 'ready' | 'failed'; error?: string | null };
+type RequestKey = {
+  school_id: number;
+  type: string;
+  status: string;
+  exam_id: number;
+  class: number;
+  section: string;
+  year?: number;
+};
+
+/** What the phone shows, in the same words as the app's own message. */
+const readyText = (key: RequestKey, { exam_name, year }: { exam_name: string; year: number }) => {
+  if (key.type === SESSION_YEAR_NOTIFICATION) {
+    return {
+      title: 'All session marksheets are ready',
+      body: `${year}. Tap to download.`,
+      tag: `marksheets-session-${year}`,
+    };
+  }
+  const { exam_id, class: cls, section } = key;
+  return {
+    title: `${classLabel(cls)}${section === 'ALL' ? '' : ` (${section})`} marksheets are ready`,
+    body: `${exam_name} ${year}. Tap to download.`,
+    tag: `marksheets-${exam_id}-${cls}-${section}`,
+  };
+};
 
 export type NotifyUser = { id: number; role: string };
 export type BundleRequest = {
@@ -62,21 +106,38 @@ export class NotificationsService {
   ): Promise<{ id: number; created: boolean }> {
     const key = {
       school_id: schoolId,
-      user_role: user.role,
-      user_id: user.id,
       type: BUNDLE_NOTIFICATION,
       status: 'pending',
       exam_id: b.examId,
       class: b.cls,
       section: b.section,
     };
+    return this.request(user, key, { exam_name: b.examName, year: b.year });
+  }
+
+  /** The user asked for the whole-year session PDF; same one-pending-row rule as a bundle. */
+  requestSessionYear(schoolId: number, user: NotifyUser, year: number) {
+    return this.request(user, sessionYearKey(schoolId, year), { exam_name: 'Session', year });
+  }
+
+  /** Is anyone waiting for the whole-year session PDF? */
+  async isSessionYearRequested(schoolId: number, year: number): Promise<boolean> {
+    return (await this.prisma.notifications.count({ where: sessionYearKey(schoolId, year) })) > 0;
+  }
+
+  private async request(
+    user: NotifyUser,
+    target: RequestKey,
+    label: { exam_name: string; year: number },
+  ): Promise<{ id: number; created: boolean }> {
+    const key = { ...target, user_role: user.role, user_id: user.id };
     const existing = await this.prisma.notifications.findFirst({
       where: key,
       select: { id: true },
     });
     if (existing) return { id: existing.id, created: false };
     const row = await this.prisma.notifications.create({
-      data: { ...key, exam_name: b.examName, year: b.year },
+      data: { ...key, ...label },
       select: { id: true },
     });
     return { id: row.id, created: true };
@@ -96,7 +157,7 @@ export class NotificationsService {
     examId: number,
     cls: number,
     section: string,
-    outcome: { status: 'ready' | 'failed'; error?: string | null },
+    outcome: Outcome,
   ): Promise<void> {
     const where = {
       school_id: schoolId,
@@ -106,16 +167,8 @@ export class NotificationsService {
       class: cls,
       section,
     };
-    const rows = await this.prisma.notifications.findMany({
-      where,
-      select: { user_role: true, user_id: true, exam_name: true, year: true },
-    });
-    if (rows.length === 0) return;
-    // A later request or mark edit can set the bundle back to pending after this job wrote ready.
-    // Settling then would announce a PDF the download would still answer with "preparing". Leave
-    // the rows pending: the next run for this bundle settles them.
-    if (outcome.status === 'ready') {
-      const bundle = await this.prisma.marksheet_bundles.findUnique({
+    await this.settle(where, outcome, () =>
+      this.prisma.marksheet_bundles.findUnique({
         where: {
           exam_id_class_section_school: {
             school_id: schoolId,
@@ -125,9 +178,34 @@ export class NotificationsService {
           },
         },
         select: { status: true },
-      });
-      if (bundle?.status !== 'ready') return;
-    }
+      }),
+    );
+  }
+
+  /** Worker: the whole-year session PDF reached a final state. */
+  settleSessionYear(schoolId: number, year: number, outcome: Outcome): Promise<void> {
+    return this.settle(sessionYearKey(schoolId, year), outcome, () =>
+      this.prisma.marksheet_sessions.findUnique({
+        where: marksheetSessionWhere(schoolId, year, SESSION_YEAR_STUDENT_ID),
+        select: { status: true },
+      }),
+    );
+  }
+
+  private async settle(
+    where: RequestKey,
+    outcome: Outcome,
+    current: () => Promise<{ status: string } | null>,
+  ): Promise<void> {
+    const rows = await this.prisma.notifications.findMany({
+      where,
+      select: { user_role: true, user_id: true, exam_name: true, year: true },
+    });
+    if (rows.length === 0) return;
+    // A later request or mark edit can set the PDF back to pending after this job wrote ready.
+    // Settling then would announce a PDF the download would still answer with "preparing". Leave
+    // the rows pending: the next run for this PDF settles them.
+    if (outcome.status === 'ready' && (await current())?.status !== 'ready') return;
     await this.prisma.notifications.updateMany({
       where,
       data: { status: outcome.status, error: outcome.error ?? null },
@@ -135,16 +213,12 @@ export class NotificationsService {
     const users = [...new Map(rows.map((r) => [`${r.user_role}:${r.user_id}`, r])).values()].map(
       (r) => ({ role: r.user_role, id: r.user_id }),
     );
-    const msg: NotificationsChangedMessage = { schoolId, users };
+    const msg: NotificationsChangedMessage = { schoolId: where.school_id, users };
     await this.redis.publish(NOTIFICATIONS_CHANNEL, JSON.stringify(msg)).catch(() => undefined);
     if (outcome.status !== 'ready') return;
-    const { exam_name: exam, year } = rows[0]!;
-    const which = section === 'ALL' ? classLabel(cls) : `${classLabel(cls)} (${section})`;
-    await this.pushReady(schoolId, users, {
-      title: `${which} marksheets are ready`,
-      body: `${exam} ${year}. Tap to download.`,
+    await this.pushReady(where.school_id, users, {
+      ...readyText(where, rows[0]!),
       url: LIST_URL,
-      tag: `marksheets-${examId}-${cls}-${section}`,
     }).catch((error) => this.log.error('Marksheets ready was not pushed', error));
   }
 

@@ -30,6 +30,9 @@ function setup() {
     marksheet_bundles: {
       findUnique: jest.fn(async () => ({ status: 'ready' })),
     },
+    marksheet_sessions: {
+      findUnique: jest.fn(async () => ({ status: 'ready' })),
+    },
   };
   currentDb = db;
   const redis = { publish: jest.fn(async () => 1) };
@@ -137,6 +140,52 @@ describe('NotificationsService', () => {
       body: 'Final 2026. Tap to download.',
       url: '/notification-list',
       tag: 'marksheets-12-8-A',
+    });
+  });
+
+  it('requests and settles the whole-year PDF per year', async () => {
+    const { db, redis, service } = setup();
+    const target = {
+      school_id: SCHOOL,
+      type: 'marksheet_session_year',
+      status: 'pending',
+      exam_id: 0,
+      year: 2026,
+      class: 0,
+      section: 'ALL',
+    };
+    await service.requestSessionYear(SCHOOL, admin, 2026);
+    expect(db.notifications.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { ...target, user_role: 'admin', user_id: 3, exam_name: 'Session' },
+      }),
+    );
+
+    db.notifications.findMany.mockResolvedValue([{ user_role: 'admin', user_id: 3 }] as never);
+    db.marksheet_sessions.findUnique.mockResolvedValueOnce({ status: 'pending' } as never);
+    await service.settleSessionYear(SCHOOL, 2026, { status: 'ready' });
+    expect(db.notifications.updateMany).not.toHaveBeenCalled(); // stale again: wait for the next run
+
+    await service.settleSessionYear(SCHOOL, 2026, { status: 'ready' });
+    expect(db.notifications.updateMany).toHaveBeenCalledWith({
+      where: target,
+      data: { status: 'ready', error: null },
+    });
+    expect(redis.publish).toHaveBeenCalledTimes(1);
+  });
+
+  it('pushes the whole-year PDF with its own words, not a class', async () => {
+    const { db, push, service } = setup();
+    const row = { user_role: 'admin', user_id: 3, exam_name: 'Session', year: 2026 };
+    db.notifications.findMany.mockResolvedValue([row] as never);
+    const phone = { id: 1, token: 'a', user_role: 'admin', user_id: 3 };
+    push.devices.mockResolvedValue([phone]);
+    await service.settleSessionYear(SCHOOL, 2026, { status: 'ready' });
+    expect(push.send).toHaveBeenCalledWith(SCHOOL, [phone], {
+      title: 'All session marksheets are ready',
+      body: '2026. Tap to download.',
+      url: '/notification-list',
+      tag: 'marksheets-session-2026',
     });
   });
 

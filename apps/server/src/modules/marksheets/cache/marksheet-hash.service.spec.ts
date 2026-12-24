@@ -73,8 +73,15 @@ describe('computeInputHash', () => {
     expect(await service.computeInputHash(S, 100, 9, 2026)).not.toBe(before);
   });
 
-  it('changes when a generated result changes', async () => {
-    const before = await service.computeSessionStudentHash(S, 100, 2026);
+  it('year-end sheet: changes when a generated result changes', async () => {
+    db.exams.findUnique.mockResolvedValue({
+      exam_name: 'Annual',
+      result_date: '2999-01-01',
+      school_id: S,
+      visible: true,
+      is_year_end: true,
+    });
+    const before = await service.computeInputHash(S, 100, 9, 2026);
     db.student_enrollments.findFirst.mockResolvedValue({
       class: 6,
       section: 'A',
@@ -88,7 +95,7 @@ describe('computeInputHash', () => {
       final_merit: 1,
       school_id: S,
     });
-    expect(await service.computeSessionStudentHash(S, 100, 2026)).not.toBe(before);
+    expect(await service.computeInputHash(S, 100, 9, 2026)).not.toBe(before);
   });
 });
 

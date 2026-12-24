@@ -15,6 +15,7 @@ let examId = 0;
 let otherExamId = 0;
 let service: ClassSummaryService;
 
+let leftId = 0;
 const created = {
   students: [] as number[],
   subjects: [] as number[],
@@ -80,6 +81,7 @@ beforeAll(async () => {
       group: string | null,
       marks: [number, number | null][],
       exam = examId,
+      available = true,
     ) => {
       n += 1;
       const s = await prisma.students.create({
@@ -88,9 +90,11 @@ beforeAll(async () => {
           login_id: BigInt(YEAR * 1000 + n),
           name: `PS Student ${n}`,
           batch: String(YEAR),
+          available,
         },
       });
       created.students.push(s.id);
+      if (!available) leftId = s.id;
       const e = await prisma.student_enrollments.create({
         data: {
           school_id: schoolId,
@@ -126,6 +130,7 @@ beforeAll(async () => {
     await student(6, 'Arts', [...all([bangla, math, eng1, ca, history]), [eng2, null]]); // F paper without value
     await student(6, 'Arts', []); //                                              G nothing
     await student(6, 'Science', [...all([...base6]), [physics, null]]); //       H subject row without value
+    await student(6, null, all([...base6, physics, history]), examId, false); // left the school: not counted
     // Class 7 (4 students; complete: two)
     await student(7, null, []); //                                                 no marks
     await student(7, null, [[bangla7, 40]]); //                                    complete
@@ -180,10 +185,12 @@ describe('examProgressByClass', () => {
     await asSuperAdmin(async () => {
       for (const p of got.get(examId)!) {
         const r = await service.classResults(schoolId, p.class, YEAR, EXAM, admin);
+        // The results page still lists students who left.
+        const students = r.students.filter((s) => s.studentId !== leftId);
         expect(p).toEqual({
           class: p.class,
-          students: r.students.length,
-          complete: r.students.filter((s) => s.state !== 'missing').length,
+          students: students.length,
+          complete: students.filter((s) => s.state !== 'missing').length,
         });
       }
     });

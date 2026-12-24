@@ -4,6 +4,7 @@ import { RequestLoggerMiddleware } from './common/middleware/request-logger.midd
 import { RlsContextMiddleware } from './common/middleware/rls-context.middleware.js';
 import { CoreModule } from './common/core.module.js';
 import { PrismaModule } from './common/prisma.module.js';
+import { ActivityModule } from './modules/activity/activity.module.js';
 import { AccountsModule } from './modules/accounts/accounts.module.js';
 import { FeesModule } from './modules/fees/fees.module.js';
 import { HolidayModule } from './modules/holiday/holiday.module.js';
@@ -43,6 +44,7 @@ import { TeacherModule } from './modules/teacher/teacher.module.js';
 import { StudentModule } from './modules/student/student.module.js';
 import { AttendanceModule } from './modules/attendance/attendance.module.js';
 import { AdmissionModule } from './modules/admission/admission.module.js';
+import { VisitorPingsModule } from './modules/visitor-pings/visitor-pings.module.js';
 import { RegistrationModule } from './modules/registration/registration.module.js';
 
 /** Every route of the API. */
@@ -50,6 +52,7 @@ import { RegistrationModule } from './modules/registration/registration.module.j
   imports: [
     PrismaModule,
     CoreModule,
+    ActivityModule,
     HolidayModule,
     AccountsModule,
     FeesModule,
@@ -90,6 +93,7 @@ import { RegistrationModule } from './modules/registration/registration.module.j
     AttendanceModule,
     AdmissionModule,
     RegistrationModule,
+    VisitorPingsModule,
   ],
 })
 export class AppModule implements NestModule {

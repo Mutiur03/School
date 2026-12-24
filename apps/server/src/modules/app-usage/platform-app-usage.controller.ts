@@ -9,6 +9,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { Activity } from '../../common/activity/activity.decorator.js';
 import { Auth } from '../../common/auth.guard.js';
 import { PreTenant } from '../../common/tenant-context.decorators.js';
 import { AppUsageService, toFilters } from './app-usage.service.js';
@@ -66,6 +67,9 @@ export class PlatformAppUsageController {
   }
 
   @Delete('users/:role/:id/sessions/:familyId')
+  @Activity('sign_in', 'changed', 'Signed out a device', {
+    detail: ({ params }) => `${params.role} no. ${params.id}`,
+  })
   signOut(
     @Param('role', new ParseEnumPipe(UserRole)) role: UserRole,
     @Param('id', ParseIntPipe) id: number,

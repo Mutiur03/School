@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Put, UseGuards } from '@nestjs/common';
 import { updateHeadMessageSchema, type UpdateHeadMessageData } from '@school/shared-schemas';
+import { Activity } from '../../common/activity/activity.decorator.js';
 import { Auth } from '../../common/auth.guard.js';
 import { SchoolId } from '../../common/school-id.decorator.js';
 import { ZodBodyPipe } from '../../common/zod-body.pipe.js';
@@ -16,6 +17,7 @@ export class HeadMessageController {
   }
 
   @Put()
+  @Activity('documents', 'changed', 'Changed the message from the head')
   @UseGuards(Auth('admin'))
   update(
     @SchoolId() schoolId: number,

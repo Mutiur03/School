@@ -1,8 +1,8 @@
 /**
  * Background marksheet generation progress, replicating dashboard/src/components/
  * MarksheetGenProgress.tsx: the full panel (Results page, while not complete) and the compact
- * one (published exam rows). Polls GET /api/marksheets/exams/:id/status the way the web does:
- * every 8 s while running, every 60 s while class bundles are stale, otherwise not at all.
+ * one (published exam rows). Live over the socket. GET /api/marksheets/exams/:id/status is polled
+ * every 8 s while running without the socket (60 s with it) and every 60 s while bundles are stale.
  */
 import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -16,6 +16,8 @@ import {
   genPanelView,
   hasStaleBundles,
   isGenComplete,
+  isQueueActive,
+  MARKSHEET_STALE_POLL_MS,
   marksheetPollMs,
   marksheetTopic,
   parseMarksheetStatus,
@@ -43,9 +45,12 @@ function useMarksheetLive(examId: number | undefined, tenantKey: string): boolea
       onMessage: (event, data) => {
         if (event !== 'progress') return;
         const next = parseMarksheetStatus(data);
-        qc.setQueryData<MarksheetGenStatus>(queryKey, (prev) => applyLivePush(prev, next));
-        // Pushes carry no stale list: once complete, refetch for the authoritative status.
-        if (isGenComplete(next)) void qc.invalidateQueries({ queryKey });
+        const prev = qc.getQueryData<MarksheetGenStatus>(queryKey);
+        qc.setQueryData<MarksheetGenStatus>(queryKey, applyLivePush(prev, next));
+        // Pushes carry no stale list: refetch the full status when generation has just finished.
+        // Not on every complete frame: the server sends one on each subscribe.
+        if (prev && !isGenComplete(prev) && isGenComplete(next))
+          void qc.invalidateQueries({ queryKey });
       },
       onConnection: (up) => {
         setConnected(up);
@@ -53,7 +58,8 @@ function useMarksheetLive(examId: number | undefined, tenantKey: string): boolea
         if (!up) wasDown = true;
         else if (wasDown) {
           wasDown = false;
-          void qc.invalidateQueries({ queryKey });
+          // A request already on its way is enough; the snapshot brings the current counts.
+          void qc.invalidateQueries({ queryKey }, { cancelRefetch: false });
         }
       },
     });
@@ -65,8 +71,14 @@ function useMarksheetLive(examId: number | undefined, tenantKey: string): boolea
   return connected;
 }
 
-/** `idlePoll: false` (list rows): stop polling when nothing is generating; exam mutations and remount recheck. */
-export function useMarksheetStatus(examId: number | undefined, { idlePoll = true } = {}) {
+/**
+ * `idlePoll: false` (list rows): stop polling when nothing is generating; exam mutations and remount recheck.
+ * `fastUntil` (epoch ms): poll every 5 s until then, while the socket is down.
+ */
+export function useMarksheetStatus(
+  examId: number | undefined,
+  { idlePoll = true, fastUntil = 0 } = {},
+) {
   const { marks } = useApi();
   const { resolution } = useTenant();
   const connected = useMarksheetLive(examId, resolution.tenantKey);
@@ -76,7 +88,10 @@ export function useMarksheetStatus(examId: number | undefined, { idlePoll = true
     enabled: !!examId,
     refetchInterval: (q) => {
       // Live pushes cover every change except the stale list, which only polling refreshes.
-      if (connected && !hasStaleBundles(q.state.data)) return false;
+      // While generating, a slow poll still heals a lost push or a late, older response.
+      if (connected && !hasStaleBundles(q.state.data))
+        return isQueueActive(q.state.data) ? MARKSHEET_STALE_POLL_MS : false;
+      if (!connected && Date.now() < fastUntil) return 5_000;
       return !idlePoll && q.state.data?.total === 0 ? false : marksheetPollMs(q.state.data);
     },
   });
@@ -85,8 +100,9 @@ export function useMarksheetStatus(examId: number | undefined, { idlePoll = true
 /**
  * One muted line "<exam>: marksheets re-creating 12/40" while the year-end marksheets of an exam
  * are being re-rendered (e.g. after a pass-rule change). Hidden when nothing is running.
- * `watch`: results are catching up, so poll every 5 s and for 30 s after, until the server has
- * queued the re-renders (the generic hook stops polling once everything looks complete).
+ * `watch`: results are catching up, so without the socket poll every 5 s and for 30 s after, until
+ * the server has queued the re-renders (the generic hook stops once everything looks complete).
+ * With the socket, the line shows from the first finished PDF.
  */
 export function MarksheetRecreateLine({
   examId,
@@ -97,18 +113,15 @@ export function MarksheetRecreateLine({
   name: string;
   watch: boolean;
 }) {
-  const { refetch, data } = useMarksheetStatus(examId, { idlePoll: false });
   const [until, setUntil] = useState(0);
+  const { data } = useMarksheetStatus(examId, {
+    idlePoll: false,
+    fastUntil: watch ? Infinity : until,
+  });
   useEffect(() => {
     if (!watch) return;
     return () => setUntil(Date.now() + 30_000);
   }, [watch]);
-  useEffect(() => {
-    const id = setInterval(() => {
-      if (watch || Date.now() < until) void refetch();
-    }, 5_000);
-    return () => clearInterval(id);
-  }, [watch, until, refetch]);
 
   if (!data || !genPanelView(data).active) return null;
   const v = genPanelView(data);
@@ -128,6 +141,12 @@ function Bar({ percent, complete, thin }: { percent: number; complete: boolean; 
       />
     </View>
   );
+}
+
+/** Compact live progress of one exam's marksheets, for the exams list. */
+export function ExamGenProgress({ examId }: { examId: number }) {
+  const { data } = useMarksheetStatus(examId, { idlePoll: false });
+  return <MarksheetGenPanel status={data} compact testID={`exam-gen-${examId}`} />;
 }
 
 export function MarksheetGenPanel({

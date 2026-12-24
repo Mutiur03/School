@@ -3,6 +3,7 @@
 import axios from 'axios';
 import { useLayoutEffect } from 'react';
 import { Toaster } from 'react-hot-toast';
+import { VisitorPing } from '@/components/VisitorPing';
 
 type ProvidersProps = {
   children: React.ReactNode;
@@ -22,6 +23,7 @@ export default function Providers({ children }: ProvidersProps) {
   return (
     <>
       {children}
+      <VisitorPing />
       <Toaster position="top-right" />
     </>
   );

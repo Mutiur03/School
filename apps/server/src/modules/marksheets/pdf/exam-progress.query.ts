@@ -4,7 +4,7 @@ import { rlsTransaction } from '@/config/prisma.js';
 export type ClassProgress = { class: number; students: number; complete: number };
 
 /**
- * Per exam and class: enrolled students, and how many have every mark in. Same rule as the
+ * Per exam and class: enrolled students (not those who left), and how many have every mark in. Same rule as the
  * results page (`buildClassResults` state !== 'missing'), in one query for all the exams instead
  * of loading every student with every mark:
  *  - a student needs a value for each non-`main` subject of the class that fits their group
@@ -30,6 +30,7 @@ export async function examProgressByClass(
         FROM ex
         JOIN student_enrollments en
           ON en.school_id = ${schoolId} AND en.year = ex.exam_year AND en.class = ANY(ex.levels)
+        JOIN students st ON st.id = en.student_id AND st.available
       ),
       entered AS (
         SELECT e.exam_id, m.enrollment_id, m.subject_id, bool_or(m.marks IS NOT NULL) AS has_mark

@@ -111,6 +111,7 @@ model School {
   notifications            notifications[]
   app_active_days          app_active_days[]
   app_active_hours         app_active_hours[]
+  activity_logs            activity_logs[]
 
   @@index([name])
   @@index([subdomain])
@@ -732,7 +733,7 @@ model marksheet_bundles {
 model marksheet_sessions {
   id           Int       @id @default(autoincrement())
   year         Int
-  student_id   Int // 0 = whole-year admin; otherwise one student
+  student_id   Int // always 0 = the whole-school PDF (per-student rows are no longer made)
   status       String    @default("pending") // pending | generating | ready | failed
   r2_key       String?
   input_hash   String?
@@ -1918,4 +1919,39 @@ model notifications {
 
   @@index([school_id, user_role, user_id, read_at])
   @@index([school_id, exam_id, class, section, status])
+}
+
+/// Activity record: who did what, when and from which device. One row per save, delete, send and
+/// sign-in, written after it succeeded (modules/activity). Kept a year.
+model activity_logs {
+  id         Int       @id @default(autoincrement())
+  /// Null for platform work that covers every school.
+  school_id  Int?
+  school     School?   @relation(fields: [school_id], references: [id], onDelete: Cascade)
+  /// Repeated failed sign-ins are one row: this is the last try, `first_at` the first.
+  created_at DateTime  @default(now())
+  first_at   DateTime?
+  tries      Int       @default(1)
+  /// admin | teacher | student | super_admin | public | unknown
+  actor_role String    @db.VarChar(16)
+  actor_id   Int?
+  /// As it was then, so the entry stays readable after the person is deleted.
+  actor_name String?   @db.VarChar(150)
+  /// ACTIVITY_AREAS / ACTIVITY_ACTIONS keys (shared-schemas/activitySchemas.ts)
+  area       String    @db.VarChar(24)
+  action     String    @db.VarChar(16)
+  title      String    @db.VarChar(100)
+  detail     String?   @db.VarChar(300)
+  /// ActivityChanges: old and new values, for marks, attendance, results and money.
+  changes    Json?
+  /// web | native
+  client     String    @db.VarChar(8)
+  /// { browser?, os?, type?, name? }
+  device     Json?
+  location   String?   @db.VarChar(100)
+  /// Sign-ins and failed sign-ins only.
+  ip         String?   @db.VarChar(45)
+
+  @@index([school_id, created_at(sort: Desc)])
+  @@index([created_at])
 }

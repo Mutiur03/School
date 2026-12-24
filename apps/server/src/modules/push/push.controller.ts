@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, Put, Req, UseGuards } from '@nestjs/common';
 import type { NodeRequest as Request } from '@nestjs/platform-node';
 import { pushDeviceSchema, type PushDeviceData } from '@school/shared-schemas';
+import { NoActivity } from '../../common/activity/activity.decorator.js';
 import { Auth } from '../../common/auth.guard.js';
 import { CurrentUser } from '../../common/current-user.decorator.js';
 import type { AuthUser } from '../../common/current-user.decorator.js';
@@ -21,6 +22,7 @@ export class PushController {
 
   /** Turned on, a new token, or other choices. The app repeats it on every start. */
   @Put('current')
+  @NoActivity('repeated on every app start')
   async register(
     @SchoolId() schoolId: number,
     @CurrentUser() user: AuthUser,
@@ -35,6 +37,7 @@ export class PushController {
   }
 
   @Delete('current')
+  @NoActivity('a setting of the phone')
   async remove(@SchoolId() schoolId: number, @Req() req: Request) {
     await this.push.remove(schoolId, familyOf(req));
     return null;

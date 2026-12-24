@@ -1023,6 +1023,55 @@ describe('PromotionService.updateResult / late placement', () => {
     expect(db.student_enrollments.deleteMany).not.toHaveBeenCalled();
   });
 
+  describe('merit after a manual pass', () => {
+    // 5 and 6 both failed; 6 is ranked above 5. Passing 5 by hand must swap them.
+    const seedRanked = (merits: Record<number, number>) => {
+      const saved: Record<
+        number,
+        { status: string; merit: number; fails: number; manual?: boolean }
+      > = {
+        4: { status: 'Passed', merit: merits[4], fails: 0 },
+        5: { status: 'Failed', merit: merits[5], fails: 1 },
+        6: { status: 'Failed', merit: merits[6], fails: 1 },
+      };
+      seedClass(10, { 4: [80, 80], 5: [5, 5], 6: [20, 20] }, { saved });
+      const list = db.student_enrollments.findMany.getMockImplementation()!;
+      db.student_enrollments.findMany.mockImplementation(async (args: any) =>
+        args.where?.final_merit ? [{ class: 10 }] : list(args),
+      );
+      db.student_enrollments.findFirst.mockResolvedValue(current(10));
+      db.student_enrollments.update.mockImplementation(async (args: any) => {
+        if (args.data.result_manual) Object.assign(saved[5], { status: 'Passed', manual: true });
+        return {};
+      });
+    };
+    const meritWrites = () =>
+      db.student_enrollments.update.mock.calls
+        .map(([a]: any) => [a.where.id, a.data.final_merit])
+        .filter(([, m]) => m != null)
+        .sort();
+    afterEach(() => {
+      db.student_enrollments.update.mockReset().mockResolvedValue({});
+    });
+
+    it('re-ranks the class at once', async () => {
+      seedRanked({ 4: 1, 6: 2, 5: 3 });
+      await service.updateResult(S, YEAR, 5, 'Passed');
+      expect(meritWrites()).toEqual([
+        [5, 2],
+        [6, 3],
+      ]);
+      expect(marksheets.scheduleResultsRefresh).not.toHaveBeenCalled();
+    });
+
+    it('other changes are waiting for Regenerate: only the status is saved', async () => {
+      seedRanked({ 4: 2, 6: 1, 5: 3 });
+      await service.updateResult(S, YEAR, 5, 'Passed');
+      expect(meritWrites()).toEqual([]);
+      expect(marksheets.scheduleResultsRefresh).toHaveBeenCalledWith(S, YEAR);
+    });
+  });
+
   it('missing or inactive → 404 with the reason, nothing written', async () => {
     await expect(service.updateResult(S, YEAR, 99, 'Passed')).rejects.toThrow(
       'or the student is inactive',

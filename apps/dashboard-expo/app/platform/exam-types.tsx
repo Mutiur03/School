@@ -181,7 +181,7 @@ export default function PlatformExamTypesScreen() {
     ask(
       {
         title: 'Delete exam type?',
-        message: `Delete “${t.name}”? ${plural(t.school_ids.length, 'school')} lose this option.`,
+        message: `Delete “${t.name}”? ${plural(t.school_ids.length, 'school')} ${t.school_ids.length === 1 ? 'loses' : 'lose'} this option.`,
         confirmLabel: 'Delete',
         tone: 'destructive',
       },
@@ -405,8 +405,11 @@ export default function PlatformExamTypesScreen() {
               <Pressable
                 key={s.id}
                 testID={`type-school-${s.id}`}
-                accessibilityRole="button"
-                accessibilityLabel={`Exam types for ${s.name}`}
+                // Wide rows hold the "Choose types" button, and a button can't hold another one.
+                accessible={phone}
+                tabIndex={phone ? 0 : -1}
+                accessibilityRole={phone ? 'button' : undefined}
+                accessibilityLabel={phone ? `Exam types for ${s.name}` : undefined}
                 onPress={() => openSchoolTypes(s)}
                 className="min-h-16 flex-row items-center gap-3 border-t border-slate-100 px-4 py-2.5 hover:bg-slate-50"
               >
@@ -436,6 +439,7 @@ export default function PlatformExamTypesScreen() {
                       variant="outline"
                       size="sm"
                       label="Choose types"
+                      accessibilityLabel={`Choose types for ${s.name}`}
                       onPress={() => openSchoolTypes(s)}
                     />
                   </View>

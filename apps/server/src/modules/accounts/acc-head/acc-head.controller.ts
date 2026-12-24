@@ -9,6 +9,8 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
+import { Activity } from '../../../common/activity/activity.decorator.js';
+import { of } from '../../../common/activity/targets.js';
 import { Auth } from '../../../common/auth.guard.js';
 import { SchoolId } from '../../../common/school-id.decorator.js';
 import { AccHeadService } from './acc-head.service.js';
@@ -31,11 +33,13 @@ export class AccHeadController {
   }
 
   @Post()
+  @Activity('accounts', 'added', 'Added an account head', { detail: ({ body }) => body.name })
   create(@SchoolId() schoolId: number, @Body() dto: CreateAccHeadDto) {
     return this.heads.create(schoolId, dto);
   }
 
   @Patch(':id')
+  @Activity('accounts', 'changed', 'Changed an account head', { target: of.accHead })
   update(
     @SchoolId() schoolId: number,
     @Param('id', ParseIntPipe) id: number,
@@ -45,6 +49,7 @@ export class AccHeadController {
   }
 
   @Delete(':id')
+  @Activity('accounts', 'deleted', 'Deleted an account head', { target: of.accHead })
   remove(@SchoolId() schoolId: number, @Param('id', ParseIntPipe) id: number) {
     return this.heads.remove(schoolId, id);
   }

@@ -60,15 +60,18 @@ export class MarksheetsController {
     return pdfFile(buffer, `session_marksheet_${studentId}_${q.year}.pdf`);
   }
 
+  /** Whole-year PDF, every student. Same contract as a class bundle: `{ url }`, or 202 queued. */
   @Get('session')
   @UseGuards(Auth('admin'))
   async findAllSession(
     @SchoolId() schoolId: number,
     @Query() q: YearQueryDto,
     @CurrentUser() user: AuthUser,
+    @Res({ passthrough: true }) res: Response,
   ) {
-    const { buffer } = await this.cache.serveSessionYear(schoolId, q.year, user);
-    return pdfFile(buffer, `all_marksheets_${q.year}.pdf`);
+    const served = await this.cache.serveSessionYear(schoolId, q.year, user);
+    if ('queued' in served) res.status(202);
+    return served;
   }
 
   /**

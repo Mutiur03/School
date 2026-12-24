@@ -4,6 +4,8 @@ import type { PrismaClient } from '@/generated/prisma/client.js';
 import { rlsTransaction } from '@/config/prisma.js';
 import logger from '@/utils/logger.js';
 import { schoolDay } from '@/utils/school-day.js';
+import { noteActivity } from '../../../common/activity/activity-notes.js';
+import { attendanceChanges } from '../../../common/activity/values.js';
 import { PRISMA } from '../../../common/prisma.module.js';
 import { AttendanceSheetService } from '../attendance-sheet/attendance-sheet.service.js';
 import { AttendanceSmsService } from '../attendance-sms/attendance-sms.service.js';
@@ -66,6 +68,11 @@ export class StudentAttendanceService {
   /** Upsert the marks; with `dto.sms` the guardians are texted afterwards (a failed SMS is reported, not thrown). */
   async save(schoolId: number, dto: SaveAttendanceData) {
     const saved = await this.upsertMarks(schoolId, dto.records);
+    await this.noteChanges(schoolId, saved).catch((e) =>
+      logger.warn('[attendance] activity details failed', {
+        error: e instanceof Error ? e.message : String(e),
+      }),
+    );
     const touched = saved.processed.map(({ studentId, date }) => ({ studentId, date }));
 
     // Best-effort: regenerate the cached monthly sheet(s) of the affected class/month.
@@ -95,6 +102,37 @@ export class StudentAttendanceService {
     } catch (error: any) {
       return { ...counts, sms: null, smsError: error?.message || 'Failed to send attendance SMS' };
     }
+  }
+
+  /** Old and new values for the activity entry of this save. */
+  private async noteChanges(
+    schoolId: number,
+    { processed, existingByKey }: Awaited<ReturnType<StudentAttendanceService['upsertMarks']>>,
+  ) {
+    const last = new Map(processed.map((p) => [`${p.studentId}|${p.date}`, p]));
+    const rows = [...last.values()];
+    const dates = new Set(rows.map((r) => r.date));
+    const years = [...dates].map((d) => Number(d.slice(0, 4)));
+    const students = await this.prisma.students.findMany({
+      where: { school_id: schoolId, id: { in: rows.map((r) => r.studentId) } },
+      select: {
+        id: true,
+        name: true,
+        enrollments: { where: { year: Math.max(...years) }, select: { roll: true }, take: 1 },
+      },
+    });
+    const byId = new Map(students.map((s) => [s.id, s]));
+    noteActivity({
+      changes: attendanceChanges(
+        rows.map(({ studentId, date, status }) => ({
+          who: byId.get(studentId)?.name ?? 'Unknown',
+          roll: byId.get(studentId)?.enrollments[0]?.roll ?? undefined,
+          date: dates.size > 1 ? date : undefined,
+          before: existingByKey.get(`${studentId}|${date}`)?.status,
+          after: status,
+        })),
+      ),
+    });
   }
 
   private async upsertMarks(schoolId: number, records: SaveAttendanceData['records']) {
@@ -184,7 +222,7 @@ export class StudentAttendanceService {
             })),
           });
         }
-        return { processed, present, absent };
+        return { processed, present, absent, existingByKey };
       },
       { timeout: 15000 },
     );

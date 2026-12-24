@@ -1,4 +1,5 @@
 import { Body, Controller, Get, NotFoundException, Post, Query, UseGuards } from '@nestjs/common';
+import { NoActivity } from '../../common/activity/activity.decorator.js';
 import { CurrentUser } from '../../common/current-user.decorator.js';
 import type { AuthUser } from '../../common/current-user.decorator.js';
 import { SchoolId } from '../../common/school-id.decorator.js';
@@ -27,6 +28,7 @@ export class PublicResultsController {
   }
 
   @Post('verification')
+  @NoActivity('a check')
   createVerification(@SchoolId() schoolId: number, @Body() dto: PublicResultVerifyDto) {
     return this.results.verify(schoolId, dto);
   }

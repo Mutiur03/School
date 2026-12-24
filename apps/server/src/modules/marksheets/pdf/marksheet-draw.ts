@@ -639,7 +639,7 @@ function drawSignatures(
   if (signatures?.teacher) {
     try {
       doc.image(
-        signatures.teacher,
+        openOnce(doc, signatures.teacher),
         teacherStartX + (teacherLineWidth - SIGNATURE_IMAGE_WIDTH) / 2,
         lineY - SIGNATURE_IMAGE_MAX_HEIGHT,
         {
@@ -657,7 +657,7 @@ function drawSignatures(
   if (signatures?.head) {
     try {
       doc.image(
-        signatures.head,
+        openOnce(doc, signatures.head),
         headStartX + (headLineWidth - SIGNATURE_IMAGE_WIDTH) / 2,
         lineY - SIGNATURE_IMAGE_MAX_HEIGHT,
         {
@@ -906,6 +906,21 @@ async function drawProperHeader(
     });
 }
 
+/** Opened images per document: pdfkit embeds a Buffer again on every page, an opened image only once. */
+const docImages = new WeakMap<object, Map<Buffer | string, any>>();
+
+function imagesOf(doc: any) {
+  let images = docImages.get(doc);
+  if (!images) docImages.set(doc, (images = new Map()));
+  return images;
+}
+
+function openOnce(doc: any, src: Buffer) {
+  const images = imagesOf(doc);
+  if (!images.has(src)) images.set(src, doc.openImage(src));
+  return images.get(src);
+}
+
 async function drawWatermark(doc: any, logoBuffer?: Buffer | null) {
   let image: Buffer | string | null = logoBuffer ?? null;
   if (!image) {
@@ -913,18 +928,19 @@ async function drawWatermark(doc: any, logoBuffer?: Buffer | null) {
     if (fs.existsSync(logoPath)) image = logoPath;
   }
   if (!image) return;
-  try {
-    const grayscaleBuffer = await sharp(image).grayscale().toBuffer();
-    doc.save();
-    doc.opacity(0.1);
-    doc.image(grayscaleBuffer, 150, 236, { width: 300 });
-    doc.restore();
-  } catch {
-    doc.save();
-    doc.opacity(0.1);
-    doc.image(image, 150, 236, { width: 300 });
-    doc.restore();
+  let watermark = imagesOf(doc).get('watermark');
+  if (!watermark) {
+    try {
+      watermark = doc.openImage(await sharp(image).grayscale().toBuffer());
+    } catch {
+      watermark = doc.openImage(image);
+    }
+    imagesOf(doc).set('watermark', watermark);
   }
+  doc.save();
+  doc.opacity(0.1);
+  doc.image(watermark, 150, 236, { width: 300 });
+  doc.restore();
 }
 
 function getClassText(classNum: number | string): string {
