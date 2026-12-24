@@ -1,7 +1,7 @@
 import { jest } from '@jest/globals';
 import { RequestMethod } from '@nestjs/common';
 import { METHOD_METADATA, MODULE_METADATA } from '@nestjs/common/constants.js';
-import type { ActivityPage, ActivityPerson } from '@school/shared-schemas';
+import type { ActivityEntry, ActivityPage, ActivityPerson } from '@school/shared-schemas';
 import { AppModule } from '../../app.module.js';
 import { ACTIVITY, NO_ACTIVITY } from '../../common/activity/activity.decorator.js';
 import { prisma } from '../../config/prisma.js';
@@ -153,6 +153,63 @@ describeHttp('activity (http)', () => {
     const people = (await call(w, 'adminB', 'get', '/api/activity/people', 'b')).body
       .data as ActivityPerson[];
     expect(people.map((p) => p.name)).not.toContain(w.fx.a.admin.username);
+  });
+
+  /** The newest entry with this title, whole. */
+  const entryOf = async (title: string, total: number) => {
+    const read = () => list('adminA', 'a', `?search=${encodeURIComponent(title)}`);
+    const { items } = await until(read, total);
+    return (await call(w, 'adminA', 'get', `/api/activity/${items[0]!.id}`)).body
+      .data as ActivityEntry;
+  };
+
+  it('attendance and fees keep the old and new values', async () => {
+    const student = w.fx.a.student;
+    const attendance = (status: string) =>
+      call(w, 'adminA', 'post', '/api/attendance').send({
+        records: [{ studentId: student.id, date: '2026-03-02', status }],
+      });
+    expect((await attendance('absent')).status).toBeLessThan(300);
+    expect((await entryOf('Saved attendance', 1)).changes).toEqual({
+      first: [{ who: student.name, roll: 1, label: 'Absent', before: null, after: 'Absent' }],
+      counts: [
+        { label: 'Present', value: 0 },
+        { label: 'Absent', value: 1 },
+        { label: 'Ran away', value: 0 },
+      ],
+    });
+    expect((await attendance('present')).status).toBeLessThan(300);
+    expect((await entryOf('Saved attendance', 2)).changes!.changed).toEqual([
+      { who: student.name, roll: 1, label: 'Attendance', before: 'Absent', after: 'Present' },
+    ]);
+
+    const added = await call(w, 'adminA', 'post', '/api/fee-waivers').send({
+      student_id: student.id,
+      year: 2026,
+      percent: true,
+      value: 25,
+    });
+    expect(added.status).toBeLessThan(300);
+    expect((await entryOf('Added a fee waiver', 1)).changes!.first).toContainEqual({
+      label: 'Waiver',
+      before: null,
+      after: '25%',
+    });
+    const path = `/api/fee-waivers/${added.body.data.id}`;
+    const changed = await call(w, 'adminA', 'patch', path).send({ value: 50, note: 'Approved' });
+    expect(changed.status).toBeLessThan(300);
+    expect((await entryOf('Changed a fee waiver', 1)).changes).toEqual({
+      changed: [
+        { label: 'Waiver', before: '25%', after: '50%' },
+        { label: 'Note', before: null, after: 'Approved' },
+      ],
+    });
+    expect((await call(w, 'adminA', 'delete', path)).status).toBeLessThan(300);
+    expect((await entryOf('Deleted a fee waiver', 1)).changes!.changed).toContainEqual({
+      label: 'Waiver',
+      before: '50%',
+      after: null,
+    });
   });
 
   it('a refused change is not recorded', async () => {

@@ -15,8 +15,10 @@ import {
   ACTIVITY,
   type ActivityContext,
   type ActivitySpec,
+  type ActivityValue,
 } from '../../common/activity/activity.decorator.js';
 import { runWithActivityNotes, type ActivityNotes } from '../../common/activity/activity-notes.js';
+import { difference } from '../../common/activity/values.js';
 import { PRISMA } from '../../common/prisma.module.js';
 import { LOGIN_FAILED } from '../auth/password-check.js';
 import { ActivityRecorder, actorOf } from './activity.recorder.js';
@@ -55,6 +57,11 @@ export class ActivityInterceptor implements NestInterceptor {
       });
     }
 
+    const before = await spec.values?.(context).catch((error) => {
+      logger.warn('[activity] old values not read', { error: String(error) });
+      return undefined;
+    });
+
     const notes: ActivityNotes = {};
     // The handler runs on subscribe, so that is what has to happen inside the notes' context.
     const handled = new Observable((subscriber) =>
@@ -63,7 +70,7 @@ export class ActivityInterceptor implements NestInterceptor {
     return handled.pipe(
       tap({
         next: (result) =>
-          this.recorder.later(() => this.record(spec, req, { ...context, result }, notes)),
+          this.recorder.later(() => this.record(spec, req, { ...context, result }, notes, before)),
         error: (error) => {
           const { login } = spec;
           if (!login || !(error instanceof UnauthorizedException)) return;
@@ -81,6 +88,7 @@ export class ActivityInterceptor implements NestInterceptor {
     req: Request,
     context: ActivityContext,
     notes: ActivityNotes,
+    before?: ActivityValue[],
   ) {
     if (spec.when && !spec.when(context)) return;
     const detail = notes.detail ?? (spec.detail ? await spec.detail(context) : context.target);
@@ -93,7 +101,9 @@ export class ActivityInterceptor implements NestInterceptor {
         action: spec.action,
         title: typeof spec.title === 'function' ? spec.title(context) : spec.title,
         detail,
-        changes: notes.changes,
+        changes:
+          notes.changes ??
+          (before && spec.values ? difference(before, await spec.values(context)) : undefined),
       },
       { withIp: spec.area === 'sign_in' },
     );

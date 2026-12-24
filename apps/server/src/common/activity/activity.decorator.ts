@@ -18,6 +18,15 @@ export interface ActivityContext {
   target?: string | null;
 }
 
+/** One value of a thing, read before and after the save. `id` tells same-named rows apart. */
+export interface ActivityValue {
+  id?: number | string;
+  who?: string;
+  roll?: number;
+  label: string;
+  value: string | null;
+}
+
 type Text = string | null | undefined;
 
 export interface ActivitySpec {
@@ -29,6 +38,8 @@ export interface ActivitySpec {
   target?: (c: ActivityContext) => Promise<Text>;
   /** The line under the title, built after success. Defaults to `target`. Names only, no contents. */
   detail?: (c: ActivityContext) => Text | Promise<Text>;
+  /** Read before and after the handler; what differs becomes the old and new values (`values.ts`). */
+  values?: (c: ActivityContext) => Promise<ActivityValue[]>;
   /** Platform routes: the school it was done to. Leave out when it covers every school. */
   school?: (c: ActivityContext) => number | null;
   /** False = nothing really happened, record nothing. */
