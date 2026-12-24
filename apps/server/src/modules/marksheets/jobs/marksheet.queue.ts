@@ -23,13 +23,6 @@ export type BundleJob = {
   bundleSection?: string;
 };
 
-export type SessionStudentJob = {
-  kind: 'session-student';
-  studentId: number;
-  year: number;
-  schoolId: number;
-};
-
 export type SessionYearJob = {
   kind: 'session-year';
   year: number;
@@ -47,8 +40,7 @@ export type SessionResultsJob = {
   rerender?: number[];
 };
 
-export type MarksheetJob =
-  StudentJob | BundleJob | SessionStudentJob | SessionYearJob | SessionResultsJob;
+export type MarksheetJob = StudentJob | BundleJob | SessionYearJob | SessionResultsJob;
 
 export type MarksheetQueue = RabbitQueue<MarksheetJob>;
 
@@ -104,8 +96,5 @@ export const jobId = (schoolId: number, examId: number, studentId: number) =>
 
 export const bundleJobId = (schoolId: number, examId: number, cls: number, bundleSection = 'ALL') =>
   `msb:${schoolId}:${examId}:${cls}:${bundleSection}`;
-
-export const sessionStudentJobId = (schoolId: number, year: number, studentId: number) =>
-  `mss:${schoolId}:${year}:${studentId}`;
 
 export const sessionYearJobId = (schoolId: number, year: number) => `msy:${schoolId}:${year}`;

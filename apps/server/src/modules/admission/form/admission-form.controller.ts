@@ -22,6 +22,8 @@ import type {
   AdmissionFormStatusData,
   AdmissionPhotoUploadData,
 } from '@school/shared-schemas';
+import { Activity, NoActivity } from '../../../common/activity/activity.decorator.js';
+import { line, applicant } from '../../../common/activity/targets.js';
 import { Auth, OptionalAuth } from '../../../common/auth.guard.js';
 import { CurrentUser } from '../../../common/current-user.decorator.js';
 import type { AuthUser } from '../../../common/current-user.decorator.js';
@@ -49,6 +51,7 @@ export class AdmissionFormController {
   ) {}
 
   @Post('upload-url')
+  @NoActivity('upload link')
   @Limit('publicForm')
   uploadUrl(
     @SchoolId() schoolId: number,
@@ -58,6 +61,9 @@ export class AdmissionFormController {
   }
 
   @Post()
+  @Activity('admission', 'added', 'Sent an admission form', {
+    detail: ({ body }) => line(body.student_name_en, body.admission_class),
+  })
   @Limit('publicForm')
   create(
     @SchoolId() schoolId: number,
@@ -109,6 +115,7 @@ export class AdmissionFormController {
   }
 
   @Patch(':id')
+  @Activity('admission', 'changed', 'Changed an admission form', { target: applicant })
   @UseGuards(OptionalAuth())
   update(
     @SchoolId() schoolId: number,
@@ -120,6 +127,15 @@ export class AdmissionFormController {
   }
 
   @Patch(':id/status')
+  @Activity(
+    'admission',
+    'changed',
+    ({ body }) =>
+      body.status === 'approved'
+        ? 'Approved an admission form'
+        : 'Changed the status of an admission form',
+    { target: applicant },
+  )
   @UseGuards(OptionalAuth())
   async updateStatus(
     @SchoolId() schoolId: number,
@@ -136,6 +152,7 @@ export class AdmissionFormController {
   }
 
   @Delete(':id')
+  @Activity('admission', 'deleted', 'Deleted an admission form', { target: applicant })
   @UseGuards(Auth('admin'))
   async remove(@SchoolId() schoolId: number, @Param('id', ParseUUIDPipe) id: string) {
     await this.forms.remove(schoolId, id);

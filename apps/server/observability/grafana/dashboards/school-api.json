@@ -2,7 +2,7 @@
   "uid": "school-api",
   "title": "School API",
   "schemaVersion": 39,
-  "version": 2,
+  "version": 3,
   "time": {
     "from": "now-6h",
     "to": "now"
@@ -462,13 +462,379 @@
       }
     },
     {
+      "id": 53,
+      "type": "row",
+      "title": "Active users",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 54,
+      "type": "stat",
+      "title": "Staff online now",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 6,
+        "w": 6,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (role) (live_users)",
+          "legendFormat": "{{role}}",
+          "instant": true
+        }
+      ],
+      "description": "Unique admins and teachers with the dashboard open (live socket). An idle open tab counts. Students and super admins have no socket.",
+      "options": {
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name"
+      }
+    },
+    {
+      "id": 55,
+      "type": "timeseries",
+      "title": "Staff online over time",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 6,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 10,
+            "lineWidth": 1,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none"
+            }
+          },
+          "decimals": 0,
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (role) (live_users)",
+          "legendFormat": "{{role}} users"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (role) (live_connections)",
+          "legendFormat": "{{role}} connections"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": ["mean", "max"]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "description": "Unique people and open sockets (one person can have several tabs). Drops briefly when the server restarts."
+    },
+    {
+      "id": 56,
+      "type": "stat",
+      "title": "Active in last 5 min (all roles)",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 6,
+        "w": 6,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "count by (user_role) (sum by (school_id, user_role, user_id) (count_over_time({app=\"school-server\"} | json type, status, route, duration_ms, school_id, school_name, user_id=\"user.id\", user_name=\"user.name\", user_role=\"user.role\", client, ip, location, device_os=\"device.os\", device_browser=\"device.browser\", device_type=\"device.type\" | type=\"request\" | user_id != \"\" [5m])))",
+          "legendFormat": "{{user_role}}",
+          "instant": true,
+          "queryType": "instant"
+        }
+      ],
+      "description": "Distinct logged-in users who made a request in the last 5 minutes, from the logs. Ignores the dashboard time range length.",
+      "options": {
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name"
+      }
+    },
+    {
+      "id": 57,
+      "type": "timeseries",
+      "title": "Active users over time (all roles)",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 10,
+            "lineWidth": 1,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none"
+            }
+          },
+          "decimals": 0,
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "count by (user_role) (sum by (school_id, user_role, user_id) (count_over_time({app=\"school-server\"} | json type, status, route, duration_ms, school_id, school_name, user_id=\"user.id\", user_name=\"user.name\", user_role=\"user.role\", client, ip, location, device_os=\"device.os\", device_browser=\"device.browser\", device_type=\"device.type\" | type=\"request\" | user_id != \"\" [5m])))",
+          "legendFormat": "{{user_role}}",
+          "queryType": "range"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": ["mean", "max"]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "description": "Distinct logged-in users who made a request in the 5 minutes before each point, from the logs."
+    },
+    {
+      "id": 58,
+      "type": "table",
+      "title": "Who is active (last 5 min)",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 14,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Requests"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "gradient"
+                }
+              },
+              {
+                "id": "min",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (user_id, user_name, user_role, school_name, client) (count_over_time({app=\"school-server\"} | json type, status, route, duration_ms, school_id, school_name, user_id=\"user.id\", user_name=\"user.name\", user_role=\"user.role\", client, ip, location, device_os=\"device.os\", device_browser=\"device.browser\", device_type=\"device.type\" | type=\"request\" | user_id != \"\" [5m]))",
+          "instant": true,
+          "queryType": "instant"
+        }
+      ],
+      "description": "Logged-in users who made a request in the last 5 minutes, from the logs. Someone with an idle open tab is not listed.",
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Requests",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "user_id": "User ID",
+              "user_name": "Name",
+              "user_role": "Role",
+              "Value #A": "Requests",
+              "school_name": "School",
+              "client": "Client"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 59,
+      "type": "stat",
+      "title": "Public site visitors now",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 6,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (school) (live_visitors)",
+          "legendFormat": "{{school}}",
+          "instant": true
+        }
+      ],
+      "description": "Public website tabs open and visible in the last few minutes, per school. Anonymous: two tabs count as two.",
+      "options": {
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name"
+      }
+    },
+    {
+      "id": 60,
+      "type": "timeseries",
+      "title": "Public site visitors over time",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 22,
+        "w": 18,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 10,
+            "lineWidth": 1,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none"
+            }
+          },
+          "decimals": 0,
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (school) (live_visitors)",
+          "legendFormat": "{{school}}"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": ["mean", "max"]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "description": "Refills within a few minutes after a server restart."
+    },
+    {
       "id": 10,
       "type": "row",
       "title": "Traffic",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 5,
+        "y": 30,
         "w": 24,
         "h": 1
       },
@@ -484,7 +850,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 6,
+        "y": 31,
         "w": 12,
         "h": 8
       },
@@ -532,7 +898,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 6,
+        "y": 31,
         "w": 12,
         "h": 8
       },
@@ -580,7 +946,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 14,
+        "y": 39,
         "w": 12,
         "h": 8
       },
@@ -625,7 +991,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 14,
+        "y": 39,
         "w": 12,
         "h": 8
       },
@@ -665,7 +1031,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 22,
+        "y": 47,
         "w": 24,
         "h": 1
       },
@@ -681,7 +1047,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 23,
+        "y": 48,
         "w": 12,
         "h": 8
       },
@@ -736,7 +1102,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 23,
+        "y": 48,
         "w": 12,
         "h": 8
       },
@@ -781,7 +1147,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 31,
+        "y": 56,
         "w": 12,
         "h": 8
       },
@@ -826,7 +1192,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 31,
+        "y": 56,
         "w": 12,
         "h": 8
       },
@@ -870,7 +1236,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 39,
+        "y": 64,
         "w": 24,
         "h": 8
       },
@@ -911,7 +1277,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 47,
+        "y": 72,
         "w": 24,
         "h": 1
       },
@@ -927,7 +1293,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 48,
+        "y": 73,
         "w": 12,
         "h": 8
       },
@@ -972,7 +1338,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 48,
+        "y": 73,
         "w": 12,
         "h": 8
       },
@@ -1017,7 +1383,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 56,
+        "y": 81,
         "w": 12,
         "h": 8
       },
@@ -1062,7 +1428,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 56,
+        "y": 81,
         "w": 12,
         "h": 8
       },
@@ -1101,7 +1467,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 64,
+        "y": 89,
         "w": 24,
         "h": 1
       },
@@ -1117,7 +1483,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 65,
+        "y": 90,
         "w": 12,
         "h": 8
       },
@@ -1165,7 +1531,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 65,
+        "y": 90,
         "w": 12,
         "h": 8
       },
@@ -1238,7 +1604,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 73,
+        "y": 98,
         "w": 6,
         "h": 8
       },
@@ -1281,7 +1647,7 @@
       },
       "gridPos": {
         "x": 6,
-        "y": 73,
+        "y": 98,
         "w": 12,
         "h": 8
       },
@@ -1352,7 +1718,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 81,
+        "y": 106,
         "w": 24,
         "h": 1
       },
@@ -1368,7 +1734,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 82,
+        "y": 107,
         "w": 6,
         "h": 8
       },
@@ -1412,7 +1778,7 @@
       },
       "gridPos": {
         "x": 6,
-        "y": 82,
+        "y": 107,
         "w": 6,
         "h": 8
       },
@@ -1452,7 +1818,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 82,
+        "y": 107,
         "w": 12,
         "h": 8
       },
@@ -1500,7 +1866,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 90,
+        "y": 115,
         "w": 12,
         "h": 8
       },
@@ -1548,7 +1914,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 90,
+        "y": 115,
         "w": 12,
         "h": 8
       },
@@ -1619,7 +1985,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 98,
+        "y": 123,
         "w": 6,
         "h": 8
       },
@@ -1662,7 +2028,7 @@
       },
       "gridPos": {
         "x": 6,
-        "y": 98,
+        "y": 123,
         "w": 6,
         "h": 8
       },
@@ -1705,7 +2071,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 98,
+        "y": 123,
         "w": 6,
         "h": 8
       },
@@ -1749,7 +2115,7 @@
       },
       "gridPos": {
         "x": 18,
-        "y": 98,
+        "y": 123,
         "w": 6,
         "h": 8
       },
@@ -1817,7 +2183,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 106,
+        "y": 131,
         "w": 24,
         "h": 1
       },
@@ -1833,7 +2199,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 107,
+        "y": 132,
         "w": 12,
         "h": 8
       },
@@ -1893,7 +2259,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 107,
+        "y": 132,
         "w": 12,
         "h": 8
       },
@@ -1939,7 +2305,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 115,
+        "y": 140,
         "w": 12,
         "h": 8
       },
@@ -1995,7 +2361,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 115,
+        "y": 140,
         "w": 12,
         "h": 8
       },
@@ -2040,7 +2406,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 123,
+        "y": 148,
         "w": 12,
         "h": 8
       },
@@ -2095,7 +2461,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 123,
+        "y": 148,
         "w": 12,
         "h": 8
       },
@@ -2138,7 +2504,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 131,
+        "y": 156,
         "w": 24,
         "h": 1
       },
@@ -2154,7 +2520,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 132,
+        "y": 157,
         "w": 24,
         "h": 14
       },
@@ -2189,7 +2555,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 146,
+        "y": 171,
         "w": 24,
         "h": 12
       },
@@ -2224,7 +2590,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 158,
+        "y": 183,
         "w": 24,
         "h": 12
       },
@@ -2259,7 +2625,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 170,
+        "y": 195,
         "w": 24,
         "h": 12
       },

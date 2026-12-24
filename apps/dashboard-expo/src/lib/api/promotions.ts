@@ -17,10 +17,13 @@
  *   POST  /api/promotions/:year/retained          number failed entry-class students
  *   GET   /api/graduations/:year/plan             dry run;  POST /api/graduations/:year  commits
  *   POST  /api/graduations/:year/retained         failed final-class students → next year's final class
- *   GET   /api/marksheets/students/:id/session?year   PDF;  GET /api/marksheets/session?year  PDF
+ *   GET   /api/marksheets/students/:id/session?year   PDF;  GET /api/marksheets/session?year
+ *         every student in one PDF: { url } when made, else 202 { queued } + a notification
  */
+import type { FinalResultColumnChoice, FinalResultSort } from '@school/shared-schemas';
 import type { ApiClient } from './client';
 import { ApiError } from './errors';
+import { parseBundleResult } from './marks';
 import {
   bool,
   isObj,
@@ -126,7 +129,7 @@ export interface Placement {
   enrollment_id: number;
   name: string;
   class: number;
-  /** none = class not promoted yet; move with new_roll null = waits for Assign retained. */
+  /** none = class not promoted yet; move with new_roll null = waits for Give rolls. */
   action: 'none' | 'remove' | 'graduate' | 'unchanged' | 'move';
   new_class: number | null;
   new_section: string | null;
@@ -614,12 +617,22 @@ export function createPromotionsApi(client: ApiClient) {
     },
     sessionPdf: (studentId: number, year: number) =>
       pdf(PROMOTION_PATHS.sessionPdf(studentId), { year }),
-    allSessionPdf: (year: number) => pdf(PROMOTION_PATHS.allSessionPdf, { year }),
-    /** `classes` empty = every class. */
-    finalResultPdf: (year: number, classes: readonly number[] = [], withFails = true) =>
+    allSessionPdf: async (year: number) =>
+      parseBundleResult(
+        await client.get<unknown>(PROMOTION_PATHS.allSessionPdf, { query: { year } }),
+        PROMOTION_PATHS.allSessionPdf,
+      ),
+    /** `classes` empty = every class; no `columns` = the default ones. */
+    finalResultPdf: (
+      year: number,
+      classes: readonly number[] = [],
+      columns?: readonly FinalResultColumnChoice[],
+      sort: FinalResultSort = 'rank',
+    ) =>
       pdf(PROMOTION_PATHS.finalResultPdf(year), {
         ...(classes.length ? { classes: classes.join(',') } : {}),
-        ...(withFails ? {} : { fails: 'false' }),
+        ...(columns ? { columns: JSON.stringify(columns) } : {}),
+        ...(sort !== 'rank' ? { sort } : {}),
       }),
   };
 }

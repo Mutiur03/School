@@ -27,6 +27,7 @@ jest.unstable_mockModule('@/utils/logger.js', () => ({
 const enqueueUserPriority = jest.fn<Fn>().mockResolvedValue(undefined);
 jest.unstable_mockModule('@/utils/queueHelpers.js', () => ({
   PRIORITY_BACKFILL: 2,
+  PRIORITY_LAST: 3,
   PRIORITY_USER: 1,
   defaultJobOpts: (priority: number) => ({ priority }),
   enqueueUserPriority,
@@ -63,6 +64,16 @@ let renderer: { verifyMarksheetDownloadAccess: jest.Mock<Fn> };
 let service: InstanceType<typeof MarksheetCacheService>;
 
 const S = 7; // school id
+const yearEndExam = (over: object = {}) => ({
+  id: 3,
+  exam_name: 'Annual',
+  levels: [6],
+  is_year_end: true,
+  visible: false,
+  result_date: '2999-01-01',
+  exam_type: { sort_order: 2 },
+  ...over,
+});
 const admin = { id: 1, role: 'admin' } as any;
 
 beforeEach(() => {
@@ -76,7 +87,6 @@ beforeEach(() => {
     isStudentCacheFresh: jest.fn<Fn>().mockResolvedValue(false),
     isBundleCacheFresh: jest.fn<Fn>().mockResolvedValue(false),
     isSessionCacheFresh: jest.fn<Fn>().mockResolvedValue(null),
-    computeSessionStudentHash: jest.fn<Fn>().mockResolvedValue('h1'),
     computeSessionYearHash: jest.fn<Fn>().mockResolvedValue('h1'),
   };
   renderer = { verifyMarksheetDownloadAccess: jest.fn<Fn>().mockResolvedValue(undefined) };
@@ -87,6 +97,7 @@ beforeEach(() => {
     renderer as any,
     {
       requestBundle: jest.fn(async () => ({ id: 1, created: true })),
+      requestSessionYear: jest.fn(async () => ({ id: 5, created: true })),
       discardRequest: jest.fn(),
     } as any,
   );
@@ -220,15 +231,57 @@ describe('serveBundle', () => {
 });
 
 describe('serveSession*', () => {
-  it('404 when the session worker failed with "No marks found"', async () => {
-    db.marksheet_sessions.findUnique.mockResolvedValue({
-      status: 'failed',
-      error: 'No marks found',
+  it("a student's session marksheet is the sheet of their class's year-end exam", async () => {
+    db.student_enrollments.findFirst.mockResolvedValue({ class: 6 });
+    db.exams.findMany.mockResolvedValue([yearEndExam()]);
+    const buffer = Buffer.from('%PDF');
+    const serve = jest.spyOn(service, 'serve').mockResolvedValue({ buffer } as any);
+    await expect(service.serveSessionStudent(S, 100, 2026, admin)).resolves.toEqual({ buffer });
+    expect(db.student_enrollments.findFirst).toHaveBeenCalledWith({
+      where: { school_id: S, student_id: 100, year: 2026 },
+      select: { class: true },
     });
-    await expect(service.serveSessionStudent(S, 100, 2026, admin)).rejects.toBeInstanceOf(
+    expect(serve).toHaveBeenCalledWith(S, 100, 2026, 'Annual', admin);
+  });
+
+  it('404 when not enrolled that year, or the class has no year-end exam', async () => {
+    db.exams.findMany.mockResolvedValue([yearEndExam()]);
+    for (const enrollment of [null, { class: 9 }]) {
+      db.student_enrollments.findFirst.mockResolvedValue(enrollment);
+      await expect(service.serveSessionStudent(S, 100, 2026, admin)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+    }
+  });
+
+  it('year PDF: the cached file when fresh, without queueing or notifying', async () => {
+    hash.isSessionCacheFresh.mockResolvedValue({ r2_key: 'all.pdf' });
+    await expect(service.serveSessionYear(S, 2026, admin)).resolves.toEqual({
+      url: 'https://cdn.test/key.pdf?v=h1',
+    });
+    expect(enqueueUserPriority).not.toHaveBeenCalled();
+    expect((service as any).notifications.requestSessionYear).not.toHaveBeenCalled();
+  });
+
+  it('year PDF: queued with a notification when stale, without waiting', async () => {
+    db.marks.findFirst.mockResolvedValue({ id: 1 });
+    await expect(service.serveSessionYear(S, 2026, admin)).resolves.toEqual({
+      queued: true,
+      notificationId: 5,
+    });
+    expect((service as any).notifications.requestSessionYear).toHaveBeenCalledWith(S, admin, 2026);
+    expect(enqueueUserPriority).toHaveBeenCalledWith(
+      queue,
+      { kind: 'session-year', year: 2026, schoolId: S },
+      `msy:${S}:2026`,
+    );
+  });
+
+  it('year PDF: 404 at once when the year has no marks', async () => {
+    await expect(service.serveSessionYear(S, 2026, admin)).rejects.toBeInstanceOf(
       NotFoundException,
     );
-    expect(hash.computeSessionStudentHash).toHaveBeenCalledWith(S, 100, 2026);
+    expect(enqueueUserPriority).not.toHaveBeenCalled();
   });
 
   it('year PDF is admin only', async () => {
@@ -265,7 +318,7 @@ describe('invalidate', () => {
     expect(queue.addBulk).not.toHaveBeenCalled();
   });
 
-  it('flags eligible rows pending, drops ineligible ones and queues student + bundle + session jobs', async () => {
+  it('flags eligible rows pending, drops ineligible ones and queues student + bundle jobs, then the whole-school PDF', async () => {
     db.exams.findUnique.mockResolvedValue({
       exam_name: 'HY',
       exam_year: 2026,
@@ -273,7 +326,10 @@ describe('invalidate', () => {
       visible: true,
     });
     db.marks.findMany.mockResolvedValue([{ enrollment: { student_id: 100 } }]);
-    db.student_enrollments.findMany.mockResolvedValue([{ class: 6, section: 'A' }]);
+    db.exams.findMany.mockResolvedValue([yearEndExam({ visible: true })]);
+    db.student_enrollments.findMany.mockResolvedValue([
+      { student_id: 100, class: 6, section: 'A' },
+    ]);
     db.marksheet_files.findMany.mockResolvedValue([{ student_id: 100 }]);
 
     await service.invalidate(S, [100, 101], 9);
@@ -297,14 +353,38 @@ describe('invalidate', () => {
       (jobs as any[]).map((j) => j.opts.jobId),
     );
     expect(jobIds).toEqual(
-      expect.arrayContaining([
-        `ms:${S}:9:100`,
-        `msb:${S}:9:6:ALL`,
-        `msb:${S}:9:6:A`,
-        `msy:${S}:2026`,
-        `mss:${S}:2026:100`,
-      ]),
+      expect.arrayContaining([`ms:${S}:9:100`, `msb:${S}:9:6:ALL`, `msb:${S}:9:6:A`]),
     );
+    // One whole-school PDF, after every other job; no separate full-year PDF per student.
+    expect(queue.add.mock.calls).toEqual([
+      [
+        { kind: 'session-year', year: 2026, schoolId: S },
+        { jobId: `msy:${S}:2026`, priority: 3 },
+      ],
+    ]);
+  });
+
+  it('the whole-school PDF waits for the year-end exam; the exam sheet is still queued', async () => {
+    db.exams.findUnique.mockResolvedValue({
+      exam_name: 'HY',
+      exam_year: 2026,
+      result_date: '2999-01-01',
+      visible: true,
+    });
+    db.exams.findMany.mockResolvedValue([yearEndExam()]);
+    db.marks.findMany.mockResolvedValue([{ enrollment: { student_id: 100 } }]);
+    db.student_enrollments.findMany.mockResolvedValue([
+      { student_id: 100, class: 6, section: 'A' },
+    ]);
+
+    await service.invalidate(S, [100], 9);
+
+    const jobIds = queue.addBulk.mock.calls.flatMap(([jobs]) =>
+      (jobs as any[]).map((j) => j.opts.jobId),
+    );
+    expect(jobIds).toContain(`ms:${S}:9:100`);
+    expect(queue.add).not.toHaveBeenCalled();
+    expect(db.marksheet_sessions.upsert).not.toHaveBeenCalled();
   });
 
   it('school signature change skips frozen exams', async () => {
@@ -344,14 +424,34 @@ describe('results refresh', () => {
     expect(queue.addBulk).not.toHaveBeenCalled();
   });
 
-  it('invalidateForResults: re-queues session PDFs of the changed classes', async () => {
-    db.exams.findMany.mockResolvedValue([{ id: 3, visible: false, result_date: '2000-01-01' }]);
-    db.student_enrollments.findMany.mockResolvedValue([{ student_id: 101 }]);
-    await service.invalidateForResults(S, 2026, [6]);
-    expect(db.student_enrollments.findMany).toHaveBeenCalledWith({
-      where: { school_id: S, year: 2026, class: { in: [6] }, student: { available: true } },
-      select: { student_id: true },
-    });
-    expect(queue.addBulk).toHaveBeenCalled();
+  it('invalidateForResults: re-renders the changed classes of every year-end exam that is out', async () => {
+    db.exams.findMany.mockResolvedValue([
+      yearEndExam(),
+      yearEndExam({ id: 4, levels: [10], result_date: '2000-01-01' }),
+    ]);
+    const invalidateClasses = jest
+      .spyOn(service as any, 'invalidateClasses')
+      .mockResolvedValue(undefined);
+    await service.invalidateForResults(S, 2026, [6, 10]);
+    expect(invalidateClasses.mock.calls).toEqual([[S, 4, [6, 10], 2026]]);
+  });
+
+  it("queueSessionYear: only once one of the classes' own year-end exam is out", async () => {
+    db.exams.findMany.mockResolvedValue([
+      yearEndExam(),
+      yearEndExam({ id: 4, levels: [10], result_date: '2000-01-01' }),
+    ]);
+    // Class 10's Test is out, class 6's Annual is not.
+    await service.queueSessionYear(S, 2026, [6]);
+    expect(queue.add).not.toHaveBeenCalled();
+    expect(db.marksheet_sessions.upsert).not.toHaveBeenCalled();
+
+    await service.queueSessionYear(S, 2026, [6, 10]);
+    expect(queue.add).toHaveBeenCalledTimes(1);
+    expect(db.marksheet_sessions.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        create: { school_id: S, year: 2026, student_id: 0, status: 'pending' },
+      }),
+    );
   });
 });

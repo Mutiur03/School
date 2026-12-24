@@ -15,6 +15,8 @@ import {
 } from '@nestjs/common';
 import type { ZodTypeAny } from 'zod';
 import { registrationLookupSchema, registrationPhotoUploadSchema } from '@school/shared-schemas';
+import { Activity, NoActivity } from '../../common/activity/activity.decorator.js';
+import { line, registrant, programText } from '../../common/activity/targets.js';
 import { Auth, OptionalAuth } from '../../common/auth.guard.js';
 import { CurrentUser } from '../../common/current-user.decorator.js';
 import type { AuthUser } from '../../common/current-user.decorator.js';
@@ -46,6 +48,9 @@ export class RegistrationController {
   ) {}
 
   @Post()
+  @Activity('registration', 'added', 'Sent a registration form', {
+    detail: (c) => line(c.body.student_name_en, programText(c)),
+  })
   @Limit('publicForm')
   create(
     @SchoolId() schoolId: number,
@@ -66,6 +71,7 @@ export class RegistrationController {
   }
 
   @Post('photo-upload-url')
+  @NoActivity('upload link')
   @Limit('publicForm')
   @HttpCode(200)
   photoUploadUrl(
@@ -77,6 +83,7 @@ export class RegistrationController {
   }
 
   @Post('lookup')
+  @NoActivity('a lookup')
   @Limit('publicForm')
   @HttpCode(200)
   lookup(
@@ -147,6 +154,7 @@ export class RegistrationController {
 
   /** Full-form replace (every field is required again), hence PUT rather than PATCH. */
   @Put(':id')
+  @Activity('registration', 'changed', 'Changed a registration', { target: registrant })
   @UseGuards(OptionalAuth())
   update(
     @SchoolId() schoolId: number,
@@ -165,6 +173,15 @@ export class RegistrationController {
   }
 
   @Patch(':id/status')
+  @Activity(
+    'registration',
+    'changed',
+    ({ body }) =>
+      body.status === 'approved'
+        ? 'Approved a registration'
+        : 'Changed the status of a registration',
+    { target: registrant },
+  )
   @UseGuards(OptionalAuth())
   updateStatus(
     @SchoolId() schoolId: number,
@@ -178,6 +195,7 @@ export class RegistrationController {
   }
 
   @Delete(':id')
+  @Activity('registration', 'deleted', 'Deleted a registration', { target: registrant })
   @UseGuards(Auth('admin'))
   remove(
     @SchoolId() schoolId: number,

@@ -18,6 +18,8 @@ import {
   type NoticeTextsData,
   type UpdateNoticeData,
 } from '@school/shared-schemas';
+import { Activity } from '../../common/activity/activity.decorator.js';
+import { of } from '../../common/activity/targets.js';
 import { Auth, OptionalAuth } from '../../common/auth.guard.js';
 import { Limit } from '../../common/throttle.js';
 import { CurrentUser } from '../../common/current-user.decorator.js';
@@ -55,6 +57,7 @@ export class NoticeController {
   }
 
   @Post()
+  @Activity('notices', 'added', 'Added a notice', { detail: ({ body }) => body.title })
   @UseGuards(Auth('admin'))
   create(
     @SchoolId() schoolId: number,
@@ -64,6 +67,7 @@ export class NoticeController {
   }
 
   @Patch(':id')
+  @Activity('notices', 'changed', 'Changed a notice', { target: of.notice })
   @UseGuards(Auth('admin'))
   update(
     @SchoolId() schoolId: number,
@@ -74,6 +78,7 @@ export class NoticeController {
   }
 
   @Delete(':id')
+  @Activity('notices', 'deleted', 'Deleted a notice', { target: of.notice })
   @UseGuards(Auth('admin'))
   async remove(@SchoolId() schoolId: number, @Param('id', ParseIntPipe) id: number) {
     await this.notices.deleteNotice(id, schoolId);
@@ -86,6 +91,7 @@ export class NoticeController {
   }
 
   @Post(':id/texts')
+  @Activity('sms', 'sent', 'Texted a notice to guardians', { target: of.notice })
   @Limit('sms')
   @UseGuards(Auth('admin'))
   text(

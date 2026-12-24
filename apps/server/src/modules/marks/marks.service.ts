@@ -9,6 +9,9 @@ import { Prisma } from '@/generated/prisma/client.js';
 import type { PrismaClient } from '@/generated/prisma/client.js';
 import { rlsTransaction } from '@/config/prisma.js';
 import logger from '@/utils/logger.js';
+import { noteActivity } from '../../common/activity/activity-notes.js';
+import { classText, count, line, names } from '../../common/activity/targets.js';
+import { marksChanges } from '../../common/activity/values.js';
 import { PRISMA } from '../../common/prisma.module.js';
 import { hasGroups } from '@school/shared-schemas';
 import type { AuthUser } from '../../common/current-user.decorator.js';
@@ -293,6 +296,36 @@ export class MarksService {
         after: markSnapshot(row),
       });
     }
+
+    const classNames = new Set([...byStudent.values()].map((s) => classText(s.class, s.section)));
+    noteActivity({
+      detail: line(
+        names(
+          [...classNames].map((name) => ({ name })),
+          'class',
+          'name',
+          'classes',
+        ),
+        names(
+          [...subjectNames].map((name) => ({ name })),
+          'subject',
+        ),
+        exam.exam_name,
+        count(byStudent.size, 'student'),
+      ),
+      changes: marksChanges(
+        changedRows.map((row) => {
+          const e = enrollmentById.get(row.enrollment_id)!;
+          return {
+            who: nameById.get(e.student_id) ?? 'Unknown',
+            roll: e.roll,
+            subject: subjectNames.size > 1 ? subjectById.get(row.subject_id)?.name : undefined,
+            before: existingByKey.get(`${row.enrollment_id}_${row.subject_id}`),
+            after: row,
+          };
+        }),
+      ),
+    });
 
     const MAX_STUDENT_CHANGES = 100;
     const changes = [...byStudent.values()];

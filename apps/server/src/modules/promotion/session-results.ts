@@ -1,6 +1,6 @@
 // Loads one school's session (previous + year-end) results for a year and runs the school's promotion engine.
 // Plain function (prisma passed in) so both Nest and legacy Express code can call it.
-import type { PrismaClient } from '@/generated/prisma/client.js';
+import type { Prisma, PrismaClient } from '@/generated/prisma/client.js';
 import { rlsTransaction } from '@/config/prisma.js';
 import { isExamFrozen } from '@/modules/exam-type/exam-year-end.js';
 import { sessionExamsForClass } from './session-exams.js';
@@ -307,6 +307,8 @@ export type YearEndOfClass = {
   resultDate: string;
   /** Result date has passed: results are final, automatic refresh stops. */
   locked: boolean;
+  /** Published. */
+  visible: boolean;
 };
 
 /**
@@ -325,6 +327,7 @@ export async function yearEndByClass(
       exam_name: true,
       levels: true,
       is_year_end: true,
+      visible: true,
       result_date: true,
       exam_type: { select: { sort_order: true } },
     },
@@ -341,9 +344,54 @@ export async function yearEndByClass(
       examName: exam.exam_name,
       resultDate: exam.result_date,
       locked: isExamFrozen(exam.result_date),
+      visible: exam.visible,
     });
   }
   return out;
+}
+
+/**
+ * Marks that earn a student this exam's marksheet. A year-end sheet is the final result of the
+ * year, so marks in only the exam before it count too; students who left get none.
+ */
+export async function sheetMarksWhere(
+  prisma: PrismaClient,
+  schoolId: number,
+  examId: number,
+  enrollment?: Prisma.student_enrollmentsWhereInput,
+): Promise<Prisma.marksWhereInput> {
+  const where = { school_id: schoolId, marks: { not: null }, ...(enrollment && { enrollment }) };
+  const exam = await prisma.exams.findUnique({
+    where: { id: examId, school_id: schoolId },
+    select: { is_year_end: true, exam_year: true, levels: true },
+  });
+  if (!exam?.is_year_end) return { ...where, exam_id: examId };
+  const exams = await prisma.exams.findMany({
+    where: { school_id: schoolId, exam_year: exam.exam_year },
+    select: {
+      id: true,
+      levels: true,
+      is_year_end: true,
+      exam_type: { select: { sort_order: true } },
+    },
+  });
+  const sessionExams = exams.map((e) => ({ ...e, sort_order: e.exam_type.sort_order }));
+  const previous = exam.levels
+    .map((c) => sessionExamsForClass(sessionExams, c)?.previousExamId)
+    .filter((id) => id != null);
+  return {
+    ...where,
+    exam_id: { in: [...new Set([examId, ...previous])] },
+    enrollment: {
+      AND: [{ class: { in: exam.levels }, student: { available: true } }, enrollment ?? {}],
+    },
+  };
+}
+
+/** Classes whose own year-end exam is published or past its result date. */
+export async function yearEndOutClasses(prisma: PrismaClient, schoolId: number, year: number) {
+  const yearEnd = await yearEndByClass(prisma, schoolId, year);
+  return [...yearEnd].filter(([, e]) => e.visible || e.locked).map(([cls]) => cls);
 }
 
 /** Year-end marks still missing on this row (a subject with no year-end mark). */

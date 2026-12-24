@@ -203,7 +203,7 @@ export function WideResults({ v }: { v: ResultsV }) {
                       <View accessibilityRole="progressbar" className="w-[240px] gap-[5px]">
                         <View className="flex-row">
                           <Text className="flex-1 text-[13px] leading-[18px] text-slate-600">
-                            Making marksheets
+                            {v.genBar.label}
                           </Text>
                           <Text weight="semibold" tabular className="text-[13px] leading-[18px]">
                             {v.genBar.count}

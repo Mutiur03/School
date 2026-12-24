@@ -25,6 +25,8 @@ import {
   type TeacherFormSchemaData,
 } from '@school/shared-schemas';
 import { toPublicTeacherProfile } from '@/utils/publicPersonnelDto.util.js';
+import { Activity, NoActivity } from '../../common/activity/activity.decorator.js';
+import { count, names, of } from '../../common/activity/targets.js';
 import { Auth, OptionalAuth } from '../../common/auth.guard.js';
 import { CurrentUser } from '../../common/current-user.decorator.js';
 import type { AuthUser } from '../../common/current-user.decorator.js';
@@ -70,6 +72,9 @@ export class TeacherController {
   }
 
   @Post()
+  @Activity('teachers', 'added', 'Added teachers', {
+    detail: ({ body }) => names(body.teachers, 'teacher'),
+  })
   @UseGuards(Auth('admin'))
   async create(
     @SchoolId() schoolId: number,
@@ -87,6 +92,7 @@ export class TeacherController {
 
   /** Which emails a new teacher can't use here (already taken, removed teachers included). */
   @Post('email-check')
+  @NoActivity('a check')
   @UseGuards(Auth('admin'))
   checkEmails(
     @SchoolId() schoolId: number,
@@ -101,6 +107,9 @@ export class TeacherController {
    * (base64), so the app can show a single password once.
    */
   @Post('password-rotations')
+  @Activity('teachers', 'changed', 'Reset teacher passwords', {
+    detail: ({ body }) => count(body.teacherIds?.length, 'teacher'),
+  })
   @UseGuards(Auth('admin'))
   async rotatePasswords(
     @SchoolId() schoolId: number,
@@ -120,6 +129,7 @@ export class TeacherController {
   }
 
   @Put('me/password')
+  @Activity('sign_in', 'changed', 'Changed their own password')
   @UseGuards(Auth('teacher'))
   changePassword(
     @SchoolId() schoolId: number,
@@ -130,6 +140,7 @@ export class TeacherController {
   }
 
   @Patch(':id')
+  @Activity('teachers', 'changed', 'Changed a teacher', { target: of.teacher })
   @UseGuards(Auth('admin'))
   update(
     @SchoolId() schoolId: number,
@@ -140,6 +151,7 @@ export class TeacherController {
   }
 
   @Delete(':id')
+  @Activity('teachers', 'deleted', 'Deleted a teacher', { target: of.teacher })
   @UseGuards(Auth('admin'))
   remove(@SchoolId() schoolId: number, @Param('id', ParseIntPipe) id: number) {
     return this.teachers.remove(schoolId, id);
@@ -158,6 +170,7 @@ export class TeacherController {
   }
 
   @Put(':id/image')
+  @Activity('teachers', 'changed', 'Changed a teacher photo', { target: of.teacher })
   @UseGuards(Auth('admin', 'teacher'))
   saveImage(
     @SchoolId() schoolId: number,
@@ -170,6 +183,7 @@ export class TeacherController {
   }
 
   @Delete(':id/image')
+  @Activity('teachers', 'deleted', 'Deleted a teacher photo', { target: of.teacher })
   @UseGuards(Auth('admin', 'teacher'))
   removeImage(
     @SchoolId() schoolId: number,
@@ -199,6 +213,7 @@ export class TeacherController {
   }
 
   @Put(':id/signature')
+  @Activity('teachers', 'changed', 'Changed a teacher signature', { target: of.teacher })
   @UseGuards(Auth('admin', 'teacher'))
   saveSignature(
     @SchoolId() schoolId: number,
@@ -211,6 +226,7 @@ export class TeacherController {
   }
 
   @Delete(':id/signature')
+  @Activity('teachers', 'deleted', 'Deleted a teacher signature', { target: of.teacher })
   @UseGuards(Auth('admin', 'teacher'))
   removeSignature(
     @SchoolId() schoolId: number,

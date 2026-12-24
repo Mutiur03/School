@@ -146,7 +146,7 @@ export function PhoneResults({ v }: { v: ResultsV }) {
                 <View accessibilityRole="progressbar" className="gap-1.5 px-3 pb-2.5">
                   <View className="flex-row">
                     <Text className="flex-1 text-[13px] leading-[18px] text-slate-600">
-                      Making marksheets
+                      {v.genBar.label}
                     </Text>
                     <Text weight="semibold" tabular className="text-[13px] leading-[18px]">
                       {v.genBar.count}

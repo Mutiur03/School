@@ -24,6 +24,8 @@ import type {
   AdmissionResultUpdateData,
   AdmissionResultUploadRequestData,
 } from '@school/shared-schemas';
+import { Activity, NoActivity } from '../../../common/activity/activity.decorator.js';
+import { line, of } from '../../../common/activity/targets.js';
 import { Auth } from '../../../common/auth.guard.js';
 import { SchoolId } from '../../../common/school-id.decorator.js';
 import { ZodBodyPipe } from '../../../common/zod-body.pipe.js';
@@ -46,6 +48,9 @@ export class AdmissionResultController {
   }
 
   @Post()
+  @Activity('admission', 'added', 'Added an admission result', {
+    detail: ({ body }) => line(body.class_name, body.admission_year),
+  })
   @UseGuards(Auth('admin'))
   create(
     @SchoolId() schoolId: number,
@@ -55,6 +60,7 @@ export class AdmissionResultController {
   }
 
   @Patch(':id')
+  @Activity('admission', 'changed', 'Changed an admission result', { target: of.admissionResult })
   @UseGuards(Auth('admin'))
   update(
     @SchoolId() schoolId: number,
@@ -65,12 +71,14 @@ export class AdmissionResultController {
   }
 
   @Delete(':id')
+  @Activity('admission', 'deleted', 'Deleted an admission result', { target: of.admissionResult })
   @UseGuards(Auth('admin'))
   async remove(@SchoolId() schoolId: number, @Param('id', ParseIntPipe) id: number) {
     await this.results.remove(schoolId, id);
   }
 
   @Post('upload-urls')
+  @NoActivity('upload link')
   @UseGuards(Auth('admin'))
   createUploadUrls(
     @SchoolId() schoolId: number,
@@ -81,6 +89,7 @@ export class AdmissionResultController {
   }
 
   @Post('multipart/part-urls')
+  @NoActivity('upload link')
   @UseGuards(Auth('admin'))
   createPartUrl(
     @SchoolId() schoolId: number,
@@ -91,6 +100,7 @@ export class AdmissionResultController {
   }
 
   @Post('multipart/completions')
+  @NoActivity('part of an upload')
   @UseGuards(Auth('admin'))
   completeMultipart(
     @SchoolId() schoolId: number,

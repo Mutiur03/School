@@ -6,13 +6,16 @@
  *   live topic "notifications" → frame "notifications" with the same { items, unread } snapshot,
  *                                pushed whenever one of the user's requests settles.
  *
- * v1 kind: a class/section marksheet bundle (`type: 'marksheet_bundle'`).
+ * Kinds: a class/section marksheet bundle (`marksheet_bundle`) and the whole-year session PDF of
+ * every student (`marksheet_session_year`, no exam or class).
  */
 import type { ApiClient } from './client';
 import { isObj, num, str, strOrNull } from './parse';
 
 export const NOTIFICATIONS_PATH = '/api/notifications';
 export const NOTIFICATIONS_TOPIC = 'notifications';
+
+export const SESSION_YEAR_NOTIFICATION = 'marksheet_session_year';
 
 export type NotificationStatus = 'pending' | 'ready' | 'failed';
 

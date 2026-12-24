@@ -16,6 +16,7 @@ import {
   formatBundleScope,
   NOTIFICATIONS_TOPIC,
   parseNotifications,
+  SESSION_YEAR_NOTIFICATION,
   type AppNotification,
   type NotificationsSnapshot,
 } from '@/lib/api';
@@ -35,28 +36,39 @@ export function NotificationBell() {
   return <NotificationBellButton />;
 }
 
+const isSessionYear = (n: AppNotification) => n.type === SESSION_YEAR_NOTIFICATION;
+/** What the marksheets are of: "All session", "Class Nine (all sections)". */
+const scopeOf = (n: AppNotification) =>
+  isSessionYear(n) ? 'All session' : formatBundleScope({ class: n.cls, section: n.section });
+
 /**
- * Fetch a bundle's PDF fresh from its target (exam, class, section). Nothing is stored: R2 links
+ * Fetch the PDF fresh from its target (exam, class, section; or the whole year). Nothing is stored: R2 links
  * are per content hash and go stale when the bundle is regenerated.
  */
 export function useBundleDownload() {
-  const { marks } = useApi();
+  const { marks, promotions } = useApi();
   const toast = useToast();
   return async (n: AppNotification, onDone?: () => void) => {
     try {
-      const r = await marks.bundle({
-        cls: n.cls,
-        year: n.year,
-        exam: n.examName,
-        section: n.section === 'ALL' ? undefined : n.section,
-      });
+      const r = isSessionYear(n)
+        ? await promotions.allSessionPdf(n.year)
+        : await marks.bundle({
+            cls: n.cls,
+            year: n.year,
+            exam: n.examName,
+            section: n.section === 'ALL' ? undefined : n.section,
+          });
       if ('queued' in r) {
         toast.success("Still preparing. We'll notify you when it's ready.");
         return;
       }
       await openRemote(
         async () => r.url,
-        pdfFileName([`class-${n.cls}`, 'marksheets', n.examName, n.year]),
+        pdfFileName(
+          isSessionYear(n)
+            ? ['session-marksheets', n.year]
+            : [`class-${n.cls}`, 'marksheets', n.examName, n.year],
+        ),
       );
       onDone?.();
     } catch {
@@ -115,7 +127,7 @@ function useNotificationsFeed() {
       if (n.status === 'pending' || announced.current.has(n.id)) continue;
       announced.current.add(n.id);
       if (!seeded.current) continue;
-      const scope = formatBundleScope({ class: n.cls, section: n.section });
+      const scope = scopeOf(n);
       if (n.status === 'ready') {
         toast.success(`${scope} marksheets are ready.`, {
           label: 'Download',
@@ -211,7 +223,7 @@ function NotificationsDialog({
 function NotificationRow({ n, onDone }: { n: AppNotification; onDone: () => void }) {
   const download = useBundleDownload();
   const ready = n.status === 'ready';
-  const scope = formatBundleScope({ class: n.cls, section: n.section });
+  const scope = scopeOf(n);
   const title =
     n.status === 'pending'
       ? `Preparing ${scope} marksheets…`

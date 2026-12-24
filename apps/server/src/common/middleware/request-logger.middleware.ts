@@ -19,7 +19,7 @@ const SENSITIVE_KEY =
 const MAX_BODY_BYTES = 8 * 1024;
 /** `LOG_BODIES=false` also drops the listed fields below and the error envelope (metadata only). */
 const LOG_BODIES = process.env.LOG_BODIES !== 'false';
-const SKIP = new Set(['/api/metrics', '/api/health']);
+const SKIP = new Set(['/api/metrics', '/api/health', '/api/visitor-pings']);
 
 /**
  * Request bodies are NOT logged, except these fields of these routes: school set-up data with no
@@ -115,6 +115,12 @@ const refreshSchoolNames = () => {
       schoolNames = new Map(rows.map((r) => [r.id, r.shortName?.trim() || r.name]));
     })
     .catch(() => undefined);
+};
+
+/** Display name of a school for metric labels; its id until the names have loaded. */
+export const schoolNameOf = (id: number): string => {
+  refreshSchoolNames();
+  return schoolNames.get(id) ?? String(id);
 };
 
 /** Display name for the log: teacher/student `name`, admin `username`, super-admin `email`. */

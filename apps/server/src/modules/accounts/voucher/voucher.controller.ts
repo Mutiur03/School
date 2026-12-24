@@ -10,6 +10,9 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { Activity } from '../../../common/activity/activity.decorator.js';
+import { line, money, sumOf, of } from '../../../common/activity/targets.js';
+import { values } from '../../../common/activity/values.js';
 import { Auth } from '../../../common/auth.guard.js';
 import { SchoolId } from '../../../common/school-id.decorator.js';
 import { CreateVoucherDto } from './dto/create-voucher.dto.js';
@@ -33,11 +36,20 @@ export class VoucherController {
   }
 
   @Post()
+  @Activity('accounts', 'added', 'Added a voucher', {
+    detail: ({ body, result }) =>
+      line(result?.id && `No. ${result.id}`, money(sumOf(body.lines, 'debit')), body.narration),
+    values: values.voucher,
+  })
   create(@SchoolId() schoolId: number, @Body() dto: CreateVoucherDto) {
     return this.vouchers.create(schoolId, dto);
   }
 
   @Patch(':id')
+  @Activity('accounts', 'changed', 'Changed a voucher', {
+    target: of.voucher,
+    values: values.voucher,
+  })
   update(
     @SchoolId() schoolId: number,
     @Param('id', ParseIntPipe) id: number,
@@ -47,6 +59,10 @@ export class VoucherController {
   }
 
   @Delete(':id')
+  @Activity('accounts', 'deleted', 'Deleted a voucher', {
+    target: of.voucher,
+    values: values.voucher,
+  })
   remove(@SchoolId() schoolId: number, @Param('id', ParseIntPipe) id: number) {
     return this.vouchers.remove(schoolId, id);
   }

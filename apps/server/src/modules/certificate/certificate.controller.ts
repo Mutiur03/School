@@ -10,6 +10,8 @@ import {
   Query,
   StreamableFile,
 } from '@nestjs/common';
+import { Activity } from '../../common/activity/activity.decorator.js';
+import { line, of } from '../../common/activity/targets.js';
 import { SchoolId } from '../../common/school-id.decorator.js';
 import { CertificateService } from './certificate.service.js';
 import { CreateCertificateDto } from './dto/create-certificate.dto.js';
@@ -28,6 +30,9 @@ export class CertificateController {
   }
 
   @Post()
+  @Activity('certificates', 'added', 'Asked for a certificate', {
+    detail: ({ body }) => line(body.student_name_en, body.exam, body.passing_year),
+  })
   create(@SchoolId() schoolId: number, @Body() dto: CreateCertificateDto) {
     return this.certificates.create(schoolId, dto);
   }
@@ -38,6 +43,7 @@ export class CertificateController {
   }
 
   @Patch(':id')
+  @Activity('certificates', 'changed', 'Changed a certificate', { target: of.certificate })
   update(
     @SchoolId() schoolId: number,
     @Param('id', ParseUUIDPipe) id: string,
@@ -48,6 +54,9 @@ export class CertificateController {
 
   /** Self-confirm only (pending → approved). Unlock is admin-only. */
   @Patch(':id/status')
+  @Activity('certificates', 'changed', 'Changed the status of a certificate', {
+    target: of.certificate,
+  })
   updateStatus(
     @SchoolId() schoolId: number,
     @Param('id', ParseUUIDPipe) id: string,

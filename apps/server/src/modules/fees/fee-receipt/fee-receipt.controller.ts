@@ -10,6 +10,9 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { Activity } from '../../../common/activity/activity.decorator.js';
+import { line, classText, money, of } from '../../../common/activity/targets.js';
+import { values } from '../../../common/activity/values.js';
 import { Auth } from '../../../common/auth.guard.js';
 import { CurrentUser, type AuthUser } from '../../../common/current-user.decorator.js';
 import { pdfFile } from '../../../common/pdf-file.js';
@@ -56,6 +59,11 @@ export class FeeReceiptController {
   }
 
   @Post()
+  @Activity('fees', 'added', 'Collected fees', {
+    detail: ({ result }) =>
+      line(result?.student?.name, classText(result?.class, result?.section), money(result?.total)),
+    values: values.feeReceipt,
+  })
   create(
     @SchoolId() schoolId: number,
     @CurrentUser() user: AuthUser,
@@ -65,6 +73,10 @@ export class FeeReceiptController {
   }
 
   @Delete(':id')
+  @Activity('fees', 'deleted', 'Deleted a fee receipt', {
+    target: of.feeReceipt,
+    values: values.feeReceipt,
+  })
   remove(@SchoolId() schoolId: number, @Param('id', ParseIntPipe) id: number) {
     return this.receipts.remove(schoolId, id);
   }

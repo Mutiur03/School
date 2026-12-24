@@ -23,6 +23,8 @@ import type {
   ExamVisibilityData,
   UpdateExamSchemaData,
 } from '@school/shared-schemas';
+import { Activity } from '../../common/activity/activity.decorator.js';
+import { count, names, of } from '../../common/activity/targets.js';
 import { Auth } from '../../common/auth.guard.js';
 import { SchoolId } from '../../common/school-id.decorator.js';
 import { UploadUrlQueryDto } from '../../common/upload-url.dto.js';
@@ -58,6 +60,10 @@ export class ExamController {
   }
 
   @Post()
+  @Activity('exams', 'added', 'Added exams', {
+    detail: ({ body, result }) =>
+      names(result, 'exam', 'exam_name') || count(body.exams?.length, 'exam'),
+  })
   @UseGuards(Auth('admin'))
   create(
     @SchoolId() schoolId: number,
@@ -67,6 +73,7 @@ export class ExamController {
   }
 
   @Patch(':id')
+  @Activity('exams', 'changed', 'Changed an exam', { target: of.exam })
   @UseGuards(Auth('admin'))
   update(
     @SchoolId() schoolId: number,
@@ -78,6 +85,12 @@ export class ExamController {
 
   /** Publish / hide results; returns `{ exam, queued }` (marksheets queued for generation). */
   @Patch(':id/visibility')
+  @Activity(
+    'exams',
+    'changed',
+    ({ body }) => (body.visible ? 'Published results' : 'Hid results'),
+    { target: of.exam },
+  )
   @UseGuards(Auth('admin'))
   setVisibility(
     @SchoolId() schoolId: number,
@@ -88,12 +101,14 @@ export class ExamController {
   }
 
   @Delete(':id')
+  @Activity('exams', 'deleted', 'Deleted an exam', { target: of.exam })
   @UseGuards(Auth('admin'))
   remove(@SchoolId() schoolId: number, @Param('id', ParseIntPipe) id: number) {
     return this.exams.remove(schoolId, id);
   }
 
   @Put(':id/routine')
+  @Activity('exams', 'changed', 'Uploaded an exam routine', { target: of.exam })
   @UseGuards(Auth('admin'))
   saveRoutine(
     @SchoolId() schoolId: number,
@@ -104,6 +119,7 @@ export class ExamController {
   }
 
   @Delete(':id/routine')
+  @Activity('exams', 'deleted', 'Deleted an exam routine', { target: of.exam })
   @UseGuards(Auth('admin'))
   removeRoutine(@SchoolId() schoolId: number, @Param('id', ParseIntPipe) id: number) {
     return this.exams.removeRoutine(schoolId, id);

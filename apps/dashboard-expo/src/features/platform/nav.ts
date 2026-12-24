@@ -2,6 +2,7 @@
 import {
   Building2,
   ClipboardList,
+  History,
   Home,
   Layers,
   MessageSquare,
@@ -25,6 +26,7 @@ const ENTRIES: NavEntry[] = [
   { ...L.classes, icon: Layers },
   { ...L.sms, icon: MessageSquare },
   { ...L.appUsage, icon: Smartphone },
+  { ...L.activity, icon: History },
 ];
 
 export const PLATFORM_NAV: NavConfig = {

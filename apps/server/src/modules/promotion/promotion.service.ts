@@ -905,10 +905,12 @@ export class PromotionService {
 
   /**
    * Manual pass/fail override. Wrong tenant/year or inactive student → 404. If the year is already
-   * promoted, the student is moved in the same transaction (see `placementPlan`).
+   * promoted, the student is moved in the same transaction (see `placementPlan`). The class is
+   * re-ranked right away, even after its result date.
    */
   async updateResult(schoolId: number, year: number, enrollmentId: number, status: string) {
     const plan = await this.placementPlan(schoolId, year, enrollmentId, status);
+    const rerank = await this.isUpToDate(schoolId, year, plan.class);
     await rlsTransaction(async (tx) => {
       await tx.student_enrollments.update({
         where: { id: enrollmentId, school_id: schoolId, year },
@@ -916,8 +918,21 @@ export class PromotionService {
       });
       await this.applyPlacement(tx, schoolId, year, plan);
     }, TX_OPTIONS);
+    if (rerank) await writeSessionResults(schoolId, year, { classes: [plan.class] });
     await this.invalidateResultsOf(schoolId, year, [enrollmentId]);
+    // Not re-ranked here: the background refresh does it, unless the class is final (Regenerate).
+    if (!rerank) await this.marksheets.scheduleResultsRefresh(schoolId, year);
     return publicPlacement(plan);
+  }
+
+  /**
+   * Class generated and every saved result matches marks/rules, so re-ranking it applies nothing
+   * else: mark edits made after the result date keep waiting for "Regenerate".
+   */
+  private async isUpToDate(schoolId: number, year: number, classLevel: number) {
+    if (!(await generatedClasses(this.prisma, schoolId, year)).includes(classLevel)) return false;
+    const { results } = await loadSessionResults(this.prisma, schoolId, year, { classLevel });
+    return !results.some(isResultStale);
   }
 
   /** Re-queue marksheets of these students' classes after their saved result changed. */
