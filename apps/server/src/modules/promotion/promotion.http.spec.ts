@@ -117,6 +117,28 @@ test('GET final-result?classes=6,8 → 200, file named by class', async () => {
   expect(res.headers.get('content-disposition')).toContain(`final-result_${YEAR}_class-6-8.pdf`);
 });
 
+test('GET final-result?columns= → 200 for a valid list, 400 otherwise', async () => {
+  const get = (columns: string) =>
+    fetch(`${base}/api/promotions/${YEAR}/final-result?columns=${encodeURIComponent(columns)}`, {
+      headers: { 'x-tenant-host': host, authorization: `Bearer ${token}` },
+    }).then((res) => res.status);
+  expect(await get('[{"key":"name","title":"নাম"},{"key":"rank"}]')).toBe(200);
+  expect(await get('name')).toBe(400);
+  expect(await get('[]')).toBe(400);
+  expect(await get('[{"key":"name"},{"key":"name"}]')).toBe(400);
+  expect(await get('[{"key":"password"}]')).toBe(400);
+  expect(await get(`[{"key":"name","title":"${'x'.repeat(31)}"}]`)).toBe(400);
+});
+
+test('GET final-result?sort= → 200 for roll, 400 otherwise', async () => {
+  const get = (sort: string) =>
+    fetch(`${base}/api/promotions/${YEAR}/final-result?sort=${sort}`, {
+      headers: { 'x-tenant-host': host, authorization: `Bearer ${token}` },
+    }).then((res) => res.status);
+  expect(await get('roll')).toBe(200);
+  expect(await get('name')).toBe(400);
+});
+
 test('GET final-result?classes=x → 400', async () => {
   const { status } = await call('GET', `/api/promotions/${YEAR}/final-result?classes=x`, {
     auth: true,

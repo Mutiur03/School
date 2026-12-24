@@ -60,6 +60,13 @@ export const LIMITS = {
     ttl: QUARTER_HOUR,
     message: 'Too many PDF downloads from this connection, please try again after 15 minutes',
   },
+  // Public site visitor count: one ping a minute per open tab, and a school lab or a mobile network
+  // can put hundreds of tabs behind one address. Off the global budget, so it cannot use it up.
+  visitorPing: {
+    limit: 3000,
+    ttl: QUARTER_HOUR,
+    message: 'Too many visitor pings, please try again after 15 minutes',
+  },
   // Public school-code lookup; Redis-backed so every server process shares the budget.
   lookup: {
     limit: 10,
@@ -96,7 +103,12 @@ export const Limit = (...names: Exclude<LimitName, 'global'>[]) =>
     Object.fromEntries(names.map((n) => [n, { limit: LIMITS[n].limit, ttl: LIMITS[n].ttl }])),
   );
 
-const SKIP_GLOBAL = ['/api/sms/settings/public', '/api/health', '/api/marksheets/exams/'];
+const SKIP_GLOBAL = [
+  '/api/sms/settings/public',
+  '/api/health',
+  '/api/marksheets/exams/',
+  '/api/visitor-pings',
+];
 
 const optedIn = (name: string) => (ctx: ExecutionContext) =>
   !(

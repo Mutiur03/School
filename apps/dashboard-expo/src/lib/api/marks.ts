@@ -304,18 +304,7 @@ export function createMarksApi(client: ApiClient) {
         query: { year: p.year, exam: p.exam, ...(p.section ? { section: p.section } : {}) },
         timeoutMs: 130_000,
       });
-      if (isObj(data) && data.queued === true) {
-        return { queued: true, notificationId: num(data.notificationId) };
-      }
-      const url = isObj(data) && typeof data.url === 'string' ? data.url : '';
-      if (!/^https?:\/\//.test(url)) {
-        throw new ApiError({
-          kind: 'parse',
-          message: 'Missing download URL.',
-          path: MARKS_PATHS.bundle(p.cls),
-        });
-      }
-      return { url };
+      return parseBundleResult(data, MARKS_PATHS.bundle(p.cls));
     },
   };
 }
@@ -323,3 +312,15 @@ export function createMarksApi(client: ApiClient) {
 export type MarksApi = ReturnType<typeof createMarksApi>;
 
 export type BundleResult = { url: string } | { queued: true; notificationId: number };
+
+/** `{ url }` (ready) or `{ queued }` (202, a notification follows), for bundles and the year PDF. */
+export function parseBundleResult(data: unknown, path: string): BundleResult {
+  if (isObj(data) && data.queued === true) {
+    return { queued: true, notificationId: num(data.notificationId) };
+  }
+  const url = isObj(data) && typeof data.url === 'string' ? data.url : '';
+  if (!/^https?:\/\//.test(url)) {
+    throw new ApiError({ kind: 'parse', message: 'Missing download URL.', path });
+  }
+  return { url };
+}

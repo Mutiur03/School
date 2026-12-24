@@ -11,6 +11,8 @@ import {
 } from '@nestjs/common';
 import { examResultFileSchema } from '@school/shared-schemas';
 import type { ExamResultFileData } from '@school/shared-schemas';
+import { Activity } from '../../common/activity/activity.decorator.js';
+import { of } from '../../common/activity/targets.js';
 import { Auth } from '../../common/auth.guard.js';
 import { SchoolId } from '../../common/school-id.decorator.js';
 import { UploadUrlQueryDto } from '../../common/upload-url.dto.js';
@@ -29,6 +31,7 @@ export class ExamResultFilesController {
   }
 
   @Put(':examId/:class')
+  @Activity('exams', 'changed', 'Uploaded a result PDF', { target: of.examFile })
   upsert(
     @SchoolId() schoolId: number,
     @Param('examId', ParseIntPipe) examId: number,
@@ -39,6 +42,7 @@ export class ExamResultFilesController {
   }
 
   @Delete(':examId/:class')
+  @Activity('exams', 'deleted', 'Deleted a result PDF', { target: of.examFile })
   async remove(
     @SchoolId() schoolId: number,
     @Param('examId', ParseIntPipe) examId: number,

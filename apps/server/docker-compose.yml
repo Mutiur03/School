@@ -104,7 +104,9 @@ services:
       RABBITMQ_DEFAULT_USER: school_app
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-rabbitmq}
     healthcheck:
-      test: ['CMD', 'rabbitmq-diagnostics', '-q', 'ping']
+      # A port check, not `rabbitmq-diagnostics ping`: that boots an Erlang VM on every run, which
+      # took ~40% of a 1-CPU server around the clock.
+      test: ['CMD', 'nc', '-z', '127.0.0.1', '5672']
       interval: 5s
       timeout: 5s
       retries: 12

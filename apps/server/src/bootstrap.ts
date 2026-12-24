@@ -10,6 +10,7 @@ import { LegacyErrorFilter } from './common/legacy-error.filter.js';
 import { ResponseInterceptor } from './common/response.interceptor.js';
 import { securityHeaders } from './common/security-headers.js';
 import { SentryRouteInterceptor } from './common/sentry-route.interceptor.js';
+import { ActivityInterceptor } from './modules/activity/activity.interceptor.js';
 import { corsOptions } from './cors.js';
 import { resolveTrustProxy } from './trust-proxy.js';
 
@@ -46,7 +47,12 @@ const create = async () => {
   nest.setGlobalPrefix('api');
   nest.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }));
   nest.useGlobalFilters(new LegacyErrorFilter());
-  nest.useGlobalInterceptors(new SentryRouteInterceptor(), new ResponseInterceptor());
+  // Last = innermost: the activity record sees the handler's own return value, not the envelope.
+  nest.useGlobalInterceptors(
+    new SentryRouteInterceptor(),
+    new ResponseInterceptor(),
+    nest.get(ActivityInterceptor),
+  );
   await nest.init();
   return nest;
 };

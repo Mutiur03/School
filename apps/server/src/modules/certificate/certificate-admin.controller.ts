@@ -12,6 +12,8 @@ import {
   StreamableFile,
   UseGuards,
 } from '@nestjs/common';
+import { Activity } from '../../common/activity/activity.decorator.js';
+import { of } from '../../common/activity/targets.js';
 import { Auth } from '../../common/auth.guard.js';
 import { SchoolId } from '../../common/school-id.decorator.js';
 import { CertificateService } from './certificate.service.js';
@@ -36,6 +38,13 @@ export class CertificateAdminController {
 
   /** Approve or unlock (mark pending so the applicant can edit again). */
   @Patch(':id/status')
+  @Activity(
+    'certificates',
+    'changed',
+    ({ body }) =>
+      body.status === 'approved' ? 'Approved a certificate' : 'Changed the status of a certificate',
+    { target: of.certificate },
+  )
   updateStatus(
     @SchoolId() schoolId: number,
     @Param('id', ParseUUIDPipe) id: string,
@@ -63,6 +72,7 @@ export class CertificateAdminController {
   }
 
   @Delete(':id')
+  @Activity('certificates', 'deleted', 'Deleted a certificate', { target: of.certificate })
   remove(@SchoolId() schoolId: number, @Param('id', ParseUUIDPipe) id: string) {
     return this.certificates.remove(schoolId, id);
   }

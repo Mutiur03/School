@@ -11,6 +11,8 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { Activity } from '../../common/activity/activity.decorator.js';
+import { line, count, of } from '../../common/activity/targets.js';
 import { Auth } from '../../common/auth.guard.js';
 import { CurrentUser } from '../../common/current-user.decorator.js';
 import type { AuthUser } from '../../common/current-user.decorator.js';
@@ -51,6 +53,9 @@ export class GalleryController {
   }
 
   @Post('images')
+  @Activity('gallery', 'added', 'Uploaded images', {
+    detail: ({ body }) => line(count(body.keys?.length, 'image'), body.caption),
+  })
   @UseGuards(Auth('admin', 'teacher', 'student'))
   async upload(
     @SchoolId() schoolId: number,
@@ -94,6 +99,9 @@ export class GalleryController {
 
   /** Bulk reject. */
   @Patch('images')
+  @Activity('gallery', 'changed', 'Rejected images', {
+    detail: ({ body }) => count(body.ids?.length, 'image'),
+  })
   @UseGuards(Auth('admin'))
   bulkStatus(@SchoolId() schoolId: number, @Body() dto: BulkImageStatusDto) {
     return this.gallery.setStatusMany(dto.ids, dto.status, schoolId);
@@ -101,12 +109,16 @@ export class GalleryController {
 
   /** Bulk delete (rows + objects in storage). */
   @Delete('images')
+  @Activity('gallery', 'deleted', 'Deleted images', {
+    detail: ({ body }) => count(body.ids?.length, 'image'),
+  })
   @UseGuards(Auth('admin'))
   async bulkRemove(@SchoolId() schoolId: number, @Body() dto: ImageIdsDto) {
     await this.gallery.deleteMany(dto.ids, schoolId);
   }
 
   @Patch('images/:id')
+  @Activity('gallery', 'changed', 'Changed an image', { target: of.image })
   @UseGuards(Auth('admin'))
   update(
     @SchoolId() schoolId: number,
@@ -126,6 +138,12 @@ export class GalleryController {
   }
 
   @Patch('images/:id/status')
+  @Activity(
+    'gallery',
+    'changed',
+    ({ body }) => (body.status === 'approved' ? 'Approved an image' : 'Rejected an image'),
+    { target: of.image },
+  )
   @UseGuards(Auth('admin'))
   setStatus(
     @SchoolId() schoolId: number,
@@ -136,6 +154,7 @@ export class GalleryController {
   }
 
   @Delete('images/:id')
+  @Activity('gallery', 'deleted', 'Deleted an image', { target: of.image })
   @UseGuards(Auth('admin'))
   async remove(@SchoolId() schoolId: number, @Param('id', ParseIntPipe) id: number) {
     await this.gallery.deleteGallery(id, schoolId);
@@ -147,6 +166,9 @@ export class GalleryController {
   }
 
   @Post('categories')
+  @Activity('gallery', 'added', 'Added a gallery category', {
+    detail: ({ body }) => body.category ?? body.name,
+  })
   @UseGuards(Auth('admin'))
   createCategory(@SchoolId() schoolId: number, @Body() dto: CreateCategoryDto) {
     return this.gallery.addCategory(dto.category, schoolId);
@@ -159,6 +181,7 @@ export class GalleryController {
 
   /** Reject every image in the category. */
   @Patch('categories/:id/images')
+  @Activity('gallery', 'changed', 'Rejected the images of a category', { target: of.category })
   @UseGuards(Auth('admin'))
   rejectCategory(
     @SchoolId() schoolId: number,
@@ -169,6 +192,7 @@ export class GalleryController {
   }
 
   @Put('categories/:id/thumbnail')
+  @Activity('gallery', 'changed', 'Changed the cover of a category', { target: of.category })
   @UseGuards(Auth('admin'))
   setCategoryThumbnail(
     @SchoolId() schoolId: number,
@@ -184,12 +208,14 @@ export class GalleryController {
   }
 
   @Delete('events/:id/images')
+  @Activity('gallery', 'deleted', 'Deleted the images of an event', { target: of.event })
   @UseGuards(Auth('admin'))
   async removeByEvent(@SchoolId() schoolId: number, @Param('id', ParseIntPipe) id: number) {
     await this.gallery.deleteByEvent(id, schoolId);
   }
 
   @Put('events/:id/thumbnail')
+  @Activity('gallery', 'changed', 'Changed the cover of an event', { target: of.event })
   @UseGuards(Auth('admin'))
   setEventThumbnail(
     @SchoolId() schoolId: number,

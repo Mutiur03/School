@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { SMSService } from '@/utils/sms.service.js';
+import { Activity } from '../../common/activity/activity.decorator.js';
 import { Auth } from '../../common/auth.guard.js';
 import { CurrentUser } from '../../common/current-user.decorator.js';
 import type { AuthUser } from '../../common/current-user.decorator.js';
@@ -22,6 +23,7 @@ export class SmsSettingsController {
   }
 
   @Patch('settings')
+  @Activity('sms', 'changed', 'Changed the SMS settings')
   @UseGuards(Auth('admin'))
   async updateSettings(@Body() dto: UpdateSmsSettingsDto) {
     return toTenantSmsSettings(await SmsSettingsService.updateSettings(dto));
@@ -58,6 +60,7 @@ export class SmsSettingsController {
   }
 
   @Post('test-messages')
+  @Activity('sms', 'sent', 'Sent a test text')
   @UseGuards(Auth('admin'))
   sendTest(@Body() dto: TestSmsDto, @CurrentUser() user: AuthUser) {
     return SmsSettingsService.sendTestSms(dto.phoneNumber, dto.message, smsSenderOf(user));

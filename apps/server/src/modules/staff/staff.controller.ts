@@ -13,6 +13,8 @@ import {
 } from '@nestjs/common';
 import type { StaffFormData } from '@school/shared-schemas';
 import { toPublicStaffProfile } from '@/utils/publicPersonnelDto.util.js';
+import { Activity } from '../../common/activity/activity.decorator.js';
+import { names, of } from '../../common/activity/targets.js';
 import { Auth, OptionalAuth } from '../../common/auth.guard.js';
 import { CurrentUser } from '../../common/current-user.decorator.js';
 import type { AuthUser } from '../../common/current-user.decorator.js';
@@ -46,18 +48,21 @@ export class StaffController {
   }
 
   @Post()
+  @Activity('staff', 'added', 'Added staff', { detail: ({ body }) => names(body.staff, 'person') })
   @UseGuards(Auth('admin'))
   create(@Body() dto: CreateStaffDto) {
     return this.staff.addStaff(dto.staff as StaffFormData[]);
   }
 
   @Patch(':id')
+  @Activity('staff', 'changed', 'Changed a staff member', { target: of.staff })
   @UseGuards(Auth('admin'))
   update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateStaffDto) {
     return this.staff.updateStaff(id, dto as StaffFormData);
   }
 
   @Delete(':id')
+  @Activity('staff', 'deleted', 'Deleted a staff member', { target: of.staff })
   @UseGuards(Auth('admin'))
   async remove(@Param('id', ParseIntPipe) id: number) {
     await this.staff.deleteStaff(id);
@@ -70,12 +75,14 @@ export class StaffController {
   }
 
   @Put(':id/image')
+  @Activity('staff', 'changed', 'Changed a staff photo', { target: of.staff })
   @UseGuards(Auth('admin'))
   saveImage(@Param('id', ParseIntPipe) id: number, @Body() dto: R2KeyDto) {
     return this.staff.saveStaffImage(id, dto.key);
   }
 
   @Delete(':id/image')
+  @Activity('staff', 'deleted', 'Deleted a staff photo', { target: of.staff })
   @UseGuards(Auth('admin'))
   removeImage(@Param('id', ParseIntPipe) id: number) {
     return this.staff.saveStaffImage(id, null);

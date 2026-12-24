@@ -9,6 +9,8 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { Activity } from '../../common/activity/activity.decorator.js';
+import { classText, count } from '../../common/activity/targets.js';
 import { Auth } from '../../common/auth.guard.js';
 import { Limit } from '../../common/throttle.js';
 import { CurrentUser } from '../../common/current-user.decorator.js';
@@ -43,11 +45,17 @@ export class SmsLogsController {
   }
 
   @Delete('logs')
+  @Activity('sms', 'deleted', 'Deleted SMS history', {
+    detail: ({ body }) => count(body.ids?.length, 'text'),
+  })
   async removeLogs(@Body() dto: SmsLogIdsDto) {
     return unwrap(await SmsLogsService.deleteSmsLogs(dto.ids));
   }
 
   @Post('logs/retries')
+  @Activity('sms', 'sent', 'Sent failed texts again', {
+    detail: ({ body }) => (body.ids?.length ? count(body.ids.length, 'text') : null),
+  })
   async retry(@Body() dto: RetrySmsDto) {
     return unwrap(
       dto.allFailed
@@ -62,6 +70,9 @@ export class SmsLogsController {
   }
 
   @Post('bulk-messages')
+  @Activity('sms', 'sent', 'Texted guardians', {
+    detail: ({ body }) => (body.classNames ?? []).map((n: unknown) => classText(n)).join(', '),
+  })
   @Limit('sms')
   async sendBulk(@Body() dto: BulkSmsDto, @CurrentUser() user: AuthUser) {
     try {

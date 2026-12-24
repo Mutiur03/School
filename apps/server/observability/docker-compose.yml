@@ -1,6 +1,6 @@
 # Observability stack, pulled into ../docker-compose.yml with `include:`. Everything sits behind the
-# `observability` profile so a plain `docker compose up` (dev) stays light; prod deploy enables it
-# (.github/workflows/deploy-server.yml). Run from apps/server:
+# `observability` profile, so neither a plain `docker compose up` nor the prod deploy starts it (on a
+# server: see README.md). Run from apps/server:
 #   pnpm obs:up        # dev (API on the host)
 #   Grafana: http://localhost:3030 (127.0.0.1 only; SSH tunnel on a server)
 

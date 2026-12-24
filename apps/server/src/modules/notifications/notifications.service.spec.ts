@@ -28,6 +28,9 @@ function setup() {
     marksheet_bundles: {
       findUnique: jest.fn(async () => ({ status: 'ready' })),
     },
+    marksheet_sessions: {
+      findUnique: jest.fn(async () => ({ status: 'ready' })),
+    },
   };
   currentDb = db;
   const redis = { publish: jest.fn(async () => 1) };
@@ -110,6 +113,37 @@ describe('NotificationsService', () => {
 
     expect(db.notifications.updateMany).not.toHaveBeenCalled();
     expect(redis.publish).not.toHaveBeenCalled();
+  });
+
+  it('requests and settles the whole-year PDF per year', async () => {
+    const { db, redis, service } = setup();
+    const target = {
+      school_id: SCHOOL,
+      type: 'marksheet_session_year',
+      status: 'pending',
+      exam_id: 0,
+      year: 2026,
+      class: 0,
+      section: 'ALL',
+    };
+    await service.requestSessionYear(SCHOOL, admin, 2026);
+    expect(db.notifications.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { ...target, user_role: 'admin', user_id: 3, exam_name: 'Session' },
+      }),
+    );
+
+    db.notifications.findMany.mockResolvedValue([{ user_role: 'admin', user_id: 3 }] as never);
+    db.marksheet_sessions.findUnique.mockResolvedValueOnce({ status: 'pending' } as never);
+    await service.settleSessionYear(SCHOOL, 2026, { status: 'ready' });
+    expect(db.notifications.updateMany).not.toHaveBeenCalled(); // stale again: wait for the next run
+
+    await service.settleSessionYear(SCHOOL, 2026, { status: 'ready' });
+    expect(db.notifications.updateMany).toHaveBeenCalledWith({
+      where: target,
+      data: { status: 'ready', error: null },
+    });
+    expect(redis.publish).toHaveBeenCalledTimes(1);
   });
 
   it('does nothing when no request is waiting on the bundle', async () => {

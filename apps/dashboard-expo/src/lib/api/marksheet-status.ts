@@ -117,6 +117,7 @@ export function genPanelView(s: MarksheetGenStatus) {
   return {
     complete,
     active: isQueueActive(s),
+    bundlesOnly,
     title: complete
       ? 'Marksheets ready'
       : bundlesOnly

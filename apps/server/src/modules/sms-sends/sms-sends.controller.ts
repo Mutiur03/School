@@ -1,4 +1,6 @@
 import { Controller, Get, Param, ParseIntPipe, Post, Query, UseGuards } from '@nestjs/common';
+import { Activity } from '../../common/activity/activity.decorator.js';
+import { of } from '../../common/activity/targets.js';
 import { Auth } from '../../common/auth.guard.js';
 import { SchoolId } from '../../common/school-id.decorator.js';
 import { SmsSendsQueryDto } from './dto/sms-sends.dto.js';
@@ -21,6 +23,7 @@ export class SmsSendsController {
   }
 
   @Post(':id/retries')
+  @Activity('sms', 'sent', 'Sent failed texts again', { target: of.smsSend })
   retry(@SchoolId() schoolId: number, @Param('id', ParseIntPipe) id: number) {
     return this.sends.retryFailed(schoolId, id);
   }
