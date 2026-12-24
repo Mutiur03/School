@@ -119,6 +119,40 @@ describe('ActivityInterceptor', () => {
     expect(entry(recorder)).toMatchObject({ detail: 'from the service', changes: { more: 2 } });
   });
 
+  it('reads the values before and after, and keeps what differs', async () => {
+    let saved = '25%';
+    const { run, recorder, done } = setup({
+      ...base,
+      values: async () => [{ label: 'Waiver', value: saved }],
+    });
+    await lastValueFrom(
+      await run({
+        handle: () =>
+          defer(() => {
+            saved = '50%';
+            return emit(null);
+          }),
+      }),
+    );
+    await done();
+    expect(entry(recorder).changes).toEqual({
+      changed: [{ label: 'Waiver', before: '25%', after: '50%' }],
+    });
+  });
+
+  it('old values that cannot be read stop neither the save nor the entry', async () => {
+    const { run, recorder, done } = setup({
+      ...base,
+      values: async () => {
+        throw new Error('db down');
+      },
+    });
+    expect(await lastValueFrom(await run({ handle: () => emit('saved') }))).toBe('saved');
+    await done();
+    expect(entry(recorder).changes).toBeUndefined();
+    expect(recorder.write).toHaveBeenCalled();
+  });
+
   it('platform routes name the school themselves; a public form has no person', async () => {
     const { run, recorder, done } = setup(
       { ...base, school: ({ params }) => Number(params.id) },

@@ -20,6 +20,7 @@ import {
 } from '@school/shared-schemas';
 import { Activity } from '../../common/activity/activity.decorator.js';
 import { line, count, of } from '../../common/activity/targets.js';
+import { values } from '../../common/activity/values.js';
 import { Auth } from '../../common/auth.guard.js';
 import { pdfFile } from '../../common/pdf-file.js';
 import { SchoolId } from '../../common/school-id.decorator.js';
@@ -127,6 +128,7 @@ export class PromotionsController {
   @Post(':year/results/holds')
   @Activity('results', 'changed', 'Withheld results', {
     detail: ({ params, result }) => line(params.year, count(result?.held, 'student')),
+    values: values.results,
   })
   createHolds(
     @SchoolId() schoolId: number,
@@ -140,6 +142,7 @@ export class PromotionsController {
   @Post(':year/results/releases')
   @Activity('results', 'changed', 'Released results', {
     detail: ({ params, body }) => line(params.year, count(body.enrollment_ids?.length, 'student')),
+    values: values.results,
   })
   createReleases(
     @SchoolId() schoolId: number,
@@ -162,7 +165,10 @@ export class PromotionsController {
 
   /** Manual override; moves the student next year if already promoted. 404 when not in this school + year. */
   @Patch(':year/results/:enrollmentId')
-  @Activity('results', 'changed', 'Set a result by hand', { target: of.result })
+  @Activity('results', 'changed', 'Set a result by hand', {
+    target: of.result,
+    values: values.results,
+  })
   updateResult(
     @SchoolId() schoolId: number,
     @Param('year', ParseIntPipe) year: number,
@@ -174,7 +180,10 @@ export class PromotionsController {
 
   /** "Reset to normal": drop manual pass/fail, hold and late release; the student moves if already promoted. */
   @Delete(':year/results/:enrollmentId/override')
-  @Activity('results', 'changed', 'Removed a result set by hand', { target: of.result })
+  @Activity('results', 'changed', 'Removed a result set by hand', {
+    target: of.result,
+    values: values.results,
+  })
   removeOverride(
     @SchoolId() schoolId: number,
     @Param('year', ParseIntPipe) year: number,

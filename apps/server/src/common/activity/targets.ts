@@ -25,11 +25,11 @@ export const money = (v: unknown) =>
   `৳${Number(v ?? 0).toLocaleString('en', { maximumFractionDigits: 2 })}`;
 
 /** Names of a few things, else how many: "Rahim, Karim" / "12 teachers". */
-export const names = (rows: unknown, one: string, key = 'name') => {
+export const names = (rows: unknown, one: string, key = 'name', many = `${one}s`) => {
   const list = Array.isArray(rows) ? rows : [];
   return list.length > 0 && list.length <= 3
     ? list.map((r) => r?.[key]).join(', ')
-    : count(list.length, one);
+    : count(list.length, one, many);
 };
 
 /** Platform routes: the school is the `:id` of the path. */
@@ -38,7 +38,7 @@ export const inPath = ({ params }: ActivityContext) => intId(params.id);
 export const sumOf = (rows: unknown, key: string) =>
   (Array.isArray(rows) ? rows : []).reduce((sum, r) => sum + (Number(r?.[key]) || 0), 0);
 
-const intId = (v: unknown) => {
+export const intId = (v: unknown) => {
   const n = Number(v);
   return Number.isInteger(n) && n > 0 && n < 2 ** 31 ? n : null;
 };
