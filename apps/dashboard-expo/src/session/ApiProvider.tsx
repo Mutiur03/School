@@ -57,6 +57,9 @@ import {
   createGalleryApi,
   createRegistrationApi,
   createPlatformApi,
+  createActivityApi,
+  ACTIVITY_PATHS,
+  type ActivityApi,
   type PlatformApi,
   type SiteDocsApi,
   type CertificatesApi,
@@ -137,6 +140,8 @@ export interface ApiContextValue {
   gallery: GalleryApi;
   registration: RegistrationApi;
   /** Super-admin endpoints. null unless the tenant is platform mode. */
+  /** A school's own entries, or every school's in platform mode. */
+  activity: ActivityApi;
   platform: PlatformApi | null;
   /** One shared WebSocket for every live topic (see lib/api/live-hub.ts). */
   live: LiveHub;
@@ -240,6 +245,10 @@ export function ApiProvider({
       admission: createAdmissionApi(client),
       gallery: createGalleryApi(client),
       registration: createRegistrationApi(client),
+      activity: createActivityApi(
+        client,
+        tenant.source === 'platform' ? ACTIVITY_PATHS.platform : ACTIVITY_PATHS.school,
+      ),
       platform: tenant.source === 'platform' ? createPlatformApi(client) : null,
       session: manager,
       live,

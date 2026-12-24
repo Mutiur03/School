@@ -39,3 +39,4 @@ export * from './gallery';
 export * from './registration';
 export * from './platform';
 export * from './app-usage';
+export * from './activity';
