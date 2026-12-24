@@ -86,10 +86,14 @@ describeHttp('activity (http)', () => {
     return res.body.data;
   };
   /** Entries are written after the answer went out, so the first look can be too early. */
-  const until = async (read: () => Promise<ActivityPage>, total: number) => {
+  const until = async (
+    read: () => Promise<ActivityPage>,
+    ready: number | ((page: ActivityPage) => boolean),
+  ) => {
+    const done = typeof ready === 'number' ? (p: ActivityPage) => p.items.length >= ready : ready;
     for (let i = 0; ; i++) {
       const page = await read();
-      if (page.total >= total || i === 40) return page;
+      if (done(page) || i === 100) return page;
       await new Promise((r) => setTimeout(r, 50));
     }
   };
@@ -125,7 +129,7 @@ describeHttp('activity (http)', () => {
 
     const total = before.total + 2;
     const page = await until(() => list('adminA', 'a', '?area=events'), total);
-    expect(page.total).toBe(total);
+    expect(page.items).toHaveLength(total);
     const [deleted, added] = ['Deleted an event', 'Added an event'].map((title) =>
       page.items.find((i) => i.title === title),
     );
@@ -165,11 +169,13 @@ describeHttp('activity (http)', () => {
         username,
         password: 'Wrong-pass-1',
       });
-    for (let i = 0; i < 3; i++) {
+    for (let i = 1; i <= 3; i++) {
       expect((await login(w.fx.a.admin.username)).status).toBe(401);
       // One at a time: the count is on the entry of the try before.
-      await until(() => list('adminA', 'a', '?action=failed'), 1);
-      await new Promise((r) => setTimeout(r, 100));
+      await until(
+        () => list('adminA', 'a', '?action=failed'),
+        (p) => p.items[0]?.tries === i,
+      );
     }
     expect((await login('typed-a-password-here')).status).toBe(401);
 
