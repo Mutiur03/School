@@ -22,6 +22,8 @@ import {
 import type { NodeRequest as Request, NodeResponse as Response } from '@nestjs/platform-node';
 import type { z } from 'zod';
 import { assertSuperAdminHostAllowed } from '@/utils/superAdminDomain.js';
+import { Activity } from '../../common/activity/activity.decorator.js';
+import { inPath } from '../../common/activity/targets.js';
 import { Auth } from '../../common/auth.guard.js';
 import { ZodBodyPipe } from '../../common/zod-body.pipe.js';
 import { platformAccessCode } from '../school-codes/platform-code.js';
@@ -50,6 +52,7 @@ export class PlatformAuthController {
   ) {}
 
   @Post('super-admins')
+  @Activity('sign_in', 'added', 'Set up a super admin', { detail: ({ body }) => body.email })
   @Limit('auth')
   async setup(
     @Req() req: Request,
@@ -60,6 +63,10 @@ export class PlatformAuthController {
   }
 
   @Post('sessions')
+  @Activity('sign_in', 'signed_in', 'Signed in', {
+    login: 'super_admin',
+    detail: () => 'Super admin login',
+  })
   @HttpCode(200)
   @Limit('auth')
   async login(
@@ -92,6 +99,10 @@ export class PlatformAuthController {
   }
 
   @Post('schools/:id/admins')
+  @Activity('sign_in', 'added', 'Added an admin login', {
+    school: inPath,
+    detail: ({ body }) => body.username,
+  })
   @Limit('auth')
   @UseGuards(Auth('super_admin'))
   addAdmin(
@@ -102,6 +113,10 @@ export class PlatformAuthController {
   }
 
   @Delete('schools/:id/admins/:adminId')
+  @Activity('sign_in', 'deleted', 'Deleted an admin login', {
+    school: inPath,
+    detail: ({ result }) => result?.username,
+  })
   @UseGuards(Auth('super_admin'))
   removeAdmin(
     @Param('id', ParseIntPipe) id: number,

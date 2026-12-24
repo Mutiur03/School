@@ -14,6 +14,8 @@ import {
   schoolExamTypesSchema,
   type ExamTypeSchemaData,
 } from '@school/shared-schemas';
+import { Activity } from '../../common/activity/activity.decorator.js';
+import { count, of, inPath } from '../../common/activity/targets.js';
 import { Auth } from '../../common/auth.guard.js';
 import { ZodBodyPipe } from '../../common/zod-body.pipe.js';
 import { ExamTypeService } from './exam-type.service.js';
@@ -32,11 +34,13 @@ export class PlatformExamTypesController {
   }
 
   @Post('exam-types')
+  @Activity('exams', 'added', 'Added an exam type', { detail: ({ body }) => body.name })
   create(@Body(new ZodBodyPipe(examTypeSchema)) dto: ExamTypeSchemaData) {
     return this.examTypes.create(dto);
   }
 
   @Put('exam-types/:id')
+  @Activity('exams', 'changed', 'Changed an exam type', { target: of.examType })
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body(new ZodBodyPipe(examTypeSchema)) dto: ExamTypeSchemaData,
@@ -45,11 +49,16 @@ export class PlatformExamTypesController {
   }
 
   @Delete('exam-types/:id')
+  @Activity('exams', 'deleted', 'Deleted an exam type', { target: of.examType })
   remove(@Param('id', ParseIntPipe) id: number) {
     return this.examTypes.remove(id);
   }
 
   @Put('schools/:id/exam-types')
+  @Activity('exams', 'changed', 'Changed the exam types of a school', {
+    school: inPath,
+    detail: ({ body }) => count(body.exam_type_ids?.length, 'exam type'),
+  })
   setSchoolTypes(
     @Param('id', ParseIntPipe) id: number,
     @Body(new ZodBodyPipe(schoolExamTypesSchema)) dto: { exam_type_ids: number[] },

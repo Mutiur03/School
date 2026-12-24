@@ -13,6 +13,8 @@ import {
   certificateApplicationSchema,
   type CertificateApplicationData,
 } from '@school/shared-schemas';
+import { Activity } from '../../common/activity/activity.decorator.js';
+import { line, of } from '../../common/activity/targets.js';
 import { SchoolId } from '../../common/school-id.decorator.js';
 import { ZodBodyPipe } from '../../common/zod-body.pipe.js';
 import { UpdateApplicationStatusDto } from './dto/update-application-status.dto.js';
@@ -26,6 +28,9 @@ export class CertificateApplicationController {
   constructor(private readonly applications: CertificateApplicationService) {}
 
   @Post()
+  @Activity('certificates', 'added', 'Applied for a certificate', {
+    detail: ({ body }) => line(body.student_name_bn, body.exam, body.passing_year),
+  })
   create(@SchoolId() schoolId: number, @Body(body) dto: CertificateApplicationData) {
     return this.applications.create(schoolId, dto);
   }
@@ -37,6 +42,9 @@ export class CertificateApplicationController {
 
   /** The whole form is sent again (the form always has every field). */
   @Patch(':id')
+  @Activity('certificates', 'changed', 'Changed a certificate application', {
+    target: of.certificateApplication,
+  })
   update(
     @SchoolId() schoolId: number,
     @Param('id', ParseUUIDPipe) id: string,
@@ -47,6 +55,9 @@ export class CertificateApplicationController {
 
   /** Self-confirm only (pending → approved). Unlock is admin-only. */
   @Patch(':id/status')
+  @Activity('certificates', 'changed', 'Changed the status of a certificate application', {
+    target: of.certificateApplication,
+  })
   updateStatus(
     @SchoolId() schoolId: number,
     @Param('id', ParseUUIDPipe) id: string,

@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Put, Query, UseGuards } from '@nestjs/common';
+import { Activity } from '../../common/activity/activity.decorator.js';
 import { Auth } from '../../common/auth.guard.js';
 import { SchoolId } from '../../common/school-id.decorator.js';
 import { R2KeyDto, UploadUrlQueryDto } from '../../common/upload-url.dto.js';
@@ -23,6 +24,7 @@ export class CitizenCharterController {
 
   /** Create or replace (the old PDF is removed from storage). */
   @Put('document')
+  @Activity('documents', 'changed', 'Changed the citizen charter')
   @UseGuards(Auth('admin'))
   upsert(@SchoolId() schoolId: number, @Body() dto: R2KeyDto) {
     return this.charter.upsertCharter(dto.key, schoolId);

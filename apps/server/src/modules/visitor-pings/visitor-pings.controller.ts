@@ -1,5 +1,6 @@
 import { Body, Controller, HttpCode, Post } from '@nestjs/common';
 import { visitorPingSchema, type VisitorPing } from '@school/shared-schemas';
+import { NoActivity } from '../../common/activity/activity.decorator.js';
 import { SchoolId } from '../../common/school-id.decorator.js';
 import { Limit } from '../../common/throttle.js';
 import { ZodBodyPipe } from '../../common/zod-body.pipe.js';
@@ -11,6 +12,7 @@ export class VisitorPingsController {
   constructor(private readonly pings: VisitorPingsService) {}
 
   @Post()
+  @NoActivity('site statistics')
   @HttpCode(200)
   @Limit('visitorPing')
   create(

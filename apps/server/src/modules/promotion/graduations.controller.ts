@@ -1,4 +1,6 @@
 import { Controller, Get, Param, ParseIntPipe, Post, UseGuards } from '@nestjs/common';
+import { Activity } from '../../common/activity/activity.decorator.js';
+import { line, count } from '../../common/activity/targets.js';
 import { Auth } from '../../common/auth.guard.js';
 import { SchoolId } from '../../common/school-id.decorator.js';
 import { CurrentUser } from '../../common/current-user.decorator.js';
@@ -12,6 +14,7 @@ export class GraduationsController {
   constructor(private readonly promotion: PromotionService) {}
 
   @Post(':year')
+  @Activity('results', 'changed', 'Ran the graduation', { detail: ({ params }) => params.year })
   create(
     @SchoolId() schoolId: number,
     @Param('year', ParseIntPipe) year: number,
@@ -22,6 +25,9 @@ export class GraduationsController {
 
   /** Puts the class-10 students still Failed into next year's class 10 (the "Retain" button). */
   @Post(':year/retained')
+  @Activity('results', 'changed', 'Kept failed students in their class', {
+    detail: ({ params, result }) => line(params.year, count(result?.retained, 'student')),
+  })
   createRetained(@SchoolId() schoolId: number, @Param('year', ParseIntPipe) year: number) {
     return this.promotion.retainFailed(schoolId, year);
   }

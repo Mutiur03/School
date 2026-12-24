@@ -104,6 +104,7 @@ const TENANT_MODELS = new Set([
   'acc_heads',
   'acc_voucher_lines',
   'acc_vouchers',
+  'activity_logs',
   'admin',
   'admission',
   'admission_form',

@@ -1,5 +1,7 @@
 import { Body, Controller, Get, Param, ParseIntPipe, Put, UseGuards } from '@nestjs/common';
 import { schoolClassesSchema, type SchoolClassesData } from '@school/shared-schemas';
+import { Activity } from '../../common/activity/activity.decorator.js';
+import { inPath } from '../../common/activity/targets.js';
 import { Auth } from '../../common/auth.guard.js';
 import { PreTenant } from '../../common/tenant-context.decorators.js';
 import { ZodBodyPipe } from '../../common/zod-body.pipe.js';
@@ -20,6 +22,7 @@ export class PlatformSchoolClassesController {
 
   /** Replaces the whole list (classes and their sections). */
   @Put()
+  @Activity('classes', 'changed', 'Changed the classes and sections', { school: inPath })
   replace(
     @Param('id', ParseIntPipe) id: number,
     @Body(new ZodBodyPipe(schoolClassesSchema)) body: SchoolClassesData,
