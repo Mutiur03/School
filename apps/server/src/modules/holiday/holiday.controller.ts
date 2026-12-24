@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import { Activity } from '../../common/activity/activity.decorator.js';
 import { line, of } from '../../common/activity/targets.js';
+import { values } from '../../common/activity/values.js';
 import { Auth } from '../../common/auth.guard.js';
 import { SchoolId } from '../../common/school-id.decorator.js';
 import { CreateHolidayDto } from './dto/create-holiday.dto.js';
@@ -36,7 +37,10 @@ export class HolidayController {
   }
 
   @Patch(':id')
-  @Activity('events', 'changed', 'Changed a holiday', { target: of.holiday })
+  @Activity('events', 'changed', 'Changed a holiday', {
+    target: of.holiday,
+    values: values.holiday,
+  })
   @UseGuards(Auth('admin'))
   update(
     @SchoolId() schoolId: number,

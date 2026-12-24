@@ -294,6 +294,58 @@ describeHttp('activity (http)', () => {
     ]);
   });
 
+  it('a holiday keeps the old and new values', async () => {
+    const added = await call(w, 'adminA', 'post', '/api/holidays').send({
+      title: 'Eid',
+      start_date: '2030-03-01',
+      end_date: '2030-03-01',
+    });
+    expect(added.status).toBe(201);
+    const changed = await call(w, 'adminA', 'patch', `/api/holidays/${added.body.data.id}`).send({
+      title: 'Eid-ul-Fitr',
+      end_date: '2030-03-03',
+    });
+    expect(changed.status).toBe(200);
+    expect((await entryOf('Changed a holiday', 1)).changes).toEqual({
+      changed: [
+        { label: 'Name', before: 'Eid', after: 'Eid-ul-Fitr' },
+        { label: 'Date', before: '2030-03-01', after: '2030-03-01 to 2030-03-03' },
+      ],
+    });
+  });
+
+  it('the exam types a super admin gives a school: which ones, and no name', async () => {
+    const names = ['One', 'Two'].map((n) => `Activity ${n} ${Date.now()}`);
+    try {
+      const ids: number[] = [];
+      for (const name of names) {
+        const res = await call(w, 'superAdmin', 'post', '/api/platform/exam-types', 'super').send({
+          name,
+        });
+        expect(res.status).toBe(201);
+        ids.push(res.body.data.id);
+      }
+      const path = `/api/platform/schools/${w.fx.a.schoolId}/exam-types`;
+      const save = async (exam_type_ids: number[]) =>
+        expect(
+          (await call(w, 'superAdmin', 'put', path, 'super').send({ exam_type_ids })).status,
+        ).toBe(200);
+      await save([ids[0]!]);
+      await entryOf('Changed the exam types', 1);
+      await save(ids);
+      const entry = await entryOf('Changed the exam types', 2);
+      expect(entry).toMatchObject({
+        detail: '2 types allowed',
+        actor: { role: 'super_admin', id: null, name: 'Platform team' },
+        changes: { changed: [{ label: names[1], before: null, after: 'Allowed' }] },
+      });
+    } finally {
+      await asSuperAdmin(async () =>
+        prisma.exam_types.deleteMany({ where: { name: { in: names } } }),
+      );
+    }
+  });
+
   it('a refused change is not recorded', async () => {
     const before = await list('adminA');
     expect((await call(w, 'adminA', 'post', '/api/events').send({})).status).toBe(400);

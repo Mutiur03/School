@@ -133,6 +133,8 @@ it('values read nothing without a school or a usable id', async () => {
     ...over,
   });
   expect(await values.feeWaiver(ctx({}))).toEqual([]);
+  expect(await values.holiday(ctx({ params: { id: '3' }, schoolId: null }))).toEqual([]);
+  expect(await values.schoolExamTypes(ctx({ params: { id: 'x' } }))).toEqual([]);
   expect(await values.voucher(ctx({ params: { id: '3' }, schoolId: null }))).toEqual([]);
   expect(await values.feeStructure(ctx({ body: { year: 'x', class: 6 } }))).toEqual([]);
   expect(await values.results(ctx({ body: { enrollment_ids: 'x' } }))).toEqual([]);

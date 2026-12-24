@@ -16,6 +16,7 @@ import {
 } from '@school/shared-schemas';
 import { Activity } from '../../common/activity/activity.decorator.js';
 import { count, of, inPath } from '../../common/activity/targets.js';
+import { values } from '../../common/activity/values.js';
 import { Auth } from '../../common/auth.guard.js';
 import { ZodBodyPipe } from '../../common/zod-body.pipe.js';
 import { ExamTypeService } from './exam-type.service.js';
@@ -55,9 +56,10 @@ export class PlatformExamTypesController {
   }
 
   @Put('schools/:id/exam-types')
-  @Activity('exams', 'changed', 'Changed the exam types of a school', {
+  @Activity('exams', 'changed', 'Changed the exam types', {
     school: inPath,
-    detail: ({ body }) => count(body.exam_type_ids?.length, 'exam type'),
+    detail: ({ body }) => `${count(body.exam_type_ids?.length, 'type')} allowed`,
+    values: values.schoolExamTypes,
   })
   setSchoolTypes(
     @Param('id', ParseIntPipe) id: number,

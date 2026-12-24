@@ -4,7 +4,7 @@ import {
   type ActivityChanges,
 } from '@school/shared-schemas';
 import type { ActivityContext, ActivityValue } from './activity.decorator.js';
-import { classText, intId, money } from './targets.js';
+import { classText, inPath, intId, money } from './targets.js';
 
 /** Keeps an entry small: the first rows, and how many were left out. */
 export const limited = ({ changed = [], first = [], counts }: ActivityChanges): ActivityChanges => {
@@ -47,8 +47,34 @@ const day = (d: Date) => d.toISOString().slice(0, 10);
 /** The row in the path, or the one a create returned. */
 const rowId = ({ params, result }: ActivityContext) => intId(params.id ?? result?.id);
 
-/** Reads behind `values`. Every one is limited to the school of the request. */
+/** Reads behind `values`. Every one is limited to one school: the request's, or the path's on platform routes. */
 export const values = {
+  holiday: async (c: ActivityContext): Promise<ActivityValue[]> => {
+    const id = rowId(c);
+    if (!id || !c.schoolId) return [];
+    const h = await c.db.holidays.findFirst({ where: { id, school_id: c.schoolId } });
+    if (!h) return [];
+    const oneDay = !h.end_date || h.end_date === h.start_date;
+    return [
+      { label: 'Name', value: h.title || null },
+      { label: 'Date', value: oneDay ? h.start_date : `${h.start_date} to ${h.end_date}` },
+      { label: 'Moon date', value: h.is_optional ? 'Yes' : 'No' },
+      { label: 'Note', value: h.description || null },
+    ];
+  },
+
+  /** Platform route: the types the school in the path may use. */
+  schoolExamTypes: async (c: ActivityContext): Promise<ActivityValue[]> => {
+    const schoolId = inPath(c);
+    if (!schoolId) return [];
+    const rows = await c.db.school_exam_types.findMany({
+      where: { school_id: schoolId },
+      include: { exam_type: { select: { name: true } } },
+      orderBy: { exam_type: { sort_order: 'asc' } },
+    });
+    return rows.map((r) => ({ id: r.exam_type_id, label: r.exam_type.name, value: 'Allowed' }));
+  },
+
   feeWaiver: async (c: ActivityContext): Promise<ActivityValue[]> => {
     const id = rowId(c);
     if (!id || !c.schoolId) return [];
