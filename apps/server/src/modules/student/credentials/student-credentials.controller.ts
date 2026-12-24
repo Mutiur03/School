@@ -4,6 +4,8 @@ import {
   studentChangePasswordSchema,
 } from '@school/shared-schemas';
 import type { z } from 'zod';
+import { Activity } from '../../../common/activity/activity.decorator.js';
+import { count } from '../../../common/activity/targets.js';
 import { Auth } from '../../../common/auth.guard.js';
 import { CurrentUser } from '../../../common/current-user.decorator.js';
 import type { AuthUser } from '../../../common/current-user.decorator.js';
@@ -18,6 +20,9 @@ export class StudentCredentialsController {
 
   /** Admin: new passwords for the listed students, answered as an `.xlsx`. */
   @Post('password-rotations')
+  @Activity('students', 'changed', 'Reset student passwords', {
+    detail: ({ body }) => count(body.studentIds?.length, 'student'),
+  })
   @HttpCode(200)
   @UseGuards(Auth('admin'))
   async rotate(
@@ -34,6 +39,7 @@ export class StudentCredentialsController {
 
   /** The signed-in student changes their own password. */
   @Put('me/password')
+  @Activity('sign_in', 'changed', 'Changed their own password')
   @UseGuards(Auth('student'))
   async changeOwn(
     @SchoolId() schoolId: number,

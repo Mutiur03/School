@@ -36,6 +36,7 @@ import {
   type TeacherPasswordUpdateData,
 } from '@school/shared-schemas';
 import type { NodeRequest as Request, NodeResponse as Response } from '@nestjs/platform-node';
+import { Activity, NoActivity } from '../../common/activity/activity.decorator.js';
 import { Auth } from '../../common/auth.guard.js';
 import { CurrentUser, type AuthUser } from '../../common/current-user.decorator.js';
 import { SchoolId } from '../../common/school-id.decorator.js';
@@ -76,6 +77,7 @@ export class AuthController {
   // ── Login ──────────────────────────────────────────────────────────────────
 
   @Post('admin/sessions')
+  @Activity('sign_in', 'signed_in', 'Signed in', { login: 'admin', detail: () => 'Admin login' })
   @HttpCode(200)
   @Limit('auth')
   async adminLogin(
@@ -94,6 +96,10 @@ export class AuthController {
   }
 
   @Post('teacher/sessions')
+  @Activity('sign_in', 'signed_in', 'Signed in', {
+    login: 'teacher',
+    detail: () => 'Teacher login',
+  })
   @HttpCode(200)
   @Limit('auth')
   async teacherLogin(
@@ -112,6 +118,10 @@ export class AuthController {
   }
 
   @Post('student/sessions')
+  @Activity('sign_in', 'signed_in', 'Signed in', {
+    login: 'student',
+    detail: () => 'Student login',
+  })
   @HttpCode(200)
   @Limit('auth')
   async studentLogin(
@@ -132,6 +142,7 @@ export class AuthController {
   // ── Refresh / logout (tenant host or super-admin host) ─────────────────────
 
   @Post('sessions/refresh')
+  @NoActivity('keeps a session going')
   @HttpCode(200)
   @SchoolOrSuperAdminHost()
   @Limit('session')
@@ -169,6 +180,7 @@ export class AuthController {
 
   // Before `sessions/:id` so "others" is not parsed as an id.
   @Delete('sessions/others')
+  @Activity('sign_in', 'changed', 'Signed out their other devices')
   @SchoolOrSuperAdminHost()
   @UseGuards(Auth())
   async removeOthers(@Req() req: Request, @CurrentUser() user: AuthUser) {
@@ -178,6 +190,7 @@ export class AuthController {
   }
 
   @Delete('sessions/:id')
+  @Activity('sign_in', 'changed', 'Signed out one of their devices')
   @SchoolOrSuperAdminHost()
   @UseGuards(Auth())
   async remove(
@@ -190,6 +203,7 @@ export class AuthController {
   }
 
   @Delete('sessions')
+  @NoActivity('carries no access token, so no person')
   @SchoolOrSuperAdminHost()
   @Limit('session')
   async logout(
@@ -206,6 +220,7 @@ export class AuthController {
   // ── Password reset (teacher by email, student by login id) ─────────────────
 
   @Post('teacher/password-reset/request')
+  @NoActivity('a code was asked for, nothing changed')
   @HttpCode(200)
   @Limit('auth', 'passwordReset')
   requestTeacherReset(
@@ -217,6 +232,7 @@ export class AuthController {
   }
 
   @Post('teacher/password-reset/check-code')
+  @NoActivity('a check')
   @HttpCode(200)
   @Limit('auth', 'passwordReset')
   async checkTeacherResetCode(
@@ -230,6 +246,9 @@ export class AuthController {
   }
 
   @Post('teacher/password-reset/verify')
+  @Activity('sign_in', 'changed', 'Reset a password with a code', {
+    detail: ({ body }) => `Teacher login ${body.email}`,
+  })
   @HttpCode(200)
   @Limit('auth', 'passwordReset')
   async verifyTeacherReset(
@@ -248,6 +267,7 @@ export class AuthController {
   }
 
   @Post('student/password-reset/request')
+  @NoActivity('a code was asked for, nothing changed')
   @HttpCode(200)
   @Limit('auth', 'passwordReset')
   requestStudentReset(
@@ -259,6 +279,7 @@ export class AuthController {
   }
 
   @Post('student/password-reset/check-code')
+  @NoActivity('a check')
   @HttpCode(200)
   @Limit('auth', 'passwordReset')
   async checkStudentResetCode(
@@ -272,6 +293,9 @@ export class AuthController {
   }
 
   @Post('student/password-reset/verify')
+  @Activity('sign_in', 'changed', 'Reset a password with a code', {
+    detail: ({ body }) => `Student login ${body.login_id}`,
+  })
   @HttpCode(200)
   @Limit('auth', 'passwordReset')
   async verifyStudentReset(

@@ -30,3 +30,4 @@ export * from './attendanceSchemas.js';
 export * from './authSessionSchemas.js';
 export * from './classSchemas.js';
 export * from './visitorPingSchemas.js';
+export * from './activitySchemas.js';

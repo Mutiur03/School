@@ -202,13 +202,18 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      packages: read
     strategy:
       matrix:
         shard: [1, 2, 3]
     # Throwaway Postgres + Redis for the *.http.spec.ts suites (job-local, never a real environment).
     services:
       postgres:
-        image: public.ecr.aws/docker/library/postgres:17
+        # Copied there by mirror-ci-postgres.yml.
+        image: ghcr.io/mutiur03/school/ci-postgres:17
+        credentials:
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
         env:
           POSTGRES_USER: ci_owner
           POSTGRES_PASSWORD: ci_owner

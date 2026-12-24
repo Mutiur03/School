@@ -9,6 +9,8 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
+import { Activity } from '../../../common/activity/activity.decorator.js';
+import { of } from '../../../common/activity/targets.js';
 import { Auth } from '../../../common/auth.guard.js';
 import { SchoolId } from '../../../common/school-id.decorator.js';
 import { CostCenterService } from './cost-center.service.js';
@@ -31,11 +33,13 @@ export class CostCenterController {
   }
 
   @Post()
+  @Activity('accounts', 'added', 'Added a cost center', { detail: ({ body }) => body.name })
   create(@SchoolId() schoolId: number, @Body() dto: CreateCostCenterDto) {
     return this.centers.create(schoolId, dto);
   }
 
   @Patch(':id')
+  @Activity('accounts', 'changed', 'Changed a cost center', { target: of.costCenter })
   update(
     @SchoolId() schoolId: number,
     @Param('id', ParseIntPipe) id: number,
@@ -45,6 +49,7 @@ export class CostCenterController {
   }
 
   @Delete(':id')
+  @Activity('accounts', 'deleted', 'Deleted a cost center', { target: of.costCenter })
   remove(@SchoolId() schoolId: number, @Param('id', ParseIntPipe) id: number) {
     return this.centers.remove(schoolId, id);
   }

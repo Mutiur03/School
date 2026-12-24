@@ -84,6 +84,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await asSuperAdmin(async () => {
     const where = { school_id: schoolId, year: YEAR };
+    await prisma.activity_logs.deleteMany({ where: { school_id: schoolId, area: 'marks' } });
     await prisma.marks.deleteMany({ where: { school_id: schoolId, exam_id: seeded.examId } });
     await prisma.exam_class_stats.deleteMany({
       where: { school_id: schoolId, exam_id: seeded.examId },
@@ -214,6 +215,23 @@ test('marks lifecycle: roster → save → read → unchanged save → 4th subje
 
   const again = await call('PUT', '/api/marks', { auth: true, body });
   expect(again.body.data.count).toBe(0);
+
+  body.students[0]!.subjectMarks[0]!.marks = 81;
+  expect((await call('PUT', '/api/marks', { auth: true, body })).status).toBe(200);
+  // Written after the answer went out: one entry per save that changed something.
+  const entries = async () =>
+    (await call('GET', '/api/activity?area=marks&action=changed', { auth: true })).body.data;
+  const before = Date.now();
+  while ((await entries()).total < 2 && Date.now() - before < 3000) {
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  const { items } = await entries();
+  expect(items.map((i: any) => i.title).slice(0, 2)).toEqual(['Saved marks', 'Saved marks']);
+  expect(items[0].detail).toContain(`Z · HTTP Spec Subject · ${EXAM} · 1 student`);
+  const entry = await call('GET', `/api/activity/${items[0].id}`, { auth: true });
+  expect(entry.body.data.changes.changed).toEqual([
+    expect.objectContaining({ roll: 999, label: 'Marks', before: '77', after: '81' }),
+  ]);
 
   const fourth = await call('PATCH', `/api/marks/students/${studentId}/fourth-subject`, {
     auth: true,

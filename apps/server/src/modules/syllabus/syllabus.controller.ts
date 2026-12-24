@@ -10,6 +10,8 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { Activity } from '../../common/activity/activity.decorator.js';
+import { line, classText, of } from '../../common/activity/targets.js';
 import { Auth } from '../../common/auth.guard.js';
 import { SchoolId } from '../../common/school-id.decorator.js';
 import { UploadUrlQueryDto } from '../../common/upload-url.dto.js';
@@ -38,12 +40,16 @@ export class SyllabusController {
   }
 
   @Post()
+  @Activity('documents', 'added', 'Added a syllabus', {
+    detail: ({ body }) => line(classText(body.class), body.year),
+  })
   @UseGuards(Auth('admin'))
   create(@SchoolId() schoolId: number, @Body() dto: CreateSyllabusDto) {
     return this.syllabuses.createSyllabus(dto, schoolId);
   }
 
   @Patch(':id')
+  @Activity('documents', 'changed', 'Changed a syllabus', { target: of.syllabus })
   @UseGuards(Auth('admin'))
   update(
     @SchoolId() schoolId: number,
@@ -54,6 +60,7 @@ export class SyllabusController {
   }
 
   @Delete(':id')
+  @Activity('documents', 'deleted', 'Deleted a syllabus', { target: of.syllabus })
   @UseGuards(Auth('admin'))
   async remove(@SchoolId() schoolId: number, @Param('id', ParseIntPipe) id: number) {
     await this.syllabuses.deleteSyllabus(id, schoolId);

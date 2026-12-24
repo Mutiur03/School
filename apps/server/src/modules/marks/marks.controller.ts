@@ -9,6 +9,8 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { Activity } from '../../common/activity/activity.decorator.js';
+import { line, classText, of, marksText } from '../../common/activity/targets.js';
 import { Auth } from '../../common/auth.guard.js';
 import { CurrentUser } from '../../common/current-user.decorator.js';
 import type { AuthUser } from '../../common/current-user.decorator.js';
@@ -28,6 +30,10 @@ export class MarksController {
   constructor(private readonly marks: MarksService) {}
 
   @Put()
+  @Activity('marks', 'changed', 'Saved marks', {
+    when: ({ result }) => result?.count > 0,
+    detail: marksText,
+  })
   @UseGuards(Auth('admin', 'teacher'))
   update(@SchoolId() schoolId: number, @Body() dto: SaveMarksDto, @CurrentUser() user: AuthUser) {
     return this.marks.saveMarks(schoolId, dto, user);
@@ -87,6 +93,7 @@ export class MarksController {
   }
 
   @Patch('students/:studentId/fourth-subject')
+  @Activity('marks', 'changed', 'Changed a fourth subject', { target: of.studentOfMarks })
   @UseGuards(Auth('admin', 'teacher'))
   updateFourthSubject(
     @SchoolId() schoolId: number,
@@ -111,6 +118,9 @@ export class MarksController {
   }
 
   @Patch('fourth-subjects')
+  @Activity('marks', 'changed', 'Changed the fourth subject of a group', {
+    detail: ({ body }) => line(classText(body.class), body.group, body.year),
+  })
   @UseGuards(Auth('admin'))
   updateFourthSubjects(@SchoolId() schoolId: number, @Body() dto: BulkUpdateFourthSubjectDto) {
     return this.marks.bulkUpdateFourthSubject(schoolId, dto);

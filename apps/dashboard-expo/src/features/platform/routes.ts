@@ -44,4 +44,11 @@ export const PLATFORM_LINKS = {
     webPath: null,
     href: '/platform/app-usage',
   },
+  // Expo-only: who did what, in every school.
+  activity: {
+    id: 'platform-activity',
+    label: 'Activity',
+    webPath: null,
+    href: '/platform/activity',
+  },
 } as const satisfies Record<string, NavLink>;

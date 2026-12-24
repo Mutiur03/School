@@ -126,37 +126,45 @@ export function HolidayRow({
   const end = h.end_date || h.start_date;
   const past = end < today;
   return (
-    <Pressable
-      testID={`holiday-${h.id}`}
-      accessibilityRole="button"
-      accessibilityLabel={`${h.title}, ${shortRange(h)}. Edit`}
-      onPress={() => onEdit(h)}
+    <View
       className={cn(
-        'hover:bg-accent flex-row items-center gap-3 border-t border-slate-100 py-2.5 dark:border-slate-800',
-        compact ? 'px-3' : 'px-4',
+        'hover:bg-accent flex-row items-center border-t border-slate-100 dark:border-slate-800',
+        compact ? 'pr-3' : 'pr-4',
       )}
     >
-      <DateTile ymd={h.start_date} muted={past} compact={compact} />
-      <View className="min-w-0 flex-1">
-        <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
-          <Text
-            weight="semibold"
-            className={cn('text-[15px] leading-5', past ? 'text-slate-500' : 'text-foreground')}
-          >
-            {h.title}
+      {/* Beside the menu, not around it: a button can't hold another one. */}
+      <Pressable
+        testID={`holiday-${h.id}`}
+        accessibilityRole="button"
+        accessibilityLabel={`${h.title}, ${shortRange(h)}. Edit`}
+        onPress={() => onEdit(h)}
+        className={cn(
+          'min-w-0 flex-1 flex-row items-center gap-3 py-2.5 pr-3',
+          compact ? 'pl-3' : 'pl-4',
+        )}
+      >
+        <DateTile ymd={h.start_date} muted={past} compact={compact} />
+        <View className="min-w-0 flex-1">
+          <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
+            <Text
+              weight="semibold"
+              className={cn('text-[15px] leading-5', past ? 'text-slate-500' : 'text-foreground')}
+            >
+              {h.title}
+            </Text>
+            <WhenPill start={h.start_date} end={end} today={today} />
+            {h.is_optional ? <MoonPill /> : null}
+          </View>
+          <Text tabular className="text-[13px] leading-[18px] text-slate-500">
+            {dayLine(h, offDays)}
           </Text>
-          <WhenPill start={h.start_date} end={end} today={today} />
-          {h.is_optional ? <MoonPill /> : null}
+          {h.description && !compact ? (
+            <Text numberOfLines={1} className="text-[13px] leading-[18px] text-slate-500">
+              {h.description}
+            </Text>
+          ) : null}
         </View>
-        <Text tabular className="text-[13px] leading-[18px] text-slate-500">
-          {dayLine(h, offDays)}
-        </Text>
-        {h.description && !compact ? (
-          <Text numberOfLines={1} className="text-[13px] leading-[18px] text-slate-500">
-            {h.description}
-          </Text>
-        ) : null}
-      </View>
+      </Pressable>
       <RowMenu
         title={h.title}
         items={[
@@ -164,7 +172,7 @@ export function HolidayRow({
           { icon: Trash2, label: 'Delete', destructive: true, onPress: () => onDelete(h) },
         ]}
       />
-    </Pressable>
+    </View>
   );
 }
 
