@@ -332,7 +332,7 @@ Secrets: `CF_API_TOKEN` / `CF_ACCOUNT_ID` (R2 write, shared with the Workers) an
 keystore `ANDROID_STAGING_KEYSTORE_BASE64` (`base64 -w0 staging.jks`),
 `ANDROID_STAGING_KEYSTORE_PASSWORD`, `ANDROID_STAGING_KEY_ALIAS`, `ANDROID_STAGING_KEY_PASSWORD`. The
 staging keystore must be the one the installed staging APKs were signed with, or Android refuses
-the upgrade.
+the upgrade. `GOOGLE_SERVICES_JSON_BASE64` is optional, see Push notifications.
 
 Production is a **separate** workflow,
 [`.github/workflows/deploy-dashboard-expo-production.yml`](../../.github/workflows/deploy-dashboard-expo-production.yml):
@@ -348,6 +348,23 @@ The `production` environment holds variables `EXPO_PUBLIC_DIRECTORY_URL` / `EXPO
 and secrets `ANDROID_PRODUCTION_KEYSTORE_BASE64` / `_KEYSTORE_PASSWORD` / `_KEY_ALIAS` /
 `_KEY_PASSWORD` (back the keystore up offline). Flow: push to `staging` → test on the phone →
 merge to `main` → Run the production workflow → approve.
+
+## Push notifications
+
+Android only. The school server sends straight to Firebase; there is no Expo push service. The code
+is in `src/features/push`: `phone.android.ts` talks to Android, `phone.ts` is the empty version the
+website and iOS get.
+
+Firebase needs `google-services.json` in this folder, with an Android app for each id in use
+(`com.torongo.schooldashboard`, `.staging`, `.dev`). It is gitignored. CI writes it from the repo
+secret `GOOGLE_SERVICES_JSON_BASE64` (`base64 -w0 google-services.json`). A build without the file
+works the same, with everything about notifications left out.
+
+The file is part of the native fingerprint. Adding or changing it needs a new APK, and
+`pnpm update:staging` from a computer without the same file finds no build to update.
+
+The server side needs `FCM_SERVICE_ACCOUNT_BASE64`. That key is a real secret: never put it in this
+app.
 
 ## API client (`src/lib/api`)
 
