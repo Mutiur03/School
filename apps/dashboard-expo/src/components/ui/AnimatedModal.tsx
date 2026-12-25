@@ -15,8 +15,12 @@ import {
   View,
 } from 'react-native';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { afterPaint } from '@/lib/after-paint';
 
 type Variant = 'sheet' | 'drawer' | 'center' | 'popover';
+
+/** Just past the widest drawer (MobileDrawer) and its shadow, so all of the slide is visible. */
+const DRAWER_TRAVEL = 340;
 
 export function AnimatedModal({
   visible,
@@ -46,10 +50,15 @@ export function AnimatedModal({
       easing: visible ? Easing.out(Easing.cubic) : Easing.in(Easing.cubic),
       useNativeDriver: Platform.OS !== 'web',
     });
-    animation.start(({ finished }) => {
-      if (finished && !visible) setMounted(false);
-    });
-    return () => animation.stop();
+    const start = () =>
+      animation.start(({ finished }) => {
+        if (finished && !visible) setMounted(false);
+      });
+    const cancel = visible ? afterPaint(start) : start();
+    return () => {
+      cancel?.();
+      animation.stop();
+    };
   }, [visible, progress, reduceMotion]);
 
   const content =
@@ -63,7 +72,10 @@ export function AnimatedModal({
         ? {
             transform: [
               {
-                translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [-width, 0] }),
+                translateX: progress.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [-Math.min(width, DRAWER_TRAVEL), 0],
+                }),
               },
             ],
           }
