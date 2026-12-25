@@ -1,4 +1,4 @@
-/** Fixed registration photo dimensions (width × height). */
+/** Fixed registration and admission photo dimensions (width × height). */
 export const REG_PHOTO_WIDTH = 300;
 export const REG_PHOTO_HEIGHT = 330;
 export const REG_PHOTO_MAX_BYTES = 2 * 1024 * 1024;

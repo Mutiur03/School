@@ -267,12 +267,12 @@ function ConfirmationAdmissionClient({
             <Image
               src={`${getFileUrl(admission.photo_path)}`}
               alt="Student Photo"
-              className="h-28 w-28 rounded border-2 border-gray-300 object-cover shadow-sm"
+              className="aspect-[300/330] w-28 rounded border-2 border-gray-300 object-cover shadow-sm"
               onError={(e) => {
                 e.currentTarget.style.display = 'none';
               }}
               width={112}
-              height={112}
+              height={123}
             />
           </div>
         )}

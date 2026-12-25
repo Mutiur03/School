@@ -24,6 +24,7 @@ import {
 import axios from 'axios';
 import { useRouter } from 'next/navigation';
 import { getFileUrl } from '@/lib/cdn';
+import { checkRegistrationPhoto, REG_PHOTO_SIZE_LABEL } from '@/lib/registrationPhoto';
 import { AdmissionFormRecord } from '@/queries/admission-form.queries';
 import Image from 'next/image';
 import FormErrorSummary, { scrollToFormErrorSummary } from '@/components/Form/FormErrorSummary';
@@ -1074,19 +1075,16 @@ function Form({ id, settings, initialAdmissionRecord }: FormProps) {
     }
   }, [isEditMode, initialLoading, tempDataonEdit, setValue, listTypeOptions, userIdOptions]);
 
-  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const { files } = e.target;
-    if (!files || files.length === 0) return;
-    const file = files[0];
+  async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const input = e.target;
+    const file = input.files?.[0];
+    if (!file) return;
 
-    if (!file.type.includes('jpeg') && !file.type.includes('jpg') && file.type !== 'image/jpeg') {
-      alert('Only JPG format is allowed');
-      if (e.target) e.target.value = '';
-      return;
-    }
-    if (file.size > 2 * 1024 * 1024) {
-      alert('File must be smaller than 2MB');
-      if (e.target) e.target.value = '';
+    const result = await checkRegistrationPhoto(file);
+    if (!result.ok) {
+      // A photo chosen earlier stays.
+      setError('photo_path', { type: 'manual', message: result.message });
+      input.value = '';
       return;
     }
     setPhoto(file);
@@ -2665,19 +2663,19 @@ function Form({ id, settings, initialAdmissionRecord }: FormProps) {
               </span>
             }
             isRequired={true}
-            tooltip="Upload a recent photo. File must be JPG format and less than 2MB"
+            tooltip={`Upload a recent photo. File must be JPG format, less than 2MB and exactly ${REG_PHOTO_SIZE_LABEL}`}
             error={errors.photo_path}
           >
             <div className="flex flex-col items-start gap-4 lg:flex-row">
               <div className="shrink-0">
-                <div className="relative flex h-32 w-32 items-center justify-center overflow-hidden rounded-lg border-2 border-dashed bg-gray-50 text-gray-400 sm:h-40 sm:w-40 lg:h-48 lg:w-48">
+                <div className="relative flex aspect-[300/330] w-40 items-center justify-center overflow-hidden rounded-lg border-2 border-dashed bg-gray-50 text-gray-400">
                   {photoPreview ? (
                     <Image
                       src={photoPreview}
                       alt="photo preview"
                       className="h-full w-full object-cover"
-                      width={192}
-                      height={192}
+                      width={160}
+                      height={176}
                     />
                   ) : (
                     <div className="px-2 text-center">
@@ -2706,6 +2704,14 @@ function Form({ id, settings, initialAdmissionRecord }: FormProps) {
                   >
                     {photoPreview ? 'Change Photo' : 'Choose Photo'}
                   </label>
+                  <a
+                    href="https://imageresizer.com/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-white! inline-flex items-center rounded bg-green-600 px-4 py-2 text-sm shadow hover:bg-green-700 sm:text-base"
+                  >
+                    Resize Now (300×330)
+                  </a>
 
                   {(photoPreview || photo) && (
                     <button
@@ -2727,7 +2733,7 @@ function Form({ id, settings, initialAdmissionRecord }: FormProps) {
                 </div>
 
                 <Instruction>
-                  JPG only. Max file size 2MB. Click the box or &quot;Choose Photo&quot; to upload.
+                  JPG only. Max 2MB. <strong>Requirement: exactly {REG_PHOTO_SIZE_LABEL}.</strong>
                 </Instruction>
               </div>
             </div>
