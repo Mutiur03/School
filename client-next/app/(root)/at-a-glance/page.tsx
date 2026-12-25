@@ -1,6 +1,12 @@
 import { fetchSchoolConfig } from '@/queries/school.queries';
 import { fetchHeadMasterMsg } from '@/queries/teacher.queries';
 
+export const metadata = {
+  title: 'At a Glance',
+  description:
+    'Key facts about the school: EIIN, address, history, classes, board and contact details.',
+};
+
 export default async function At_a_glance() {
   const [schoolConfig, head] = await Promise.all([fetchSchoolConfig(), fetchHeadMasterMsg()]);
   const config = schoolConfig as Record<string, any>;
@@ -109,7 +115,7 @@ export default async function At_a_glance() {
   return (
     <div className="py-8 sm:py-12">
       <div className="mx-auto max-w-6xl px-4">
-        <h2 className="text-balance text-2xl sm:text-3xl md:text-4xl">At a glance</h2>
+        <h1 className="text-balance text-2xl sm:text-3xl md:text-4xl">At a glance</h1>
 
         <div className="mt-6 sm:mt-8">
           {allRows.length === 0 ? (

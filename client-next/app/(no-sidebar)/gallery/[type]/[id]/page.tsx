@@ -1,6 +1,11 @@
 import { fetchGalleryImages } from '@/queries/gallery.queries';
 import ImagesPage from './Image';
 
+export const metadata = {
+  title: 'Gallery Photos',
+  description: 'Photos from the school gallery.',
+};
+
 export const revalidate = 60;
 
 interface PageProps {

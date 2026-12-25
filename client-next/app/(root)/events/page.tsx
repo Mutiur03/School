@@ -3,6 +3,7 @@ import EventsClient from './EventsClient';
 
 export const metadata = {
   title: 'Events',
+  description: 'Upcoming and past school events and programmes.',
 };
 
 type EventItem = {

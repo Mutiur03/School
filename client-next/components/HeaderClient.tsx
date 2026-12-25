@@ -111,7 +111,7 @@ export function Header({
               {loadedSlides.has(index) ? (
                 <Image
                   src={image}
-                  alt={`Banner ${index + 1}`}
+                  alt=""
                   width={1920}
                   height={480}
                   quality={45}
@@ -131,7 +131,7 @@ export function Header({
             <div className="max-w-245 relative h-20 w-[95%] sm:h-32 md:h-40">
               <Image
                 src={headerLogo}
-                alt="Header"
+                alt={titleEn || titleBn || 'School name'}
                 fill
                 sizes="(min-width: 768px) 980px, 95vw"
                 className="object-contain"

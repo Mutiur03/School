@@ -1,6 +1,11 @@
 import { PeopleListPage } from '../_shared/PeopleListPage';
 import { fetchTeachers } from '@/queries/teacher.queries';
 
+export const metadata = {
+  title: 'Teacher List',
+  description: 'List of current teachers of the school with their contact details.',
+};
+
 export default async function page() {
   const people = (await fetchTeachers())
     .filter((t) => (t.available === undefined ? true : !!t.available))

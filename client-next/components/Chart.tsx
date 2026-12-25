@@ -59,7 +59,8 @@ export function Chart({ school, admissionClasses = [] }: ChartProps) {
   ].filter(({ cls }) => classes.some((c) => c.class === cls));
 
   return (
-    <div className="front-boxs-area">
+    // Link menus only: data-nosnippet stops Google quoting them as the search description.
+    <div className="front-boxs-area" data-nosnippet>
       <div className="boxs-front">
         <div className="boxs-front-board">
           <div className="row">

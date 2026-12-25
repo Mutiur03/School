@@ -2,6 +2,11 @@ import { getFileUrl } from '@/lib/cdn';
 import { getAdmissionData } from '@/queries/admission.queries';
 import Link from '@/components/Link';
 
+export const metadata = {
+  title: 'Admission',
+  description: 'Admission information, notice and online application for new students.',
+};
+
 async function AdmissionFormNotice() {
   const { preview_url, download_url, admission_open } = await getAdmissionData();
   return (

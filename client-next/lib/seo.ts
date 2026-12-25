@@ -16,6 +16,7 @@ const staticRoutes = [
   '/at-a-glance',
   '/events',
   '/exam-routine',
+  '/result',
 ];
 
 const isAbsoluteUrl = (value: string) => /^https?:\/\//i.test(value);
@@ -64,15 +65,24 @@ export function getSchoolSiteUrl(school: SchoolConfig, requestUrl?: string): str
  * Public canonical origin for SEO (Search Console / OG).
  * Prefer configured school website so backup hosts (e.g. backup.lbphs.gov.bd)
  * do not publish a second canonical logo/site identity.
+ *
+ * The configured domain may differ from the served one only by `www.` (the host
+ * redirects one to the other). Then the served host wins, so the canonical never
+ * points at a redirect.
  */
 export function getCanonicalSiteUrl(school: SchoolConfig, requestUrl?: string): string {
-  return (
-    normalizeUrl(school.seo?.canonicalUrl) ||
-    normalizeUrl(school.contact.website) ||
-    normalizeUrl(requestUrl) ||
-    'http://localhost:3000'
-  );
+  const configured = normalizeUrl(school.seo?.canonicalUrl) || normalizeUrl(school.contact.website);
+  const requested = normalizeUrl(requestUrl);
+  if (!configured) return requested || 'http://localhost:3000';
+
+  return requested && bareHost(requested) === bareHost(configured) ? requested : configured;
 }
+
+const bareHost = (url: string) => new URL(url).hostname.replace(/^www\./, '');
+
+/** One person's submission (confirm, edit, print preview): keep out of search results. */
+const isPrivatePath = (pathname: string) =>
+  pathname.startsWith('/preview/') || /\/(confirm|form)\/[^/]+/.test(pathname);
 
 export function resolveSeoAssetUrl(value: string | undefined | null, siteUrl: string) {
   const raw = clean(value);
@@ -120,6 +130,10 @@ function getSeoKeywords(school: SchoolConfig) {
 export async function buildSchoolMetadata(school: SchoolConfig): Promise<Metadata> {
   const requestUrl = await getRequestSiteUrl();
   const siteUrl = getCanonicalSiteUrl(school, requestUrl);
+  // Set by middleware.ts. Each page is its own canonical, not a copy of the homepage.
+  const pathname = (await headers()).get('x-pathname') || '/';
+  const pageUrl = pathname === '/' ? siteUrl : `${siteUrl}${pathname}`;
+  const index = !school.seo?.noIndex && !isPrivatePath(pathname);
   const title = clean(school.seo?.title) || school.name.en || 'School Website';
   const description = getSeoDescription(school);
   const iconUrl = getSchoolIconUrl(school, siteUrl) || '/favicon';
@@ -143,14 +157,13 @@ export async function buildSchoolMetadata(school: SchoolConfig): Promise<Metadat
       apple: iconUrl,
     },
     alternates: {
-      canonical: '/',
+      canonical: pageUrl,
     },
+    // No title/description here: Next fills them from each page's own.
     openGraph: {
       type: 'website',
-      url: siteUrl,
+      url: pageUrl,
       siteName: school.name.en,
-      title,
-      description,
       locale: 'en_US',
       alternateLocale: ['bn_BD'],
       images: imageUrl
@@ -164,15 +177,13 @@ export async function buildSchoolMetadata(school: SchoolConfig): Promise<Metadat
     },
     twitter: {
       card: imageUrl ? 'summary_large_image' : 'summary',
-      title,
-      description,
       images: imageUrl ? [imageUrl] : undefined,
     },
     robots: {
-      index: !school.seo?.noIndex,
+      index,
       follow: !school.seo?.noIndex,
       googleBot: {
-        index: !school.seo?.noIndex,
+        index,
         follow: !school.seo?.noIndex,
         'max-image-preview': 'large',
         'max-snippet': -1,

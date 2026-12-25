@@ -13,6 +13,7 @@ interface Exam {
 
 export const metadata = {
   title: 'Exam Routine',
+  description: 'Exam routines and schedules for all classes.',
 };
 
 const getCurrentYearExams = (exams: Exam[]) => {

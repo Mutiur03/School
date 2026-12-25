@@ -9,8 +9,8 @@ import { admissionClasses, getAdmissionData } from '@/queries/admission.queries'
 import {
   buildSchoolJsonLd,
   buildSchoolMetadata,
+  getCanonicalSiteUrl,
   getRequestSiteUrl,
-  getSchoolSiteUrl,
   serializeJsonLd,
 } from '@/lib/seo';
 import { Footer } from '@/components/Footer';
@@ -51,7 +51,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 
   const [school, admission] = await Promise.all([fetchSchoolConfig(), getAdmissionData()]);
   const assets = school?.assets;
-  const siteUrl = getSchoolSiteUrl(school, await getRequestSiteUrl());
+  const siteUrl = getCanonicalSiteUrl(school, await getRequestSiteUrl());
   const jsonLd = buildSchoolJsonLd(school, siteUrl);
 
   return (

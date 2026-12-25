@@ -19,6 +19,7 @@ interface AdmissionResultsPageProps {
 
 export const metadata = {
   title: 'Admission Results',
+  description: 'Admission merit lists and waiting lists for every class.',
 };
 
 const hasAnyList = (result: AdmissionResult) => {

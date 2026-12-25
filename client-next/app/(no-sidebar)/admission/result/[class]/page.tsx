@@ -24,9 +24,18 @@ interface ListType {
   label: string;
 }
 
-export const metadata = {
-  title: 'Admission Result',
+const classTitle = (classNumber: string) => {
+  const cls = classFromLabel(classNumber);
+  return cls === null ? `Class ${classNumber}` : classLabel(cls);
 };
+
+export async function generateMetadata({ params }: AdmissionResultPageProps) {
+  const title = classTitle((await params).class);
+  return {
+    title: `Admission Result - ${title}`,
+    description: `Admission merit list and waiting lists for ${title}.`,
+  };
+}
 
 const listTypes: ListType[] = [
   { key: 'merit_list', label: '1st Result List' },
@@ -186,7 +195,7 @@ async function AdmissionResultPage({ params, searchParams }: AdmissionResultPage
     fetchSchoolConfig(),
   ]);
   const cls = classFromLabel(classNumber);
-  const title = cls === null ? `Class ${classNumber}` : classLabel(cls);
+  const title = classTitle(classNumber);
   const admissionYear = getSelectedAdmissionYear(resolvedSearchParams?.year, currentAdmissionYear);
   const availableYears = getAvailableAdmissionYears(currentAdmissionYear);
   const result = results.find(

@@ -1,6 +1,11 @@
 import { getFileUrl } from '@/lib/cdn';
 import { getAdmissionData } from '@/queries/admission.queries';
 
+export const metadata = {
+  title: 'Admission Notice',
+  description: 'Read and download the official school admission notice.',
+};
+
 async function pages() {
   const { preview_url, download_url } = await getAdmissionData();
   return (

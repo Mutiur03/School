@@ -2,6 +2,11 @@ import { noticeHref, noticeTarget } from '@/lib/notice-link';
 import { fetchNotices } from '@/queries/notice.queries';
 import Image from 'next/image';
 
+export const metadata = {
+  title: 'Notices',
+  description: 'Latest official notices, circulars and announcements published by the school.',
+};
+
 function formatDate(iso?: string) {
   if (!iso) return '';
   const date = new Date(iso);

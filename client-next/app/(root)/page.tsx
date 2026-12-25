@@ -12,6 +12,10 @@ export default async function Home() {
 
   return (
     <>
+      {/* The header shows the name as an image; this is its text heading for search and screen readers. */}
+      <h1 className="sr-only">
+        {school.name.en} {school.name.bn}
+      </h1>
       <NoticeBoard />
       <Chart school={school} admissionClasses={admissionClasses(admission)} />
       <Suspense fallback={null}>
