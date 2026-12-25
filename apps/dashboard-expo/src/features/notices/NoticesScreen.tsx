@@ -7,6 +7,7 @@
  * navbar; "New notice" sits in the navbar.
  */
 import { PAGE_MAX_WIDTH, PageWidth } from '@/components/layout/PageWidth';
+import { usePageState, useScrollMemory } from '@/navigation/page-memory';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -73,8 +74,9 @@ export function NoticesScreen({
   const toast = useToast();
   const { notices } = useApi();
   const params = useLocalSearchParams<{ id?: string }>();
-  const [search, setSearch] = useState('');
-  const [chip, setChip] = useState<NoticeChip>('all');
+  const [search, setSearch] = usePageState('search', '');
+  const [chip, setChip] = usePageState<NoticeChip>('chip', 'all');
+  const memory = useScrollMemory('list', `${chip} ${search}`);
   const [selectedId, setSelectedId] = useState<number | null>(() =>
     params.id && Number(params.id) > 0 ? Number(params.id) : null,
   );
@@ -361,6 +363,7 @@ export function NoticesScreen({
     return (
       <View className="flex-1" testID="notices-phone">
         <ScrollView
+          {...memory}
           className="flex-1"
           contentContainerClassName={cn('gap-3 px-4 pt-3', admin ? 'pb-24' : 'pb-6')}
           refreshControl={refresh}
@@ -466,6 +469,7 @@ export function NoticesScreen({
         </View>
       )}
       <ScrollView
+        {...memory}
         className="flex-1"
         contentContainerClassName="px-2 pb-4 pt-1"
         refreshControl={refresh}

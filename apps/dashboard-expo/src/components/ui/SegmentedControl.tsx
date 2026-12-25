@@ -6,9 +6,16 @@
  * header control, sm the 36px toolbar one (attendance Class view / Roll call, 10px track), lg the
  * 42px phone one (attendance List / Roll call).
  */
+import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { cn } from '@/lib/utils';
+import { Slide } from './Slide';
+import { slideBox } from './slide-geometry';
 import { Text } from './Text';
+
+const PILL_SHADOW = '0 1px 3px rgba(15, 23, 42, 0.15)';
+/** The track's p-1 and gap-1. */
+const GAP = 4;
 
 export interface Segment<T extends string> {
   value: T;
@@ -33,6 +40,14 @@ export function SegmentedControl<T extends string>({
   accessibilityLabel?: string;
   className?: string;
 }) {
+  const [widths, setWidths] = useState<Record<string, number>>({});
+  const pill = slideBox(
+    widths,
+    segments.map((s) => s.value),
+    value,
+    GAP,
+    GAP,
+  );
   return (
     <View
       accessibilityRole="radiogroup"
@@ -44,8 +59,19 @@ export function SegmentedControl<T extends string>({
         className,
       )}
     >
+      {pill ? (
+        <Slide
+          {...pill}
+          top={GAP}
+          bottom={GAP}
+          className={cn('bg-card', size === 'sm' ? 'rounded-[8px]' : 'rounded-[9px]')}
+          style={{ boxShadow: PILL_SHADOW }}
+        />
+      ) : null}
       {segments.map((s) => {
         const on = s.value === value;
+        // Until the widths are measured the segment paints its own pill.
+        const own = on && !pill;
         return (
           <Pressable
             key={s.value}
@@ -53,6 +79,10 @@ export function SegmentedControl<T extends string>({
             accessibilityRole="radio"
             accessibilityState={{ selected: on, checked: on }}
             onPress={() => onChange(s.value)}
+            onLayout={(e) => {
+              const { width } = e.nativeEvent.layout;
+              setWidths((w) => (w[s.value] === width ? w : { ...w, [s.value]: width }));
+            }}
             className={cn(
               'items-center justify-center',
               size === 'sm'
@@ -62,14 +92,11 @@ export function SegmentedControl<T extends string>({
                   : 'min-h-[38px] rounded-[9px] px-4',
               // Four or more equal segments share a phone's width: keep it for the labels.
               fill && segments.length > 3 && 'px-1',
-              on ? 'bg-card' : 'hover:bg-card/60',
+              own ? 'bg-card' : !on && 'hover:bg-card/60',
             )}
             // Numeric flex (basis 0) for equal segments: NativeWind's flex-1 sizes to content on
             // Android.
-            style={[
-              fill ? { flex: 1 } : null,
-              on ? { boxShadow: '0 1px 3px rgba(15, 23, 42, 0.15)' } : null,
-            ]}
+            style={[fill ? { flex: 1 } : null, own ? { boxShadow: PILL_SHADOW } : null]}
           >
             <Text
               size="sm"

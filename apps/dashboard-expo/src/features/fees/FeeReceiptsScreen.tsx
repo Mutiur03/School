@@ -6,6 +6,7 @@
  * Live data: GET /api/fee-receipts (latest 500), GET /:id, GET /:id/pdf, DELETE /:id.
  */
 import { useQuery } from '@tanstack/react-query';
+import { usePageState } from '@/navigation/page-memory';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
@@ -89,10 +90,10 @@ export function FeeReceiptsScreen() {
   const phone = useBreakpoint() === 'mobile';
   // ?no=1284&date=2026-10-15: one receipt, linked from its voucher in the accounts.
   const link = useLocalSearchParams<{ no?: string; date?: string }>();
-  const [from, setFrom] = useState(link.date ?? monthStartYmd());
-  const [to, setTo] = useState(link.date ?? todayYmd());
-  const [cls, setCls] = useState<number | null>(null);
-  const [receiptNo, setReceiptNo] = useState(link.no ?? '');
+  const [from, setFrom] = usePageState('from', link.date ?? monthStartYmd());
+  const [to, setTo] = usePageState('to', link.date ?? todayYmd());
+  const [cls, setCls] = usePageState<number | null>('cls', null);
+  const [receiptNo, setReceiptNo] = usePageState('receiptNo', link.no ?? '');
   const [sheet, setSheet] = useState(false);
   const [openId, setOpenId] = useState<number | null>(null);
   const [deleting, setDeleting] = useState<ReceiptRef | null>(null);

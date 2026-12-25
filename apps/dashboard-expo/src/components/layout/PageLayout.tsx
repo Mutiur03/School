@@ -25,6 +25,7 @@ export function PageLayout({
   footer,
   dockFooter = false,
   hideHeader = false,
+  scrollKey = 'page',
 }: {
   title: string;
   /** Rendered inline after the title (e.g. the Session selector on Student List). */
@@ -43,9 +44,12 @@ export function PageLayout({
   dockFooter?: boolean;
   /** The page draws its own header (e.g. a school's page with its logo and actions). */
   hideHeader?: boolean;
+  /** Set per step on a page with steps (a list, then one item): each keeps its own scroll place. */
+  scrollKey?: string;
 }) {
   const page = (
     <KeyboardAwareScrollView
+      remember={{ name: scrollKey, view: title }}
       // A showing footer bar floats over the bottom: leave room so the last row stays reachable.
       contentContainerClassName={cn(
         'grow p-4 sm:p-6 lg:p-8',

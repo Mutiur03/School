@@ -13,6 +13,7 @@
  * a 460px dialog. Names show to super admins only (the endpoint is super-admin only).
  */
 import { PageWidth } from '@/components/layout/PageWidth';
+import { useScrollMemory } from '@/navigation/page-memory';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
@@ -1759,6 +1760,7 @@ export function AppUsageScreen() {
   const stamp = s ? `All schools · ${updatedAgo(s.updatedAt, now)}` : 'All schools';
 
   const scroll = useRef<RNScrollView | null>(null);
+  const memory = useScrollMemory('page', phone ? tab : '', scroll);
   const tops = useRef<Record<Section, number>>({ use: 0, installs: 0, versions: 0 });
   const at = (k: Section) => (e: LayoutChangeEvent) => {
     tops.current[k] = e.nativeEvent.layout.y;
@@ -1832,7 +1834,7 @@ export function AppUsageScreen() {
         <Failed onRetry={() => void q.refetch()} />
       ) : (
         <RNScrollView
-          ref={scroll}
+          {...memory}
           contentContainerStyle={pad}
           refreshControl={
             <RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} />

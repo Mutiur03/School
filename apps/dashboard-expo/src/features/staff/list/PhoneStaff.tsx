@@ -4,6 +4,7 @@
  * on each row, the person in a sheet, their More actions, and an Add staff button.
  */
 import { useState } from 'react';
+import { useListMemory } from '@/navigation/page-memory';
 import { FlatList, Pressable, View } from 'react-native';
 import { Icon } from '@/components/ui/Icon';
 import { Plus, SlidersHorizontal } from '@/components/ui/icons';
@@ -65,6 +66,7 @@ export function DesignationTicks({
 }
 
 export function PhoneStaff({ v }: { v: StaffView }) {
+  const memory = useListMemory('list', JSON.stringify([v.query, v.show, v.designations]));
   const [sheet, setSheet] = useState<'actions' | 'filter' | null>(null);
   const [draft, setDraft] = useState<string[]>([]);
   const s = v.viewing;
@@ -147,6 +149,7 @@ export function PhoneStaff({ v }: { v: StaffView }) {
           </ScrollView>
         ) : (
           <FlatList
+            {...memory}
             testID="staff-list"
             data={v.items}
             keyExtractor={(x) => x.key}
@@ -154,7 +157,6 @@ export function PhoneStaff({ v }: { v: StaffView }) {
             stickyHeaderIndices={v.headerIndices}
             refreshing={v.refreshing}
             onRefresh={v.refresh}
-            initialNumToRender={14}
             ListFooterComponent={<View style={{ height: 96 }} />}
           />
         )}

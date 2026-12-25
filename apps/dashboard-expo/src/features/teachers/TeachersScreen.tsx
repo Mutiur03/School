@@ -9,6 +9,7 @@
  * as data plus one Excel sheet. "Make class teacher" sets the class's teacher in /api/levels.
  */
 import { useQuery } from '@tanstack/react-query';
+import { usePageState } from '@/navigation/page-memory';
 import { useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { View } from 'react-native';
@@ -105,9 +106,9 @@ export function TeachersScreen() {
   const levelList = useMemo(() => levelsQ.data ?? [], [levelsQ.data]);
   const items = useMemo(() => teacherItems(rows, levelList, YEAR), [rows, levelList]);
 
-  const [query, setQuery] = useState('');
-  const [show, setShow] = useState<TeacherShow>('all');
-  const [filters, setFilters] = useState<TeacherFilters>(NO_TEACHER_FILTERS);
+  const [query, setQuery] = usePageState('query', '');
+  const [show, setShow] = usePageState<TeacherShow>('show', 'all');
+  const [filters, setFilters] = usePageState<TeacherFilters>('filters', NO_TEACHER_FILTERS);
   const [viewingId, setViewingId] = useState<number | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<number>>(() => new Set());
 

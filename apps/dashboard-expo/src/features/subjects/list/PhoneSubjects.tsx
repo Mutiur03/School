@@ -5,6 +5,7 @@
  * subject opens in a sheet with Delete, Add paper and Edit.
  */
 import { useState } from 'react';
+import { useScrollMemory } from '@/navigation/page-memory';
 import { Pressable, View } from 'react-native';
 import { Icon } from '@/components/ui/Icon';
 import { Plus } from '@/components/ui/icons';
@@ -31,6 +32,7 @@ import {
 import type { SubjectsView } from './view';
 
 export function PhoneSubjects({ v }: { v: SubjectsView }) {
+  const memory = useScrollMemory('list', `${v.year} ${v.cls}`);
   const [menu, setMenu] = useState(false);
   const s = v.viewing;
   return (
@@ -96,7 +98,11 @@ export function PhoneSubjects({ v }: { v: SubjectsView }) {
         </ScrollView>
       ) : null}
 
-      <ScrollView className="flex-1" contentContainerClassName="gap-3 px-3 pb-[88px] pt-2">
+      <ScrollView
+        {...memory}
+        className="flex-1"
+        contentContainerClassName="gap-3 px-3 pb-[88px] pt-2"
+      >
         {v.state === 'loading' ? (
           <SubjectSkeletons />
         ) : v.state === 'error' ? (

@@ -110,10 +110,22 @@ values in the installed `tailwindcss@4.3.3/theme.css`.
 
 Phone tab bar (`layout/BottomTabBar.tsx`): a docked `bg-sidebar` surface with a hairline
 `border-t` and a soft upward shadow, safe-area padded. A `bg-primary/10` pill slides behind the
-active icon: Reanimated on native (`TabIndicator.tsx`), a CSS transform transition on web
-(`TabIndicator.web.tsx`, keeping Reanimated out of the web bundle). It is instant under reduced
-motion. Tabs are 64px tall with `role="tab"`, selected state and pressed feedback
+active icon (`ui/Slide.tsx`). Tabs are 64px tall with `role="tab"`, selected state and pressed feedback
 (`active:scale-95 opacity-70`).
+
+Motion: layouts render `<PageSlot />` (`src/navigation/PageSlot.tsx`), never a bare `<Slot />`, so
+every page eases in: tabs slide with the pill, a page inside another comes from the right and
+back from the left, others rise 8px (`page-enter.ts`). `ui/Slide.tsx` moves the pill of the tab
+bar and segmented controls, the tab underline and the switch knob. Native uses Reanimated;
+`*.web.tsx` files use browser animations to keep it (~0.8 MB) out of the web bundle. All of it is
+instant under reduced motion.
+
+Going back: only one page is mounted at a time, so `src/navigation/page-memory.ts` keeps each back
+stack entry's scroll place and filters. `PageLayout` pages remember their scroll on their own (give
+each step of a page its own `scrollKey`). Other lists spread `useListMemory` (FlatList) or
+`useScrollMemory` (ScrollView), and list filters use `usePageState` instead of `useState`. An
+in-page "All results" style link uses `router.dismissTo`, not `navigate`, which would open a new
+page. Opening a page from the menu or tabs starts clean.
 
 Deliberate differences: phones keep bottom tabs next to the burger drawer; the drawer and the
 sidebar have a menu search (admin) and the account row; the school (tenant branding) sits in the

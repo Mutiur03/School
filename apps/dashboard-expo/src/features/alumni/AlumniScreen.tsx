@@ -7,7 +7,8 @@
  * Filters are single-select here (the web uses multi-select column menus).
  */
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
+import { usePageState } from '@/navigation/page-memory';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, View } from 'react-native';
 import { PageLayout } from '@/components/layout/PageLayout';
 import { ActionButton } from '@/components/ui/ActionButton';
@@ -83,13 +84,13 @@ function Detail({ label, value }: { label: string; value: string | null | undefi
 export function AlumniScreen() {
   const { students } = useApi();
   const { resolution } = useTenant();
-  const [query, setQuery] = useState('');
-  const [batch, setBatch] = useState<string[]>([]);
-  const [district, setDistrict] = useState<string[]>([]);
-  const [sort, setSort] = useState<AlumniSort>('batch');
-  const [order, setOrder] = useState<'asc' | 'desc'>('desc');
-  const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(50);
+  const [query, setQuery] = usePageState('query', '');
+  const [batch, setBatch] = usePageState<string[]>('batch', []);
+  const [district, setDistrict] = usePageState<string[]>('district', []);
+  const [sort, setSort] = usePageState<AlumniSort>('sort', 'batch');
+  const [order, setOrder] = usePageState<'asc' | 'desc'>('order', 'desc');
+  const [page, setPage] = usePageState('page', 1);
+  const [limit, setLimit] = usePageState('limit', 50);
   const [viewing, setViewing] = useState<AlumnusRow | null>(null);
 
   const q = useQuery({
@@ -103,7 +104,14 @@ export function AlumniScreen() {
     () => filterAlumni(all, { search: query, batch, district, sort, order }),
     [all, query, batch, district, sort, order],
   );
-  useEffect(() => setPage(1), [query, batch, district, sort, order, limit]);
+  // Back to page 1 when the list changes, but not on opening (going back keeps the page number).
+  const viewKey = JSON.stringify([query, batch, district, sort, order, limit]);
+  const seenView = useRef(viewKey);
+  useEffect(() => {
+    if (seenView.current === viewKey) return;
+    seenView.current = viewKey;
+    setPage(1);
+  }, [viewKey, setPage]);
   const pickSort = (next: AlumniSort, dir = alumniDefaultOrder(next)) => {
     setSort(next);
     setOrder(dir);

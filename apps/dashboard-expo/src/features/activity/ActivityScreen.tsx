@@ -5,6 +5,7 @@
  * Live data: GET /api/activity or /api/platform/activity (read only, kept for a year).
  */
 import type { ActivityItem } from '@school/shared-schemas';
+import { usePageState } from '@/navigation/page-memory';
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
@@ -81,9 +82,9 @@ export function ActivityScreen({ platform = false }: { platform?: boolean }) {
   const phone = useBreakpoint() === 'mobile';
   /** Tablets and narrow windows: fewer columns, and the filters under the search box. */
   const tablet = !useMinWidth('xl');
-  const [text, setText] = useState('');
-  const [filters, setFilters] = useState<FilterState>(NO_FILTERS);
-  const [page, setPage] = useState(1);
+  const [text, setText] = usePageState('text', '');
+  const [filters, setFilters] = usePageState<FilterState>('filters', NO_FILTERS);
+  const [page, setPage] = usePageState('page', 1);
   const [sheet, setSheet] = useState(false);
   const [open, setOpen] = useState<ActivityItem | null>(null);
   const search = useDebounced(text, 300);

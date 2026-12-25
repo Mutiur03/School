@@ -22,14 +22,17 @@ import { BottomTabBar } from './BottomTabBar';
 import { MobileDrawer } from './MobileDrawer';
 import { Navbar } from './Navbar';
 import { NavRail } from './NavRail';
+import { SideNav } from './SideNav';
 import { Sidebar } from './Sidebar';
 
 const COLLAPSED_KEY = 'sidebar-collapsed';
 
 /** Wide sidebar collapsed to the rail, remembered per school on this device. */
-function useSidebarCollapsed(): [boolean, (collapsed: boolean) => void] {
+function useSidebarCollapsed(): [boolean, (collapsed: boolean) => void, boolean] {
   const storage = useTenantStorage();
   const [collapsed, setCollapsed] = useState(false);
+  // The saved choice loads just after launch: only a click on the button animates.
+  const [clicked, setClicked] = useState(false);
   useEffect(() => {
     let alive = true;
     void storage
@@ -43,10 +46,11 @@ function useSidebarCollapsed(): [boolean, (collapsed: boolean) => void] {
     };
   }, [storage]);
   const save = (next: boolean) => {
+    setClicked(true);
     setCollapsed(next);
     void storage.set(COLLAPSED_KEY, next ? '1' : '0').catch(() => {});
   };
-  return [collapsed, save];
+  return [collapsed, save, clicked];
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -58,7 +62,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   // Dropdown to open when the menu expands from a rail icon (null: the current page's).
   const [openGroup, setOpenGroup] = useState<string | null>(null);
-  const [collapsed, setCollapsed] = useSidebarCollapsed();
+  const [collapsed, setCollapsed, animateNav] = useSidebarCollapsed();
 
   // Any navigation (a drawer link, a tab, Profile / Signed-in devices in the account menu) or a
   // change of layout closes the drawer.
@@ -95,14 +99,17 @@ export function AppShell({ children }: { children: ReactNode }) {
               <BottomTabBar />
             </>
           ) : (
-            <View className="flex-1 flex-row">
-              {layout === 'rail' || collapsed ? (
+            <SideNav
+              open={layout === 'sidebar' && !collapsed}
+              animate={animateNav}
+              rail={
                 <NavRail
                   touch={touch}
                   expandLabel={layout === 'rail' ? 'Open menu' : 'Expand menu'}
                   onExpand={expandFromRail}
                 />
-              ) : (
+              }
+              sidebar={
                 <Sidebar
                   touch={touch}
                   openGroupId={openGroup}
@@ -111,12 +118,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                     setCollapsed(true);
                   }}
                 />
-              )}
-              <View className="min-w-0 flex-1">
-                <Navbar compact={false} showName={layout === 'sidebar'} />
-                <View className="min-w-0 flex-1">{children}</View>
-              </View>
-            </View>
+              }
+            >
+              <Navbar compact={false} showName={layout === 'sidebar'} />
+              <View className="min-w-0 flex-1">{children}</View>
+            </SideNav>
           )}
           {layout === 'sidebar' ? null : (
             <MobileDrawer

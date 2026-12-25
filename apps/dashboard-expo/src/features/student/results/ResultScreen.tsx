@@ -130,7 +130,8 @@ export function ResultScreen() {
   const r = useResult(year, exam);
   const m = useMarksheet(year, exam);
 
-  const back = { label: 'All results', onPress: () => router.navigate('/student/results') };
+  // Closes this page when the list is under it, so the list is found as it was left.
+  const back = { label: 'All results', onPress: () => router.dismissTo('/student/results') };
   const sub = [
     `Session ${year}`,
     profile.data ? classLine({ ...profile.data, section: '' }, label) : '',

@@ -1,9 +1,9 @@
-import { Slot } from 'expo-router';
 import { useMemo, type ReactNode } from 'react';
 import { AppShell } from '@/components/layout/AppShell';
 import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import { ADMIN_NAV_CONFIG, NavProvider } from '@/navigation/nav-context';
 import { navForClasses } from '@/navigation/nav-items';
+import { PageSlot } from '@/navigation/PageSlot';
 import { RoleGate } from '@/navigation/RoleGate';
 import { SubscriptionGate } from '@/navigation/SubscriptionGate';
 
@@ -28,7 +28,7 @@ export default function DashboardLayout() {
         <SubscriptionGate role="admin">
           <AdminNav>
             <AppShell>
-              <Slot />
+              <PageSlot />
             </AppShell>
           </AdminNav>
         </SubscriptionGate>

@@ -6,6 +6,7 @@
  * Live data: /api/admission-settings (class list, year, open), /api/admission-forms/*.
  */
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { usePageState } from '@/navigation/page-memory';
 import { useRouter } from 'expo-router';
 import { useState, type ComponentProps } from 'react';
 import { View } from 'react-native';
@@ -95,12 +96,12 @@ export function AdmissionFormsScreen() {
   const router = useRouter();
   const files = useFileTasks();
   const phone = useBreakpoint() === 'mobile';
-  const [page, setPage] = useState(1);
-  const [search, setSearch] = useState('');
-  const [status, setStatus] = useState<StatusFilter>('all');
-  const [cls, setCls] = useState('');
-  const [year, setYear] = useState<string | null>(null);
-  const [sort, setSort] = useState('');
+  const [page, setPage] = usePageState('page', 1);
+  const [search, setSearch] = usePageState('search', '');
+  const [status, setStatus] = usePageState<StatusFilter>('status', 'all');
+  const [cls, setCls] = usePageState('cls', '');
+  const [year, setYear] = usePageState<string | null>('year', null);
+  const [sort, setSort] = usePageState('sort', '');
   const [openForm, setOpenForm] = useState<AdmissionForm | null>(null);
   const [deleting, setDeleting] = useState<AdmissionForm | null>(null);
   const dSearch = useDebounced(search, 300);

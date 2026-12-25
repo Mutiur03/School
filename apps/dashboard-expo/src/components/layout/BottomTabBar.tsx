@@ -6,7 +6,7 @@
  * Design: a docked surface (bg-sidebar, hairline border-t, soft upward shadow), not a floating
  * bar. At 390px a floating bar costs side insets and a bottom gap and hovers over table rows; the
  * dashboard's navbar and sidebar are docked flat surfaces too. One soft pill (primary/10) slides
- * behind the active icon (TabIndicator: Reanimated on native, a CSS transition on web; instant
+ * behind the active icon (ui/Slide: Reanimated on native, a CSS transition on web; instant
  * when the OS asks for reduced motion); the
  * active icon and label switch to primary/foreground with a bolder label, inactive tabs are muted.
  * Tabs are full-height (64px) touch targets with tab semantics and pressed feedback.
@@ -24,7 +24,8 @@ import { useNavbarSlot } from '@/navigation/navbar-slot';
 import { isActive } from '@/navigation/nav-items';
 import { badgeLabel, useTabBadge } from '@/navigation/tab-badges';
 import { layout } from '@/theme/tokens';
-import { ActiveIndicator } from './TabIndicator';
+import { Slide } from '@/components/ui/Slide';
+import { PILL, pillX } from './tab-indicator-geometry';
 
 /** Soft lift above content; RN boxShadow string (NativeWind v4 cannot express it, see README). */
 const BAR_SHADOW = '0 -1px 3px 0 rgba(15, 23, 42, 0.04), 0 -4px 12px -2px rgba(15, 23, 42, 0.06)';
@@ -111,7 +112,12 @@ export function BottomTabBar() {
     >
       {barWidth > 0 && activeIndex >= 0 ? (
         <View pointerEvents="none" className="absolute inset-y-0 left-1 right-1">
-          <ActiveIndicator index={activeIndex} count={tabs.length} width={barWidth} />
+          <Slide
+            testID="tab-indicator"
+            x={pillX(activeIndex, tabs.length, barWidth)}
+            {...PILL}
+            className="bg-primary/10 rounded-full"
+          />
         </View>
       ) : null}
       {tabs.map((tab, i) => (

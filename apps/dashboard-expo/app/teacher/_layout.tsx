@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
-import { Slot } from 'expo-router';
 import { AppShell } from '@/components/layout/AppShell';
 import { NoticeBadgeSync } from '@/features/notices/NoticeBadge';
 import { TEACHER_NAV, TEACHER_NOTICE_BADGE } from '@/features/teacher/nav';
 import { NavProvider } from '@/navigation/nav-context';
+import { PageSlot } from '@/navigation/PageSlot';
 import { RoleGate } from '@/navigation/RoleGate';
 import { SubscriptionGate } from '@/navigation/SubscriptionGate';
 import { useApi, useSession } from '@/session/ApiProvider';
@@ -34,7 +34,7 @@ export default function TeacherLayout() {
         <SubscriptionGate role="teacher">
           <TeacherNoticeBadge />
           <AppShell>
-            <Slot />
+            <PageSlot />
           </AppShell>
         </SubscriptionGate>
       </NavProvider>

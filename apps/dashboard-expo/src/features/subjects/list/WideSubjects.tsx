@@ -5,6 +5,7 @@
  * class chips and cards, and a subject opens in a dialog.
  */
 import { Pressable, View } from 'react-native';
+import { useScrollMemory } from '@/navigation/page-memory';
 import { PageWidth, usePagePad } from '@/components/layout/PageWidth';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
@@ -35,6 +36,7 @@ import {
 import type { SubjectsView } from './view';
 
 export function WideSubjects({ v }: { v: SubjectsView }) {
+  const memory = useScrollMemory('list', `${v.year} ${v.cls}`);
   const table = useMinWidth('lg');
   const laptop = useMinWidth('xl');
   const pad = usePagePad();
@@ -114,7 +116,7 @@ export function WideSubjects({ v }: { v: SubjectsView }) {
             <ScrollView className="grow-0" contentContainerClassName="pb-6 pt-2">
               <ClassColumn v={v} width={laptop ? 220 : 190} />
             </ScrollView>
-            <ScrollView className="flex-1" contentContainerClassName="gap-3 pb-8 pt-2">
+            <ScrollView {...memory} className="flex-1" contentContainerClassName="gap-3 pb-8 pt-2">
               <ClassHeading v={v} search />
               {classBody}
             </ScrollView>
@@ -130,6 +132,7 @@ export function WideSubjects({ v }: { v: SubjectsView }) {
               <ClassChips v={v} />
             </ScrollView>
             <ScrollView
+              {...memory}
               className="flex-1"
               contentContainerStyle={{ gap: 12, paddingHorizontal: pad, paddingBottom: 32 }}
             >
