@@ -1,9 +1,9 @@
-# Copies the Postgres image the tests use to ghcr.io. The public registries limit anonymous
+# Copies the Postgres, Redis and RabbitMQ images the tests use to ghcr.io. The public registries limit anonymous
 # downloads per IP, and GitHub's runners share theirs, so tests failed at random.
-# One run is enough: the copy stays. Run it by hand (Actions tab) only for a new version: edit it
+# One run is enough: the copies stay. Run it by hand (Actions tab) only for a new version: edit it
 # here, run, then update deploy-server.yml and e2e-dashboard-expo.yml.
 
-name: Mirror CI Postgres
+name: Mirror CI images
 
 on:
   workflow_dispatch:
@@ -13,8 +13,13 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['postgres:17', 'redis:7', 'rabbitmq:4-management']
     env:
-      TARGET: ghcr.io/mutiur03/school/ci-postgres:17
+      IMAGE: ${{ matrix.image }}
+      TARGET: ghcr.io/mutiur03/school/ci-${{ matrix.image }}
     steps:
       - name: Log in to the Container registry
         uses: docker/login-action@v3
@@ -26,7 +31,7 @@ jobs:
       - name: Copy the image
         run: |
           # Docker Hub when AWS refuses: the two count downloads apart.
-          for source in public.ecr.aws/docker/library/postgres:17 docker.io/library/postgres:17; do
+          for source in "public.ecr.aws/docker/library/$IMAGE" "docker.io/library/$IMAGE"; do
             if docker pull "$source"; then
               docker tag "$source" "$TARGET"
               docker push "$TARGET"
