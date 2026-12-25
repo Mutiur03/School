@@ -62,7 +62,8 @@ export const buildAdmissionHtml = async (admission, db = prisma): Promise<string
     .map((s) => s?.trim())
     .filter(Boolean)
     .join(', ');
-  const schoolWeb = schoolWebsiteHost(school?.customDomain);
+  const schoolWebHost = schoolWebsiteHost(school?.customDomain);
+  const schoolWeb = schoolWebHost ? `https://${schoolWebHost}` : '';
 
   let logoBase64 = '';
   if (school?.logo) {
@@ -647,9 +648,7 @@ export const buildAdmissionHtml = async (admission, db = prisma): Promise<string
             }
           </div>
           <p style="font-size:1rem; margin-top:8px;">
-          * পূর্ববর্তী বিদ্যালয়ের মূল ছাড়পত্র ভর্তির সময় দিতে না পারলে পরীক্ষার ফল প্রকাশের পর অবশ্যই জমা দিতে হবে। অন্যথায় ভর্তি বাতিল হবে।
-          </br>
-          ** ভর্তির সময় উল্লিখিত সকল কাগজপত্রের মূলকপি অবশ্যই ভর্তি কমিটিকে দেখাতে হবে।
+          * ভর্তির সময় উল্লিখিত সকল কাগজপত্রের মূলকপি অবশ্যই ভর্তি কমিটিকে দেখাতে হবে।
           </p>
           <div style="margin-top:8px;">
             <div class="bn" style="font-weight:700 !important; font-size:1.05rem; text-align:center; display:block;">ছাত্রের অঙ্গীকারনামা</div>

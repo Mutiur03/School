@@ -28,6 +28,10 @@ export default async function AdmissionFormEditPage({ params }: AdmissionFormEdi
     redirect(`/admission/form/confirm/${id}`);
   }
 
+  if (!admissionSettings.admission_open) {
+    redirect('/');
+  }
+
   return (
     <AdmissionFormClient
       id={id}

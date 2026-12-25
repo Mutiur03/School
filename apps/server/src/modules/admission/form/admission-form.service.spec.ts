@@ -145,6 +145,34 @@ describe('AdmissionFormService access rules', () => {
     });
   });
 
+  it('a public applicant cannot edit while admission is closed; an admin can', async () => {
+    db.admission.findUnique.mockResolvedValue({ admission_open: false });
+    form.findFirst.mockResolvedValue({ id: 'u1', status: 'pending', photo_path: null });
+    await expect(svc.update(7, 'u1', {}, false)).rejects.toMatchObject({ status: 403 });
+    expect(form.update).not.toHaveBeenCalled();
+    await svc.update(7, 'u1', {}, true);
+    expect(form.update).toHaveBeenCalled();
+  });
+
+  it('lookup matches user id and a family phone within the school, returns only the id', async () => {
+    const body = { admission_user_id: 'U1', phone: '01711111111' };
+    await expect(svc.lookup(7, body)).rejects.toMatchObject({ status: 404 });
+    form.findFirst.mockResolvedValue({ id: 'u1' });
+    expect(await svc.lookup(7, body)).toEqual({ id: 'u1' });
+    expect(form.findFirst).toHaveBeenLastCalledWith({
+      where: {
+        school_id: 7,
+        admission_user_id: 'U1',
+        OR: [
+          { father_phone: '01711111111' },
+          { mother_phone: '01711111111' },
+          { guardian_phone: '01711111111' },
+        ],
+      },
+      select: { id: true },
+    });
+  });
+
   it('update swaps the photo and removes the old object', async () => {
     form.findFirst.mockResolvedValueOnce({ id: 'u1', status: 'pending', photo_path: OLD });
     form.findFirst.mockResolvedValue(null);

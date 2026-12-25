@@ -139,6 +139,16 @@ export const admissionFormSchema = z.object({
 /** Admin: any status. The public applicant may only self-confirm (pending → approved). */
 export const admissionFormStatusSchema = z.object({ status: z.enum(['pending', 'approved']) });
 
+/** Public "check admission status" lookup: User ID + a parent's or guardian's mobile number. */
+export const admissionLookupSchema = z.object({
+  admission_user_id: z.string().trim().min(1, 'User ID is required').max(50),
+  phone: z
+    .string()
+    .trim()
+    .min(1, 'Mobile number is required')
+    .regex(PHONE_NUMBER, 'Mobile must be 11 digits and start with 01'),
+});
+
 const admissionResultListTypeSchema = z.enum(['merit_list', 'waiting_list_1', 'waiting_list_2']);
 
 const admissionResultYearSchema = z
@@ -212,6 +222,7 @@ export type AdmissionResultMultipartCompleteData = z.infer<
 >;
 export type AdmissionFormData = z.infer<typeof admissionFormSchema>;
 export type AdmissionFormStatusData = z.infer<typeof admissionFormStatusSchema>;
+export type AdmissionLookupData = z.infer<typeof admissionLookupSchema>;
 export type AdmissionPhotoUploadData = z.infer<typeof admissionPhotoUploadSchema>;
 
 export const admissionSettingsDefaultValues: AdmissionSettingsFormInput = {

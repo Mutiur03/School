@@ -12,6 +12,7 @@ import {
 import {
   type AdmissionFormData,
   type AdmissionFormStatusData,
+  type AdmissionLookupData,
   type AdmissionPhotoUploadData,
 } from '@school/shared-schemas';
 import type { PrismaClient } from '@/generated/prisma/client.js';
@@ -134,7 +135,21 @@ export class AdmissionFormService {
     return row;
   }
 
-  /** Applicants may upload and submit only while the school takes admissions. */
+  /** Public: an applicant finds their own form again. Works while admission is closed too. */
+  async lookup(schoolId: number, { admission_user_id, phone }: AdmissionLookupData) {
+    const row = await this.prisma.admission_form.findFirst({
+      where: {
+        school_id: schoolId,
+        admission_user_id,
+        OR: [{ father_phone: phone }, { mother_phone: phone }, { guardian_phone: phone }],
+      },
+      select: { id: true },
+    });
+    if (!row) throw new NotFoundException('No admission form found for the given details');
+    return { id: row.id };
+  }
+
+  /** Applicants may upload, submit and edit only while the school takes admissions. */
   private assertOpen(settings: { admission_open?: boolean | null } | null) {
     if (!settings?.admission_open) throw new ForbiddenException('Admission is currently closed');
   }
@@ -231,12 +246,13 @@ export class AdmissionFormService {
     };
   }
 
-  /** Admin edits anything; a public applicant only while the form is still pending. */
+  /** Admin edits anything; a public applicant only a pending form while admission is open. */
   async update(schoolId: number, id: string, body: AdmissionFormData, isAdmin: boolean) {
     const existing = await this.findOne(schoolId, id);
     if (!isAdmin && existing.status !== 'pending') {
       throw new ForbiddenException('This form can no longer be edited');
     }
+    if (!isAdmin) this.assertOpen(await this.settings(schoolId));
 
     const payload = withBirthFields(body, { dropEmpty: false });
     await this.assertNoDuplicates(schoolId, payload, id);

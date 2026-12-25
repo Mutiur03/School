@@ -37,7 +37,7 @@ async function AdmissionFormNotice() {
           </div>
         )}
 
-        <div className="mt-8 text-center">
+        <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row sm:items-start">
           {admission_open ? (
             <Link
               href="/admission/form"
@@ -56,6 +56,12 @@ async function AdmissionFormNotice() {
               <p className="mt-2 text-sm text-gray-600">Admission is currently not available</p>
             </div>
           )}
+          <Link
+            href="/admission/status"
+            className="inline-block w-full max-w-sm rounded-lg border border-[#609513] px-6 py-3 text-center text-base font-bold text-[#609513] transition-colors duration-200 hover:bg-[#609513]/10 hover:text-[#4f7f13] sm:w-auto sm:px-8 sm:text-lg"
+          >
+            Admission status
+          </Link>
         </div>
       </div>
     </div>

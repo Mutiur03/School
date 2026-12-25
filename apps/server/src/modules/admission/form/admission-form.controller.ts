@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   Logger,
   Param,
   ParseUUIDPipe,
@@ -15,11 +16,13 @@ import {
 import {
   admissionFormSchema,
   admissionFormStatusSchema,
+  admissionLookupSchema,
   admissionPhotoUploadSchema,
 } from '@school/shared-schemas';
 import type {
   AdmissionFormData,
   AdmissionFormStatusData,
+  AdmissionLookupData,
   AdmissionPhotoUploadData,
 } from '@school/shared-schemas';
 import { Activity, NoActivity } from '../../../common/activity/activity.decorator.js';
@@ -38,7 +41,7 @@ import { AdmissionFormQueryDto } from './dto/admission-form-query.dto.js';
 const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 /**
- * Admission forms. Applicants use the public routes (create, upload-url, read/PDF/edit/confirm
+ * Admission forms. Applicants use the public routes (create, upload-url, lookup, read/PDF/edit/confirm
  * their own form by its unguessable id) without logging in; listing, export and delete are admin.
  */
 @Controller('admission-forms')
@@ -70,6 +73,17 @@ export class AdmissionFormController {
     @Body(new ZodBodyPipe(admissionFormSchema)) body: AdmissionFormData,
   ) {
     return this.forms.create(schoolId, body);
+  }
+
+  @Post('lookup')
+  @NoActivity('a lookup')
+  @Limit('publicForm')
+  @HttpCode(200)
+  lookup(
+    @SchoolId() schoolId: number,
+    @Body(new ZodBodyPipe(admissionLookupSchema)) body: AdmissionLookupData,
+  ) {
+    return this.forms.lookup(schoolId, body);
   }
 
   @Get()
