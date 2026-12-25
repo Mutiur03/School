@@ -29,6 +29,7 @@ import {
   type NativeSyntheticEvent,
   ScrollView as RNScrollView,
 } from 'react-native';
+import { useScrollMemory } from '@/navigation/page-memory';
 import type { ScrollView } from './ScrollView';
 
 const native = Platform.OS !== 'web';
@@ -42,16 +43,20 @@ export const useRevealFocusedField = () => useContext(RevealContext);
 type Props = ComponentProps<typeof ScrollView> & {
   /** `shrink` for content-sized parents (dialogs, sheets); default fills the parent. */
   frame?: 'fill' | 'shrink';
+  /** Remember the scroll place for going back (page-memory.ts). Default: not remembered. */
+  remember?: { name: string; view?: string };
 };
 
 export function KeyboardAwareScrollView({
   children,
   onScroll,
   frame: mode = 'fill',
+  remember,
   ...props
 }: Props) {
   const scroll = useRef<RNScrollView | null>(null);
   const frame = useRef<View | null>(null);
+  const memory = useScrollMemory(remember?.name ?? null, remember?.view, scroll);
   const offset = useRef(0);
   const kbTop = useRef<number | null>(null);
   const [cover, setCover] = useState(0);
@@ -100,13 +105,13 @@ export function KeyboardAwareScrollView({
         style={mode === 'fill' ? { flex: 1 } : { flexShrink: 1, minHeight: 0 }}
       >
         <RNScrollView
-          ref={scroll}
+          {...memory}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
-          scrollEventThrottle={32}
           {...(props as ComponentProps<typeof RNScrollView>)}
           onScroll={(e: NativeSyntheticEvent<NativeScrollEvent>) => {
             offset.current = e.nativeEvent.contentOffset.y;
+            memory.onScroll(e);
             onScroll?.(e);
           }}
         >

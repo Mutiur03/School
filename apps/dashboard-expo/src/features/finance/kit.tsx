@@ -43,6 +43,7 @@ export function FinancePage({
   fab,
   onRefresh,
   refreshing,
+  scrollKey,
   children,
 }: {
   title: string;
@@ -54,12 +55,15 @@ export function FinancePage({
   fab?: { label: string; onPress: () => void; testID?: string };
   onRefresh?: () => void;
   refreshing?: boolean;
+  /** See PageLayout: one per step of the page. */
+  scrollKey?: string;
   children: ReactNode;
 }) {
   const phone = useBreakpoint() === 'mobile';
   const page = (
     <PageLayout
       title={title}
+      scrollKey={scrollKey}
       description={description}
       actions={actions}
       hideHeader={phone}

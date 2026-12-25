@@ -406,6 +406,7 @@ export function FeeStructureScreen() {
   return (
     <FinancePage
       title="Fee structure"
+      scrollKey={phone && picked !== null ? `class-${picked}` : 'list'}
       description="What each class pays in a session."
       actions={
         <>

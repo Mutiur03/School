@@ -3,8 +3,8 @@
  * results can be picked. Phones show a list, wider screens a table; a row opens the result.
  */
 import { useQueries, type UseQueryOptions } from '@tanstack/react-query';
+import { usePageState } from '@/navigation/page-memory';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { PageLayout } from '@/components/layout/PageLayout';
 import { Icon } from '@/components/ui/Icon';
@@ -114,7 +114,7 @@ export function ResultsScreen() {
   const wide = useMinWidth('md');
   const yearsQ = useResultYears();
   const years = yearsQ.data ?? [];
-  const [picked, setPicked] = useState<number | null>(null);
+  const [picked, setPicked] = usePageState<number | null>('picked', null);
   // Only years that have results: the chosen one, else the newest.
   const year =
     picked !== null && years.includes(picked) ? picked : (years[0] ?? new Date().getFullYear());

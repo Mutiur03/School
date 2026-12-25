@@ -8,6 +8,7 @@
  * DELETE, copy = POST /api/subjects/clones, Excel import = POST with every row.
  */
 import { useQuery } from '@tanstack/react-query';
+import { usePageState } from '@/navigation/page-memory';
 import * as shared from '@school/shared-schemas';
 import { hasGroups } from '@school/shared-schemas';
 import { useCallback, useMemo, useState } from 'react';
@@ -54,10 +55,10 @@ export function SubjectsScreen() {
   const { resolution } = useTenant();
   const toast = useToast();
   const { classes, label } = useSchoolClasses();
-  const [year, setYearState] = useState(THIS_YEAR);
-  const [picked, setPicked] = useState<number | null>(null);
-  const [group, setGroup] = useState<string | null>(null);
-  const [query, setQuery] = useState('');
+  const [year, setYearState] = usePageState('year', THIS_YEAR);
+  const [picked, setPicked] = usePageState<number | null>('picked', null);
+  const [group, setGroup] = usePageState<string | null>('group', null);
+  const [query, setQuery] = usePageState('query', '');
   const [viewing, setViewing] = useState<Subject | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Subject | null>(null);

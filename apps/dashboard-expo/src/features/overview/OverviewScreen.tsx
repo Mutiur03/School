@@ -16,6 +16,7 @@
  * its source loaded and there is something to act on.
  */
 import { PageWidth } from '@/components/layout/PageWidth';
+import { useScrollMemory } from '@/navigation/page-memory';
 import { useRouter } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Pressable, RefreshControl, View, type LayoutChangeEvent } from 'react-native';
@@ -750,12 +751,14 @@ export function OverviewScreen() {
   const pad = wide ? (lg ? 32 : 24) : 16;
   const twoUp = cw >= 680;
   const split = cw >= 1030;
+  const memory = useScrollMemory('page');
 
   // The "couldn't refresh" strip stays pinned above the scrolling page.
   const frame = (body: ReactNode, top?: ReactNode) => (
     <View className="bg-background flex-1">
       {top}
       <ScrollView
+        {...memory}
         className="flex-1"
         onLayout={onLayout}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}

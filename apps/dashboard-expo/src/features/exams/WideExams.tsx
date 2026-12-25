@@ -6,6 +6,7 @@
  * result PDFs are dialogs.
  */
 import { ActivityIndicator, Pressable, useWindowDimensions, View } from 'react-native';
+import { useScrollMemory } from '@/navigation/page-memory';
 import { PageWidth, usePagePad } from '@/components/layout/PageWidth';
 import { Icon } from '@/components/ui/Icon';
 import { AlertTriangle, Check, ChevronDown, Copy, Plus, XIcon } from '@/components/ui/icons';
@@ -34,6 +35,7 @@ import {
 } from './parts';
 
 export function WideExams({ v }: { v: ExamsV }) {
+  const memory = useScrollMemory('list', String(v.year));
   const { width } = useWindowDimensions();
   const panel = width >= 1300;
   const pad = usePagePad();
@@ -98,7 +100,7 @@ export function WideExams({ v }: { v: ExamsV }) {
                 ) : null}
               </View>
             ) : showList ? (
-              <ScrollView className="flex-1" contentContainerClassName="gap-3 pb-6">
+              <ScrollView {...memory} className="flex-1" contentContainerClassName="gap-3 pb-6">
                 {v.gapText ? (
                   <View className="flex-row gap-2.5 rounded-[12px] border border-[#fee685] bg-[#fffbeb] px-3.5 py-2.5">
                     <Icon icon={AlertTriangle} size={18} rawColor="#bb4d00" />

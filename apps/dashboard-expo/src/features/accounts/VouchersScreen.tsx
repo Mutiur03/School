@@ -6,6 +6,7 @@
  * Live data: GET/DELETE /api/vouchers, GET /api/acc-years (admin, this school).
  */
 import type { VoucherType } from '@school/shared-schemas';
+import { usePageState } from '@/navigation/page-memory';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
@@ -79,10 +80,10 @@ export function VouchersScreen() {
   const phone = useBreakpoint() === 'mobile';
   const flight = useSingleFlight();
   const yearStart = `${todayYmd().slice(0, 4)}-01-01`;
-  const [type, setType] = useState<VoucherType | 'all'>('all');
-  const [from, setFrom] = useState(yearStart);
-  const [to, setTo] = useState(todayYmd());
-  const [shown, setShown] = useState(PAGE);
+  const [type, setType] = usePageState<VoucherType | 'all'>('type', 'all');
+  const [from, setFrom] = usePageState('from', yearStart);
+  const [to, setTo] = usePageState('to', todayYmd());
+  const [shown, setShown] = usePageState('shown', PAGE);
   const filters = {
     type: type === 'all' ? undefined : type,
     from: from.length === 10 ? from : undefined,

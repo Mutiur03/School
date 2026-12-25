@@ -5,6 +5,7 @@
  * Live data: /api/registration-settings/<variant>, /api/registrations/<variant>/* (src/lib/api/registration.ts).
  */
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { usePageState } from '@/navigation/page-memory';
 import { useState, type ComponentProps } from 'react';
 import { View } from 'react-native';
 import { PageLayout } from '@/components/layout/PageLayout';
@@ -109,14 +110,14 @@ export function RegistrationScreen({ variant }: { variant: RegVariant }) {
   const files = useFileTasks();
   const phone = useBreakpoint() === 'mobile';
   const laptop = useMinWidth('lg');
-  const [tab, setTab] = useState<Tab>('registrations');
+  const [tab, setTab] = usePageState<Tab>('tab', 'registrations');
   const guarded = useGuardedAction();
-  const [picked, setPicked] = useState<string | null>(null);
-  const [page, setPage] = useState(1);
-  const [search, setSearch] = useState('');
-  const [status, setStatus] = useState<StatusFilter>('all');
-  const [section, setSection] = useState('');
-  const [sort, setSort] = useState('');
+  const [picked, setPicked] = usePageState<string | null>('picked', null);
+  const [page, setPage] = usePageState('page', 1);
+  const [search, setSearch] = usePageState('search', '');
+  const [status, setStatus] = usePageState<StatusFilter>('status', 'all');
+  const [section, setSection] = usePageState('section', '');
+  const [sort, setSort] = usePageState('sort', '');
   const [openReg, setOpenReg] = useState<Registration | null>(null);
   const [deleting, setDeleting] = useState<Registration | null>(null);
   const dSearch = useDebounced(search, 300);
@@ -342,6 +343,7 @@ export function RegistrationScreen({ variant }: { variant: RegVariant }) {
         frame={(f) => (
           <PageLayout
             title={cfg.title}
+            scrollKey="settings"
             hideHeader={phone}
             badge={badge}
             description={

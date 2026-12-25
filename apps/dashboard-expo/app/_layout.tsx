@@ -8,7 +8,6 @@ import '@/navigation/web-back-guard';
 import '@/theme/web-input-css';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
-import { Slot } from 'expo-router';
 import Head from 'expo-router/head';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -19,6 +18,7 @@ import { ToastProvider } from '@/components/ui/Toast';
 import { AppUpdateOverlay } from '@/features/app-update/AppUpdateOverlay';
 import { AppUpdateProvider } from '@/features/app-update/AppUpdateProvider';
 import { DeploymentGuard } from '@/navigation/DeploymentGuard';
+import { RootPageSlot } from '@/navigation/PageSlot';
 import { SchoolProvider, useSchool } from '@/school/SchoolProvider';
 import { ApiProvider } from '@/session/ApiProvider';
 import { getCurrentTenantResolution } from '@/tenant/current-resolution';
@@ -79,7 +79,7 @@ function TenantRoot({ fontsReady }: { fontsReady: boolean }) {
           {fontsReady ? (
             <>
               <DeploymentGuard>
-                <Slot />
+                <RootPageSlot />
               </DeploymentGuard>
               {/* New app build (Android): prompt, download progress, blocked screen. */}
               <AppUpdateOverlay />

@@ -7,6 +7,7 @@
  * /api/staff/:id/image (admin only; the server re-checks the key belongs to this school).
  */
 import { useQuery } from '@tanstack/react-query';
+import { usePageState } from '@/navigation/page-memory';
 import { useMemo, useState } from 'react';
 import { Platform, Share, View } from 'react-native';
 import { UserMinus } from '@/components/ui/icons';
@@ -41,9 +42,9 @@ export function StaffScreen() {
   const { resolution } = useTenant();
   const toast = useToast();
   const mobile = useBreakpoint() === 'mobile';
-  const [query, setQuery] = useState('');
-  const [show, setShow] = useState<StaffShow>('all');
-  const [designations, setDesignations] = useState<string[]>([]);
+  const [query, setQuery] = usePageState('query', '');
+  const [show, setShow] = usePageState<StaffShow>('show', 'all');
+  const [designations, setDesignations] = usePageState<string[]>('designations', []);
   const [viewingId, setViewingId] = useState<number | null>(null);
   const [form, setForm] = useState<{ editing: StaffRow | null } | null>(null);
   const [emailError, setEmailError] = useState<string | null>(null);

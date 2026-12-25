@@ -5,6 +5,7 @@
  * filters).
  */
 import { useMemo, useState } from 'react';
+import { useListMemory } from '@/navigation/page-memory';
 import { FlatList, Pressable, View } from 'react-native';
 import { ScrollView } from '@/components/ui/ScrollView';
 import { Icon } from '@/components/ui/Icon';
@@ -41,6 +42,10 @@ import type { StudentsView } from './view';
 type SheetName = 'more' | 'session' | 'filters' | 'actions' | null;
 
 export function PhoneStudents({ v }: { v: StudentsView }) {
+  const memory = useListMemory(
+    'list',
+    JSON.stringify([v.year, v.query, v.cls, v.section, v.filters]),
+  );
   const [sheet, setSheet] = useState<SheetName>(null);
   const [selecting, setSelecting] = useState(false);
   const [draft, setDraft] = useState<ListFilters>(NO_FILTERS);
@@ -243,6 +248,7 @@ export function PhoneStudents({ v }: { v: StudentsView }) {
           </ScrollView>
         ) : (
           <FlatList
+            {...memory}
             testID="students-list"
             data={items}
             keyExtractor={(i) => i.key}
@@ -252,7 +258,6 @@ export function PhoneStudents({ v }: { v: StudentsView }) {
             onEndReachedThreshold={0.5}
             refreshing={v.refreshing}
             onRefresh={v.refresh}
-            initialNumToRender={14}
             ListFooterComponent={
               <Text
                 className="px-4 pt-3.5 text-center text-[13px] text-slate-500"

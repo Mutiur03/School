@@ -324,6 +324,7 @@ export function CollectFeesScreen() {
   return (
     <FinancePage
       title="Collect fees"
+      scrollKey={studentId === null ? 'search' : `student-${studentId}`}
       description="Find the student, tick what they are paying, then collect."
       onRefresh={studentId !== null ? () => void statement.refetch() : undefined}
       refreshing={statement.isRefetching}

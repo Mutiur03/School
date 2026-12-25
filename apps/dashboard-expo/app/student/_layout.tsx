@@ -1,9 +1,9 @@
-import { Slot } from 'expo-router';
 import { AppShell } from '@/components/layout/AppShell';
 import { NoticeBadgeSync } from '@/features/notices/NoticeBadge';
 import { useNotices } from '@/features/student/hooks';
 import { STUDENT_NAV } from '@/features/student/nav';
 import { NavProvider } from '@/navigation/nav-context';
+import { PageSlot } from '@/navigation/PageSlot';
 import { RoleGate } from '@/navigation/RoleGate';
 import { SubscriptionGate } from '@/navigation/SubscriptionGate';
 
@@ -21,7 +21,7 @@ export default function StudentLayout() {
         <SubscriptionGate role="student">
           <StudentNoticeBadge />
           <AppShell>
-            <Slot />
+            <PageSlot />
           </AppShell>
         </SubscriptionGate>
       </NavProvider>

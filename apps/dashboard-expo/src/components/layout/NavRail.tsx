@@ -52,7 +52,7 @@ function RailButton({
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}
       className={cn(
-        'w-12 items-center justify-center rounded-[10px]',
+        'web:transition-colors web:duration-150 w-12 items-center justify-center rounded-[10px]',
         active ? 'bg-primary' : (hovered || holdsActive) && 'bg-sidebar-accent',
       )}
       style={{ height: navMetrics(touch).railButton }}

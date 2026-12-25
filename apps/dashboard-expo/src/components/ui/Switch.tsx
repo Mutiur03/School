@@ -5,6 +5,7 @@
  */
 import { Pressable, View } from 'react-native';
 import { cn } from '@/lib/utils';
+import { Slide } from './Slide';
 import { Text } from './Text';
 
 export function Switch({
@@ -28,12 +29,16 @@ export function Switch({
   const track = (
     <View
       className={cn(
-        'h-7 w-12 shrink-0 flex-row rounded-full p-[3px]',
-        value ? 'bg-primary justify-end' : 'bg-control justify-start',
+        'web:transition-colors web:duration-200 h-7 w-12 shrink-0 rounded-full',
+        value ? 'bg-primary' : 'bg-control',
       )}
     >
-      <View
-        className="h-[22px] w-[22px] rounded-full bg-white"
+      <Slide
+        x={value ? 23 : 3}
+        width={22}
+        top={3}
+        height={22}
+        className="rounded-full bg-white"
         style={{ boxShadow: '0 1px 2px rgba(15, 23, 42, 0.3)' }}
       />
     </View>

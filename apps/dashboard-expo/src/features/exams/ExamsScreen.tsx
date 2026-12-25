@@ -9,6 +9,7 @@
  * DELETE /api/exams/:id; routine and result PDFs as before.
  */
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { usePageState } from '@/navigation/page-memory';
 import { useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { CalendarPlus, WifiOff } from '@/components/ui/icons';
@@ -250,9 +251,9 @@ export function ExamsScreen() {
   const short = (c: number) => shortClass(label(c));
   const today = todayYmd();
 
-  const [year, setYearState] = useState(CURRENT_YEAR);
-  const [filter, setFilter] = useState<ExamFilter>('all');
-  const [cls, setCls] = useState<number | null>(null);
+  const [year, setYearState] = usePageState('year', CURRENT_YEAR);
+  const [filter, setFilter] = usePageState<ExamFilter>('filter', 'all');
+  const [cls, setCls] = usePageState<number | null>('cls', null);
   const [selId, setSelId] = useState<number | null>(null);
   const [sheet, setSheet] = useState<Sheet>(null);
   const [dialog, setDialog] = useState<Dialog>(null);

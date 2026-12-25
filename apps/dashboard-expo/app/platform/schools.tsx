@@ -6,8 +6,9 @@
  * shows the school editor; switching away from unsaved edits asks first.
  */
 import { useQuery } from '@tanstack/react-query';
+import { usePageState } from '@/navigation/page-memory';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { PageLayout } from '@/components/layout/PageLayout';
 import { Button } from '@/components/ui/Button';
@@ -70,8 +71,8 @@ function SchoolsList({ onOpen }: { onOpen: (id: number | 'new') => void }) {
     queryFn: ({ signal }) => platform.smsOverview(signal),
     staleTime: 30_000,
   });
-  const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<SchoolFilter>('all');
+  const [search, setSearch] = usePageState('search', '');
+  const [filter, setFilter] = usePageState<SchoolFilter>('filter', 'all');
 
   const schools = useMemo(
     () => [...(q.data ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
@@ -174,6 +175,7 @@ function SchoolsList({ onOpen }: { onOpen: (id: number | 'new') => void }) {
   return (
     <PageLayout
       title="Schools"
+      scrollKey="list"
       description={
         state === 'loading'
           ? 'Loading schools…'

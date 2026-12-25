@@ -16,10 +16,11 @@ import { useGuardedNavigate } from '@/navigation/LeaveGuard';
 import { linkProps } from '@/navigation/linkProps';
 import { ChevronDown, ChevronsLeft } from '@/components/ui/icons';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, Animated, Easing, Pressable, View } from 'react-native';
+import { Animated, Easing, Pressable, View } from 'react-native';
 import { ScrollView } from '@/components/ui/ScrollView';
 import { Icon } from '@/components/ui/Icon';
 import { Text } from '@/components/ui/Text';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useNav } from '@/navigation/nav-context';
 import {
   activeGroupId,
@@ -76,7 +77,7 @@ function NavRow({
       onHoverOut={() => setHovered(false)}
       testID={testID}
       className={cn(
-        'rounded-[8px] px-3',
+        'web:transition-colors web:duration-150 rounded-[8px] px-3',
         child ? 'justify-center' : 'flex-row items-center gap-3',
         active ? 'bg-primary' : (hovered || open) && 'bg-sidebar-accent',
       )}
@@ -225,12 +226,7 @@ const GROUP_DURATION_MS = 200;
 /** 0 = closed, 1 = open, animated. Core Animated (no Reanimated in the web bundle). */
 function useOpenProgress(open: boolean) {
   const progress = useRef(new Animated.Value(open ? 1 : 0)).current;
-  const [reduceMotion, setReduceMotion] = useState(false);
-  useEffect(() => {
-    AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion, () => {});
-    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
-    return () => sub.remove();
-  }, []);
+  const reduceMotion = useReducedMotion();
   const [mounted, setMounted] = useState(open);
   useEffect(() => {
     if (open) setMounted(true);

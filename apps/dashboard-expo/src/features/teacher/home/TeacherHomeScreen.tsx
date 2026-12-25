@@ -5,6 +5,7 @@
  * cards. A teacher without a class gets the pages every teacher can use. Admin home's look.
  */
 import { useRouter } from 'expo-router';
+import { useScrollMemory } from '@/navigation/page-memory';
 import { useState, type ReactNode } from 'react';
 import { Pressable, RefreshControl, View, type LayoutChangeEvent } from 'react-native';
 import { PageWidth } from '@/components/layout/PageWidth';
@@ -273,10 +274,12 @@ export function TeacherHomeScreen() {
   const refresh = () => void home.refetch();
   const pad = wide ? (lg ? 32 : 24) : 16;
   const split = cw >= 1030;
+  const memory = useScrollMemory('page');
   const frame = (body: ReactNode, top?: ReactNode) => (
     <View className="bg-background" style={FLEX}>
       {top}
       <ScrollView
+        {...memory}
         style={FLEX}
         onLayout={(e: LayoutChangeEvent) => setCw(Math.round(e.nativeEvent.layout.width))}
         refreshControl={<RefreshControl refreshing={home.isRefetching} onRefresh={refresh} />}

@@ -1,7 +1,8 @@
-import { Redirect, Slot } from 'expo-router';
+import { Redirect } from 'expo-router';
 import { AppShell } from '@/components/layout/AppShell';
 import { PLATFORM_NAV } from '@/features/platform/nav';
 import { NavProvider } from '@/navigation/nav-context';
+import { PageSlot } from '@/navigation/PageSlot';
 import { RoleGate } from '@/navigation/RoleGate';
 import { useTenant } from '@/tenant/TenantProvider';
 
@@ -18,7 +19,7 @@ export default function PlatformLayout() {
     <RoleGate role="super_admin">
       <NavProvider value={PLATFORM_NAV}>
         <AppShell>
-          <Slot />
+          <PageSlot />
         </AppShell>
       </NavProvider>
     </RoleGate>

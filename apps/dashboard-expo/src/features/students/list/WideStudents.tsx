@@ -6,6 +6,7 @@
  * side panel from 1280px and in a dialog below that. Selected rows get a floating bar.
  */
 import { useMemo, useState, type ReactNode } from 'react';
+import { useListMemory } from '@/navigation/page-memory';
 import { PageWidth, usePagePad } from '@/components/layout/PageWidth';
 import { FlatList, Pressable, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -374,6 +375,10 @@ function StudentTable({
 }) {
   const sel = v.selection;
   const paging = v.paging.kind === 'paged' ? v.paging : null;
+  const memory = useListMemory(
+    'list',
+    JSON.stringify([v.year, v.query, v.cls, v.section, v.filters, paging?.page]),
+  );
   const renderItem = ({ item }: { item: ListItem }) => {
     if (item.kind === 'header')
       return <GroupHeader tone="table" label={item.label} count={item.count} />;
@@ -468,13 +473,13 @@ function StudentTable({
           <Th w={COLS.phone}>Father’s phone</Th>
         </View>
         <FlatList
+          {...memory}
           data={items}
           keyExtractor={(i) => i.key}
           renderItem={renderItem}
           stickyHeaderIndices={headerIndices}
           refreshing={v.refreshing}
           onRefresh={v.refresh}
-          initialNumToRender={20}
         />
       </View>
       {paging ? (
@@ -570,6 +575,10 @@ function StudentCards({
   items: ListItem[];
   headerIndices: number[];
 }) {
+  const memory = useListMemory(
+    'list',
+    JSON.stringify([v.year, v.query, v.cls, v.section, v.filters]),
+  );
   const paging = v.paging.kind === 'infinite' ? v.paging : null;
   const sel = v.selection;
   return (
@@ -578,6 +587,7 @@ function StudentCards({
       className="min-h-0 flex-1 overflow-hidden rounded-[12px] border border-slate-200 bg-white"
     >
       <FlatList
+        {...memory}
         data={items}
         keyExtractor={(i) => i.key}
         stickyHeaderIndices={headerIndices}

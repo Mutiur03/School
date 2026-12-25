@@ -5,6 +5,7 @@
  * sheets (teacher, actions, more, filters).
  */
 import { useMemo, useState } from 'react';
+import { useListMemory } from '@/navigation/page-memory';
 import { FlatList, Pressable, View } from 'react-native';
 import { ScrollView } from '@/components/ui/ScrollView';
 import { Icon } from '@/components/ui/Icon';
@@ -49,6 +50,7 @@ import type { TeachersView } from './view';
 type SheetName = 'more' | 'filters' | 'actions' | null;
 
 export function PhoneTeachers({ v }: { v: TeachersView }) {
+  const memory = useListMemory('list', JSON.stringify([v.query, v.show, v.filters]));
   const [sheet, setSheet] = useState<SheetName>(null);
   const [selecting, setSelecting] = useState(false);
   const [draft, setDraft] = useState<TeacherFilters>(NO_TEACHER_FILTERS);
@@ -221,6 +223,7 @@ export function PhoneTeachers({ v }: { v: TeachersView }) {
           </ScrollView>
         ) : (
           <FlatList
+            {...memory}
             testID="teachers-list"
             data={items}
             keyExtractor={(x) => x.key}
@@ -229,7 +232,6 @@ export function PhoneTeachers({ v }: { v: TeachersView }) {
             ListHeaderComponent={attention}
             refreshing={v.refreshing}
             onRefresh={v.refresh}
-            initialNumToRender={14}
             ListFooterComponent={
               <Text
                 className="px-4 pt-3.5 text-center text-[13px] text-slate-500"

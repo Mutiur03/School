@@ -4,6 +4,7 @@
  * full-screen page; result PDFs, copy last year and the class list are bottom sheets.
  */
 import { Pressable, View } from 'react-native';
+import { useScrollMemory } from '@/navigation/page-memory';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AnimatedModal } from '@/components/ui/AnimatedModal';
 import { Icon } from '@/components/ui/Icon';
@@ -33,6 +34,7 @@ import {
 } from './parts';
 
 export function PhoneExams({ v }: { v: ExamsV }) {
+  const memory = useScrollMemory('list', String(v.year));
   const insets = useSafeAreaInsets();
   const fab = !v.loading && !v.message;
   const close = () => v.setSheet(null);
@@ -69,7 +71,7 @@ export function PhoneExams({ v }: { v: ExamsV }) {
           ) : null}
         </View>
       ) : (
-        <ScrollView className="flex-1" contentContainerClassName="pb-24">
+        <ScrollView {...memory} className="flex-1" contentContainerClassName="pb-24">
           {v.gapText ? (
             <View className="mx-3 mb-2 flex-row gap-2.5 rounded-[12px] border border-[#fee685] bg-[#fffbeb] px-3 py-2.5">
               <Icon icon={AlertTriangle} size={18} rawColor="#bb4d00" />

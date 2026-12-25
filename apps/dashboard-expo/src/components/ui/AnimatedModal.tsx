@@ -14,6 +14,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 
 type Variant = 'sheet' | 'drawer' | 'center' | 'popover';
 
@@ -34,13 +35,14 @@ export function AnimatedModal({
 }) {
   const { height, width } = useWindowDimensions();
   const progress = useRef(new Animated.Value(0)).current;
+  const reduceMotion = useReducedMotion();
   const [mounted, setMounted] = useState(visible);
 
   useEffect(() => {
     if (visible) setMounted(true);
     const animation = Animated.timing(progress, {
       toValue: visible ? 1 : 0,
-      duration: visible ? 260 : 200,
+      duration: reduceMotion ? 0 : visible ? 260 : 200,
       easing: visible ? Easing.out(Easing.cubic) : Easing.in(Easing.cubic),
       useNativeDriver: Platform.OS !== 'web',
     });
@@ -48,7 +50,7 @@ export function AnimatedModal({
       if (finished && !visible) setMounted(false);
     });
     return () => animation.stop();
-  }, [visible, progress]);
+  }, [visible, progress, reduceMotion]);
 
   const content =
     variant === 'sheet'

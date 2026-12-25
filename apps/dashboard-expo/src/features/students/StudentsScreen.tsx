@@ -14,6 +14,7 @@
  * `readOnly` is the teacher's "Students' Info": same list and details, no add / edit / delete.
  */
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { usePageState } from '@/navigation/page-memory';
 import { VALID_GROUPS, classLabel, hasGroups } from '@school/shared-schemas';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
@@ -123,9 +124,9 @@ export function StudentsScreen({
   const wideTable = useMinWidth('lg');
   const paged = !mobile && wideTable;
 
-  const [year, setYearState] = useState(THIS_YEAR);
-  const [cls, setCls] = useState<number | null>(openOn?.cls ?? null);
-  const [section, setSection] = useState<string | null>(openOn?.section || null);
+  const [year, setYearState] = usePageState('year', THIS_YEAR);
+  const [cls, setCls] = usePageState<number | null>('cls', openOn?.cls ?? null);
+  const [section, setSection] = usePageState<string | null>('section', openOn?.section || null);
   // The own classes can arrive after the first render (session still loading), and a link can
   // ask for another class while the page is open.
   const openKey = openOn ? `${openOn.cls}|${openOn.section}` : null;
@@ -135,12 +136,12 @@ export function StudentsScreen({
     openedKey.current = openKey;
     setCls(openOn.cls);
     setSection(openOn.section || null);
-  }, [openOn, openKey]);
-  const [filters, setFilters] = useState<ListFilters>(NO_FILTERS);
-  const [query, setQuery] = useState('');
+  }, [openOn, openKey, setCls, setSection]);
+  const [filters, setFilters] = usePageState<ListFilters>('filters', NO_FILTERS);
+  const [query, setQuery] = usePageState('query', '');
   const search = useDebounced(query.trim(), 300);
-  const [limit, setLimit] = useState(50);
-  const [page, setPage] = useState(1);
+  const [limit, setLimit] = usePageState('limit', 50);
+  const [page, setPage] = usePageState('page', 1);
   const [newPhoto, setNewPhoto] = useState<PickedFile | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<StudentRow | null>(null);
@@ -168,11 +169,16 @@ export function StudentsScreen({
     setSelected(new Set());
     setAllMatching(false);
   }, []);
-  // A new view starts on page 1 with nothing selected.
+  // A new view starts on page 1 with nothing selected. Not on opening: going back to the list
+  // keeps the page number.
+  const viewKey = `${baseKey}|${limit}`;
+  const seenView = useRef(viewKey);
   useEffect(() => {
+    if (seenView.current === viewKey) return;
+    seenView.current = viewKey;
     setPage(1);
     clearSelection();
-  }, [baseKey, limit, clearSelection]);
+  }, [viewKey, clearSelection, setPage]);
 
   const pagedParams = { ...base, page, limit };
   const pagedQ = useQuery({

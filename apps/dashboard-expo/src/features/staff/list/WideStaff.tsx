@@ -4,6 +4,7 @@
  * Phone, Email), and from 1280px the person in a 400px side panel; narrower, in the dialog.
  */
 import { useState, type ReactNode } from 'react';
+import { useListMemory } from '@/navigation/page-memory';
 import { FlatList, Pressable, useWindowDimensions, View } from 'react-native';
 import { PageWidth, usePagePad } from '@/components/layout/PageWidth';
 import { AnimatedModal } from '@/components/ui/AnimatedModal';
@@ -203,6 +204,7 @@ function Th({ w, children }: { w?: number; children: ReactNode }) {
 }
 
 function StaffTable({ v }: { v: StaffView }) {
+  const memory = useListMemory('list', JSON.stringify([v.query, v.show, v.designations]));
   const renderItem = ({ item }: { item: StaffListItem }) => {
     if (item.kind === 'header')
       return <GroupHeader tone="table" label={item.label} count={item.count} />;
@@ -258,25 +260,27 @@ function StaffTable({ v }: { v: StaffView }) {
         <Th w={COL.email}>Email</Th>
       </View>
       <FlatList
+        {...memory}
         data={v.items}
         keyExtractor={(x) => x.key}
         renderItem={renderItem}
         stickyHeaderIndices={v.headerIndices}
         refreshing={v.refreshing}
         onRefresh={v.refresh}
-        initialNumToRender={20}
       />
     </View>
   );
 }
 
 function StaffCards({ v }: { v: StaffView }) {
+  const memory = useListMemory('list', JSON.stringify([v.query, v.show, v.designations]));
   return (
     <View
       testID="staff-cards"
       className="min-h-0 flex-1 overflow-hidden rounded-[12px] border border-slate-200 bg-white"
     >
       <FlatList
+        {...memory}
         data={v.items}
         keyExtractor={(x) => x.key}
         stickyHeaderIndices={v.headerIndices}

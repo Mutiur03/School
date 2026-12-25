@@ -6,6 +6,7 @@
  * and in a dialog below that. Selected rows get a floating bar.
  */
 import { useMemo, useState, type ReactNode } from 'react';
+import { useListMemory } from '@/navigation/page-memory';
 import { PageWidth, usePagePad } from '@/components/layout/PageWidth';
 import { FlatList, Image, Pressable, useWindowDimensions, View } from 'react-native';
 import { AnimatedModal } from '@/components/ui/AnimatedModal';
@@ -308,6 +309,7 @@ function TeacherTable({
   headerIndices: number[];
   email: boolean;
 }) {
+  const memory = useListMemory('list', JSON.stringify([v.query, v.show, v.filters]));
   const sel = v.selection;
   const renderItem = ({ item }: { item: TeacherListItem }) => {
     if (item.kind === 'header')
@@ -401,13 +403,13 @@ function TeacherTable({
           <Th w={COL.sig}>Signature</Th>
         </View>
         <FlatList
+          {...memory}
           data={items}
           keyExtractor={(x) => x.key}
           renderItem={renderItem}
           stickyHeaderIndices={headerIndices}
           refreshing={v.refreshing}
           onRefresh={v.refresh}
-          initialNumToRender={20}
         />
       </View>
       <Text className="pt-2.5 text-sm text-slate-600">{v.foot}</Text>
@@ -424,12 +426,14 @@ function TeacherCards({
   items: TeacherListItem[];
   headerIndices: number[];
 }) {
+  const memory = useListMemory('list', JSON.stringify([v.query, v.show, v.filters]));
   return (
     <View
       testID="teachers-cards"
       className="min-h-0 flex-1 overflow-hidden rounded-[12px] border border-slate-200 bg-white"
     >
       <FlatList
+        {...memory}
         data={items}
         keyExtractor={(x) => x.key}
         stickyHeaderIndices={headerIndices}

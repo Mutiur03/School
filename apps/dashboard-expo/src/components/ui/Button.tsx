@@ -84,7 +84,7 @@ export function Button({
       {...rest}
       {...(href && onPress ? linkProps(href, () => onPress(null as never)) : { onPress })}
       className={cn(
-        'shrink-0 flex-row items-center justify-center',
+        'web:transition-colors web:duration-150 shrink-0 flex-row items-center justify-center',
         SIZE[size][icon && label ? 1 : 0],
         mobile && size === 'default' && 'h-11',
         tone.box,
