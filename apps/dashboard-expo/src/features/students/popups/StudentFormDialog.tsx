@@ -191,7 +191,9 @@ export function StudentFormDialog({
       reset(defaults);
       setTried(false);
     }
-  }, [open, defaults, reset]);
+    // Not on `defaults`: a live change to the class list must not wipe the form.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- when opened, or for another student or class
+  }, [open, editing, defaultClass, defaultSection, reset]);
 
   const cls = useWatch({ control, name: 'class' });
   const section = useWatch({ control, name: 'section' });

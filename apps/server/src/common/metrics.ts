@@ -13,7 +13,7 @@ export const httpDuration = new Histogram({
   registers: [registry],
 });
 
-/** Staff online now, from the logged-in live sockets (marksheet-progress.gateway.ts). Counts only, no ids. */
+/** Users online now, from the logged-in live sockets (modules/live/live.gateway.ts). Counts only, no ids. */
 export const liveUsers = new Gauge({
   name: 'live_users',
   help: 'Unique users with an open live socket',

@@ -39,6 +39,8 @@ export interface LiveHubOptions {
   createSocket: (url: string, protocols: string[]) => LiveSocket;
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (timer: unknown) => void;
+  /** 0..1, stretches each retry delay by up to that share, so clients don't all return at once. */
+  jitter?: () => number;
 }
 
 const RETRY_BASE_MS = 1_000;
@@ -98,7 +100,8 @@ export function createLiveHub(opts: LiveHubOptions) {
 
   function retryLater() {
     if (dead || topics.size === 0 || retryTimer !== undefined) return;
-    const delay = Math.min(RETRY_CAP_MS, RETRY_BASE_MS * 2 ** attempt++);
+    const backoff = Math.min(RETRY_CAP_MS, RETRY_BASE_MS * 2 ** attempt++);
+    const delay = backoff * (1 + (opts.jitter?.() ?? 0));
     retryTimer = setTimer(() => {
       retryTimer = undefined;
       connect();

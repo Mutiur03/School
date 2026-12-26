@@ -2,10 +2,7 @@ import { jest } from '@jest/globals';
 import type { PrismaClient } from '@/generated/prisma/client.js';
 
 type Fn = (...args: any[]) => Promise<any>;
-const redis = { get: jest.fn<Fn>(), set: jest.fn<Fn>(), del: jest.fn<Fn>() };
 const deleteFromR2IfPresent = jest.fn<Fn>();
-jest.unstable_mockModule('@/config/redis.js', () => ({ redis }));
-jest.unstable_mockModule('@/config/env.js', () => ({ env: { SHORT_TERM_CACHE_TTL: 300 } }));
 jest.unstable_mockModule('@/config/r2.js', () => ({
   getUploadUrl: async (key: string) => `https://r2/${key}`,
 }));
@@ -24,33 +21,24 @@ const svc = new AdmissionSettingsService(db as unknown as PrismaClient);
 
 beforeEach(() => {
   jest.resetAllMocks();
-  redis.get.mockResolvedValue(null);
   db.admission.upsert.mockImplementation(async ({ update }: any) => ({ id: 1, ...update }));
 });
 
 describe('AdmissionSettingsService', () => {
-  it('find caches per school and serves defaults when no row exists', async () => {
+  it('find reads this school and serves defaults when no row exists', async () => {
     db.admission.findUnique.mockResolvedValue(null);
     const r = await svc.find(7);
     expect(db.admission.findUnique).toHaveBeenCalledWith({ where: { school_id: 7 } });
     expect(r).toMatchObject({ id: 0, admission_open: false, notice_key: null });
-    expect(redis.set).toHaveBeenCalledWith('admission:7', expect.any(String), 'EX', 300);
   });
 
-  it('find returns the cached copy without touching the DB', async () => {
-    redis.get.mockResolvedValue(JSON.stringify({ id: 5 }));
-    await expect(svc.find(7)).resolves.toEqual({ id: 5 });
-    expect(db.admission.findUnique).not.toHaveBeenCalled();
-  });
-
-  it('upsert writes only sent fields, scopes by school and clears the cache', async () => {
+  it('upsert writes only sent fields and scopes by school', async () => {
     await svc.upsert(7, { admission_year: 2026, admission_open: 'true', instruction: 'hi' });
     expect(db.admission.upsert).toHaveBeenCalledWith({
       where: { school_id: 7 },
       update: { admission_year: 2026, admission_open: true, instruction: 'hi' },
       create: { admission_year: 2026, admission_open: true, instruction: 'hi', school_id: 7 },
     });
-    expect(redis.del).toHaveBeenCalledWith('admission:7');
   });
 
   it('upsert stores per-class settings as JSON keyed by class', async () => {

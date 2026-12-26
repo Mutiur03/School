@@ -15,27 +15,32 @@ import { runWithRlsContext } from '@/config/rlsContextStore.js';
 import { verifyAccessToken } from '@/modules/auth/auth-tokens.js';
 import { BillingService } from '@/modules/billing/billing.service.js';
 import logger from '@/utils/logger.js';
+import { isSuperAdminHostname } from '@/utils/superAdminDomain.js';
 import { resolveTenantHostname } from '@/utils/tenantHost.util.js';
-import { liveConnections, liveUsers } from '../../../common/metrics.js';
-import { REDIS } from '../../../common/redis.module.js';
-import { TenantResolver } from '../../../common/tenant.resolver.js';
-import { MarksheetJobsService } from '../jobs/marksheet-jobs.service.js';
+import { liveConnections, liveUsers } from '../../common/metrics.js';
+import { REDIS } from '../../common/redis.module.js';
+import { TenantResolver } from '../../common/tenant.resolver.js';
+import { MarksheetJobsService } from '../marksheets/jobs/marksheet-jobs.service.js';
 import {
   NOTIFICATIONS_CHANNEL,
   type NotificationsChangedMessage,
-} from '../../notifications/notifications.channel.js';
-import { NotificationsService } from '../../notifications/notifications.service.js';
+} from '../notifications/notifications.channel.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import {
   MARKSHEET_PROGRESS_CHANNEL,
   type MarksheetProgressMessage,
-} from './marksheet-progress.channel.js';
+} from '../marksheets/progress/marksheet-progress.channel.js';
+import { LiveChangesService, type LiveChange } from './live-changes.service.js';
 
 /** Coalesce a burst of finished jobs (402 rows = 402 signals) into one DB read per window. */
 const DEBOUNCE_MS = 300;
+/** Table changes are merged into one frame per school per window. */
+const CHANGES_MS = 500;
 /** Server pings every open socket this often; the client treats silence for longer as a dead link. */
 const HEARTBEAT_MS = 25_000;
 const UNAUTHORIZED = 4401;
-const ALLOWED_ROLES = ['admin', 'teacher'];
+const STAFF_ROLES = ['admin', 'teacher'];
+const ALLOWED_ROLES = [...STAFF_ROLES, 'student', 'super_admin'];
 /** Subprotocol the client offers; the token travels as a second subprotocol (never in the URL). */
 const PROTOCOL = 'live.v1';
 /**
@@ -46,27 +51,39 @@ const PROTOCOL = 'live.v1';
 const MARKSHEET_TOPIC = /^marksheet:(\d+)$/;
 /** The caller's own notifications (per user, not per school). */
 const NOTIFICATIONS_TOPIC = 'notifications';
+/**
+ * Which tables changed in the caller's school (every school for a super admin): names and ages only,
+ * never data. The app refetches the queries that read them (X-Live-Reads) over the normal API.
+ *   ready    on subscribe: `changes` { table: ms since its last change }, `covered`: for how long
+ *            changes have been recorded without a gap, so a client knows if it missed any
+ *   changed  `changes`, as above, for what just changed
+ *   resync   changes may have been missed: refetch everything
+ */
+const CHANGES_TOPIC = 'changes';
 
-type Who = { schoolId: number; role: string; id: number };
+/** `schoolId` null = the platform (super admin). */
+type Who = { schoolId: number | null; role: string; id: number };
 type Session = { ready: Promise<Who | null>; who: Who | null; rooms: Set<string> };
 
-const schoolRoom = (schoolId: number, topic: string) => `${schoolId}|${topic}`;
+const schoolRoom = (schoolId: number | null, topic: string) => `${schoolId ?? 'platform'}|${topic}`;
 const userRoom = (who: Who) => `${who.schoolId}|${NOTIFICATIONS_TOPIC}|${who.role}:${who.id}`;
 const roomFor = (who: Who, topic: string) =>
   topic === NOTIFICATIONS_TOPIC ? userRoom(who) : schoolRoom(who.schoolId, topic);
+const canSubscribe = (who: Who, topic: string) =>
+  topic === CHANGES_TOPIC || (who.schoolId !== null && STAFF_ROLES.includes(who.role));
 
 /**
  * Live data over one socket per client. `new WebSocket(url, ['live.v1', <access JWT>])`, plus
  * `?tenant=<host>` only when the client has an `x-tenant-host` (local dev; browsers can't send it).
- * The client gets a snapshot on subscribe, then a fresh push on every change. Payloads are always
- * re-read from the DB, so a count is absolute, never an increment.
+ * The client gets a snapshot on subscribe, then a fresh push on every change. Progress and
+ * notification payloads are always re-read from the DB, so a count is absolute, never an increment.
  */
 @WebSocketGateway({
   path: '/api/live',
   handleProtocols: (protocols: Set<string>) => (protocols.has(PROTOCOL) ? PROTOCOL : false),
 })
 @Injectable()
-export class MarksheetProgressGateway
+export class LiveGateway
   implements OnModuleInit, OnModuleDestroy, OnGatewayConnection, OnGatewayDisconnect
 {
   private subscriber?: Redis;
@@ -74,6 +91,7 @@ export class MarksheetProgressGateway
   private readonly clients = new Set<WebSocket>();
   private readonly rooms = new Map<string, Set<WebSocket>>();
   private readonly timers = new Map<string, NodeJS.Timeout>();
+  private readonly pendingChanges = new Map<string, LiveChange & { at: number }>();
   private readonly sessions = new WeakMap<WebSocket, Session>();
 
   constructor(
@@ -81,7 +99,11 @@ export class MarksheetProgressGateway
     private readonly tenants: TenantResolver,
     private readonly jobs: MarksheetJobsService,
     private readonly notifications: NotificationsService,
-  ) {}
+    private readonly changes: LiveChangesService,
+  ) {
+    changes.onChange = (change) => this.onTableChange(change);
+    changes.onResync = () => this.resync();
+  }
 
   onModuleInit(): void {
     // Separate connection: a subscribed ioredis client cannot run normal commands.
@@ -91,7 +113,7 @@ export class MarksheetProgressGateway
     );
     this.subscriber
       .subscribe(MARKSHEET_PROGRESS_CHANNEL, NOTIFICATIONS_CHANNEL)
-      .catch((e) => logger.warn('Marksheet progress subscribe failed', { error: String(e) }));
+      .catch((e) => logger.warn('Live socket Redis subscribe failed', { error: String(e) }));
     this.heartbeat = setInterval(() => {
       for (const c of this.clients) if (c.readyState === WebSocket.OPEN) c.send('{"event":"ping"}');
     }, HEARTBEAT_MS);
@@ -148,7 +170,7 @@ export class MarksheetProgressGateway
     const topic = parseTopic(body);
     if (!session || !topic) return;
     const who = await session.ready;
-    if (who === null || client.readyState !== WebSocket.OPEN) return;
+    if (who === null || client.readyState !== WebSocket.OPEN || !canSubscribe(who, topic)) return;
 
     const key = roomFor(who, topic);
     let set = this.rooms.get(key);
@@ -177,6 +199,54 @@ export class MarksheetProgressGateway
         })
         .catch((e) => logger.warn('Notification push failed', { error: String(e) }));
     }
+  }
+
+  private onTableChange(change: LiveChange): void {
+    const { schoolId, table } = change;
+    this.pendingChanges.set(`${schoolId}|${table}`, { ...change, at: Date.now() });
+    if (this.timers.has(CHANGES_TOPIC)) return;
+    this.timers.set(
+      CHANGES_TOPIC,
+      setTimeout(() => {
+        this.timers.delete(CHANGES_TOPIC);
+        this.pushChanges();
+      }, CHANGES_MS),
+    );
+  }
+
+  private pushChanges(): void {
+    const batch = [...this.pendingChanges.values()];
+    this.pendingChanges.clear();
+    const now = Date.now();
+    this.eachChangesRoom((room, sockets) => {
+      const mine = batch.filter(
+        ({ schoolId }) =>
+          schoolId === null ||
+          room === schoolRoom(null, CHANGES_TOPIC) ||
+          room === schoolRoom(schoolId, CHANGES_TOPIC),
+      );
+      if (mine.length === 0) return;
+      const changes: Record<string, number> = {};
+      for (const { table, at } of mine) {
+        changes[table] = Math.min(changes[table] ?? Infinity, now - at);
+      }
+      this.sendAll(sockets, 'changed', { changes });
+    });
+  }
+
+  private resync(): void {
+    this.eachChangesRoom((_room, sockets) => this.sendAll(sockets, 'resync', {}));
+  }
+
+  private eachChangesRoom(fn: (room: string, sockets: Set<WebSocket>) => void): void {
+    for (const [room, sockets] of this.rooms) {
+      if (room.endsWith(`|${CHANGES_TOPIC}`)) fn(room, sockets);
+    }
+  }
+
+  private sendAll(sockets: Set<WebSocket>, event: string, data: object): void {
+    const frame = JSON.stringify({ event, data: { topic: CHANGES_TOPIC, ...data } });
+    for (const s of sockets) this.sendTo(s, frame);
   }
 
   /** Redis signal: schedule one trailing re-read per topic. Nothing is read when nobody watches. */
@@ -212,7 +282,12 @@ export class MarksheetProgressGateway
 
   /** The current state of one topic, as the frame the client applies. */
   private async frame(who: Who, topic: string): Promise<string> {
-    const { schoolId } = who;
+    if (topic === CHANGES_TOPIC) {
+      const changes = this.changes.ages(who.schoolId);
+      const covered = this.changes.coveredMs();
+      return JSON.stringify({ event: 'ready', data: { topic, changes, covered } });
+    }
+    const schoolId = who.schoolId!; // canSubscribe: every other topic belongs to a school
     if (topic === NOTIFICATIONS_TOPIC) {
       const data = await runWithRlsContext({ schoolId, isSuperAdmin: false }, () =>
         this.notifications.snapshot(schoolId, { id: who.id, role: who.role }),
@@ -266,6 +341,11 @@ export class MarksheetProgressGateway
       const hostname =
         tenant ??
         resolveTenantHostname(req as unknown as Parameters<typeof resolveTenantHostname>[0], host);
+      if (claims.role === 'super_admin') {
+        return isSuperAdminHostname(hostname)
+          ? { schoolId: null, role: claims.role, id: claims.id }
+          : null;
+      }
       const schoolId = await this.tenants.schoolIdFor(hostname);
       if (schoolId === null || claims.sch !== schoolId) return null;
       // Same rule as SubscriptionGuard for HTTP: a locked school gets no live feed.
@@ -281,5 +361,6 @@ export class MarksheetProgressGateway
 
 function parseTopic(body: { topic?: unknown } | undefined): string | null {
   const t = body?.topic;
-  return typeof t === 'string' && (t === NOTIFICATIONS_TOPIC || MARKSHEET_TOPIC.test(t)) ? t : null;
+  if (typeof t !== 'string') return null;
+  return t === CHANGES_TOPIC || t === NOTIFICATIONS_TOPIC || MARKSHEET_TOPIC.test(t) ? t : null;
 }

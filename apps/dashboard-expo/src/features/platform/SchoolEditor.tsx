@@ -200,13 +200,23 @@ export function SchoolEditor({
   // back an equal school as a new object; keying on content keeps in-progress edits.
   const baselineSig = JSON.stringify(baseline);
   const lastSig = useRef(baselineSig);
+  const saved = useRef(false);
   useEffect(() => {
     if (lastSig.current === baselineSig) return;
+    // Someone else saved while this form has edits: keep the edits. Our own save always loads.
+    const edited =
+      JSON.stringify({ ...values, bannerUrls: savedBannerKeys(banners) }) !== lastSig.current ||
+      !!logoFile ||
+      !!headerFile ||
+      pendingBannerFiles(banners).length > 0;
+    if (edited && !saved.current) return;
+    saved.current = false;
     lastSig.current = baselineSig;
     const next = JSON.parse(baselineSig) as SchoolFormValues;
     setValues(next);
     setBanners(next.bannerUrls.map((k) => ({ kind: 'saved', key: k })));
     setErrors({});
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the saved content changes
   }, [baselineSig]);
 
   // Revoke web object URLs for previews on unmount.
@@ -344,6 +354,7 @@ export function SchoolEditor({
           onCreated(id);
         } else {
           await platform.updateSchool(school.id, payload);
+          saved.current = true;
           toast.success('School updated successfully');
         }
         setLogoFile(null);

@@ -3,9 +3,10 @@ import type { UpdateSubscriptionData } from '@school/shared-schemas';
 import type { SubscriptionStatus } from '@/generated/prisma/client.js';
 import { prisma } from '@/config/prisma.js';
 import { redis } from '@/config/redis.js';
+import { noteReads } from '@/config/rlsContextStore.js';
 import { calculateSubscriptionAccess, effectiveSubscriptionStatus } from './subscription-access.js';
 
-const subscriptionCacheKey = (schoolId: number) => `school:subscription:${schoolId}`;
+export const subscriptionCacheKey = (schoolId: number) => `school:subscription:${schoolId}`;
 
 const subscriptionInclude = {
   school: { select: { id: true, name: true, shortName: true, logo: true } },
@@ -48,6 +49,7 @@ async function persistLifecycleIfNeeded<T extends AccessFields>(
 
 export class BillingService {
   static async getAccessForSchool(schoolId: number) {
+    noteReads('school_subscriptions');
     const key = subscriptionCacheKey(schoolId);
     const cached = await redis.get(key).catch(() => null);
     let subscription: AccessFields | null = null;

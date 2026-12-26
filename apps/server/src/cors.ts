@@ -1,6 +1,7 @@
 import { ForbiddenException } from '@nestjs/common';
 import type { CorsOptions } from '@nestjs/common/interfaces/external/cors-options.interface.js';
 import { env } from '@/config/env.js';
+import { LIVE_READS_HEADER } from './common/live-reads.interceptor.js';
 import { tenantResolver } from './common/tenant.resolver.js';
 
 const configuredOrigins = (env.ALLOWED_ORIGINS || '')
@@ -51,5 +52,5 @@ export const corsOptions: CorsOptions = {
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'x-tenant-host', 'x-forwarded-host'],
-  exposedHeaders: ['X-Students-Created', 'X-Students-Requested'],
+  exposedHeaders: ['X-Students-Created', 'X-Students-Requested', LIVE_READS_HEADER],
 };

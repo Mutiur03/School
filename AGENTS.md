@@ -61,6 +61,16 @@ Shared Nest pieces live in `common/` (auth guard, `@SchoolId()`, Prisma module, 
 - DI: constructor injection by type, no `@Inject` for classes. Prisma is the exception (symbol token): `@Inject(PRISMA)` from the global `PrismaModule`.
 - Errors: everything goes through `LegacyErrorFilter` (legacy envelope) until all modules are migrated. It maps Prisma P2002 → 409 and P2025 → 404 globally, so services don't try/catch Prisma errors. Update/delete put `school_id` in the `where` (atomic, wrong tenant → P2025 → 404) instead of a find-then-check pre-query. Services throw built-in exceptions only for business rules (e.g. start date after end date → `BadRequestException`).
 
+### Live updates
+
+The app refetches a query when a table it read changes; screens and controllers do nothing for it (`modules/live/`, `config/liveReads.ts`, `apps/dashboard-expo/src/lib/live/`). Keep it working:
+
+- New tenant table: add `SELECT app.add_live_triggers('<table>');` to its migration (`live-triggers.http.spec.ts` fails otherwise).
+- A GET that serves data from Redis calls `noteReads('<table>', ...)` (`config/rlsContextStore.ts`), and its key is cleared in `cachedAs()` (`modules/live/live-changes.service.ts`). Prefer no cache.
+- A GET must not write to a table it reads: every client would refetch in a loop.
+- Expo: a `queryFn` that sends requests after an `await` names their tables in `meta: { reads: [...] }`. A form filled from a query must not reset while it has edits.
+- `LIVE_UPDATES=off` on the server turns it off.
+
 ### Runtime
 
 - Decorator metadata (DI by type, ValidationPipe) needs SWC. Dev runs `node --watch-path=... --import @swc-node/register/esm-register` (`apps/server/package.json` `dev`). No nodemon, never tsx for Nest code.

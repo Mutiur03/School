@@ -14,7 +14,6 @@ import { runWithRlsContext } from '@/config/rlsContextStore.js';
 import { getUploadUrl } from '@/config/r2.js';
 import { assertImageType } from '@/common/upload-types.js';
 import { env } from '@/config/env.js';
-import { redis } from '@/config/redis.js';
 import EmailService from '@/utils/email.service.js';
 import generatePassword from '@/utils/pwgenerator.js';
 import {
@@ -25,7 +24,6 @@ import {
 import type { TeacherFormSchemaData } from '@school/shared-schemas';
 import { PRISMA } from '../../common/prisma.module.js';
 import { MarksheetCacheService } from '../marksheets/cache/marksheet-cache.service.js';
-import { headMsgCacheKey } from './head-message.service.js';
 
 const sanitize = <T extends { password?: string }>(teacher: T) => {
   const { password: _password, ...rest } = teacher;
@@ -177,7 +175,6 @@ export class TeacherService {
       where: { id, school_id: schoolId },
       data,
     });
-    await redis.del(headMsgCacheKey(schoolId));
     if (existing.name !== data.name) await this.invalidateMarksheets(schoolId, id);
     return sanitize(result);
   }
@@ -202,7 +199,6 @@ export class TeacherService {
         WHERE teacher_id = ${id} AND school_id = ${schoolId} AND year >= ${fromYear}
         RETURNING class_name, section, year`;
     });
-    await redis.del(headMsgCacheKey(schoolId));
     for (const p of posts) {
       try {
         await this.marksheetCache.invalidateForClassSection(
@@ -289,7 +285,6 @@ export class TeacherService {
       where: { id, school_id: schoolId },
       data: { image: key },
     });
-    await redis.del(headMsgCacheKey(schoolId));
     return sanitize(result);
   }
 

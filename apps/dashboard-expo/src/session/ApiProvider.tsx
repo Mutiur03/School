@@ -103,6 +103,7 @@ import {
 import { appBuildHeaders, cachedWebDeviceHeaders, nativeDeviceHeaders } from '@/lib/device-info';
 import { getDeviceId } from '@/lib/storage/device-id';
 import { createSessionPersistence } from '@/lib/storage/session-persistence';
+import { startLiveSync, type LiveQueryClient } from '@/lib/live/live-query-client';
 import { purgePrivateQueries, TENANT_ROOT } from '@/tenant/query-keys';
 import { QueryPersistence } from './query-persistence';
 import type { TenantConnection, TenantResolution } from '@/tenant/resolve';
@@ -168,7 +169,7 @@ export function ApiProvider({
   connection: TenantConnection;
   children: ReactNode;
 }) {
-  const queryClient = useQueryClient();
+  const queryClient = useQueryClient() as LiveQueryClient; // created in app/_layout.tsx
   const { baseUrl, tenantHeader } = connection;
 
   const value = useMemo<ApiContextValue>(() => {
@@ -179,6 +180,7 @@ export function ApiProvider({
 
     const client = createApiClient({
       baseUrl,
+      trackRequest: queryClient.trackRequest,
       // Web: send the HttpOnly refresh cookie. Native: no cookies at all (body transport).
       credentials: native ? 'omit' : 'include',
       defaultHeaders: async (): Promise<Record<string, string>> => ({
@@ -210,6 +212,7 @@ export function ApiProvider({
       token: () => manager.getAccessToken(),
       refresh: () => manager.refresh(),
       protocol: LIVE_PROTOCOL,
+      jitter: Math.random,
       createSocket: (url, protocols) => new WebSocket(url, protocols) as unknown as LiveSocket,
     });
 
@@ -261,7 +264,38 @@ export function ApiProvider({
         await manager.end('signed-out');
       },
     };
-  }, [tenant.tenantKey, tenant.source, baseUrl, tenantHeader]);
+  }, [queryClient, tenant.tenantKey, tenant.source, baseUrl, tenantHeader]);
+
+  // Live updates while signed in: queries refetch when a table they read changes.
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let role: string | undefined;
+    const apply = (snapshot: SessionSnapshot) => {
+      const next = snapshot.status === 'authenticated' ? snapshot.user?.role : undefined;
+      if (next === role) return;
+      stop?.();
+      role = next;
+      // Students are by far the most phones on one change, so they spread out the most. The
+      // platform hears every school, so it refetches less often.
+      const spreadMs = next === 'student' ? 5_000 : 300;
+      stop = next
+        ? startLiveSync({
+            client: queryClient,
+            hub: value.live,
+            scope: [TENANT_ROOT, tenant.tenantKey],
+            spreadMs,
+            resyncSpreadMs: Math.max(spreadMs, 3_000),
+            minGapMs: tenant.source === 'platform' ? 10_000 : 2_000,
+          })
+        : undefined;
+    };
+    apply(value.session.getSnapshot());
+    const unsubscribe = value.session.subscribe(apply);
+    return () => {
+      unsubscribe();
+      stop?.();
+    };
+  }, [value, queryClient, tenant.tenantKey, tenant.source]);
 
   useEffect(() => {
     const { session } = value;

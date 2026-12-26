@@ -86,7 +86,7 @@ export function AdmissionSettingsScreen() {
     queryKey: privateQueryKey(resolution.tenantKey, 'admission', 'settings'),
     queryFn: ({ signal }) => admission.settings(signal),
   });
-  const { control, handleSubmit, reset, formState } = useForm<
+  const { control, handleSubmit, reset, getValues, formState } = useForm<
     Values,
     unknown,
     AdmissionSettingsData
@@ -96,7 +96,9 @@ export function AdmissionSettingsScreen() {
     mode: 'onBlur',
   });
   useEffect(() => {
-    if (q.data !== undefined) reset(toForm(q.data));
+    // A live refetch must not wipe what is being typed.
+    if (q.data !== undefined && !formState.isDirty) reset(toForm(q.data));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when new settings arrive
   }, [q.data, reset]);
   const classList = useWatch({ control, name: 'class_list' }) ?? '';
   const live = (useWatch({ control, name: 'class_settings' }) ?? {}) as Record<
@@ -126,6 +128,7 @@ export function AdmissionSettingsScreen() {
     success: 'Settings saved.',
     failure: 'Couldn’t save the settings.',
     onSuccess: () => {
+      reset(getValues()); // saved: no longer dirty, so the refetched settings load
       setNotice(null);
       setStep(null);
     },

@@ -3,15 +3,11 @@ import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { AdmissionNoticeUploadData, AdmissionSettingsData } from '@school/shared-schemas';
 import type { PrismaClient } from '@/generated/prisma/client.js';
 import { getUploadUrl } from '@/config/r2.js';
-import { redis } from '@/config/redis.js';
-import { env } from '@/config/env.js';
 import { deleteFromR2IfPresent } from '@/utils/r2Key.util.js';
 import { PRISMA } from '../../../common/prisma.module.js';
 import { assertSchoolKey, schoolKey } from '../admission-keys.js';
 
 const STRING_FIELDS = ['instruction', 'ingikar', 'class_list'] as const;
-
-const cacheKey = (schoolId: number) => `admission:${schoolId}`;
 
 /** The settings row as served: the notice key doubles as preview/download URL. */
 export const formatAdmission = (record: Record<string, unknown> | null) =>
@@ -33,14 +29,8 @@ export class AdmissionSettingsService {
   constructor(@Inject(PRISMA) private readonly prisma: PrismaClient) {}
 
   async find(schoolId: number) {
-    const key = cacheKey(schoolId);
-    const cached = await redis.get(key);
-    if (cached) return JSON.parse(cached);
-
     const row = await this.prisma.admission.findUnique({ where: { school_id: schoolId } });
-    const formatted = formatAdmission(row);
-    await redis.set(key, JSON.stringify(formatted), 'EX', env.SHORT_TERM_CACHE_TTL);
-    return formatted;
+    return formatAdmission(row);
   }
 
   /** Create or update the school's single settings row (partial: only sent fields change). */
@@ -77,7 +67,6 @@ export class AdmissionSettingsService {
       update: fields,
       create: { ...fields, school_id: schoolId },
     });
-    await redis.del(cacheKey(schoolId));
     return formatAdmission(row);
   }
 
@@ -90,7 +79,6 @@ export class AdmissionSettingsService {
       where: { id: existing.id, school_id: schoolId },
       data: { preview_url: null, download_url: null, public_id: null },
     });
-    await redis.del(cacheKey(schoolId));
     return formatAdmission(row);
   }
 

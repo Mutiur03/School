@@ -147,7 +147,7 @@ export function genPanelView(s: MarksheetGenStatus) {
   };
 }
 
-/** Subprotocol of the live socket; the access token is sent as the second protocol (server marksheet-progress.gateway.ts). */
+/** Subprotocol of the live socket; the access token is sent as the second protocol (server live.gateway.ts). */
 export const LIVE_PROTOCOL = 'live.v1';
 
 /** Live topic of one exam's marksheet generation (server MARKSHEET_TOPIC). */

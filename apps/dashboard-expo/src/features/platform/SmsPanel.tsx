@@ -5,7 +5,7 @@
  * SMS. Every write is confirmed and single-flight; only writable fields are sent.
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
@@ -52,11 +52,14 @@ export function SmsPanel({
   const [amountError, setAmountError] = useState<string | null>(null);
   const busy = confirm.gate.busy;
 
+  // The credentials last loaded. A live refetch replaces them only while nothing was edited.
+  const loaded = useRef<SmsCredentials | null>(null);
   useEffect(() => {
-    if (q.data) {
-      setCreds(q.data);
-      setApiKey('');
-    }
+    if (!q.data) return;
+    const edited = JSON.stringify(creds) !== JSON.stringify(loaded.current) || apiKey !== '';
+    loaded.current = q.data;
+    if (!edited) setCreds(q.data);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when new credentials arrive
   }, [q.data]);
 
   const applySaved = (saved: SmsCredentials) => {

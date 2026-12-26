@@ -6,7 +6,7 @@ import '../global.css';
 // Web: registers the browser Back/Forward interceptor before the router's own listener.
 import '@/navigation/web-back-guard';
 import '@/theme/web-input-css';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
 import Head from 'expo-router/head';
 import { StatusBar } from 'expo-status-bar';
@@ -17,6 +17,7 @@ import { BootScreen } from '@/components/layout/BootScreen';
 import { ToastProvider } from '@/components/ui/Toast';
 import { AppUpdateOverlay } from '@/features/app-update/AppUpdateOverlay';
 import { AppUpdateProvider } from '@/features/app-update/AppUpdateProvider';
+import { LiveQueryClient } from '@/lib/live/live-query-client';
 import { DeploymentGuard } from '@/navigation/DeploymentGuard';
 import { RootPageSlot } from '@/navigation/PageSlot';
 import { SchoolProvider, useSchool } from '@/school/SchoolProvider';
@@ -129,7 +130,7 @@ const useAppFonts: () => boolean = FONTS_EMBEDDED ? () => true : useRuntimeFonts
 export default function RootLayout() {
   const [queryClient] = useState(
     () =>
-      new QueryClient({
+      new LiveQueryClient({
         defaultOptions: { queries: { refetchOnWindowFocus: false, staleTime: 30_000 } },
       }),
   );

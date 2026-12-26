@@ -3,6 +3,7 @@ import bcrypt from 'bcrypt';
 import * as XLSX from 'xlsx';
 import { prisma, rlsTransaction } from '@/config/prisma.js';
 import { redis } from '@/config/redis.js';
+import { noteReads } from '@/config/rlsContextStore.js';
 import { AuthSessionStore } from '../auth/auth-sessions.js';
 import generatePassword from '@/utils/pwgenerator.js';
 import { DEFAULT_SMS_TEMPLATES } from '@/constants/smsTemplates.js';
@@ -113,6 +114,7 @@ export class SchoolService {
   }
 
   static async getSchoolInfo(id: number) {
+    noteReads('School', 'school_classes');
     const key = schoolInfoKey(id);
     const cached = await redis.get(key).catch(() => null);
     if (cached) return JSON.parse(cached);

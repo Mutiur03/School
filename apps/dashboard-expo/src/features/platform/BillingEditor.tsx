@@ -6,7 +6,7 @@
  * validates the same schema again.
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Button } from '@/components/ui/Button';
 import { DateInput } from '@/components/ui/DateInput';
@@ -65,8 +65,14 @@ export function BillingEditor({
   const [form, setForm] = useState<BillingForm | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // The saved form last loaded. A live refetch replaces the form only while it still equals this.
+  const loaded = useRef<string | null>(null);
   useEffect(() => {
-    if (q.data) setForm(toBillingForm(q.data));
+    if (!q.data) return;
+    const next = toBillingForm(q.data);
+    const before = loaded.current;
+    loaded.current = JSON.stringify(next);
+    setForm((cur) => (cur === null || JSON.stringify(cur) === before ? next : cur));
   }, [q.data]);
 
   if (q.isLoading) return <LoadingState label="Loading billing details…" />;

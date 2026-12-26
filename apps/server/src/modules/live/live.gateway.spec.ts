@@ -1,10 +1,11 @@
 import { jest } from '@jest/globals';
 import { WebSocket } from 'ws';
 import type Redis from 'ioredis';
-import { liveConnections, liveUsers } from '../../../common/metrics.js';
-import type { MarksheetJobsService } from '../jobs/marksheet-jobs.service.js';
-import type { TenantResolver } from '../../../common/tenant.resolver.js';
-import { MarksheetProgressGateway } from './marksheet-progress.gateway.js';
+import { liveConnections, liveUsers } from '../../common/metrics.js';
+import type { TenantResolver } from '../../common/tenant.resolver.js';
+import type { MarksheetJobsService } from '../marksheets/jobs/marksheet-jobs.service.js';
+import type { LiveChangesService } from './live-changes.service.js';
+import { LiveGateway } from './live.gateway.js';
 
 const SCHOOL = 7;
 const EXAM = 12;
@@ -22,11 +23,16 @@ function setup() {
   const jobs = {
     progressCounts: jest.fn(async () => counts),
   };
-  const gw = new MarksheetProgressGateway(
+  const changes = {
+    ages: jest.fn(() => ({ marks: 40 })),
+    coveredMs: jest.fn(() => 9_000),
+  } as unknown as LiveChangesService;
+  const gw = new LiveGateway(
     redis,
     {} as TenantResolver,
     jobs as unknown as MarksheetJobsService,
     { snapshot: jest.fn(async () => ({ items: [], unread: 0 })) } as any,
+    changes,
   );
   gw.onModuleInit();
   // Auth is covered by its own path; here the socket is already bound to SCHOOL.
@@ -36,10 +42,10 @@ function setup() {
   const client = { readyState: WebSocket.OPEN, send: jest.fn(), close: jest.fn() };
   const signal = (what: object = { examId: EXAM }) =>
     onMessage('marksheet:progress', JSON.stringify({ schoolId: SCHOOL, ...what }));
-  return { gw, jobs, client: client as unknown as WebSocket & typeof client, signal };
+  return { gw, jobs, changes, client: client as unknown as WebSocket & typeof client, signal };
 }
 
-describe('MarksheetProgressGateway', () => {
+describe('LiveGateway', () => {
   beforeEach(() => jest.useFakeTimers());
   afterEach(() => jest.useRealTimers());
 
@@ -81,13 +87,13 @@ describe('MarksheetProgressGateway', () => {
     await connect({ ...admin, schoolId: SCHOOL + 1 });
     await connect({ ...admin, role: 'teacher' });
     await connect(null);
-    expect(await read(liveUsers)).toEqual({ admin: 2, teacher: 1 });
-    expect(await read(liveConnections)).toEqual({ admin: 3, teacher: 1 });
+    expect(await read(liveUsers)).toMatchObject({ admin: 2, teacher: 1 });
+    expect(await read(liveConnections)).toMatchObject({ admin: 3, teacher: 1 });
 
     gw.handleDisconnect(tab1);
-    expect(await read(liveUsers)).toEqual({ admin: 2, teacher: 1 });
+    expect(await read(liveUsers)).toMatchObject({ admin: 2, teacher: 1 });
     gw.handleDisconnect(tab2);
-    expect(await read(liveUsers)).toEqual({ admin: 1, teacher: 1 });
+    expect(await read(liveUsers)).toMatchObject({ admin: 1, teacher: 1 });
   });
 
   it('rejects topics it does not know', async () => {
@@ -111,5 +117,69 @@ describe('MarksheetProgressGateway', () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(bad.close).toHaveBeenCalledWith(4401, 'Unauthorized');
+  });
+
+  describe('changes topic', () => {
+    const open = async (gw: LiveGateway, who: object, topic = 'changes') => {
+      const c = { readyState: WebSocket.OPEN, send: jest.fn<(frame: string) => void>() };
+      (gw as any).authenticate.mockResolvedValueOnce(who);
+      gw.handleConnection(c as unknown as WebSocket, { url: '/', headers: {} } as any);
+      await gw.subscribe(c as unknown as WebSocket, { topic });
+      return { frames: () => c.send.mock.calls.map(([raw]) => JSON.parse(raw)) };
+    };
+    const student = (schoolId: number) => ({ schoolId, role: 'student', id: 5 });
+    const superAdmin = { schoolId: null, role: 'super_admin', id: 1 };
+
+    it('starts with what changed recently and how far back that is complete', async () => {
+      const { gw, changes } = setup();
+      const c = await open(gw, student(SCHOOL));
+      expect(changes.ages).toHaveBeenCalledWith(SCHOOL);
+      expect(c.frames()).toEqual([
+        { event: 'ready', data: { topic: 'changes', changes: { marks: 40 }, covered: 9_000 } },
+      ]);
+    });
+
+    it('merges a burst into one frame, for that school and the platform only', async () => {
+      const { gw, changes } = setup();
+      const mine = await open(gw, student(SCHOOL));
+      const other = await open(gw, student(SCHOOL + 1));
+      const platform = await open(gw, superAdmin);
+      for (let i = 0; i < 50; i++) changes.onChange({ schoolId: SCHOOL, table: 'marks' });
+      changes.onChange({ schoolId: SCHOOL, table: 'exams' });
+      await jest.advanceTimersByTimeAsync(500);
+      const frame = {
+        event: 'changed',
+        data: { topic: 'changes', changes: { marks: 500, exams: 500 } },
+      };
+      expect(mine.frames().slice(1)).toEqual([frame]);
+      expect(platform.frames().slice(1)).toEqual([frame]);
+      expect(other.frames()).toHaveLength(1);
+    });
+
+    it('sends a shared table and a resync to every school', async () => {
+      const { gw, changes } = setup();
+      const all = [await open(gw, student(SCHOOL)), await open(gw, student(SCHOOL + 1))];
+      changes.onChange({ schoolId: null, table: 'exam_types' });
+      await jest.advanceTimersByTimeAsync(500);
+      changes.onResync();
+      for (const c of all) {
+        expect(
+          c
+            .frames()
+            .slice(1)
+            .map((f) => f.event),
+        ).toEqual(['changed', 'resync']);
+      }
+    });
+
+    it('keeps students and the platform off the staff topics', async () => {
+      const { gw, jobs } = setup();
+      for (const who of [student(SCHOOL), superAdmin]) {
+        for (const topic of [TOPIC, 'notifications']) {
+          expect((await open(gw, who, topic)).frames()).toEqual([]);
+        }
+      }
+      expect(jobs.progressCounts).not.toHaveBeenCalled();
+    });
   });
 });
