@@ -40,7 +40,7 @@ import {
   RowTagPill,
   TickBox,
 } from './parts';
-import { PopOption, PopoverCard, usePopover } from './Popover';
+import { PopOption, PopoverCard, usePopover } from '@/components/ui/Popover';
 import {
   ActionRow,
   AttendanceTab,

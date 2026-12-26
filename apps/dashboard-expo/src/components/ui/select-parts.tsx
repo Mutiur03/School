@@ -1,10 +1,10 @@
 /**
  * Shared pieces of Select / MultiSelect: the input-styled trigger and the option list.
  * The list is a native-feeling bottom sheet on phones (drag handle, 48px rows, 16px text, a search
- * field once there are more than 8 options, safe-area padding) and a centred popover card on wider
- * screens. Tapping the backdrop or the Android back button closes it.
+ * field once there are more than 8 options, safe-area padding) and a menu under its field on wider
+ * screens. Tapping outside, Esc or the Android back button closes it.
  */
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import { createContext, useContext, useState, type ReactNode, type Ref } from 'react';
 import { Pressable, View } from 'react-native';
 import { AnimatedModal } from './AnimatedModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -22,6 +22,7 @@ import {
 } from './control';
 import { Icon } from './Icon';
 import { AlertCircle, ChevronDown } from './icons';
+import { PopoverCard, type usePopover } from './Popover';
 import { ScrollView } from './ScrollView';
 import { SearchInput } from './SearchInput';
 import { Text } from './Text';
@@ -43,7 +44,9 @@ export function SelectTrigger({
   className,
   testID,
   onPress,
+  ref,
 }: {
+  ref?: Ref<View>;
   text: string | undefined;
   placeholder: string;
   label: string;
@@ -69,6 +72,7 @@ export function SelectTrigger({
   };
   return (
     <Pressable
+      ref={ref}
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={label}
@@ -108,16 +112,15 @@ export function SelectTrigger({
 }
 
 export function OptionSheet<O extends { label: string }>({
-  open,
-  onClose,
+  pop,
   title,
   options,
   renderOption,
   empty,
   footer,
 }: {
-  open: boolean;
-  onClose: () => void;
+  /** From usePopover(), with its ref on the field the list belongs to. */
+  pop: ReturnType<typeof usePopover>;
   title: string;
   options: readonly O[];
   renderOption: (o: O, rowClassName: string, textSize: 'sm' | 'base') => ReactNode;
@@ -134,58 +137,71 @@ export function OptionSheet<O extends { label: string }>({
   const shown = q ? options.filter((o) => o.label.toLowerCase().includes(q)) : options;
   const close = () => {
     setQuery('');
-    onClose();
+    pop.close();
   };
   const row = cn(
     'hover:bg-accent active:bg-accent flex-row items-center rounded-md px-3',
     touch ? 'min-h-12 gap-3 py-3' : 'gap-2 py-2.5',
   );
-  return (
-    <AnimatedModal
-      visible={open}
-      variant={sheet ? 'sheet' : 'center'}
-      scrimOpacity={0.4}
-      onRequestClose={close}
+  const search = searchable ? (
+    <SearchInput
+      full
+      value={query}
+      onChangeText={setQuery}
+      placeholder="Search…"
+      label={`Search ${title}`}
+    />
+  ) : null;
+  const list = (
+    <ScrollView
+      contentContainerClassName={sheet ? 'p-1' : undefined}
+      keyboardShouldPersistTaps="handled"
     >
-      <View className={cn('flex-1', sheet ? 'justify-end' : 'items-center justify-center p-6')}>
+      {shown.length === 0 ? (
+        <Text size="sm" color="mutedForeground" className="px-3 py-3">
+          {q ? 'No matches.' : (empty ?? 'Nothing to choose from yet.')}
+        </Text>
+      ) : null}
+      {shown.map((o) => renderOption(o, row, touch ? 'base' : 'sm'))}
+    </ScrollView>
+  );
+  if (!sheet) {
+    return (
+      <PopoverCard
+        pop={{ ...pop, close }}
+        // As wide as its field; a small filter still gets room for its options.
+        width={Math.max(pop.anchor?.w ?? 0, 220)}
+        maxHeight={360}
+        label={title}
+      >
+        {search ? <View className="pb-1.5">{search}</View> : null}
+        {list}
+        {footer}
+      </PopoverCard>
+    );
+  }
+  return (
+    <AnimatedModal visible={pop.isOpen} variant="sheet" scrimOpacity={0.4} onRequestClose={close}>
+      <View className="flex-1 justify-end">
         <Pressable accessibilityLabel="Close list" className="absolute inset-0" onPress={close} />
         <View
-          className={cn(
-            'border-border bg-popover w-full overflow-hidden border',
-            sheet ? 'max-h-[80%] rounded-t-2xl' : 'max-h-[70%] max-w-xs rounded-xl',
-          )}
-          style={{ boxShadow: shadows.popover, paddingBottom: sheet ? insets.bottom : 0 }}
+          className="border-border bg-popover max-h-[80%] w-full overflow-hidden rounded-t-2xl border"
+          style={{ boxShadow: shadows.popover, paddingBottom: insets.bottom }}
         >
-          {sheet ? (
-            <View
-              className="items-center pt-2"
-              accessibilityElementsHidden
-              importantForAccessibility="no"
-            >
-              <View className="h-1 w-10 rounded-full bg-gray-300" />
-            </View>
-          ) : null}
-          <View className={cn('border-border gap-3 border-b px-4', sheet ? 'pb-3 pt-2' : 'py-3')}>
-            <Text size={sheet ? 'base' : 'sm'} weight="semibold" accessibilityRole="header">
+          <View
+            className="items-center pt-2"
+            accessibilityElementsHidden
+            importantForAccessibility="no"
+          >
+            <View className="h-1 w-10 rounded-full bg-gray-300" />
+          </View>
+          <View className="border-border gap-3 border-b px-4 pb-3 pt-2">
+            <Text size="base" weight="semibold" accessibilityRole="header">
               {title}
             </Text>
-            {searchable ? (
-              <SearchInput
-                value={query}
-                onChangeText={setQuery}
-                placeholder="Search…"
-                label={`Search ${title}`}
-              />
-            ) : null}
+            {search}
           </View>
-          <ScrollView contentContainerClassName="p-1" keyboardShouldPersistTaps="handled">
-            {shown.length === 0 ? (
-              <Text size="sm" color="mutedForeground" className="px-3 py-3">
-                {q ? 'No matches.' : (empty ?? 'Nothing to choose from yet.')}
-              </Text>
-            ) : null}
-            {shown.map((o) => renderOption(o, row, touch ? 'base' : 'sm'))}
-          </ScrollView>
+          {list}
           {footer}
         </View>
       </View>

@@ -14,7 +14,7 @@ import { MultiSelect } from '@/components/ui/MultiSelect';
 import { ScrollView } from '@/components/ui/ScrollView';
 import { Text } from '@/components/ui/Text';
 import { Chip, CountBadge, GroupHeader } from '@/features/students/list/parts';
-import { PopoverCard, usePopover } from '@/features/students/list/Popover';
+import { PopoverCard, usePopover } from '@/components/ui/Popover';
 import { StudentSearch } from '@/features/students/list/SearchBox';
 import { ActionRow } from '@/features/students/list/StudentDetails';
 import { useMinWidth } from '@/hooks/useBreakpoint';

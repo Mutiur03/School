@@ -5,11 +5,11 @@
  * options), a popover card on wider screens (./select-parts.tsx).
  * Pure JS, no native picker module.
  */
-import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { cn } from '@/lib/utils';
 import { Icon } from './Icon';
 import { Check } from './icons';
+import { usePopover } from './Popover';
 import { OptionSheet, SelectTrigger } from './select-parts';
 import { Text } from './Text';
 
@@ -42,25 +42,25 @@ export function Select<T extends string | number>({
   className?: string;
   testID?: string;
 }) {
-  const [open, setOpen] = useState(false);
+  const pop = usePopover();
   const current = options.find((o) => o.value === value);
   return (
     <>
       <SelectTrigger
+        ref={pop.ref}
         testID={testID}
         label={label}
         text={current?.label}
         placeholder={placeholder}
         size={size}
-        open={open}
+        open={pop.isOpen}
         invalid={invalid}
         disabled={disabled}
         className={className}
-        onPress={() => setOpen(true)}
+        onPress={pop.open}
       />
       <OptionSheet
-        open={open}
-        onClose={() => setOpen(false)}
+        pop={pop}
         title={label}
         options={options}
         renderOption={(o, row, textSize) => {
@@ -70,8 +70,9 @@ export function Select<T extends string | number>({
               key={String(o.value)}
               accessibilityRole="menuitem"
               accessibilityState={{ selected }}
+              aria-selected={selected}
               onPress={() => {
-                setOpen(false);
+                pop.close();
                 onChange(o.value);
               }}
               className={cn(row, 'justify-between', selected && 'bg-accent')}

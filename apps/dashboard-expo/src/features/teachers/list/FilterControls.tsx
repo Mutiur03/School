@@ -9,7 +9,7 @@ import { Icon } from '@/components/ui/Icon';
 import { ChevronDown } from '@/components/ui/icons';
 import { Text } from '@/components/ui/Text';
 import { Chip } from '@/features/students/list/parts';
-import { PopOption, PopoverCard, usePopover } from '@/features/students/list/Popover';
+import { PopOption, PopoverCard, usePopover } from '@/components/ui/Popover';
 import { cn } from '@/lib/utils';
 import { SORTS, type TeacherFilters } from '../model';
 

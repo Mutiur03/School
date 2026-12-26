@@ -4,7 +4,7 @@
  * and the dialog with a title bar and a ruled footer (a bottom sheet on phones). Cards, stats,
  * pills and centred messages come from the super admin kit, drawn to the same spec.
  */
-import { useRef, useState, type ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PageLayout } from '@/components/layout/PageLayout';
@@ -24,6 +24,7 @@ import {
   type LucideIcon,
 } from '@/components/ui/icons';
 import { KeyboardAwareScrollView } from '@/components/ui/KeyboardAwareScrollView';
+import { usePopover } from '@/components/ui/Popover';
 import { OptionSheet } from '@/components/ui/select-parts';
 import type { SelectOption } from '@/components/ui/Select';
 import { Text } from '@/components/ui/Text';
@@ -156,18 +157,19 @@ export function FilterSelect<T extends string | number>({
   icon?: LucideIcon;
   testID?: string;
 }) {
-  const [open, setOpen] = useState(false);
+  const pop = usePopover();
   const phone = useBreakpoint() === 'mobile';
   const text = shown ?? options.find((o) => o.value === value)?.label ?? '';
   return (
     <>
       <Pressable
+        ref={pop.ref}
         testID={testID}
         accessibilityRole="button"
         accessibilityLabel={`${label}: ${text}`}
-        accessibilityState={{ disabled: !!disabled, expanded: open }}
+        accessibilityState={{ disabled: !!disabled, expanded: pop.isOpen }}
         disabled={disabled}
-        onPress={() => setOpen(true)}
+        onPress={pop.open}
         className={cn(
           FIELD,
           phone ? 'h-11' : 'h-10',
@@ -182,8 +184,7 @@ export function FilterSelect<T extends string | number>({
         <Icon icon={icon} size={16} rawColor="#64748b" />
       </Pressable>
       <OptionSheet
-        open={open}
-        onClose={() => setOpen(false)}
+        pop={pop}
         title={label}
         options={options}
         renderOption={(o, row, textSize) => (
@@ -191,8 +192,9 @@ export function FilterSelect<T extends string | number>({
             key={String(o.value)}
             accessibilityRole="menuitem"
             accessibilityState={{ selected: o.value === value }}
+            aria-selected={o.value === value}
             onPress={() => {
-              setOpen(false);
+              pop.close();
               onChange(o.value);
             }}
             className={cn(row, 'justify-between', o.value === value && 'bg-accent')}

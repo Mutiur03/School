@@ -105,7 +105,7 @@ import {
 import { Segment } from '@/features/results/parts';
 import { MarksheetRecreateLine } from '@/features/results/MarksheetGenPanel';
 import { ListSheet, SheetButton } from '@/features/students/list/ListSheet';
-import { PopOption, PopoverCard, usePopover } from '@/features/students/list/Popover';
+import { PopOption, PopoverCard, usePopover } from '@/components/ui/Popover';
 import { ActionRow } from '@/features/students/list/StudentDetails';
 import { useBreakpoint, useMinWidth } from '@/hooks/useBreakpoint';
 import {

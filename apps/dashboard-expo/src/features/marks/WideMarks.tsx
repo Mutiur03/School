@@ -14,7 +14,7 @@ import { Icon } from '@/components/ui/Icon';
 import { ChevronDown, ChevronLeft, ChevronRight, XIcon } from '@/components/ui/icons';
 import { ScrollView } from '@/components/ui/ScrollView';
 import { Text } from '@/components/ui/Text';
-import { PopoverCard, usePopover } from '@/features/students/list/Popover';
+import { PopoverCard, usePopover } from '@/components/ui/Popover';
 import { cn } from '@/lib/utils';
 import type { MarksV } from './MarksEntryScreen';
 import {
