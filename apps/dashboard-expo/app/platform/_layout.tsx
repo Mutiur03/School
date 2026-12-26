@@ -1,10 +1,15 @@
 import { Redirect } from 'expo-router';
+import { useEffect } from 'react';
 import { AppShell } from '@/components/layout/AppShell';
 import { PLATFORM_NAV } from '@/features/platform/nav';
+import { PLATFORM_LINKS } from '@/features/platform/routes';
+import { usePlatformNeeds } from '@/features/platform/ui';
 import { NavProvider } from '@/navigation/nav-context';
 import { PageSlot } from '@/navigation/PageSlot';
 import { RoleGate } from '@/navigation/RoleGate';
+import { setTabBadge } from '@/navigation/tab-badges';
 import { useTenant } from '@/tenant/TenantProvider';
+import { View } from 'react-native';
 
 /**
  * Platform (super-admin) app: its own shell and menu (sidebar on wide screens, bottom tabs on
@@ -18,10 +23,25 @@ export default function PlatformLayout() {
   return (
     <RoleGate role="super_admin">
       <NavProvider value={PLATFORM_NAV}>
+        <Badges />
         <AppShell>
-          <PageSlot />
+          <View className="flex-1 bg-slate-50">
+            <PageSlot />
+          </View>
         </AppShell>
       </NavProvider>
     </RoleGate>
   );
+}
+
+/** Menu counts: schools that need you on Overview, waiting requests on SMS. */
+function Badges() {
+  const { needIds, waiting } = usePlatformNeeds();
+  const schools = needIds.size;
+  const requests = waiting.length;
+  useEffect(() => {
+    setTabBadge(PLATFORM_LINKS.overview.id, schools);
+    setTabBadge(PLATFORM_LINKS.sms.id, requests);
+  }, [schools, requests]);
+  return null;
 }

@@ -120,6 +120,8 @@ function RowLabel({
 /** New items on a row, e.g. unread notices. */
 function RowBadge({ id, active }: { id: string; active: boolean }) {
   const count = useTabBadge(id);
+  // The super admin's counts are things to do, not alarms: amber.
+  const amber = !!useNav().platform;
   if (!count) return null;
   return (
     <View
@@ -127,14 +129,14 @@ function RowBadge({ id, active }: { id: string; active: boolean }) {
       accessibilityLabel={`${count} new`}
       className={cn(
         'h-5 min-w-[22px] items-center justify-center rounded-full px-1.5',
-        active ? 'bg-card' : 'bg-destructive',
+        active ? 'bg-card' : amber ? 'bg-amber-100' : 'bg-destructive',
       )}
     >
       <Text
         size="xs"
         weight="semibold"
         color={active ? 'foreground' : 'primaryForeground'}
-        className="leading-4"
+        className={cn('leading-4', amber && !active && 'text-amber-800')}
       >
         {badgeLabel(count)}
       </Text>

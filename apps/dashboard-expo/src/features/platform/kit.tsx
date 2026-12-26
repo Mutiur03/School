@@ -80,6 +80,7 @@ export function Stat({
   dot,
   loading,
   compact = false,
+  wrapSub = false,
   testID,
 }: {
   label: string;
@@ -87,8 +88,10 @@ export function Stat({
   sub?: string;
   dot?: string;
   loading?: boolean;
-  /** Phone tile: 12px padding, no sub line. */
+  /** Phone tile: 12px padding, no sub line (unless `wrapSub`). */
   compact?: boolean;
+  /** The sub line shows in full, on phones too. */
+  wrapSub?: boolean;
   testID?: string;
 }) {
   return (
@@ -117,11 +120,11 @@ export function Stat({
           {value}
         </Text>
       )}
-      {!compact ? (
+      {!compact || wrapSub ? (
         <Text
-          numberOfLines={1}
+          numberOfLines={wrapSub ? undefined : 1}
           tabular
-          className="h-[18px] text-[13px] leading-[18px] text-slate-500"
+          className="min-h-[18px] text-[13px] leading-[18px] text-slate-500"
         >
           {loading ? '' : (sub ?? '')}
         </Text>
@@ -168,11 +171,14 @@ export function FilterChips<T extends string>({
   items,
   value,
   onChange,
+  square = false,
   testID,
 }: {
   items: readonly { id: T; label: string; count?: number }[];
   value: T;
   onChange: (v: T) => void;
+  /** 40px with 10px corners, beside a search box (the Students page's filters). */
+  square?: boolean;
   testID?: string;
 }) {
   return (
@@ -187,7 +193,8 @@ export function FilterChips<T extends string>({
             accessibilityState={{ selected: on }}
             onPress={() => onChange(it.id)}
             className={cn(
-              'h-9 shrink-0 flex-row items-center gap-1.5 rounded-full border px-3.5',
+              'shrink-0 flex-row items-center gap-1.5 border px-3.5',
+              square ? 'h-10 rounded-[10px]' : 'h-9 rounded-full',
               on ? 'border-slate-900 bg-slate-900' : 'border-slate-300 bg-white hover:bg-slate-50',
             )}
           >

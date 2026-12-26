@@ -1,71 +1,61 @@
 /**
- * SMS (mockup "Super admin panel redesign": SMS). Four counts (shared account, texts handed to
+ * SMS (mockup "Super admin panel redesign 2": SMS). Four counts (shared account, texts handed to
  * schools, waiting requests, schools that need you), the requests for more texts (Add / Decline),
  * and every school's SMS: search, All / Shared / Own account / Needs you, a table on laptops
  * (School, Account, Sender ID, Texts left) and rows on tablets and phones. A school opens its
  * SMS section. Data: GET /api/platform/sms-overview, /api/platform/sms/topup-requests.
  */
-import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
-import { PageLayout } from '@/components/layout/PageLayout';
+import { Pressable, View } from 'react-native';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { ChevronRight, RefreshCw, Search, TriangleAlert } from '@/components/ui/icons';
 import { Text } from '@/components/ui/Text';
+import { Card, DOT, Dot, FilterChips, Logo, Pill, StateMessage } from '@/features/platform/kit';
+import { FilterRow, Head, Note, PlatformPage, Tiles } from '@/features/platform/look';
 import {
-  Card,
-  DOT,
-  Dot,
-  FilterChips,
-  Logo,
-  Pill,
-  Stat,
-  StateMessage,
-} from '@/features/platform/kit';
-import { filterByName, isLowBalance, smsMode, smsSummary } from '@/features/platform/model';
+  filterByName,
+  isLowBalance,
+  senderText,
+  smsBroken,
+  smsMode,
+  smsNeedsYou,
+  smsSummary,
+} from '@/features/platform/model';
+import { TableRow, type Col } from '@/features/finance/kit';
 import { SmsTopupRequests } from '@/features/platform/SmsTopupRequests';
-import { usePlatformKey } from '@/features/platform/ui';
+import { useSmsOverview, useTopupRequests } from '@/features/platform/ui';
 import { StudentSearch } from '@/features/students/list/SearchBox';
-import { useBreakpoint, useMinWidth } from '@/hooks/useBreakpoint';
+import { useMinWidth } from '@/hooks/useBreakpoint';
 import type { SmsOverviewRow } from '@/lib/api';
 import { cn } from '@/lib/utils';
-import { usePlatformApi } from '@/session/ApiProvider';
 
 type Filter = 'all' | 'shared' | 'own' | 'needs';
-const needs = (r: SmsOverviewRow) =>
-  !r.configured || (!r.self_hosted && isLowBalance(r.estimated_sms));
 const matches = (r: SmsOverviewRow, f: Filter) =>
   f === 'all'
     ? true
     : f === 'needs'
-      ? needs(r)
+      ? smsNeedsYou(r)
       : f === 'own'
         ? smsMode(r) === 'self-hosted'
         : smsMode(r) === 'shared';
 const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
-const COL = { account: 150, sender: 170, left: 140, go: 56 } as const;
+const COLS: readonly Col[] = [
+  { label: 'School', w: 42 },
+  { label: 'Account', w: 17 },
+  { label: 'Sender ID', w: 19 },
+  { label: 'Texts left', w: 17, right: true },
+  { label: '', w: 5 },
+];
 
 export default function PlatformSmsScreen() {
-  const platform = usePlatformApi();
-  const key = usePlatformKey();
   const router = useRouter();
-  const phone = useBreakpoint() === 'mobile';
   const laptop = useMinWidth('lg');
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
-  const q = useQuery({
-    queryKey: key('sms-overview'),
-    queryFn: ({ signal }) => platform.smsOverview(signal),
-    staleTime: 30_000,
-  });
-  // Same query as the requests card below, so the count and the list agree.
-  const waitingQ = useQuery({
-    queryKey: key('sms-topups', 'pending'),
-    queryFn: ({ signal }) => platform.listTopupRequests('pending', signal),
-    staleTime: 30_000,
-  });
+  const q = useSmsOverview();
+  const waitingQ = useTopupRequests();
   const schools = useMemo(
     () => [...(q.data?.schools ?? [])].sort((a, b) => a.school_name.localeCompare(b.school_name)),
     [q.data],
@@ -74,10 +64,9 @@ export default function PlatformSmsScreen() {
   const waiting = waitingQ.data?.filter((r) => r.status === 'pending').length ?? 0;
   const shared = schools.filter((r) => smsMode(r) === 'shared');
   const handedOut = shared.reduce((sum, r) => sum + (r.estimated_sms ?? 0), 0);
-  const low = schools.filter(
-    (r) => r.configured && !r.self_hosted && isLowBalance(r.estimated_sms),
-  ).length;
+  const low = shared.filter((r) => isLowBalance(r.estimated_sms)).length;
   const off = schools.filter((r) => !r.configured).length;
+  const broken = schools.filter(smsBroken).length;
   const searched = filterByName(schools, search, (r) => [r.school_name, r.sender_id ?? '']);
   const rows = searched.filter((r) => matches(r, filter));
   const loading = q.isPending;
@@ -97,13 +86,13 @@ export default function PlatformSmsScreen() {
     });
 
   const left = (r: SmsOverviewRow) =>
-    r.self_hosted ? (
-      <Text className="text-[14px] text-slate-500">Their own</Text>
+    smsBroken(r) ? (
+      <Pill label="Isn't working" tone="red" />
     ) : r.estimated_sms == null ? (
-      <Text className="text-[14px] text-slate-500">None</Text>
+      <Text className="text-[14px] text-slate-500">{r.configured ? 'Unknown' : '—'}</Text>
     ) : (
       <View className="flex-row items-center gap-2">
-        {isLowBalance(r.estimated_sms) ? <Dot color={DOT.amber} /> : null}
+        {!r.self_hosted && isLowBalance(r.estimated_sms) ? <Dot color={DOT.amber} /> : null}
         <Text tabular className="text-[14px]">
           {r.estimated_sms.toLocaleString()}
         </Text>
@@ -123,7 +112,7 @@ export default function PlatformSmsScreen() {
       sub: 'texts left',
     },
     {
-      label: 'Handed to schools',
+      label: 'Given to schools',
       value: handedOut.toLocaleString(),
       sub: `across ${plural(shared.length, 'school')}`,
     },
@@ -137,20 +126,21 @@ export default function PlatformSmsScreen() {
       label: 'Needs you',
       value: summary.needsAttention,
       sub: summary.needsAttention
-        ? [low ? `${low} low` : null, off ? `${off} not set up` : null].filter(Boolean).join(', ')
+        ? [
+            broken ? `${broken} not working` : null,
+            low ? `${low} low` : null,
+            off ? `${off} not set up` : null,
+          ]
+            .filter(Boolean)
+            .join(', ')
         : 'every school has texts',
       dot: summary.needsAttention ? DOT.amber : undefined,
     },
   ];
 
   const tools = (
-    <View
-      className={cn(
-        laptop ? 'flex-row items-center gap-4' : 'gap-3',
-        !phone && 'border-b border-slate-100 px-5 py-4',
-      )}
-    >
-      <View className={laptop ? 'max-w-[420px] flex-1' : undefined}>
+    <View className={laptop ? 'flex-row items-center gap-2' : 'gap-3'}>
+      <View className={laptop ? 'max-w-[340px] flex-1' : undefined}>
         <StudentSearch
           testID="sms-search"
           label="Search schools"
@@ -160,19 +150,9 @@ export default function PlatformSmsScreen() {
           onClear={() => setSearch('')}
         />
       </View>
-      {laptop ? <View className="flex-1" /> : null}
-      {phone ? (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          className="-mx-4"
-          contentContainerClassName="px-4"
-        >
-          <FilterChips testID="sms-filter" items={chips} value={filter} onChange={setFilter} />
-        </ScrollView>
-      ) : (
-        <FilterChips testID="sms-filter" items={chips} value={filter} onChange={setFilter} />
-      )}
+      <FilterRow>
+        <FilterChips square testID="sms-filter" items={chips} value={filter} onChange={setFilter} />
+      </FilterRow>
     </View>
   );
 
@@ -192,45 +172,28 @@ export default function PlatformSmsScreen() {
     />
   ) : laptop ? (
     <View testID="platform-sms-table">
-      <View className="h-10 flex-row bg-slate-50">
-        <Head label="School" flex />
-        <Head label="Account" width={COL.account} />
-        <Head label="Sender ID" width={COL.sender} />
-        <Head label="Texts left" width={COL.left} right />
-        <View style={{ width: COL.go }} />
-      </View>
+      <Head cols={COLS} />
       {rows.map((r) => (
-        <Pressable
+        <TableRow
           key={r.school_id}
           testID={`sms-row-${r.school_id}`}
-          accessibilityRole="link"
+          cols={COLS}
+          height={60}
+          button
           onPress={() => open(r)}
-          className="h-16 flex-row items-center border-t border-slate-100 hover:bg-slate-50"
-        >
-          <View style={{ flex: 1 }} className="min-w-0 flex-row items-center gap-3 px-4">
-            <Logo logo={r.logo} name={r.school_name} size={36} />
-            <Text weight="semibold" numberOfLines={1} className="min-w-0 flex-1 text-[15px]">
-              {r.school_name}
-            </Text>
-          </View>
-          <View style={{ width: COL.account }} className="px-4">
-            {account(r)}
-          </View>
-          <View style={{ width: COL.sender }} className="px-4">
-            <Text
-              numberOfLines={1}
-              className={cn('text-[14px]', r.sender_id ? 'text-slate-700' : 'text-slate-400')}
-            >
-              {r.sender_id || 'None'}
-            </Text>
-          </View>
-          <View style={{ width: COL.left }} className="items-end px-4">
-            {left(r)}
-          </View>
-          <View style={{ width: COL.go }} className="items-end px-4">
-            <Icon icon={ChevronRight} size={18} rawColor="#94a3b8" />
-          </View>
-        </Pressable>
+          cells={[
+            <View key="s" className="flex-row items-center gap-3">
+              <Logo logo={r.logo} name={r.school_name} size={36} />
+              <Text weight="semibold" className="min-w-0 flex-1 text-[15px] leading-5">
+                {r.school_name}
+              </Text>
+            </View>,
+            <View key="a">{account(r)}</View>,
+            senderText(r.sender_id),
+            <View key="l">{left(r)}</View>,
+            <Icon key="g" icon={ChevronRight} size={18} rawColor="#94a3b8" />,
+          ]}
+        />
       ))}
     </View>
   ) : (
@@ -243,19 +206,19 @@ export default function PlatformSmsScreen() {
           onPress={() => open(r)}
           className={cn(
             'min-h-16 flex-row items-center gap-3 px-4 py-2.5',
-            (i > 0 || !phone) && 'border-t border-slate-100',
+            i > 0 && 'border-t border-slate-100',
           )}
         >
           <Logo logo={r.logo} name={r.school_name} />
           <View className="min-w-0 flex-1 gap-1">
-            <Text weight="semibold" numberOfLines={1} className="text-[15px] leading-[22px]">
+            <Text weight="semibold" className="text-[15px] leading-5">
               {r.school_name}
             </Text>
             <View className="flex-row items-center gap-2">
               {account(r)}
               {r.sender_id ? (
                 <Text numberOfLines={1} className="shrink text-[13px] text-slate-500">
-                  {`· ${r.sender_id}`}
+                  {`· ${senderText(r.sender_id)}`}
                 </Text>
               ) : null}
             </View>
@@ -268,9 +231,9 @@ export default function PlatformSmsScreen() {
   );
 
   return (
-    <PageLayout
+    <PlatformPage
       title="SMS"
-      description="The shared OneCode account and each school's texts."
+      sub="Shared account and schools"
       onRefresh={() => {
         void q.refetch();
         void waitingQ.refetch();
@@ -289,63 +252,22 @@ export default function PlatformSmsScreen() {
         </Card>
       ) : (
         <>
-          {laptop ? (
-            <View testID="platform-sms-kpis" className="flex-row gap-4">
-              {tiles.map((t) => (
-                <Stat key={t.label} {...t} loading={loading} />
-              ))}
-            </View>
-          ) : (
-            <View testID="platform-sms-kpis" className={phone ? 'gap-2' : 'gap-4'}>
-              {[tiles.slice(0, 2), tiles.slice(2)].map((pair, i) => (
-                <View key={i} className={cn('flex-row', phone ? 'gap-2' : 'gap-4')}>
-                  {pair.map((t) => (
-                    <Stat key={t.label} {...t} loading={loading} compact={phone} />
-                  ))}
-                </View>
-              ))}
-            </View>
-          )}
-          {q.data?.system.message ? (
-            <Text className="-mt-3 text-[13px] text-slate-500">{q.data.system.message}</Text>
+          <Tiles testID="platform-sms-kpis" tiles={tiles} loading={loading} />
+          {q.data?.system.estimated_sms == null && q.data?.system.message ? (
+            <Note
+              tone="red"
+              icon={TriangleAlert}
+              title="Couldn't read the shared account"
+              text={q.data.system.message}
+            />
           ) : null}
           <SmsTopupRequests />
-          {phone ? (
-            <View className="gap-3">
-              {tools}
-              <Card flush>{list}</Card>
-            </View>
-          ) : (
-            <Card flush>
-              {tools}
-              {list}
-            </Card>
-          )}
+          <View className="gap-4">
+            {tools}
+            <Card flush>{list}</Card>
+          </View>
         </>
       )}
-    </PageLayout>
-  );
-}
-
-function Head({
-  label,
-  width,
-  flex,
-  right,
-}: {
-  label: string;
-  width?: number;
-  flex?: boolean;
-  right?: boolean;
-}) {
-  return (
-    <View
-      style={flex ? { flex: 1 } : { width }}
-      className={cn('justify-center px-4', right && 'items-end')}
-    >
-      <Text weight="semibold" className="text-[12px] uppercase tracking-[0.5px] text-slate-500">
-        {label}
-      </Text>
-    </View>
+    </PlatformPage>
   );
 }

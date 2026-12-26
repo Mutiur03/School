@@ -1,18 +1,16 @@
 /**
- * Schools (mockup "Super admin panel redesign": Laptop/Tablet/Phone schools). Without `?school`
- * it is the list: search, the All / On trial / Paid / Needs you chips, and a table on laptops
- * (School, Web address, Plan, SMS), a two-column table on tablets and rows on phones. A row
- * opens the school (`?school=<id>&tab=<tab>`, the URL the SMS page and Overview link to), which
- * shows the school editor; switching away from unsaved edits asks first.
+ * Schools (mockup "Super admin panel redesign 2"). Without `?school` it is the list: search, the
+ * All / On trial / Paid / Needs you chips, and a table (School with its web address, Plan,
+ * Students, Used it this week, SMS; tablets without the last two numbers) or rows on phones. A
+ * row opens the school (`?school=<id>&tab=<tab>`, the URL the SMS page and Overview link to);
+ * `fill` starts its billing form with a paid year or a longer trial.
  */
 import { useQuery } from '@tanstack/react-query';
 import { usePageState } from '@/navigation/page-memory';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
-import { PageLayout } from '@/components/layout/PageLayout';
+import { Pressable, View } from 'react-native';
 import { Button } from '@/components/ui/Button';
-import { Fab } from '@/components/ui/Fab';
 import { Icon } from '@/components/ui/Icon';
 import {
   Building2,
@@ -25,20 +23,24 @@ import {
 import { Text } from '@/components/ui/Text';
 import { StudentSearch } from '@/features/students/list/SearchBox';
 import { useBreakpoint, useMinWidth } from '@/hooks/useBreakpoint';
-import { Card, FilterChips, Logo, Pill, StateMessage } from '@/features/platform/kit';
+import { TableRow, type Col } from '@/features/finance/kit';
+import { Card, DOT, Dot, FilterChips, Logo, Pill, StateMessage } from '@/features/platform/kit';
+import { FilterRow, Head, PlatformPage } from '@/features/platform/look';
 import {
   SCHOOL_FILTERS,
   filterByName,
+  isLowBalance,
   matchesSchoolFilter,
-  needsList,
   parseEditorTab,
   parseSchoolParam,
   planInfo,
+  smsBroken,
   type SchoolFilter,
   type SelectedSchool,
 } from '@/features/platform/model';
 import { SchoolPage, webAddress as domainLabel } from '@/features/platform/SchoolPage';
-import { usePlatformKey, usePlatformSchools } from '@/features/platform/ui';
+import { usePlatformKey, usePlatformNeeds } from '@/features/platform/ui';
+import { DEFAULT_FILTERS } from '@/lib/api/app-usage';
 import type { PlatformSchool, SmsOverviewRow } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { usePlatformApi } from '@/session/ApiProvider';
@@ -47,14 +49,21 @@ const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
 export default function PlatformSchoolsScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ school?: string; tab?: string }>();
+  const params = useLocalSearchParams<{ school?: string; tab?: string; fill?: string }>();
   const selected: SelectedSchool = parseSchoolParam(params.school);
   return selected === null ? (
     <SchoolsList
-      onOpen={(id) => router.setParams({ school: String(id), tab: id === 'new' ? 'identity' : '' })}
+      onOpen={(id) =>
+        router.setParams({ school: String(id), tab: id === 'new' ? 'identity' : '', fill: '' })
+      }
     />
   ) : (
-    <SchoolPage selected={selected} tab={parseEditorTab(params.tab)} tabChosen={!!params.tab} />
+    <SchoolPage
+      selected={selected}
+      tab={parseEditorTab(params.tab)}
+      tabChosen={!!params.tab}
+      fill={params.fill}
+    />
   );
 }
 
@@ -65,11 +74,13 @@ function SchoolsList({ onOpen }: { onOpen: (id: number | 'new') => void }) {
   const key = usePlatformKey();
   const phone = useBreakpoint() === 'mobile';
   const laptop = useMinWidth('lg');
-  const q = usePlatformSchools();
-  const smsQ = useQuery({
-    queryKey: key('sms-overview'),
-    queryFn: ({ signal }) => platform.smsOverview(signal),
-    staleTime: 30_000,
+  const { schoolsQ: q, smsQ, needIds } = usePlatformNeeds();
+  // The App usage page's own query with its first filters: this week's people per school.
+  const usageQ = useQuery({
+    queryKey: key('app-usage', DEFAULT_FILTERS),
+    queryFn: ({ signal }) => platform.appUsage(DEFAULT_FILTERS, signal),
+    staleTime: 60_000,
+    enabled: laptop,
   });
   const [search, setSearch] = usePageState('search', '');
   const [filter, setFilter] = usePageState<SchoolFilter>('filter', 'all');
@@ -82,9 +93,9 @@ function SchoolsList({ onOpen }: { onOpen: (id: number | 'new') => void }) {
     () => new Map((smsQ.data?.schools ?? []).map((r) => [r.school_id, r])),
     [smsQ.data],
   );
-  const needIds = useMemo(
-    () => new Set(needsList(schools, smsQ.data?.schools ?? []).map((n) => n.schoolId)),
-    [schools, smsQ.data],
+  const usage = useMemo(
+    () => new Map((usageQ.data?.schools ?? []).map((r) => [r.id, r])),
+    [usageQ.data],
   );
   const chips = SCHOOL_FILTERS.map((f) => ({
     ...f,
@@ -125,7 +136,7 @@ function SchoolsList({ onOpen }: { onOpen: (id: number | 'new') => void }) {
     />
   );
   const chipRow = (
-    <FilterChips testID="school-filter" items={chips} value={filter} onChange={setFilter} />
+    <FilterChips square testID="school-filter" items={chips} value={filter} onChange={setFilter} />
   );
 
   const body =
@@ -167,85 +178,73 @@ function SchoolsList({ onOpen }: { onOpen: (id: number | 'new') => void }) {
         }
       />
     ) : phone ? (
-      rows.map((s, i) => <PhoneRow key={s.id} s={s} first={i === 0} onOpen={onOpen} />)
+      rows.map((s, i) => (
+        <PhoneRow key={s.id} s={s} sms={sms.get(s.id)} first={i === 0} onOpen={onOpen} />
+      ))
     ) : (
-      <Table rows={rows} sms={sms} laptop={laptop} onOpen={onOpen} />
+      <Table rows={rows} sms={sms} usage={usage} laptop={laptop} onOpen={onOpen} />
     );
 
+  const count =
+    state === 'loading'
+      ? 'Loading schools…'
+      : `${plural(schools.length, 'school')}${trials ? ` · ${trials} on free trial` : ''}`;
   return (
-    <PageLayout
+    <PlatformPage
       title="Schools"
       scrollKey="list"
-      description={
-        state === 'loading'
-          ? 'Loading schools…'
-          : `${plural(schools.length, 'school')}${trials ? ` · ${trials} on free trial` : ''}`
-      }
-      actions={
-        phone ? undefined : (
-          <Button
-            testID="school-new"
-            icon={Plus}
-            label="New school"
-            onPress={() => onOpen('new')}
-          />
-        )
-      }
+      sub={count}
+      lead={count}
+      action={{
+        testID: 'school-new',
+        icon: Plus,
+        label: 'New school',
+        onPress: () => onOpen('new'),
+      }}
       onRefresh={() => void q.refetch()}
       refreshing={q.isRefetching}
-      footer={
-        phone && state !== 'empty' ? (
-          <Fab testID="school-new" label="New school" onPress={() => onOpen('new')} />
-        ) : undefined
-      }
     >
-      {phone ? (
-        <View className="gap-3">
-          {state !== 'empty' ? (
-            <>
-              {searchBox}
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                className="-mx-4"
-                contentContainerClassName="px-4"
-              >
-                {chipRow}
-              </ScrollView>
-            </>
-          ) : null}
-          <Card flush testID="school-list">
-            {body}
-          </Card>
-        </View>
-      ) : (
+      <View className="gap-4">
+        {state !== 'empty' ? (
+          <View className={laptop ? 'flex-row items-center gap-2' : 'gap-3'}>
+            <View className={laptop ? 'max-w-[340px] flex-1' : undefined}>{searchBox}</View>
+            <FilterRow>{chipRow}</FilterRow>
+          </View>
+        ) : null}
         <Card flush testID="school-list">
-          {state !== 'empty' ? (
-            <View
-              className={cn(
-                'border-b border-slate-100 px-5 py-4',
-                laptop ? 'flex-row items-center gap-4' : 'gap-3',
-              )}
-            >
-              <View className={laptop ? 'max-w-[420px] flex-1' : undefined}>{searchBox}</View>
-              {laptop ? <View className="flex-1" /> : null}
-              {chipRow}
-            </View>
-          ) : null}
           {body}
         </Card>
-      )}
-    </PageLayout>
+      </View>
+    </PlatformPage>
   );
 }
 
-const COL = { web: 220, plan: 230, sms: 130, go: 56, tabletPlan: 200 } as const;
+const LAPTOP_COLS: readonly Col[] = [
+  { label: 'School', w: 36 },
+  { label: 'Plan', w: 21 },
+  { label: 'Students', w: 11, right: true },
+  { label: 'Used it this week', w: 14, right: true },
+  { label: 'SMS', w: 14 },
+  { label: '', w: 4 },
+];
+const TABLET_COLS: readonly Col[] = [
+  { label: 'School', w: 46 },
+  { label: 'Plan', w: 30 },
+  { label: 'SMS', w: 19 },
+  { label: '', w: 5 },
+];
+const GO = <Icon key="go" icon={ChevronRight} size={18} rawColor="#94a3b8" />;
 
-function HeadCell({ label, width, flex }: { label: string; width?: number; flex?: boolean }) {
+function TextsLeft({ r }: { r?: SmsOverviewRow }) {
+  if (!r) return <Text className="text-[14px] text-slate-400">—</Text>;
+  if (smsBroken(r)) return <Pill label="Isn't working" tone="red" />;
+  if (!r.configured) return <Pill label="Not set up" tone="amber" />;
+  if (r.estimated_sms === null) return <Text className="text-[14px] text-slate-500">Unknown</Text>;
   return (
-    <View style={flex ? { flex: 1 } : { width }} className="justify-center px-4">
-      <Text weight="semibold" className="text-[12px] uppercase tracking-[0.5px] text-slate-500">
-        {label}
+    <View className="flex-row items-center gap-2">
+      {!r.self_hosted && isLowBalance(r.estimated_sms) ? <Dot color={DOT.amber} /> : null}
+      <Text tabular numberOfLines={1} className="text-[14px]">
+        {`${r.estimated_sms.toLocaleString()} left`}
       </Text>
     </View>
   );
@@ -254,73 +253,60 @@ function HeadCell({ label, width, flex }: { label: string; width?: number; flex?
 function Table({
   rows,
   sms,
+  usage,
   laptop,
   onOpen,
 }: {
   rows: PlatformSchool[];
   sms: Map<number, SmsOverviewRow>;
+  usage: Map<number, { peopleThisWeek: number; people: number }>;
   laptop: boolean;
   onOpen: (id: number) => void;
 }) {
+  const cols = laptop ? LAPTOP_COLS : TABLET_COLS;
   return (
     <View>
-      <View className="h-10 flex-row bg-slate-50">
-        <HeadCell label="School" flex />
-        {laptop ? <HeadCell label="Web address" width={COL.web} /> : null}
-        <HeadCell label="Plan" width={laptop ? COL.plan : COL.tabletPlan} />
-        {laptop ? <HeadCell label="SMS" width={COL.sms} /> : null}
-        <View style={{ width: laptop ? COL.go : 48 }} />
-      </View>
+      <Head cols={cols} />
       {rows.map((s) => {
         const plan = planInfo(s.subscription);
-        const r = sms.get(s.id);
+        const u = usage.get(s.id);
+        const name = (
+          <View key="n" className="flex-row items-center gap-3">
+            <Logo logo={s.logo} name={s.name} />
+            <View className="min-w-0 flex-1">
+              <Text weight="semibold" className="text-[15px] leading-5">
+                {s.name}
+              </Text>
+              <Text numberOfLines={1} className="text-[13px] leading-[18px] text-slate-500">
+                {domainLabel(s)}
+              </Text>
+            </View>
+          </View>
+        );
+        const pill = <Pill key="p" label={plan.label} tone={plan.tone} />;
+        const left = <TextsLeft key="s" r={sms.get(s.id)} />;
         return (
-          <Pressable
+          <TableRow
             key={s.id}
             testID={`school-row-${s.id}`}
-            accessibilityRole="link"
-            accessibilityLabel={`${s.name}, ${plan.label}`}
+            cols={cols}
+            height={64}
+            button
+            label={`${s.name}, ${plan.label}`}
             onPress={() => onOpen(s.id)}
-            className="h-16 flex-row items-center border-t border-slate-100 hover:bg-slate-50"
-          >
-            <View style={{ flex: 1 }} className="min-w-0 flex-row items-center gap-3 px-4">
-              <Logo logo={s.logo} name={s.name} />
-              <View className="min-w-0 flex-1">
-                <Text weight="semibold" numberOfLines={1} className="text-[15px] leading-[22px]">
-                  {s.name}
-                </Text>
-                <Text numberOfLines={1} className="text-[13px] leading-[18px] text-slate-500">
-                  {laptop ? (s.shortName ?? '') : domainLabel(s)}
-                </Text>
-              </View>
-            </View>
-            {laptop ? (
-              <View style={{ width: COL.web }} className="px-4">
-                <Text numberOfLines={1} className="text-[14px] text-slate-700">
-                  {domainLabel(s)}
-                </Text>
-              </View>
-            ) : null}
-            <View style={{ width: laptop ? COL.plan : COL.tabletPlan }} className="px-4">
-              <Pill label={plan.label} tone={plan.tone} />
-            </View>
-            {laptop ? (
-              <View style={{ width: COL.sms }} className="px-4">
-                {!r ? (
-                  <Text className="text-[14px] text-slate-400">—</Text>
-                ) : !r.configured ? (
-                  <Pill label="Not set up" tone="amber" />
-                ) : (
-                  <Text className="text-[14px] text-slate-700">
-                    {r.self_hosted ? 'Own account' : 'Shared'}
-                  </Text>
-                )}
-              </View>
-            ) : null}
-            <View style={{ width: laptop ? COL.go : 48 }} className="items-end px-4">
-              <Icon icon={ChevronRight} size={18} rawColor="#94a3b8" />
-            </View>
-          </Pressable>
+            cells={
+              laptop
+                ? [
+                    name,
+                    pill,
+                    s.students?.toLocaleString() ?? '—',
+                    u?.people ? `${Math.round((u.peopleThisWeek / u.people) * 100)}%` : '—',
+                    left,
+                    GO,
+                  ]
+                : [name, pill, left, GO]
+            }
+          />
         );
       })}
     </View>
@@ -329,10 +315,12 @@ function Table({
 
 function PhoneRow({
   s,
+  sms,
   first,
   onOpen,
 }: {
   s: PlatformSchool;
+  sms?: SmsOverviewRow;
   first: boolean;
   onOpen: (id: number) => void;
 }) {
@@ -344,19 +332,19 @@ function PhoneRow({
       accessibilityLabel={`${s.name}, ${plan.label}`}
       onPress={() => onOpen(s.id)}
       className={cn(
-        'min-h-[76px] flex-row items-center gap-3 px-4 py-2.5',
+        'min-h-[68px] flex-row items-center gap-3 px-4 py-2.5',
         !first && 'border-t border-slate-100',
       )}
     >
       <Logo logo={s.logo} name={s.name} />
       <View className="min-w-0 flex-1">
-        <Text weight="semibold" numberOfLines={1} className="text-[15px] leading-[22px]">
+        <Text weight="semibold" className="mb-1 text-[15px] leading-5">
           {s.name}
         </Text>
-        <Text numberOfLines={1} className="mb-1 text-[13px] leading-[18px] text-slate-500">
-          {domainLabel(s)}
-        </Text>
-        <Pill label={plan.label} tone={plan.tone} />
+        <View className="flex-row flex-wrap gap-1.5">
+          <Pill label={plan.label} tone={plan.tone} />
+          {sms && smsBroken(sms) ? <Pill label="SMS isn't working" tone="red" /> : null}
+        </View>
       </View>
       <Icon icon={ChevronRight} size={18} rawColor="#94a3b8" />
     </Pressable>

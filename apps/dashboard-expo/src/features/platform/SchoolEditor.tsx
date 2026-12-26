@@ -73,6 +73,7 @@ import {
   type SchoolTextField,
 } from './model';
 import { platformSchemas } from './schemas';
+import { CHANGED, type SaveBarState } from './save-bar';
 import { SmsPanel } from './SmsPanel';
 import { FallbackImage, SchoolLogo, usePlatformKey, type useConfirmGate } from './ui';
 
@@ -114,6 +115,7 @@ function TextInputField({
   keyboardType,
   noCaps,
   multiline,
+  changed,
 }: {
   label: string;
   value: string;
@@ -125,6 +127,8 @@ function TextInputField({
   keyboardType?: 'default' | 'email-address' | 'phone-pad' | 'number-pad' | 'url';
   noCaps?: boolean;
   multiline?: boolean;
+  /** Differs from what is saved: tinted. */
+  changed?: boolean;
 }) {
   return (
     <Field label={label} error={error} hint={hint} required={required}>
@@ -136,19 +140,11 @@ function TextInputField({
         autoCapitalize={noCaps ? 'none' : undefined}
         autoCorrect={noCaps ? false : undefined}
         accessibilityLabel={label}
+        className={changed ? CHANGED : undefined}
         multiline={multiline}
       />
     </Field>
   );
-}
-
-export interface SaveBarState {
-  changes: number;
-  creating: boolean;
-  busy: boolean;
-  label: string;
-  submit: () => void;
-  discard: () => void;
 }
 
 export function SchoolEditor({
@@ -160,6 +156,7 @@ export function SchoolEditor({
   onDirtyChange,
   onBar,
   onErrorTabs,
+  fill,
 }: {
   /** null = creating a new school. */
   school: PlatformSchool | null;
@@ -172,6 +169,8 @@ export function SchoolEditor({
   onBar?: (bar: SaveBarState | null) => void;
   /** Sections holding a field with a mistake (marks in the page's section menu). */
   onErrorTabs?: (tabs: ReadonlySet<EditorTab>) => void;
+  /** Billing: open with a paid year or a longer trial filled in. */
+  fill?: string;
 }) {
   const platform = usePlatformApi();
   const key = usePlatformKey();
@@ -240,6 +239,8 @@ export function SchoolEditor({
     setValues((prev) => ({ ...prev, academicProfile: { ...prev.academicProfile, [k]: v } }));
   const setDescription = (k: 'main' | 'sub', v: string) =>
     setValues((prev) => ({ ...prev, descriptions: { ...prev.descriptions, [k]: v } }));
+
+  const changed = (k: SchoolTextField) => !creating && values[k] !== baseline[k];
 
   const errorTabs = new Set(Object.keys(errors).map(tabForPath));
   const errorList = Object.entries(errors);
@@ -407,9 +408,10 @@ export function SchoolEditor({
   actions.current = { submit, discard };
   const working = busy || phase !== 'idle';
   useEffect(() => {
-    if (!onBar) return;
+    // Billing and SMS report their own edits.
+    if (!onBar || tab === 'billing' || tab === 'sms') return;
     onBar(
-      profileTab && (creating || dirty)
+      creating || dirty
         ? {
             changes,
             creating,
@@ -420,7 +422,7 @@ export function SchoolEditor({
           }
         : null,
     );
-  }, [onBar, profileTab, creating, dirty, changes, working, savingLabel]);
+  }, [onBar, tab, creating, dirty, changes, working, savingLabel]);
   useEffect(() => () => onBar?.(null), [onBar]);
   const errorKey = [...errorTabs].sort().join(',');
   useEffect(() => {
@@ -456,9 +458,15 @@ export function SchoolEditor({
       {tab === 'admins' && school ? (
         <AdminsPanel schoolId={school.id} schoolName={school.name} confirm={confirm} />
       ) : tab === 'billing' && school ? (
-        <BillingEditor schoolId={school.id} schoolName={school.name} confirm={confirm} />
+        <BillingEditor
+          schoolId={school.id}
+          schoolName={school.name}
+          confirm={confirm}
+          fill={fill}
+          onBar={onBar}
+        />
       ) : tab === 'sms' && school ? (
-        <SmsPanel schoolId={school.id} schoolName={school.name} confirm={confirm} />
+        <SmsPanel schoolId={school.id} schoolName={school.name} confirm={confirm} onBar={onBar} />
       ) : (
         <View>
           <View className="gap-6">
@@ -468,7 +476,7 @@ export function SchoolEditor({
                   <Card
                     testID="school-initial-admin"
                     title="First admin and trial"
-                    sub="The admin can sign in straight away. Billing, SMS and more admins come after the school exists."
+                    sub="The school signs in with this. You can add more admins later."
                   >
                     <Grid>
                       <TextInputField
@@ -507,6 +515,7 @@ export function SchoolEditor({
                     <TextInputField
                       label="School name (English)"
                       value={values.name}
+                      changed={changed('name')}
                       onChange={(v) => set('name', v)}
                       error={errors.name}
                       placeholder="e.g. Dhaka Residential Model College…"
@@ -515,6 +524,7 @@ export function SchoolEditor({
                     <TextInputField
                       label="School name (Bangla)"
                       value={values.nameBn}
+                      changed={changed('nameBn')}
                       onChange={(v) => set('nameBn', v)}
                       error={errors.nameBn}
                     />
@@ -522,6 +532,7 @@ export function SchoolEditor({
                       <TextInputField
                         label="Short name"
                         value={values.shortName}
+                        changed={changed('shortName')}
                         onChange={(v) => set('shortName', v)}
                         error={errors.shortName}
                         placeholder="e.g. DRMC…"
@@ -529,6 +540,7 @@ export function SchoolEditor({
                       <TextInputField
                         label="EIIN"
                         value={values.eiin}
+                        changed={changed('eiin')}
                         onChange={(v) => set('eiin', v.replace(/[^\d]/g, ''))}
                         error={errors.eiin}
                         keyboardType="number-pad"
@@ -537,18 +549,21 @@ export function SchoolEditor({
                       <TextInputField
                         label="Centre code"
                         value={values.centerCode}
+                        changed={changed('centerCode')}
                         onChange={(v) => set('centerCode', v)}
                         error={errors.centerCode}
                       />
                       <TextInputField
                         label="School code"
                         value={values.schoolCode}
+                        changed={changed('schoolCode')}
                         onChange={(v) => set('schoolCode', v)}
                         error={errors.schoolCode}
                       />
                       <TextInputField
                         label="Established in"
                         value={values.establishedIn}
+                        changed={changed('establishedIn')}
                         onChange={(v) => set('establishedIn', v.replace(/[^\d]/g, ''))}
                         error={errors.establishedIn}
                         keyboardType="number-pad"
@@ -556,6 +571,7 @@ export function SchoolEditor({
                       <TextInputField
                         label="Nationalised in"
                         value={values.nationalizedYear}
+                        changed={changed('nationalizedYear')}
                         onChange={(v) => set('nationalizedYear', v)}
                         error={errors.nationalizedYear}
                       />
@@ -572,6 +588,7 @@ export function SchoolEditor({
                     <TextInputField
                       label="Phone"
                       value={values.phone}
+                      changed={changed('phone')}
                       onChange={(v) => set('phone', v)}
                       error={errors.phone}
                       keyboardType="phone-pad"
@@ -581,6 +598,7 @@ export function SchoolEditor({
                     <TextInputField
                       label="Email"
                       value={values.email}
+                      changed={changed('email')}
                       onChange={(v) => set('email', v)}
                       error={errors.email}
                       keyboardType="email-address"
@@ -618,6 +636,7 @@ export function SchoolEditor({
                   <TextInputField
                     label="Postal address"
                     value={values.address}
+                    changed={changed('address')}
                     onChange={(v) => set('address', v)}
                     error={errors.address}
                     multiline
@@ -625,6 +644,7 @@ export function SchoolEditor({
                   <TextInputField
                     label="Google Maps embed link"
                     value={values.mapEmbedUrl}
+                    changed={changed('mapEmbedUrl')}
                     onChange={(v) => set('mapEmbedUrl', v)}
                     error={errors.mapEmbedUrl}
                     noCaps
@@ -644,6 +664,7 @@ export function SchoolEditor({
                     <TextInputField
                       label="Subdomain"
                       value={values.subdomain}
+                      changed={changed('subdomain')}
                       onChange={(v) => set('subdomain', v)}
                       error={errors.subdomain}
                       placeholder="e.g. drmc…"
@@ -652,6 +673,7 @@ export function SchoolEditor({
                     <TextInputField
                       label="Custom domain"
                       value={values.customDomain}
+                      changed={changed('customDomain')}
                       onChange={(v) => set('customDomain', v)}
                       error={errors.customDomain}
                       placeholder="e.g. drmc.edu.bd…"
@@ -661,6 +683,7 @@ export function SchoolEditor({
                     <TextInputField
                       label="Results page"
                       value={values.resultsUrl}
+                      changed={changed('resultsUrl')}
                       onChange={(v) => set('resultsUrl', v)}
                       error={errors.resultsUrl}
                       placeholder="Blank = /result, or full URL…"
@@ -670,6 +693,7 @@ export function SchoolEditor({
                     <TextInputField
                       label="Teacher sign-in page"
                       value={values.teacherLoginUrl}
+                      changed={changed('teacherLoginUrl')}
                       onChange={(v) => set('teacherLoginUrl', v)}
                       error={errors.teacherLoginUrl}
                       placeholder="e.g. https://drmc.edu.bd/teacher-login…"
@@ -679,6 +703,7 @@ export function SchoolEditor({
                     <TextInputField
                       label="Student sign-in page"
                       value={values.studentLoginUrl}
+                      changed={changed('studentLoginUrl')}
                       onChange={(v) => set('studentLoginUrl', v)}
                       error={errors.studentLoginUrl}
                       placeholder="e.g. https://drmc.edu.bd/student-login…"
@@ -688,6 +713,7 @@ export function SchoolEditor({
                     <TextInputField
                       label="Google Analytics ID"
                       value={values.gaMeasurementId}
+                      changed={changed('gaMeasurementId')}
                       onChange={(v) => set('gaMeasurementId', v)}
                       error={errors.gaMeasurementId}
                       placeholder="e.g. G-XXXXXXXXXX…"
@@ -932,6 +958,9 @@ export function SchoolEditor({
                         key={k}
                         label={label}
                         value={values.academicProfile[k]}
+                        changed={
+                          !creating && values.academicProfile[k] !== baseline.academicProfile[k]
+                        }
                         onChange={(v) => setAcademic(k, v)}
                         error={errors[`academicProfile.${k}`]}
                         placeholder={placeholder}
@@ -948,6 +977,7 @@ export function SchoolEditor({
                   <TextInputField
                     label="Main description"
                     value={values.descriptions.main}
+                    changed={!creating && values.descriptions.main !== baseline.descriptions.main}
                     onChange={(v) => setDescription('main', v)}
                     error={errors['descriptions.main']}
                     placeholder="Brief overview of history, mission, and academic excellence…"
@@ -956,6 +986,7 @@ export function SchoolEditor({
                   <TextInputField
                     label="Short description"
                     value={values.descriptions.sub}
+                    changed={!creating && values.descriptions.sub !== baseline.descriptions.sub}
                     onChange={(v) => setDescription('sub', v)}
                     error={errors['descriptions.sub']}
                     placeholder="Short highlight shown under cards or side panels…"

@@ -6,6 +6,7 @@ import {
   type AppUsageSummary,
 } from '@/lib/api/app-usage';
 import {
+  axisOf,
   barLabel,
   chartBars,
   dayTitle,
@@ -185,4 +186,17 @@ it('duration: minutes as 45m, 1h 20m, 2h, nothing for zero', () => {
   assert.equal(duration(45), '45m');
   assert.equal(duration(80), '1h 20m');
   assert.equal(duration(120), '2h');
+});
+
+describe('chart scale', () => {
+  it('has round lines and never cuts the tallest bar', () => {
+    assert.deepEqual(axisOf(1126).ticks, [0, 500, 1000]);
+    assert.deepEqual(axisOf(0).ticks, [0, 1]);
+    for (const peak of [1, 3, 7, 49, 286, 5214]) {
+      const { top, ticks } = axisOf(peak);
+      assert.ok(top >= peak);
+      assert.ok(ticks.length >= 2 && ticks.length <= 5, `${peak}: ${ticks.join()}`);
+      assert.ok(ticks.every(Number.isInteger));
+    }
+  });
 });

@@ -97,13 +97,13 @@ export function AdminsPanel({
     );
 
   return (
-    <View className="gap-6" testID="platform-admins">
+    <View className="gap-5" testID="platform-admins">
       <Card
         title="Admins"
         sub={
           q.isLoading
             ? 'Loading…'
-            : `${admins.length} ${admins.length === 1 ? 'admin' : 'admins'} can sign in to this school`
+            : `${admins.length} ${admins.length === 1 ? 'person' : 'people'} can sign in to this school`
         }
         flush
       >
@@ -133,8 +133,7 @@ export function AdminsPanel({
                 <Text className="text-[13px] capitalize text-slate-500">{a.role}</Text>
               </View>
               <Button
-                variant="outline"
-                size="sm"
+                variant="outline-red"
                 icon={Trash2}
                 label="Remove"
                 disabled={busy}
@@ -144,12 +143,9 @@ export function AdminsPanel({
           ))
         )}
       </Card>
-      <Card
-        title="Add an admin"
-        sub="They sign in with this username and password, then can change the password."
-      >
+      <Card title="Add an admin">
         <Grid cols={3}>
-          <Field label="Username" error={errors.username} hint="Letters, numbers and dots.">
+          <Field label="Username" error={errors.username}>
             <Input
               value={username}
               onChangeText={setUsername}
@@ -160,7 +156,7 @@ export function AdminsPanel({
               accessibilityLabel="Username"
             />
           </Field>
-          <Field label="Password" error={errors.password} hint="At least 6 characters.">
+          <Field label="Password" error={errors.password}>
             <PasswordInput
               value={password}
               onChangeText={setPassword}
@@ -169,7 +165,8 @@ export function AdminsPanel({
               placeholder="At least 6 characters"
             />
           </Field>
-          <View className="justify-start pt-6">
+          {/* 26px: a field's label and its gap, so the button lines up with the inputs. */}
+          <View className="justify-start sm:pt-[26px]">
             <Button
               icon={Plus}
               label={busy ? 'Adding…' : 'Add admin'}
@@ -178,6 +175,10 @@ export function AdminsPanel({
             />
           </View>
         </Grid>
+        <Text className="mt-3 text-[13px] leading-5 text-slate-500">
+          Usernames use letters, numbers and dots. The admin can change the password after signing
+          in.
+        </Text>
       </Card>
     </View>
   );

@@ -12,7 +12,8 @@ import type { ThemeColors } from '@/theme/tokens';
 import { Icon, type LucideIcon } from './Icon';
 import { Text } from './Text';
 
-export type ButtonVariant = 'default' | 'destructive' | 'outline' | 'secondary' | 'ghost' | 'link';
+export type ButtonVariant =
+  'default' | 'destructive' | 'outline' | 'outline-red' | 'secondary' | 'ghost' | 'link';
 export type ButtonSize = 'default' | 'sm' | 'lg' | 'icon' | 'icon-sm';
 
 export interface ButtonProps extends Omit<PressableProps, 'children' | 'style'> {
@@ -36,6 +37,10 @@ const VARIANT: Record<ButtonVariant, { box: string; fg: keyof ThemeColors }> = {
   outline: {
     box: 'border border-border bg-card hover:bg-accent active:bg-accent',
     fg: 'foreground',
+  },
+  'outline-red': {
+    box: 'border border-red-200 bg-card hover:bg-red-50 active:bg-red-50',
+    fg: 'destructive',
   },
   secondary: {
     box: 'bg-secondary hover:bg-secondary/80 active:bg-secondary/80',

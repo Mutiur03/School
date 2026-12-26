@@ -52,6 +52,12 @@ interface Slot {
    * bar shows a back arrow and this title in place of the menu button and the page's name.
    */
   heading?: { title: string; sub?: string };
+  /** Super admin pages: the page's own name when the menu has none (one school, New school). */
+  title?: string;
+  /** Super admin pages, phones: the line under the title. */
+  sub?: string;
+  /** Super admin pages, tablets and laptops: "Schools / Padma School" above the title. */
+  crumb?: { parent: string; name: string; onPress: () => void };
 }
 
 const Ctx = createContext<{ slot: Slot; setSlot: (s: Slot) => void } | null>(null);
@@ -67,11 +73,21 @@ export function useNavbarSlot(): Slot {
   return useContext(Ctx)?.slot ?? {};
 }
 
-export function NavbarSlot({ back, action, note, more, hideTabs, heading }: Slot) {
+export function NavbarSlot({
+  back,
+  action,
+  note,
+  more,
+  hideTabs,
+  heading,
+  title,
+  sub,
+  crumb,
+}: Slot) {
   const ctx = useContext(Ctx);
   const setSlot = ctx?.setSlot;
-  const latest = useRef({ back, action, more });
-  latest.current = { back, action, more };
+  const latest = useRef({ back, action, more, crumb });
+  latest.current = { back, action, more, crumb };
   const moreLabel = more?.label;
   const moreTestID = more?.testID;
   const moreIcon = more?.icon;
@@ -81,6 +97,8 @@ export function NavbarSlot({ back, action, note, more, hideTabs, heading }: Slot
   const actionTestID = action?.testID;
   const headTitle = heading?.title;
   const headSub = heading?.sub;
+  const crumbParent = crumb?.parent;
+  const crumbName = crumb?.name;
 
   useEffect(() => {
     if (!setSlot) return;
@@ -110,6 +128,16 @@ export function NavbarSlot({ back, action, note, more, hideTabs, heading }: Slot
           : undefined,
       hideTabs,
       heading: headTitle !== undefined ? { title: headTitle, sub: headSub } : undefined,
+      title,
+      sub,
+      crumb:
+        crumbParent !== undefined
+          ? {
+              parent: crumbParent,
+              name: crumbName ?? '',
+              onPress: () => latest.current.crumb?.onPress(),
+            }
+          : undefined,
     });
   }, [
     setSlot,
@@ -124,6 +152,10 @@ export function NavbarSlot({ back, action, note, more, hideTabs, heading }: Slot
     hideTabs,
     headTitle,
     headSub,
+    title,
+    sub,
+    crumbParent,
+    crumbName,
   ]);
 
   useEffect(() => (setSlot ? () => setSlot({}) : undefined), [setSlot]);

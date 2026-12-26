@@ -112,6 +112,8 @@ export interface PlatformSchool {
   descriptions: { main: string; sub: string };
   academicProfile: Record<AcademicKey, string>;
   subscription: SubscriptionSummary | null;
+  /** Students enrolled this year; null from a server that doesn't send it yet. */
+  students: number | null;
 }
 
 export const ACADEMIC_KEYS = [
@@ -135,6 +137,7 @@ export function parsePlatformSchool(v: Json): PlatformSchool | null {
   const academic = isObj(v.academicProfile) ? v.academicProfile : {};
   return {
     id,
+    students: isObj(v._count) ? numOrNull(v._count.enrollments) : null,
     name: str(v.name),
     shortName: strOrNull(v.shortName),
     nameBn: strOrNull(v.nameBn),

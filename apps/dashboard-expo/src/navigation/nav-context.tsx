@@ -13,6 +13,11 @@ export interface NavConfig {
   tabs: readonly MobileTab[];
   /** Search box at the top of the phone drawer. On for long menus (admin). */
   search: boolean;
+  /**
+   * Super admin only: the line under "Super Admin" in the menu header, and the phone's More page,
+   * which holds the pages that are not tabs (there is no drawer; those pages get a back arrow).
+   */
+  platform?: { sub: string; moreHref: NavHref };
 }
 
 export const ADMIN_NAV_CONFIG: NavConfig = {

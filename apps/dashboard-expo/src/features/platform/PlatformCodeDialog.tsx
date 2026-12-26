@@ -70,8 +70,8 @@ export function CodeCard() {
         <ErrorState message="Couldn't load the code." onRetry={() => void q.refetch()} />
       ) : code ? (
         <View className="gap-4">
-          <View className="flex-row items-center gap-2">
-            <View className="h-11 min-w-0 flex-1 justify-center rounded-[10px] border border-slate-300 bg-white px-3">
+          <View className="gap-2">
+            <View className="h-11 items-center justify-center rounded-[10px] bg-slate-100 px-3">
               <Text
                 testID="platform-code-value"
                 weight="semibold"
@@ -82,18 +82,22 @@ export function CodeCard() {
                 {shown ? code : '•••-••••'}
               </Text>
             </View>
-            <Button
-              variant="outline"
-              icon={shown ? EyeOff : Eye}
-              label={shown ? 'Hide' : 'Show'}
-              onPress={() => setShown((s) => !s)}
-            />
-            <Button
-              variant="outline"
-              icon={SHARE_ICON}
-              label={Platform.OS === 'web' ? (copied ? 'Copied' : 'Copy') : 'Share'}
-              onPress={() => void share()}
-            />
+            <View className="flex-row gap-2">
+              <Button
+                variant="outline"
+                className="flex-1"
+                icon={shown ? EyeOff : Eye}
+                label={shown ? 'Hide' : 'Show'}
+                onPress={() => setShown((s) => !s)}
+              />
+              <Button
+                variant="outline"
+                className="flex-1"
+                icon={SHARE_ICON}
+                label={Platform.OS === 'web' ? (copied ? 'Copied' : 'Copy') : 'Share'}
+                onPress={() => void share()}
+              />
+            </View>
           </View>
           {shown ? <CodeQr code={code} size={180} /> : null}
         </View>

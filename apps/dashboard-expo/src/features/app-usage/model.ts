@@ -228,6 +228,15 @@ export function chartBars(
   return { bars, avg, max };
 }
 
+/** The chart's scale: round grid lines (0, 500, 1,000) and a top just above the tallest bar. */
+export function axisOf(peak: number): { top: number; ticks: number[] } {
+  const raw = Math.max(1, peak) / 3;
+  const pow = 10 ** Math.floor(Math.log10(raw));
+  const step = Math.max(1, [1, 2, 5, 10].find((m) => m * pow >= raw)! * pow);
+  const top = Math.max(1, peak) * 1.06;
+  return { top, ticks: Array.from({ length: Math.floor(top / step) + 1 }, (_, i) => i * step) };
+}
+
 /** "Today, Sun 13 Dec" and "286 people" for the picked bar. */
 export function barLabel(b: Bar, today: string): { title: string; value: string } {
   const value =

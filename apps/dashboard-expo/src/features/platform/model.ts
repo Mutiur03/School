@@ -109,9 +109,36 @@ export function smsSummary(rows: readonly SmsOverviewRow[]) {
   return {
     selfHosted: rows.filter((r) => r.self_hosted).length,
     shared: rows.filter((r) => r.configured && !r.self_hosted).length,
-    needsAttention: rows.filter((r) => !r.configured || isLowBalance(r.estimated_sms)).length,
+    needsAttention: rows.filter(smsNeedsYou).length,
   };
 }
+
+/**
+ * A school on its own provider account whose key the provider turns down, so its texts don't go
+ * out. A provider that just didn't answer is not counted.
+ */
+export const smsBroken = (
+  r: Pick<SmsOverviewRow, 'configured' | 'self_hosted' | 'estimated_sms' | 'balance_message'>,
+) =>
+  r.configured &&
+  r.self_hosted &&
+  r.estimated_sms === null &&
+  /api key|invalid|inactive|unauthori[sz]ed/i.test(r.balance_message ?? '');
+
+export const smsNeedsYou = (
+  r: Pick<SmsOverviewRow, 'configured' | 'self_hosted' | 'estimated_sms' | 'balance_message'>,
+) => !r.configured || smsBroken(r) || (!r.self_hosted && isLowBalance(r.estimated_sms));
+
+/** "8809…47, 8809…30" as its numbers. */
+export const senderIds = (raw: string | null | undefined) =>
+  (raw ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+export const senderText = (raw: string | null | undefined) => {
+  const ids = senderIds(raw);
+  return ids.length > 1 ? `${ids.length} numbers` : (ids[0] ?? 'None');
+};
 
 export function filterByName<T>(rows: readonly T[], query: string, name: (row: T) => string[]) {
   const q = query.trim().toLowerCase();
@@ -188,8 +215,8 @@ export const BILLING_DATE_LABELS: Record<SubscriptionDateField, string> = {
   trial_started_at: 'Trial starts',
   trial_ends_at: 'Trial ends',
   subscription_started_at: 'Subscription starts',
-  current_period_started_at: 'Current annual period starts',
-  current_period_ends_at: 'Current annual period ends',
+  current_period_started_at: 'This year starts',
+  current_period_ends_at: 'This year ends',
   cancelled_at: 'Cancelled on',
 };
 
@@ -362,35 +389,49 @@ export function billingPayload(
 export const GRACE_DAYS = 10;
 
 /** The banner above the billing form. */
-export function accessSummary(form: BillingForm, format: (iso: string | null) => string) {
-  const accessEnd =
+const longDate = (ymd: string) =>
+  new Date(`${ymd}T00:00:00Z`).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+
+/** The coloured note above the billing form: what the school has now, and when it locks. */
+export function accessSummary(form: BillingForm) {
+  const end =
     form.status === 'trialing'
       ? form.trial_ends_at
       : form.current_period_ends_at || form.trial_ends_at;
-  const endIso = accessEnd ? `${accessEnd}T23:59:59.999Z` : null;
-  const graceEnd = endIso
-    ? new Date(new Date(endIso).getTime() + GRACE_DAYS * DAY_MS).toISOString()
-    : null;
-  const headline =
-    form.status === 'suspended' || form.status === 'cancelled'
-      ? 'Locks access immediately.'
-      : form.status === 'trialing'
-        ? `Trial locks on ${format(endIso)}.`
-        : form.status === 'active' || form.status === 'past_due'
-          ? `Access locks on ${format(graceEnd)}.`
-          : `Access ends ${format(endIso)}.`;
-  const detail =
-    form.status === 'active'
-      ? 'After period end → past due (10-day grace) → expired.'
-      : form.status === 'past_due'
-        ? 'Grace only — never full active access.'
-        : form.status === 'expired'
-          ? 'Grace is over.'
-          : form.status === 'trialing'
-            ? 'No grace on trial.'
-            : null;
-  return { headline, detail, locksNow: form.status === 'suspended' || form.status === 'cancelled' };
+  const on = end ? longDate(end) : null;
+  const locks = end ? longDate(shiftDateInput(end, GRACE_DAYS + 1)) : null;
+  const locked = form.status === 'suspended' || form.status === 'cancelled';
+  const [headline, detail] = locked
+    ? ['The school is locked', 'It stays locked until you change the status.']
+    : form.status === 'trialing'
+      ? [
+          on ? `Free trial till ${on}` : 'On free trial',
+          'The school locks the next day. A trial gets no extra days.',
+        ]
+      : form.status === 'active'
+        ? [
+            on ? `Paid till ${on}` : 'Paid',
+            locks
+              ? `Then the school gets ${GRACE_DAYS} more days to pay. It locks on ${locks}.`
+              : null,
+          ]
+        : form.status === 'past_due'
+          ? [
+              on ? `Payment due since ${on}` : 'Payment due',
+              locks ? `The school locks on ${locks} unless it pays.` : null,
+            ]
+          : ['The school is locked', on ? `Its time ended on ${on}.` : null];
+  return { headline: headline!, detail, locksNow: locked || form.status === 'expired' };
 }
+
+/** How many fields differ, for the save bar. */
+export const changedFields = <T extends object>(a: T, b: T) =>
+  (Object.keys(a) as (keyof T)[]).filter((k) => a[k] !== b[k]).length;
 
 // ─── Confirm wording (tenant-affecting actions) ─────────────────────────────
 
@@ -1016,15 +1057,18 @@ export const safeFileName = (name: string, fallback = 'school') =>
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/** "Fri 25 Dec" in the current year, "2 Feb 2027" otherwise (local time). */
+/**
+ * "Fri 25 Dec" in the current year, "2 Feb 2027" otherwise. In UTC, like the billing form: a paid
+ * year ends at 23:59 UTC of its last day, which is already the next day in Dhaka.
+ */
 export function shortDate(iso: string | null | undefined, now = Date.now()): string | null {
   if (!iso) return null;
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return null;
-  const sameYear = d.getFullYear() === new Date(now).getFullYear();
+  const sameYear = d.getUTCFullYear() === new Date(now).getUTCFullYear();
   return sameYear
-    ? `${WEEKDAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`
-    : `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+    ? `${WEEKDAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`
+    : `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 }
 
 export type PlanTone = 'green' | 'blue' | 'amber' | 'grey';
@@ -1059,38 +1103,56 @@ export function planInfo(
   return { kind: 'none', label: 'No plan', tone: 'grey' };
 }
 
-export type NeedKind = 'trial-ending' | 'payment-due' | 'locked' | 'sms-off' | 'sms-low';
+export type NeedKind =
+  'trial-ending' | 'payment-due' | 'locked' | 'sms-broken' | 'sms-request' | 'sms-off' | 'sms-low';
 
 export interface NeedItem {
   schoolId: number;
   kind: NeedKind;
   label: string;
   text: string;
-  tone: 'amber' | 'grey';
+  tone: 'amber' | 'grey' | 'red';
   /** Which school section the button opens. */
   tab: 'billing' | 'sms';
+  /** The waiting request behind a `sms-request` line. */
+  requestId?: number;
 }
 
 const NEED_ORDER: Record<NeedKind, number> = {
-  locked: 0,
-  'payment-due': 1,
-  'trial-ending': 2,
-  'sms-off': 3,
-  'sms-low': 4,
+  'sms-broken': 0,
+  locked: 1,
+  'payment-due': 2,
+  'sms-request': 3,
+  'trial-ending': 4,
+  'sms-off': 5,
+  'sms-low': 6,
 };
+
+/** "Payment 6 days late", and when the school locks (10 days after its paid year ends). */
+function paymentLate(endsAt: string | null | undefined, now: number) {
+  const end = dateInputValue(endsAt);
+  if (!end) return { label: 'Payment due', text: 'Update billing once the school has paid.' };
+  const late = Math.floor((now - Date.parse(`${end}T00:00:00Z`)) / DAY_MS);
+  return {
+    label: late > 0 ? `Payment ${late} ${late === 1 ? 'day' : 'days'} late` : 'Payment due',
+    text: `Paid till ${shortDate(end, now)}. The school locks on ${shortDate(shiftDateInput(end, GRACE_DAYS + 1), now)}.`,
+  };
+}
 
 /**
  * What needs the super admin, one line per problem: trials ending within 14 days, payment due,
- * locked or cancelled schools, schools with no SMS set up and shared-account schools under 200
- * texts. Locked first, then by school name.
+ * locked or cancelled schools, requests for texts, an own SMS account that stopped working,
+ * schools with no SMS set up and shared-account schools under 200 texts. Worst first, then by
+ * school name.
  */
 export function needsList(
   schools: readonly Pick<PlatformSchool, 'id' | 'name' | 'subscription'>[],
   sms: readonly Pick<
     SmsOverviewRow,
-    'school_id' | 'configured' | 'self_hosted' | 'estimated_sms'
+    'school_id' | 'configured' | 'self_hosted' | 'estimated_sms' | 'balance_message'
   >[],
   now = Date.now(),
+  requests: readonly { id: number; amount: number; school: { id: number } }[] = [],
 ): NeedItem[] {
   const out: (NeedItem & { name: string })[] = [];
   const byId = new Map(schools.map((s) => [s.id, s]));
@@ -1129,9 +1191,8 @@ export function needsList(
         schoolId: s.id,
         name: s.name,
         kind: 'payment-due',
-        label: 'Payment due',
-        text: 'Update billing once the school has paid.',
-        tone: 'amber',
+        ...paymentLate(sub?.current_period_ends_at, now),
+        tone: 'red',
         tab: 'billing',
       });
     } else if (status === 'expired' || status === 'suspended' || status === 'cancelled') {
@@ -1146,10 +1207,38 @@ export function needsList(
       });
     }
   }
+  const left = new Map(sms.map((r) => [r.school_id, r.estimated_sms]));
+  const asked = new Set<number>();
+  for (const q of requests) {
+    const s = byId.get(q.school.id);
+    if (!s) continue;
+    asked.add(s.id);
+    const has = left.get(s.id);
+    out.push({
+      schoolId: s.id,
+      name: s.name,
+      kind: 'sms-request',
+      label: 'Asked for texts',
+      text: `Wants ${q.amount.toLocaleString()} more texts${has == null ? '' : ` and has ${has.toLocaleString()} left`}.`,
+      tone: 'amber',
+      tab: 'sms',
+      requestId: q.id,
+    });
+  }
   for (const r of sms) {
     const s = byId.get(r.school_id);
     if (!s) continue;
-    if (!r.configured) {
+    if (smsBroken(r)) {
+      out.push({
+        schoolId: s.id,
+        name: s.name,
+        kind: 'sms-broken',
+        label: "SMS isn't working",
+        text: "The school's own API key is not accepted, so parents get no texts.",
+        tone: 'red',
+        tab: 'sms',
+      });
+    } else if (!r.configured) {
       out.push({
         schoolId: s.id,
         name: s.name,
@@ -1159,7 +1248,7 @@ export function needsList(
         tone: 'amber',
         tab: 'sms',
       });
-    } else if (!r.self_hosted && isLowBalance(r.estimated_sms)) {
+    } else if (!r.self_hosted && isLowBalance(r.estimated_sms) && !asked.has(s.id)) {
       out.push({
         schoolId: s.id,
         name: s.name,

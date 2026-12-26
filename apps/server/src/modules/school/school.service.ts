@@ -83,7 +83,12 @@ export class SchoolService {
 
   static async getSchools() {
     return prisma.school.findMany({
-      include: { subscription: true },
+      include: {
+        subscription: true,
+        _count: {
+          select: { enrollments: { where: { year: new Date().getFullYear() } } },
+        },
+      },
       orderBy: { createdAt: 'desc' },
     });
   }

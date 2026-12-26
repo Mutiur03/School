@@ -23,6 +23,7 @@ import { useNav } from '@/navigation/nav-context';
 import { useNavbarSlot } from '@/navigation/navbar-slot';
 import { isActive } from '@/navigation/nav-items';
 import { badgeLabel, useTabBadge } from '@/navigation/tab-badges';
+import { cn } from '@/lib/utils';
 import { layout } from '@/theme/tokens';
 import { Slide } from '@/components/ui/Slide';
 import { PILL, pillX } from './tab-indicator-geometry';
@@ -48,6 +49,7 @@ function Tab({
   testID: string;
 }) {
   const badge = useTabBadge(id);
+  const amber = !!useNav().platform;
   return (
     <Pressable
       accessibilityRole="tab"
@@ -64,7 +66,10 @@ function Tab({
         {badge ? (
           <View
             testID={`${testID}-badge`}
-            className="bg-destructive border-sidebar absolute -top-0.5 left-8 h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 px-1"
+            className={cn(
+              'border-sidebar absolute -top-0.5 left-8 h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 px-1',
+              amber ? 'bg-amber-600' : 'bg-destructive',
+            )}
           >
             <Text
               size="xs"
@@ -95,9 +100,11 @@ export function BottomTabBar() {
   const navigate = useGuardedNavigate();
   const insets = useSafeAreaInsets();
   const [barWidth, setBarWidth] = useState(0);
-  const { tabs, homeHref } = useNav();
-  // -1 when the route is not a tab (the page was opened from the drawer).
-  const activeIndex = tabs.findIndex((t) => isActive(pathname, t.href, t.href === homeHref));
+  const { tabs, homeHref, platform } = useNav();
+  // -1 when the route is not a tab (the page was opened from the drawer). The super admin has a
+  // More tab in place of the drawer, which holds every other page.
+  const found = tabs.findIndex((t) => isActive(pathname, t.href, t.href === homeHref));
+  const activeIndex = found < 0 && platform ? tabs.length - 1 : found;
   // A page docks its own bar here for now (Marks entry's save bar).
   const { hideTabs } = useNavbarSlot();
   if (hideTabs) return null;
