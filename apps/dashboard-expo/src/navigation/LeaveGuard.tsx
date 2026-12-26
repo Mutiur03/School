@@ -22,6 +22,7 @@ import { BackHandler, Platform } from 'react-native';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { createLeaveGuardStore, type LeaveGuard, type LeaveGuardStore } from './leave-guard-model';
 import type { NavHref } from './nav-items';
+import { runStepBack } from './step-back';
 import { browserBackGuardWindow, installWebBackGuard } from './web-back-guard';
 
 interface Ctx {
@@ -83,6 +84,8 @@ export function useLeaveGuard(active: boolean, guard: LeaveGuard) {
       Platform.OS === 'android'
         ? BackHandler.addEventListener('hardwareBackPress', () => {
             if (ctx.store.current() !== g) return false;
+            // One step in: that step's own back asks about its edits.
+            if (runStepBack()) return true;
             ctx.attempt(() => (router.canGoBack() ? router.back() : BackHandler.exitApp()));
             return true;
           })
@@ -91,7 +94,9 @@ export function useLeaveGuard(active: boolean, guard: LeaveGuard) {
     const uninstallWeb = webWin
       ? installWebBackGuard(webWin, {
           isActive: () => ctx.store.current() === g,
-          ask: (leave) => ctx.attempt(leave),
+          ask: (leave, delta) => {
+            if (delta > 0 || !runStepBack()) ctx.attempt(leave);
+          },
         })
       : null;
     return () => {

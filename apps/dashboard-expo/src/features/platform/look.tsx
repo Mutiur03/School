@@ -4,12 +4,13 @@
  * pills and logos come from kit.tsx, which the school admin's pages use too.
  */
 import type { ReactNode } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { PageLayout } from '@/components/layout/PageLayout';
 import { usePagePad } from '@/components/layout/PageWidth';
 import { Button } from '@/components/ui/Button';
 import { Fab } from '@/components/ui/Fab';
 import { Icon, type LucideIcon } from '@/components/ui/Icon';
+import { ScrollView } from '@/components/ui/ScrollView';
 import { Text } from '@/components/ui/Text';
 import { TableHead, type Col } from '@/features/finance/kit';
 import { useBreakpoint, useMinWidth } from '@/hooks/useBreakpoint';

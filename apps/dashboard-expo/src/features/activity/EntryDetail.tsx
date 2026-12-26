@@ -418,7 +418,7 @@ export function EntryDetail({
     );
   }
   return (
-    <AnimatedModal visible={item !== null} onRequestClose={onClose} variant="sheet">
+    <AnimatedModal visible={item !== null} onRequestClose={onClose} variant="sheet" fullScreen>
       <View
         className="bg-white"
         style={{ flex: 1, paddingTop: insets.top }}

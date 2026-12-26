@@ -31,6 +31,7 @@ import type { Notice } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { NavbarSlot } from '@/navigation/navbar-slot';
 import { useApi } from '@/session/ApiProvider';
+import { useStepBack } from '@/hooks/useStepBack';
 import {
   chipsFor,
   clockTime,
@@ -358,6 +359,9 @@ export function NoticesScreen({
 
   // ---- phone ------------------------------------------------------------------------------
 
+  // On a phone the notice is a full-screen modal with its own back.
+  useStepBack(!phone && !split && selected ? () => setSelectedId(null) : undefined);
+
   if (phone) {
     const detailOpen = selected !== null;
     return (
@@ -402,6 +406,7 @@ export function NoticesScreen({
           visible={detailOpen}
           onRequestClose={() => setSelectedId(null)}
           variant="sheet"
+          fullScreen
           scrimOpacity={0}
         >
           <View className="bg-background flex-1" style={{ paddingTop: insets.top }}>

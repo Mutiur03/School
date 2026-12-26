@@ -300,7 +300,7 @@ export function FormDetail({
   }
 
   return (
-    <AnimatedModal visible={form !== null} onRequestClose={onClose} variant="sheet">
+    <AnimatedModal visible={form !== null} onRequestClose={onClose} variant="sheet" fullScreen>
       <View
         testID={testID}
         accessibilityViewIsModal

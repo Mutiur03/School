@@ -87,7 +87,13 @@ export function QuickEntry({ v }: { v: MarksV }) {
     .join(' · ');
 
   return (
-    <AnimatedModal visible variant="sheet" scrimOpacity={0} onRequestClose={v.closeQuick}>
+    <AnimatedModal
+      visible
+      variant="sheet"
+      fullScreen
+      scrimOpacity={0}
+      onRequestClose={v.closeQuick}
+    >
       <View
         testID="marks-quick"
         accessibilityViewIsModal

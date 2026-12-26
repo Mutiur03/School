@@ -630,6 +630,7 @@ export function FinanceDialog({
       visible={open}
       onRequestClose={close}
       variant={phone ? 'sheet' : 'center'}
+      fullScreen={full}
       scrimOpacity={0.45}
     >
       <KeyboardAvoidingView

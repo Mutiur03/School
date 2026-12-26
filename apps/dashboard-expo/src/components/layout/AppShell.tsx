@@ -19,6 +19,7 @@ import { NavbarSlotProvider } from '@/navigation/navbar-slot';
 import { UpdateStrip } from '@/features/app-update/indicators';
 import { useTenantStorage } from '@/tenant/useTenantStorage';
 import { BottomTabBar } from './BottomTabBar';
+import { EdgeSwipe } from './EdgeSwipe';
 import { MobileDrawer } from './MobileDrawer';
 import { Navbar } from './Navbar';
 import { NavRail } from './NavRail';
@@ -70,6 +71,10 @@ export function AppShell({ children }: { children: ReactNode }) {
     setDrawerOpen(false);
   }, [pathname, layout]);
 
+  const openMenu = () => {
+    setOpenGroup(null);
+    setDrawerOpen(true);
+  };
   const expandFromRail = (groupId: string | null) => {
     setOpenGroup(groupId);
     if (layout === 'rail') setDrawerOpen(true);
@@ -79,21 +84,15 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <LeaveGuardProvider>
       <NavbarSlotProvider>
-        <View
+        <EdgeSwipe
+          onOpenMenu={layout === 'sidebar' ? undefined : openMenu}
           className="bg-background flex-1"
           style={{ paddingTop: insets.top }}
           testID={layout === 'phone' ? 'shell-mobile' : 'shell-desktop'}
         >
           {layout === 'phone' ? (
             <>
-              <Navbar
-                compact
-                menuOpen={drawerOpen}
-                onOpenMenu={() => {
-                  setOpenGroup(null);
-                  setDrawerOpen(true);
-                }}
-              />
+              <Navbar compact menuOpen={drawerOpen} onOpenMenu={openMenu} />
               <UpdateStrip />
               <View className="min-w-0 flex-1">{children}</View>
               <BottomTabBar />
@@ -132,7 +131,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               accountPlacement={layout === 'rail' ? 'dropup' : 'sheet'}
             />
           )}
-        </View>
+        </EdgeSwipe>
       </NavbarSlotProvider>
     </LeaveGuardProvider>
   );

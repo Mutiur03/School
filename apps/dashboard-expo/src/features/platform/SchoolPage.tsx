@@ -26,6 +26,7 @@ import { saveFile, XLSX_MIME } from '@/lib/files/save-file';
 import { cn } from '@/lib/utils';
 import { useLeaveGuard } from '@/navigation/LeaveGuard';
 import { usePlatformApi } from '@/session/ApiProvider';
+import { useStepBack } from '@/hooks/useStepBack';
 import { Card, Cap, DOT, Dot, Logo, Pill } from './kit';
 import {
   CREATE_TABS,
@@ -157,6 +158,7 @@ export function SchoolPage({
       router.push({ pathname: path, params: { school: String(selected), from: String(selected) } }),
     );
   const back = () => (phone && !creating && tabChosen ? openTab('') : leave(() => go(null, '')));
+  useStepBack(back);
 
   const exportStudents = () => {
     if (!school) return;

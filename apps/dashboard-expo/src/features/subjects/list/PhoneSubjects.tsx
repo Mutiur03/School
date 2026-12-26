@@ -6,7 +6,7 @@
  */
 import { useState } from 'react';
 import { useScrollMemory } from '@/navigation/page-memory';
-import { Pressable, View } from 'react-native';
+import { Pressable, RefreshControl, View } from 'react-native';
 import { Icon } from '@/components/ui/Icon';
 import { Plus } from '@/components/ui/icons';
 import { ScrollView } from '@/components/ui/ScrollView';
@@ -15,6 +15,7 @@ import { ListSheet, SheetButton } from '@/features/students/list/ListSheet';
 import { ActionRow } from '@/features/students/list/StudentDetails';
 import { cn } from '@/lib/utils';
 import { NavbarSlot } from '@/navigation/navbar-slot';
+import { usePullRefresh } from '@/hooks/usePullRefresh';
 import {
   ClassChips,
   ClassHeading,
@@ -33,6 +34,7 @@ import type { SubjectsView } from './view';
 
 export function PhoneSubjects({ v }: { v: SubjectsView }) {
   const memory = useScrollMemory('list', `${v.year} ${v.cls}`);
+  const pull = usePullRefresh();
   const [menu, setMenu] = useState(false);
   const s = v.viewing;
   return (
@@ -100,6 +102,7 @@ export function PhoneSubjects({ v }: { v: SubjectsView }) {
 
       <ScrollView
         {...memory}
+        refreshControl={<RefreshControl {...pull} />}
         className="flex-1"
         contentContainerClassName="gap-3 px-3 pb-[88px] pt-2"
       >

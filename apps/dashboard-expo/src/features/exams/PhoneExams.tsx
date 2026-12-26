@@ -3,7 +3,7 @@
  * class button, then one card per exam. A card opens the exam in a bottom sheet; the form is a
  * full-screen page; result PDFs, copy last year and the class list are bottom sheets.
  */
-import { Pressable, View } from 'react-native';
+import { Pressable, RefreshControl, View } from 'react-native';
 import { useScrollMemory } from '@/navigation/page-memory';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AnimatedModal } from '@/components/ui/AnimatedModal';
@@ -16,6 +16,7 @@ import { YearChips } from '@/features/marks/PhoneMarks';
 import { ExamGenProgress } from '@/features/results/MarksheetGenPanel';
 import { ListSheet, SheetButton } from '@/features/students/list/ListSheet';
 import { cn } from '@/lib/utils';
+import { usePullRefresh } from '@/hooks/usePullRefresh';
 import type { ExamRowV, ExamsV } from './ExamsScreen';
 import {
   AddFab,
@@ -35,6 +36,7 @@ import {
 
 export function PhoneExams({ v }: { v: ExamsV }) {
   const memory = useScrollMemory('list', String(v.year));
+  const pull = usePullRefresh();
   const insets = useSafeAreaInsets();
   const fab = !v.loading && !v.message;
   const close = () => v.setSheet(null);
@@ -71,7 +73,12 @@ export function PhoneExams({ v }: { v: ExamsV }) {
           ) : null}
         </View>
       ) : (
-        <ScrollView {...memory} className="flex-1" contentContainerClassName="pb-24">
+        <ScrollView
+          {...memory}
+          refreshControl={<RefreshControl {...pull} />}
+          className="flex-1"
+          contentContainerClassName="pb-24"
+        >
           {v.gapText ? (
             <View className="mx-3 mb-2 flex-row gap-2.5 rounded-[12px] border border-[#fee685] bg-[#fffbeb] px-3 py-2.5">
               <Icon icon={AlertTriangle} size={18} rawColor="#bb4d00" />
@@ -327,6 +334,7 @@ function FormPage({ v }: { v: ExamsV }) {
     <AnimatedModal
       visible={v.sheet === 'form' && !!f}
       variant="sheet"
+      fullScreen
       scrimOpacity={0}
       onRequestClose={() => f?.cancel()}
     >

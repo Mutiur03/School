@@ -5,7 +5,7 @@
  * the group), downloads, student.
  */
 import { useEffect, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, RefreshControl, View } from 'react-native';
 import { Icon } from '@/components/ui/Icon';
 import { ArrowDownWideNarrow, Download, FileText, Sheet as SheetIcon } from '@/components/ui/icons';
 import { ScrollView } from '@/components/ui/ScrollView';
@@ -15,6 +15,7 @@ import { YearChips } from '@/features/marks/PhoneMarks';
 import { ListSheet } from '@/features/students/list/ListSheet';
 import { cn } from '@/lib/utils';
 import { NavbarSlot } from '@/navigation/navbar-slot';
+import { usePullRefresh } from '@/hooks/usePullRefresh';
 import type { ResultsV } from './ClassResultsScreen';
 import {
   GradeBadge,
@@ -46,6 +47,7 @@ const BADGE = {
 } as const;
 
 export function PhoneResults({ v }: { v: ResultsV }) {
+  const pull = usePullRefresh();
   const [sheet, setSheet] = useState<Sheet>(null);
   const [tab, setTab] = useState<'summary' | 'subjects'>('summary');
   const [subjectId, setSubjectId] = useState<number | null>(null);
@@ -104,7 +106,11 @@ export function PhoneResults({ v }: { v: ResultsV }) {
       ) : v.message ? (
         <StateMessage msg={v.message} testID="results-message" />
       ) : showList ? (
-        <ScrollView className="flex-1" keyboardShouldPersistTaps="handled">
+        <ScrollView
+          refreshControl={<RefreshControl {...pull} />}
+          className="flex-1"
+          keyboardShouldPersistTaps="handled"
+        >
           {st ? (
             <View
               testID="results-status"
