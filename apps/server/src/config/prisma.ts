@@ -129,6 +129,7 @@ const TENANT_MODELS = new Set([
   'marksheet_sessions',
   'notices',
   'notifications',
+  'push_devices',
   'school_access_codes',
   'sms_logs',
   'sms_settings',

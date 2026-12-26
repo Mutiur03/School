@@ -13,6 +13,7 @@ import { CertificateApplicationModule } from './modules/certificate-application/
 import { MarksModule } from './modules/marks/marks.module.js';
 import { MarksheetsModule } from './modules/marksheets/marksheets.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
+import { PushModule } from './modules/push/push.module.js';
 import { PromotionModule } from './modules/promotion/promotion.module.js';
 import { PublicResultsModule } from './modules/public-results/public-results.module.js';
 import { ExamResultFilesModule } from './modules/exam-result-files/exam-result-files.module.js';
@@ -58,6 +59,7 @@ import { RegistrationModule } from './modules/registration/registration.module.j
     MarksModule,
     MarksheetsModule,
     NotificationsModule,
+    PushModule,
     PublicResultsModule,
     ExamResultFilesModule,
     PromotionModule,
