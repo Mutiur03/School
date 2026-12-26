@@ -14,7 +14,7 @@ import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import type { FinalResultColumnChoice, FinalResultSort } from '@school/shared-schemas';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, RefreshControl, View } from 'react-native';
 import { PageWidth, usePagePad } from '@/components/layout/PageWidth';
 import { RowMenu } from '@/components/ui/RowMenu';
 import { Badge } from '@/components/ui/Badge';
@@ -105,7 +105,7 @@ import {
 import { Segment } from '@/features/results/parts';
 import { MarksheetRecreateLine } from '@/features/results/MarksheetGenPanel';
 import { ListSheet, SheetButton } from '@/features/students/list/ListSheet';
-import { PopOption, PopoverCard, usePopover } from '@/features/students/list/Popover';
+import { PopOption, PopoverCard, usePopover } from '@/components/ui/Popover';
 import { ActionRow } from '@/features/students/list/StudentDetails';
 import { useBreakpoint, useMinWidth } from '@/hooks/useBreakpoint';
 import {
@@ -135,6 +135,7 @@ import {
   asStrings,
   useRememberedFilters,
 } from '@/tenant/useRememberedFilters';
+import { usePullRefresh } from '@/hooks/usePullRefresh';
 
 const CURRENT_YEAR = new Date().getFullYear();
 const PAGE_SIZE = 50;
@@ -196,6 +197,7 @@ function PreviewTable({ head, rows }: { head: string[]; rows: ReactNode[][] }) {
 }
 
 export default function PromotionScreen() {
+  const pull = usePullRefresh();
   const { promotions, students, exams, school } = useApi();
   const { classes: schoolClasses, label } = useSchoolClasses();
   // Every class but the last promotes (step 2); the last graduates (step 3); the first takes admissions.
@@ -1043,7 +1045,11 @@ export default function PromotionScreen() {
 
   // ---- page ----
   const wide = (
-    <ScrollView className="flex-1 bg-slate-50" contentContainerStyle={{ paddingBottom: 32 }}>
+    <ScrollView
+      refreshControl={<RefreshControl {...pull} />}
+      className="flex-1 bg-slate-50"
+      contentContainerStyle={{ paddingBottom: 32 }}
+    >
       <PageWidth inset={pad}>
         <View className="gap-4 pt-5" style={{ paddingHorizontal: pad }}>
           <View className="z-40 flex-row flex-wrap items-end gap-x-4 gap-y-3">
@@ -1169,7 +1175,11 @@ export default function PromotionScreen() {
         onChange={setTab}
       />
       {tab === 'steps' ? (
-        <ScrollView className="flex-1" contentContainerClassName="gap-2.5 px-3 pb-8 pt-2.5">
+        <ScrollView
+          refreshControl={<RefreshControl {...pull} />}
+          className="flex-1"
+          contentContainerClassName="gap-2.5 px-3 pb-8 pt-2.5"
+        >
           <Text
             tabular
             accessibilityLiveRegion="polite"
@@ -1197,6 +1207,7 @@ export default function PromotionScreen() {
           </ScrollView>
           <ScrollView
             testID="promotion-students"
+            refreshControl={<RefreshControl {...pull} />}
             className="flex-1"
             contentContainerClassName="gap-2 px-3 pb-6 pt-2.5"
           >

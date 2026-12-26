@@ -5,7 +5,9 @@
  * - this page toggles present/absent only; "run-awayed" (set from Running Away) is never
  *   overwritten and cannot be toggled here;
  * - unmarked counts as absent when saving, but as "not marked" in the stats;
- * - saving sends every student of the class/section for today (POST /api/attendance with an `sms` block).
+ * - saving sends every student of the class/section for today (POST /api/attendance with an `sms` block);
+ * - each mark remembers the saved status it started from. When someone else saves another one
+ *   meanwhile, that is a conflict: the user picks. Students not marked here keep what is saved.
  */
 import type {
   AttendanceRecordRow,
@@ -32,6 +34,12 @@ export const MONTHS = [
 ] as const;
 
 export type LocalEdits = Record<string, AttendanceStatus>;
+/** Today's unsaved marks, and the saved status each one started from (null = none). */
+export interface Marks {
+  edits: LocalEdits;
+  bases: Record<string, AttendanceStatus | null>;
+}
+export const NO_MARKS: Marks = { edits: {}, bases: {} };
 export const cellKey = (studentId: number, day: number) => `${studentId}-${day}`;
 const pad = (n: number) => String(n).padStart(2, '0');
 export const isoDate = (year: number, month: number, day: number) =>
@@ -50,6 +58,64 @@ export function buildMaps(records: readonly AttendanceRecordRow[], year: number,
   }
   return { attendance, sent };
 }
+
+/** Marks that still count: not those someone else saved the same, or marked as ran away. */
+export const liveEdits = (edits: LocalEdits, saved: Record<string, AttendanceStatus>): LocalEdits =>
+  Object.fromEntries(
+    Object.entries(edits).filter(([k, v]) => saved[k] !== v && saved[k] !== 'run-awayed'),
+  );
+
+/** The marks after an edit: a new one starts from what is saved now. */
+export function withEdits(
+  prev: Marks,
+  next: LocalEdits,
+  saved: Record<string, AttendanceStatus>,
+): Marks {
+  const before = liveEdits(prev.edits, saved);
+  const bases: Marks['bases'] = {};
+  for (const k of Object.keys(next)) bases[k] = (k in before ? prev.bases[k] : saved[k]) ?? null;
+  return { edits: next, bases };
+}
+
+/** Students marked here whose saved status someone else changed since. */
+export const conflicted = (
+  students: readonly AttendanceStudent[],
+  marks: Marks,
+  saved: Record<string, AttendanceStatus>,
+  day: number,
+): AttendanceStudent[] => {
+  const live = liveEdits(marks.edits, saved);
+  return students.filter((s) => {
+    const k = cellKey(s.id, day);
+    return k in live && (saved[k] ?? null) !== (marks.bases[k] ?? null);
+  });
+};
+
+/** Settle conflicts: `mine` saves over the other status, otherwise the marks here are dropped. */
+export function settle(
+  marks: Marks,
+  ids: readonly number[],
+  mine: boolean,
+  saved: Record<string, AttendanceStatus>,
+  day: number,
+): Marks {
+  const out = { edits: { ...marks.edits }, bases: { ...marks.bases } };
+  for (const id of ids) {
+    const k = cellKey(id, day);
+    if (mine) out.bases[k] = saved[k] ?? null;
+    else {
+      delete out.edits[k];
+      delete out.bases[k];
+    }
+  }
+  return out;
+}
+
+export const STATUS_WORD: Record<AttendanceStatus, string> = {
+  present: 'present',
+  absent: 'absent',
+  'run-awayed': 'ran away',
+};
 
 export const recordedStatus = (
   edits: LocalEdits,
@@ -118,21 +184,27 @@ export function dayStats(
 
 export function buildSavePayload(
   students: readonly AttendanceStudent[],
-  edits: LocalEdits,
+  marks: Marks,
   saved: Record<string, AttendanceStatus>,
   sel: { year: number; month: number; day: number; level: number; section: string },
 ): SaveAttendancePayload {
   const date = isoDate(sel.year, sel.month, sel.day);
+  const edits = liveEdits(marks.edits, saved);
   return {
     date,
     level: sel.level,
     section: sel.section,
     year: sel.year,
-    records: students.map((s) => ({
-      studentId: s.id,
-      date,
-      status: recordedStatus(edits, saved, s.id, sel.day) ?? 'absent',
-    })),
+    records: students.map((s) => {
+      const k = cellKey(s.id, sel.day);
+      const status = recordedStatus(edits, saved, s.id, sel.day) ?? 'absent';
+      return {
+        studentId: s.id,
+        date,
+        status,
+        base: k in edits ? (marks.bases[k] ?? null) : status,
+      };
+    }),
   };
 }
 
@@ -291,18 +363,29 @@ export const draftKey = (level: number, section: string) => `attendance-draft-${
 
 /**
  * Compact draft for the device store (values there are limited to about 2 KB): the date and
- * the ids marked present / absent, e.g. `{"date":"2026-10-18","p":[1,3],"a":[2]}`.
+ * the ids marked present / absent, e.g. `{"date":"2026-10-18","p":[1,3],"a":[2]}`. Marks that
+ * replace a saved status also go in `bp` / `ba` (it was present / absent).
  */
-export function serializeDraft(edits: LocalEdits, day: number, iso: string): string {
+export function serializeDraft({ edits, bases }: Marks, day: number, iso: string): string {
   const p: number[] = [];
   const a: number[] = [];
+  const bp: number[] = [];
+  const ba: number[] = [];
   for (const [key, value] of Object.entries(edits)) {
     const [id = NaN, d = NaN] = key.split('-').map(Number);
     if (d !== day) continue;
     if (value === 'present') p.push(id);
     else if (value === 'absent') a.push(id);
+    if (bases[key] === 'present') bp.push(id);
+    else if (bases[key] === 'absent') ba.push(id);
   }
-  return JSON.stringify({ date: iso, p, a });
+  return JSON.stringify({
+    date: iso,
+    p,
+    a,
+    ...(bp.length ? { bp } : {}),
+    ...(ba.length ? { ba } : {}),
+  });
 }
 
 /**
@@ -316,27 +399,33 @@ export function parseDraft(
   saved: Record<string, AttendanceStatus>,
   day: number,
   iso: string,
-): LocalEdits {
-  if (!raw) return {};
+): Marks {
+  if (!raw) return NO_MARKS;
   let data: unknown;
   try {
     data = JSON.parse(raw);
   } catch {
-    return {};
+    return NO_MARKS;
   }
-  if (typeof data !== 'object' || data === null || Array.isArray(data)) return {};
-  const d = data as { date?: unknown; p?: unknown; a?: unknown };
-  if (d.date !== iso) return {};
+  if (typeof data !== 'object' || data === null || Array.isArray(data)) return NO_MARKS;
+  const d = data as { date?: unknown; p?: unknown; a?: unknown; bp?: unknown; ba?: unknown };
+  if (d.date !== iso) return NO_MARKS;
   const ids = (v: unknown) => new Set(Array.isArray(v) ? v.filter(Number.isInteger) : []);
   const present = ids(d.p);
   const absent = ids(d.a);
+  const wasPresent = ids(d.bp);
+  const wasAbsent = ids(d.ba);
+  const bases: Marks['bases'] = {};
   let out: LocalEdits = {};
   for (const s of students) {
     const v = present.has(s.id) ? 'present' : absent.has(s.id) ? 'absent' : null;
     if (!v || !isMarkable(s, out, saved, day)) continue;
     out = markCell(out, saved, s.id, day, v);
+    const k = cellKey(s.id, day);
+    if (k in out)
+      bases[k] = wasPresent.has(s.id) ? 'present' : wasAbsent.has(s.id) ? 'absent' : null;
   }
-  return out;
+  return { edits: out, bases };
 }
 
 /** Today is one of the school's weekly off days: its name and the next school day. */

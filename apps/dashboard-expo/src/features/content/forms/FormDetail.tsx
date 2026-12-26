@@ -38,8 +38,6 @@ export interface FormDetailData {
   place: string;
   /** Beside the photo on phones: "Class Seven, ABCD3008". */
   phonePlace: string;
-  /** "Rehana Begum, mother: 01811000004". */
-  contact: string | null;
   sections: DetailSection[];
 }
 
@@ -245,10 +243,6 @@ export function FormDetail({
         <ConfirmPill confirmed={f.confirmed} />
         {phone ? (
           <Text className="text-[14px] leading-5 text-slate-700">{f.phonePlace}</Text>
-        ) : f.contact ? (
-          <Text selectable className="text-[14px] leading-5 text-slate-700">
-            {f.contact}
-          </Text>
         ) : null}
       </View>
     </View>
@@ -300,7 +294,7 @@ export function FormDetail({
   }
 
   return (
-    <AnimatedModal visible={form !== null} onRequestClose={onClose} variant="sheet">
+    <AnimatedModal visible={form !== null} onRequestClose={onClose} variant="sheet" fullScreen>
       <View
         testID={testID}
         accessibilityViewIsModal

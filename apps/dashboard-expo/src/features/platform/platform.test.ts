@@ -40,6 +40,8 @@ import {
   schoolTypesDiff,
   smsCredentialsPayload,
   smsMode,
+  changedFields,
+  smsBroken,
   smsSummary,
   tabForPath,
   validateAdminForm,
@@ -417,9 +419,27 @@ describe('redesigned overview and schools list', () => {
       { id: 4, name: 'D school', subscription: sub('trialing', iso(2027, 2, 1)) },
     ];
     const sms = [
-      { school_id: 3, configured: false, self_hosted: false, estimated_sms: null },
-      { school_id: 4, configured: true, self_hosted: false, estimated_sms: 150 },
-      { school_id: 1, configured: true, self_hosted: true, estimated_sms: 10 },
+      {
+        school_id: 3,
+        configured: false,
+        self_hosted: false,
+        estimated_sms: null,
+        balance_message: null,
+      },
+      {
+        school_id: 4,
+        configured: true,
+        self_hosted: false,
+        estimated_sms: 150,
+        balance_message: null,
+      },
+      {
+        school_id: 1,
+        configured: true,
+        self_hosted: true,
+        estimated_sms: 10,
+        balance_message: null,
+      },
     ];
     const out = needsList(schools, sms, now);
     assert.deepEqual(
@@ -432,6 +452,39 @@ describe('redesigned overview and schools list', () => {
       ],
     );
     assert.equal(out[1]!.label, 'Trial ends in 6 days');
+  });
+
+  it('a turned-down SMS key and a waiting request need the super admin; a silent provider does not', () => {
+    const own = (balance_message: string | null, estimated_sms: number | null = null) => ({
+      school_id: 1,
+      configured: true,
+      self_hosted: true,
+      estimated_sms,
+      balance_message,
+    });
+    assert.equal(smsBroken(own('Invalid or inactive API key')), true);
+    assert.equal(smsBroken(own('Request timed out')), false);
+    assert.equal(smsBroken(own('Invalid or inactive API key', 500)), false);
+    const schools = [
+      { id: 1, name: 'A school', subscription: null as never },
+      { id: 2, name: 'B school', subscription: null as never },
+    ];
+    const low = { ...own(null, 140), school_id: 2, self_hosted: false };
+    const out = needsList(schools, [own('Invalid or inactive API key'), low], now, [
+      { id: 9, amount: 2000, school: { id: 2 } },
+    ]);
+    // Asking for texts replaces "low on texts" for the same school.
+    assert.deepEqual(out.map((n) => [n.schoolId, n.kind]).sort(), [
+      [1, 'sms-broken'],
+      [2, 'sms-request'],
+    ]);
+    assert.equal(out.find((n) => n.schoolId === 2)!.requestId, 9);
+  });
+
+  it('changedFields counts the fields that differ from the saved form', () => {
+    const saved = { a: '1', b: 'x', c: true };
+    assert.equal(changedFields({ ...saved }, saved), 0);
+    assert.equal(changedFields({ ...saved, a: '2', c: false }, saved), 2);
   });
 
   it('school filters and paid years ending soon', () => {

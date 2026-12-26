@@ -42,12 +42,12 @@ const class6Metadata = {
   },
   student_name_bn: {
     tooltip:
-      "Enter your name exactly as it appears in Student's Primary/Birth Registration Certificate in Bengali",
+      'Enter your name exactly as it appears in your Primary/Birth Registration Certificate in Bengali',
     instruction: '(প্রাথমিক/জন্মনিবন্ধন সনদ অনুযায়ী)',
   },
   student_name_en: {
     tooltip:
-      "Enter your name exactly as it appears in Student's Primary/Birth Registration Certificate in English",
+      'Enter your name exactly as it appears in your Primary/Birth Registration Certificate in English',
     instruction: '(According to Primary/Birth Registration Certificate)',
   },
   birth_reg_no: {
@@ -66,7 +66,7 @@ const class6Metadata = {
       "(According to SSC Certificate/NID Card/Student's Primary/Birth Registration Certificate)",
   },
   father_nid: {
-    tooltip: "Enter father's National ID number (10-17 digits)",
+    tooltip: "Enter father's National ID number (10, 13 or 17 digits)",
   },
   mother_name_bn: {
     tooltip:
@@ -80,10 +80,10 @@ const class6Metadata = {
       "(According to SSC Certificate/NID Card/Student's Primary/Birth Registration Certificate)",
   },
   mother_nid: {
-    tooltip: "Enter mother's National ID number (10-17 digits)",
+    tooltip: "Enter mother's National ID number (10, 13 or 17 digits)",
   },
   photo: {
-    tooltip: 'Upload a recent photo. File must be JPG format and less than 2MB',
+    tooltip: `Upload a recent photo. File must be JPG format, less than 2MB and exactly ${REG_PHOTO_SIZE_LABEL}`,
   },
 };
 

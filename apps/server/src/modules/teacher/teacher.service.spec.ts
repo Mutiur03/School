@@ -18,7 +18,6 @@ const db = {
   $queryRaw: fn(),
 };
 const prisma = db as unknown as PrismaClient;
-const redis = { del: fn() };
 const email = { sendEmailWithAttachment: jest.fn<Fn>().mockResolvedValue(undefined) };
 const deleteFromR2IfPresent = fn();
 const cache = { invalidateForTeacherProfile: fn(), invalidateForClassSection: fn() };
@@ -29,7 +28,6 @@ jest.unstable_mockModule('@/config/prisma.js', () => ({
   prisma,
   rlsTransaction: (cb: (tx: unknown) => unknown) => cb(prisma),
 }));
-jest.unstable_mockModule('@/config/redis.js', () => ({ redis }));
 jest.unstable_mockModule('@/config/env.js', () => ({
   env: { FROM_EMAIL: 'from@test', LONG_TERM_CACHE_TTL: 60 },
 }));
@@ -230,7 +228,6 @@ describe('update / remove', () => {
       where: { id: 5, school_id: 7 },
       data: form(),
     });
-    expect(redis.del).toHaveBeenCalledWith('head_msg_cache_7');
     expect(cache.invalidateForTeacherProfile).not.toHaveBeenCalled();
   });
 
@@ -254,7 +251,6 @@ describe('update / remove', () => {
       where: { id: 5, school_id: 7 },
       data: { available: false },
     });
-    expect(redis.del).toHaveBeenCalledWith('head_msg_cache_7');
     expect(cache.invalidateForClassSection).not.toHaveBeenCalled();
   });
 
@@ -292,7 +288,6 @@ describe('photo and signature', () => {
       data: { image: '7/teachers/new.png' },
     });
     expect(out).not.toHaveProperty('password');
-    expect(redis.del).toHaveBeenCalledWith('head_msg_cache_7');
   });
 
   it('saveSignature(null) removes it and invalidates marksheets', async () => {

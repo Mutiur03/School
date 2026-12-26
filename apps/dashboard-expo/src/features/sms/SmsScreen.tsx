@@ -115,6 +115,7 @@ import { cn } from '@/lib/utils';
 import { useApi } from '@/session/ApiProvider';
 import { privateQueryKey } from '@/tenant/query-keys';
 import { useTenant } from '@/tenant/TenantProvider';
+import { usePullRefresh } from '@/hooks/usePullRefresh';
 
 type Tab = 'overview' | 'sent' | 'automatic';
 const TABS: readonly Tab[] = ['overview', 'sent', 'automatic'];
@@ -1867,6 +1868,7 @@ function AutomaticTab({
 // ─── Page ────────────────────────────────────────────────────────────────────
 
 export function SmsScreen() {
+  const pull = usePullRefresh();
   const { sms, attendance } = useApi();
   const { resolution } = useTenant();
   const queryClient = useQueryClient();
@@ -1982,6 +1984,7 @@ export function SmsScreen() {
   return (
     <PageLayout
       title="SMS"
+      {...pull}
       actions={
         <Button
           variant="outline"

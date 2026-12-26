@@ -10,6 +10,7 @@ import { FeesModule } from './modules/fees/fees.module.js';
 import { HolidayModule } from './modules/holiday/holiday.module.js';
 import { CertificateModule } from './modules/certificate/certificate.module.js';
 import { CertificateApplicationModule } from './modules/certificate-application/certificate-application.module.js';
+import { LiveModule } from './modules/live/live.module.js';
 import { MarksModule } from './modules/marks/marks.module.js';
 import { MarksheetsModule } from './modules/marksheets/marksheets.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
@@ -57,6 +58,7 @@ import { RegistrationModule } from './modules/registration/registration.module.j
     FeesModule,
     MarksModule,
     MarksheetsModule,
+    LiveModule,
     NotificationsModule,
     PublicResultsModule,
     ExamResultFilesModule,

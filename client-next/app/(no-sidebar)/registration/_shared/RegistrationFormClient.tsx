@@ -925,7 +925,7 @@ export default function RegistrationFormClient({
             placeholder="example@email.com"
             tooltip={
               kind === 'class-6'
-                ? 'Enter a valid email address for communication. This is recommended'
+                ? 'Optional. Enter an email address you check regularly'
                 : undefined
             }
           />

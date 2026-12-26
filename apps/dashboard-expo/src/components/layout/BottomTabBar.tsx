@@ -23,6 +23,7 @@ import { useNav } from '@/navigation/nav-context';
 import { useNavbarSlot } from '@/navigation/navbar-slot';
 import { isActive } from '@/navigation/nav-items';
 import { badgeLabel, useTabBadge } from '@/navigation/tab-badges';
+import { cn } from '@/lib/utils';
 import { layout } from '@/theme/tokens';
 import { Slide } from '@/components/ui/Slide';
 import { PILL, pillX } from './tab-indicator-geometry';
@@ -48,6 +49,7 @@ function Tab({
   testID: string;
 }) {
   const badge = useTabBadge(id);
+  const amber = !!useNav().platform;
   return (
     <Pressable
       accessibilityRole="tab"
@@ -64,7 +66,10 @@ function Tab({
         {badge ? (
           <View
             testID={`${testID}-badge`}
-            className="bg-destructive border-sidebar absolute -top-0.5 left-8 h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 px-1"
+            className={cn(
+              'border-sidebar absolute -top-0.5 left-8 h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 px-1',
+              amber ? 'bg-amber-600' : 'bg-destructive',
+            )}
           >
             <Text
               size="xs"

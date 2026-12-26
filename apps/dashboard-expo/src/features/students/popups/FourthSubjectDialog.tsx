@@ -66,7 +66,9 @@ export function FourthSubjectDialog({
         : VALID_GROUPS[0],
     );
     setPicked(null);
-  }, [open, initialClass, initialGroup, classes]);
+    // Not on `classes`: it is a new array on every render of the page behind.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- when opened
+  }, [open, initialClass, initialGroup]);
 
   const countsQ = useQuery({
     queryKey: privateQueryKey(resolution.tenantKey, 'students', 'fourth-counts', { cls, year }),

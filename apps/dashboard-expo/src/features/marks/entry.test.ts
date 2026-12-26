@@ -8,6 +8,7 @@ import { describe, it } from 'node:test';
 import type { ClassMarksRow, RosterStudent, Subject } from '@/lib/api';
 import {
   buildSubmission,
+  conflictCells,
   cellText,
   changedStudents,
   checkCell,
@@ -277,7 +278,14 @@ describe('row values', () => {
 
 describe('what gets saved', () => {
   const saved: Saved = { 1: { cq_marks: null, mcq_marks: null, practical_marks: null, marks: 70 } };
-  const base = { subject: TOTAL, students: ROSTER, saved, examName: 'Half Yearly', year: 2026 };
+  const base = {
+    subject: TOTAL,
+    students: ROSTER,
+    bases: {},
+    saved,
+    examName: 'Half Yearly',
+    year: 2026,
+  };
 
   it('sends only changed students, with exactly the DTO fields', () => {
     const s = buildSubmission({
@@ -293,13 +301,27 @@ describe('what gets saved', () => {
         {
           studentId: 1,
           subjectMarks: [
-            { subjectId: 11, cq_marks: null, mcq_marks: null, practical_marks: null, marks: 75 },
+            {
+              subjectId: 11,
+              cq_marks: null,
+              mcq_marks: null,
+              practical_marks: null,
+              marks: 75,
+              base: saved[1]!,
+            },
           ],
         },
         {
           studentId: 2,
           subjectMarks: [
-            { subjectId: 11, cq_marks: null, mcq_marks: null, practical_marks: null, marks: 60 },
+            {
+              subjectId: 11,
+              cq_marks: null,
+              mcq_marks: null,
+              practical_marks: null,
+              marks: 60,
+              base: { cq_marks: null, mcq_marks: null, practical_marks: null, marks: null },
+            },
           ],
         },
       ],
@@ -312,6 +334,41 @@ describe('what gets saved', () => {
     const s = buildSubmission({ ...base, draft: { 1: { marks: '070' } } });
     assert.equal(s.payload, null);
     assert.equal(s.changed, 0);
+  });
+
+  it('someone else saved another mark meanwhile: a conflict, sent with the value typing started from', () => {
+    const draft = { 1: { marks: '80' } };
+    const bases = { 1: { marks: 60 } };
+    assert.deepEqual(conflictCells(TOTAL, ROSTER, draft, bases, saved), [
+      {
+        studentId: 1,
+        roll: 1,
+        name: 'Student 1',
+        field: 'marks',
+        label: 'Marks',
+        theirs: '70',
+        mine: '80',
+      },
+    ]);
+    const s = buildSubmission({ ...base, draft, bases });
+    assert.equal(s.payload?.students[0]?.subjectMarks[0]?.base.marks, 60);
+  });
+
+  it('no conflict when the saved mark did not move, or moved to what is typed', () => {
+    const conflicts = (typed: string, from: number) =>
+      conflictCells(TOTAL, ROSTER, { 1: { marks: typed } }, { 1: { marks: from } }, saved);
+    assert.deepEqual(conflicts('80', 70), []);
+    assert.deepEqual(conflicts('70', 60), []);
+  });
+
+  it('another part changed by someone else is not a conflict and is sent as saved now', () => {
+    const now: Saved = { 1: { cq_marks: 45, mcq_marks: 20, practical_marks: null, marks: 65 } };
+    const draft = { 1: { mcq_marks: '22' } };
+    const bases = { 1: { mcq_marks: 20 } };
+    assert.deepEqual(conflictCells(PHYSICS, ROSTER, draft, bases, now), []);
+    const s = buildSubmission({ ...base, subject: PHYSICS, saved: now, draft, bases });
+    const sent = s.payload!.students[0]!.subjectMarks[0]!;
+    assert.deepEqual([sent.cq_marks, sent.base.cq_marks, sent.mcq_marks], [45, 45, 22]);
   });
 
   it('any invalid cell blocks the whole save and is listed', () => {
@@ -359,18 +416,21 @@ describe('what gets saved', () => {
   });
 
   it('save toasts: count, nothing changed, and server-skipped students', () => {
-    assert.deepEqual(saveMessage({ count: 3, errors: [] }), {
+    assert.deepEqual(saveMessage({ count: 3, errors: [], conflicts: [] }), {
       text: 'Marks saved (3 updated).',
       tone: 'success',
     });
-    assert.deepEqual(saveMessage({ count: 0, errors: [] }), {
+    assert.deepEqual(saveMessage({ count: 0, errors: [], conflicts: [] }), {
       text: 'No changes to save.',
       tone: 'success',
     });
-    assert.deepEqual(saveMessage({ count: 1, errors: ['Student 9 is not enrolled', 'x'] }), {
-      text: 'Saved 1 mark. Skipped: Student 9 is not enrolled (+1 more)',
-      tone: 'error',
-    });
+    assert.deepEqual(
+      saveMessage({ count: 1, errors: ['Student 9 is not enrolled', 'x'], conflicts: [] }),
+      {
+        text: 'Saved 1 mark. Skipped: Student 9 is not enrolled (+1 more)',
+        tone: 'error',
+      },
+    );
   });
 });
 

@@ -1,6 +1,8 @@
 /**
  * Activity (mockup "Activity record"): every save, delete, send and sign-in, newest first, under
  * its day. Admins see their own school; `platform` is the super admin's list of every school.
+ * The super admin's days each have their own table, and the same change made again and again is
+ * one row that opens into its entries (mockup "Super admin panel redesign 2").
  * A row opens the entry with its old and new values. Phones: cards, filters in a sheet, Show more.
  * Live data: GET /api/activity or /api/platform/activity (read only, kept for a year).
  */
@@ -14,7 +16,9 @@ import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import {
   CalendarDays,
+  ChevronDown,
   ChevronLeft,
+  ChevronUp,
   History,
   Search,
   SlidersHorizontal,
@@ -25,12 +29,13 @@ import { Input } from '@/components/ui/Input';
 import { Skeleton } from '@/components/ui/states';
 import { Text } from '@/components/ui/Text';
 import { FilterSelect, TableHead, TableRow, TwoLine, type Col } from '@/features/finance/kit';
-import { Card, StateMessage } from '@/features/platform/kit';
+import { Card, Logo, StateMessage } from '@/features/platform/kit';
+import { Head } from '@/features/platform/look';
 import { useBreakpoint, useMinWidth } from '@/hooks/useBreakpoint';
 import { useDebounced } from '@/hooks/useDebounced';
 import { activityActions, activityAreas } from '@/lib/api';
 import { cn } from '@/lib/utils';
-import { useApi } from '@/session/ApiProvider';
+import { useApi, useSession } from '@/session/ApiProvider';
 import { EntryRow, EntryTile, FilterSheet, PickDates, schoolName } from './ActivityParts';
 import { EntryDetail } from './EntryDetail';
 import {
@@ -40,8 +45,10 @@ import {
   DATE_CHOICES,
   dayHeading,
   detailOf,
+  joinRepeats,
   NO_FILTERS,
   rangeText,
+  repeatText,
   timeOf,
   today,
   toQuery,
@@ -63,17 +70,22 @@ const SCHOOL_COLS: readonly Col[] = [
   { label: 'Device', w: 13 },
 ];
 const PLATFORM_COLS: readonly Col[] = [
-  { label: 'Time', w: 10 },
-  { label: 'School', w: 21 },
-  { label: 'Who', w: 15 },
-  { label: 'What', w: 41 },
-  { label: 'Device', w: 13 },
+  { label: 'Time', w: 11 },
+  { label: 'What', w: 40 },
+  { label: 'Who', w: 20 },
+  { label: 'School', w: 29 },
 ];
 /** Tablets: without Area and Device, which the entry itself shows. */
 const TABLET_COLS: readonly Col[] = [
   { label: 'Time', w: 14 },
   { label: 'Who', w: 25 },
   { label: 'What', w: 61 },
+];
+
+const PLATFORM_TABLET_COLS: readonly Col[] = [
+  { label: 'Time', w: 14 },
+  { label: 'What', w: 56 },
+  { label: 'Who', w: 30 },
 ];
 
 export function ActivityScreen({ platform = false }: { platform?: boolean }) {
@@ -87,6 +99,34 @@ export function ActivityScreen({ platform = false }: { platform?: boolean }) {
   const [page, setPage] = usePageState('page', 1);
   const [sheet, setSheet] = useState(false);
   const [open, setOpen] = useState<ActivityItem | null>(null);
+  const { user } = useSession();
+  const me = platform ? user?.id : null;
+  /** Repeated entries (by their newest one) that are opened into separate rows. */
+  const [split, setSplit] = useState<ReadonlySet<ActivityItem['id']>>(new Set());
+  const toggle = (id: ActivityItem['id']) =>
+    setSplit((cur) => {
+      const next = new Set(cur);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  /** The rows of a day: a joined row, then its entries when opened. */
+  const rowsOf = (list: readonly ActivityItem[]) =>
+    (platform ? joinRepeats(list) : list.map((item) => ({ item, more: [] }))).flatMap((g) => {
+      const repeats = repeatText(g);
+      const isOpen = split.has(g.item.id);
+      const head = { key: `${g.item.id}${repeats ? '-all' : ''}`, item: g.item, repeats, isOpen };
+      return repeats && isOpen
+        ? [
+            head,
+            ...[g.item, ...g.more].map((item) => ({
+              key: String(item.id),
+              item,
+              repeats: '',
+              isOpen: false,
+            })),
+          ]
+        : [head];
+    });
   const search = useDebounced(text, 300);
   const now = today();
   const query = toQuery(filters, search, now);
@@ -252,9 +292,16 @@ export function ActivityScreen({ platform = false }: { platform?: boolean }) {
   const state =
     list.isError && !list.data ? failed : list.isPending ? loading : items.length ? null : empty;
 
-  const cols = tablet ? TABLET_COLS : platform ? PLATFORM_COLS : SCHOOL_COLS;
-  const row = (item: ActivityItem, first: boolean) => {
-    const who = whoOf(item);
+  const cols = platform
+    ? tablet
+      ? PLATFORM_TABLET_COLS
+      : PLATFORM_COLS
+    : tablet
+      ? TABLET_COLS
+      : SCHOOL_COLS;
+  const row = (r: ReturnType<typeof rowsOf>[number], first: boolean) => {
+    const { item } = r;
+    const who = whoOf(item, me);
     const time = (
       <Text key="t" tabular numberOfLines={1} className="text-[14px] leading-5 text-slate-700">
         {timeOf(item.at)}
@@ -267,36 +314,78 @@ export function ActivityScreen({ platform = false }: { platform?: boolean }) {
       <View key="a" className="flex-row items-center gap-3">
         <EntryTile item={item} />
         <View style={{ flex: 1 }} className="min-w-0">
-          <TwoLine title={item.title} sub={detailOf(item)} />
+          <TwoLine title={item.title} sub={r.repeats || detailOf(item)} />
         </View>
+        {r.repeats ? (
+          <Icon icon={r.isOpen ? ChevronUp : ChevronDown} size={18} rawColor="#64748b" />
+        ) : null}
       </View>
     );
-    const cells = tablet
-      ? [time, person, what]
-      : platform
-        ? [
-            time,
-            <Text key="s" weight="medium" numberOfLines={1} className="text-[14px] leading-5">
-              {schoolName(item)}
-            </Text>,
-            person,
-            what,
-            clientText(item),
-          ]
+    const cells = platform
+      ? [
+          time,
+          what,
+          person,
+          <View key="s" className="flex-row items-center gap-2.5">
+            {item.school ? (
+              <Logo
+                logo={schools.data?.find((x) => x.id === item.school?.id)?.logo}
+                name={item.school.name}
+                size={28}
+              />
+            ) : null}
+            <Text className="min-w-0 flex-1 text-[14px] leading-5">{schoolName(item)}</Text>
+          </View>,
+        ].slice(0, cols.length)
+      : tablet
+        ? [time, person, what]
         : [time, person, what, areaLabel[item.area] ?? '–', clientText(item)];
     return (
       <TableRow
-        key={item.id}
+        key={r.key}
         testID="activity-row"
         cols={cols}
         cells={cells}
         height={64}
         first={first}
         button
-        onPress={() => setOpen(item)}
+        onPress={() => (r.repeats ? toggle(item.id) : setOpen(item))}
       />
     );
   };
+
+  const pager = (
+    <View
+      className={cn(
+        'min-h-[60px] flex-row items-center gap-3 py-2.5',
+        !platform && 'border-t border-slate-200 px-5',
+      )}
+    >
+      <Text
+        tabular
+        style={{ flex: 1 }}
+        className="min-w-0 text-[13px] text-slate-500"
+        testID="activity-range"
+      >
+        {rangeText(page, PAGE, items.length, total ?? 0)}
+      </Text>
+      <Button
+        variant="outline"
+        icon={ChevronLeft}
+        label="Previous"
+        disabled={page <= 1 || wideList.isPlaceholderData}
+        onPress={() => setPage((p) => Math.max(1, p - 1))}
+        testID="activity-previous"
+      />
+      <Button
+        variant="outline"
+        label="Next"
+        disabled={page * PAGE >= (total ?? 0) || wideList.isPlaceholderData}
+        onPress={() => setPage((p) => p + 1)}
+        testID="activity-next"
+      />
+    </View>
+  );
 
   const selects = (
     <>
@@ -388,13 +477,16 @@ export function ActivityScreen({ platform = false }: { platform?: boolean }) {
                   {dayHeading(d.day, now, true)}
                 </Text>
                 <Card flush>
-                  {d.items.map((item, i) => (
+                  {rowsOf(d.items).map((r, i) => (
                     <EntryRow
-                      key={item.id}
-                      item={item}
+                      key={r.key}
+                      item={r.item}
                       first={i === 0}
                       platform={platform}
-                      onPress={() => setOpen(item)}
+                      me={me}
+                      repeats={r.repeats}
+                      open={r.isOpen}
+                      onPress={() => (r.repeats ? toggle(r.item.id) : setOpen(r.item))}
                     />
                   ))}
                 </Card>
@@ -440,52 +532,49 @@ export function ActivityScreen({ platform = false }: { platform?: boolean }) {
               </View>
             ) : null}
           </View>
-          <Card flush>
-            {state ?? (
-              <>
-                <TableHead cols={cols} />
-                {byDay(items).map((d) => (
-                  <View key={d.day}>
-                    <View className="border-t border-slate-200 px-5 pb-1 pt-2.5">
-                      <Text
-                        weight="semibold"
-                        accessibilityRole="header"
-                        className="text-[13px] leading-[18px] text-slate-700"
-                      >
-                        {dayHeading(d.day, now)}
-                      </Text>
-                    </View>
-                    {d.items.map((item, i) => row(item, i === 0))}
-                  </View>
-                ))}
-                <View className="min-h-[60px] flex-row items-center gap-3 border-t border-slate-200 px-5 py-2.5">
+          {platform && !state ? (
+            <>
+              {byDay(items).map((d, n) => (
+                <View key={d.day} className="gap-2">
                   <Text
-                    tabular
-                    style={{ flex: 1 }}
-                    className="min-w-0 text-[13px] text-slate-500"
-                    testID="activity-range"
+                    weight="semibold"
+                    accessibilityRole="header"
+                    className="text-[15px] leading-[22px]"
                   >
-                    {rangeText(page, PAGE, items.length, total ?? 0)}
+                    {dayHeading(d.day, now)}
                   </Text>
-                  <Button
-                    variant="outline"
-                    icon={ChevronLeft}
-                    label="Previous"
-                    disabled={page <= 1 || wideList.isPlaceholderData}
-                    onPress={() => setPage((p) => Math.max(1, p - 1))}
-                    testID="activity-previous"
-                  />
-                  <Button
-                    variant="outline"
-                    label="Next"
-                    disabled={page * PAGE >= (total ?? 0) || wideList.isPlaceholderData}
-                    onPress={() => setPage((p) => p + 1)}
-                    testID="activity-next"
-                  />
+                  <Card flush>
+                    {n === 0 ? <Head cols={cols} /> : null}
+                    {rowsOf(d.items).map((r, i) => row(r, i === 0 && n > 0))}
+                  </Card>
                 </View>
-              </>
-            )}
-          </Card>
+              ))}
+              {pager}
+            </>
+          ) : (
+            <Card flush>
+              {state ?? (
+                <>
+                  <TableHead cols={cols} />
+                  {byDay(items).map((d) => (
+                    <View key={d.day}>
+                      <View className="border-t border-slate-200 px-5 pb-1 pt-2.5">
+                        <Text
+                          weight="semibold"
+                          accessibilityRole="header"
+                          className="text-[13px] leading-[18px] text-slate-700"
+                        >
+                          {dayHeading(d.day, now)}
+                        </Text>
+                      </View>
+                      {rowsOf(d.items).map((r, i) => row(r, i === 0))}
+                    </View>
+                  ))}
+                  {pager}
+                </>
+              )}
+            </Card>
+          )}
         </View>
       )}
 

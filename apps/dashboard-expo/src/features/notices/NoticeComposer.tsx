@@ -635,7 +635,13 @@ export function NoticeComposer({
 
   if (phone) {
     return (
-      <AnimatedModal visible={open} onRequestClose={close} variant="sheet" scrimOpacity={0}>
+      <AnimatedModal
+        visible={open}
+        onRequestClose={close}
+        variant="sheet"
+        fullScreen
+        scrimOpacity={0}
+      >
         <View
           className="bg-background flex-1"
           testID="notice-form"

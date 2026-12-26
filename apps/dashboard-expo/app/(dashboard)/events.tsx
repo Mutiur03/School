@@ -11,8 +11,8 @@
  * presigned URL.
  */
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
-import { BackHandler, Pressable, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { Pressable, View } from 'react-native';
 import { PageLayout } from '@/components/layout/PageLayout';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -51,6 +51,7 @@ import { cn } from '@/lib/utils';
 import { useApi } from '@/session/ApiProvider';
 import { privateQueryKey } from '@/tenant/query-keys';
 import { useTenant } from '@/tenant/TenantProvider';
+import { useStepBack } from '@/hooks/useStepBack';
 
 const LIMIT = 25;
 
@@ -98,15 +99,8 @@ export default function EventsScreen() {
     all.find((e) => e.id === pickedId) ?? (tab === 'upcoming' ? (paged.rows[0] ?? null) : null);
   const viewing = laptop ? null : (all.find((e) => e.id === viewId) ?? null);
 
-  // Android back closes the event view first.
-  useEffect(() => {
-    if (!viewing) return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      setViewId(null);
-      return true;
-    });
-    return () => sub.remove();
-  }, [viewing]);
+  // Back closes the event view first.
+  useStepBack(viewing ? () => setViewId(null) : undefined);
 
   const changeTab = (t: EventTab) => {
     setTab(t);

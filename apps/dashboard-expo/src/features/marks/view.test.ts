@@ -294,14 +294,20 @@ describe('list rows', () => {
 describe('after saving', () => {
   const roster = [st(14, { name: 'Mahfuz Rahman' }), st(15)];
   it('says how many were saved', () => {
-    assert.deepEqual(saveOutcome({ count: 4, errors: [] }, BANGLA, 4, roster), {
+    assert.deepEqual(saveOutcome({ count: 4, errors: [], conflicts: [] }, BANGLA, 4, roster), {
       kind: 'saved',
       toast: 'Saved Bangla 1st Paper marks for 4 students.',
     });
   });
+  it('keeps the marks someone else changed, for the user to settle', () => {
+    assert.deepEqual(saveOutcome({ count: 3, errors: [], conflicts: [4] }, BANGLA, 4, roster), {
+      kind: 'conflict',
+      keep: [4],
+    });
+  });
   it('lists the skipped students and keeps their marks', () => {
     const out = saveOutcome(
-      { count: 3, errors: ['Student 14 not enrolled in 2026'] },
+      { count: 3, errors: ['Student 14 not enrolled in 2026'], conflicts: [] },
       BANGLA,
       4,
       roster,

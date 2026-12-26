@@ -6,24 +6,24 @@
  * validates the same schema again.
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Button } from '@/components/ui/Button';
 import { DateInput } from '@/components/ui/DateInput';
 import { Field } from '@/components/ui/Field';
-import { Icon } from '@/components/ui/Icon';
-import { CalendarClock, RefreshCw, Save } from '@/components/ui/icons';
+import { CalendarClock, RefreshCw } from '@/components/ui/icons';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { ErrorMessage, LoadingState } from '@/components/ui/states';
 import { Text } from '@/components/ui/Text';
 import { useToast } from '@/components/ui/Toast';
 import { mutationErrorMessage } from '@/features/admin/errors';
-import { BILLING_STATUS_LABELS, formatBillingDate } from '@/features/billing/model';
+import { BILLING_STATUS_LABELS } from '@/features/billing/model';
 import { SUBSCRIPTION_STATUS_FIELDS } from '@school/shared-schemas';
 import type { SubscriptionStatus } from '@/lib/api';
-import { cn } from '@/lib/utils';
 import { Card, Grid } from './kit';
+import { Note } from './look';
+import { CHANGED, useSaveBar, type SaveBarState } from './save-bar';
 import { usePlatformApi } from '@/session/ApiProvider';
 import {
   BILLING_DATE_LABELS,
@@ -34,6 +34,7 @@ import {
   applyStatusDefaults,
   billingConfirm,
   billingPayload,
+  changedFields,
   toBillingForm,
   updateBillingField,
 } from './model';
@@ -49,10 +50,15 @@ export function BillingEditor({
   schoolId,
   schoolName,
   confirm,
+  fill,
+  onBar,
 }: {
   schoolId: number;
   schoolName: string;
   confirm: ReturnType<typeof useConfirmGate>;
+  /** Open with these dates filled in (Overview's buttons). Saved only by the save bar. */
+  fill?: string;
+  onBar?: (bar: SaveBarState | null) => void;
 }) {
   const platform = usePlatformApi();
   const key = usePlatformKey();
@@ -65,9 +71,32 @@ export function BillingEditor({
   const [form, setForm] = useState<BillingForm | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // The saved form last loaded. A live refetch replaces the form only while it still equals this.
+  const loaded = useRef<string | null>(null);
+  const filled = useRef(false);
   useEffect(() => {
-    if (q.data) setForm(toBillingForm(q.data));
+    if (!q.data) return;
+    const next = toBillingForm(q.data);
+    const before = loaded.current;
+    loaded.current = JSON.stringify(next);
+    // The buttons on Overview land here with the form filled in, once.
+    const start = !filled.current;
+    filled.current = true;
+    if (start && fill === 'paid-year') setForm(startPaidYear(next, platformSchemas));
+    else if (start && fill === 'trial') setForm(extendTrial(next, platformSchemas));
+    else setForm((cur) => (cur === null || JSON.stringify(cur) === before ? next : cur));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the saved billing changes
   }, [q.data]);
+
+  const saved = q.data ? toBillingForm(q.data) : null;
+  const changes = form && saved ? changedFields(form, saved) : 0;
+  useSaveBar(onBar, changes, confirm.gate.busy, {
+    submit: () => save(),
+    discard: () => {
+      setError(null);
+      setForm(saved);
+    },
+  });
 
   if (q.isLoading) return <LoadingState label="Loading billing details…" />;
   if (!form) {
@@ -89,10 +118,12 @@ export function BillingEditor({
 
   const fields = SUBSCRIPTION_STATUS_FIELDS[form.status];
   const required = new Set(fields.required);
-  const summary = accessSummary(form, (iso) => formatBillingDate(iso));
+  const summary = accessSummary(form);
+  const mark = (k: keyof BillingForm) => (saved && saved[k] !== form[k] ? CHANGED : undefined);
   const busy = confirm.gate.busy;
 
-  const save = () => {
+  function save() {
+    if (!form) return;
     const built = billingPayload(form, platformSchemas);
     if (!built.ok) {
       setError(built.error);
@@ -116,38 +147,31 @@ export function BillingEditor({
         toast.error(mutationErrorMessage(e, 'Failed to update billing details'));
       }
     });
-  };
+  }
 
   const prefill = (next: BillingForm) => {
     setError(null);
     setForm(next);
   };
   const live = q.data?.status ?? form.status;
-  const tone = summary.locksNow
-    ? { bg: 'bg-red-50', fg: '#b91c1c' }
-    : live === 'active'
-      ? { bg: 'bg-green-50', fg: '#166534' }
-      : { bg: 'bg-blue-50', fg: '#1e40af' };
 
   return (
-    <View className="gap-6" testID="platform-billing">
-      <Card testID="billing-summary">
-        <View className="flex-row flex-wrap items-center gap-4">
-          <View className={cn('h-12 w-12 items-center justify-center rounded-[12px]', tone.bg)}>
-            <Icon icon={CalendarClock} size={22} rawColor={tone.fg} />
-          </View>
-          <View className="min-w-[220px] flex-1">
-            <Text weight="bold" className="text-[17px] leading-6">
-              {summary.headline}
-            </Text>
-            {summary.detail ? (
-              <Text tabular className="text-[14px] leading-5 text-slate-500">
-                {summary.detail}
-              </Text>
-            ) : null}
-          </View>
-          {live !== 'active' ? (
-            <View className="flex-row gap-2">
+    <View className="gap-5" testID="platform-billing">
+      <Note
+        testID="billing-summary"
+        tone={
+          summary.locksNow || form.status === 'past_due'
+            ? 'red'
+            : form.status === 'active'
+              ? 'green'
+              : 'blue'
+        }
+        icon={CalendarClock}
+        title={summary.headline}
+        text={summary.detail}
+        right={
+          live !== 'active' && !changes ? (
+            <>
               <Button
                 variant="outline"
                 testID="billing-extend"
@@ -161,36 +185,13 @@ export function BillingEditor({
                 disabled={busy}
                 onPress={() => prefill(startPaidYear(form, platformSchemas))}
               />
-            </View>
-          ) : null}
-        </View>
-      </Card>
-
+            </>
+          ) : undefined
+        }
+      />
       <Card
         title="Billing details"
-        sub="Annual plan. The school sees its plan and dates on its Subscription page."
-        footer={
-          <>
-            <Button
-              variant="outline"
-              icon={RefreshCw}
-              label="Reset"
-              disabled={busy}
-              onPress={() => {
-                setError(null);
-                if (q.data) setForm(toBillingForm(q.data));
-                void q.refetch();
-              }}
-            />
-            <Button
-              testID="billing-save"
-              icon={Save}
-              label={busy ? 'Saving…' : 'Save billing'}
-              disabled={busy}
-              onPress={save}
-            />
-          </>
-        }
+        sub="The school sees its plan and dates on its Subscription page."
       >
         <View className="gap-5">
           <Grid cols={3}>
@@ -206,6 +207,7 @@ export function BillingEditor({
             <Field label="Yearly price" hint="Before any discount.">
               <Input
                 value={form.annual_price}
+                className={mark('annual_price')}
                 placeholder="Not set"
                 keyboardType="decimal-pad"
                 accessibilityLabel="Yearly price"
@@ -217,6 +219,7 @@ export function BillingEditor({
             <Field label="Currency">
               <Input
                 value={form.currency}
+                className={mark('currency')}
                 maxLength={3}
                 autoCapitalize="characters"
                 accessibilityLabel="Currency"
@@ -228,7 +231,15 @@ export function BillingEditor({
             <Grid cols={3}>
               {fields.visible.map((f) => (
                 <FadeSlideIn key={f}>
-                  <Field label={BILLING_DATE_LABELS[f]} required={required.has(f)}>
+                  <Field
+                    label={BILLING_DATE_LABELS[f]}
+                    required={required.has(f)}
+                    hint={
+                      f === 'current_period_ends_at'
+                        ? 'Last day the school is paid for.'
+                        : undefined
+                    }
+                  >
                     <DateInput
                       label={BILLING_DATE_LABELS[f]}
                       value={form[f]}
@@ -240,8 +251,8 @@ export function BillingEditor({
             </Grid>
           ) : null}
           <Text className="text-[13px] leading-5 text-slate-500">
-            Changing the status fills in the dates it needs. A paid year turns to payment due when
-            it ends, then locks after 10 days. Cancelled and suspended only change by hand.
+            Changing the status fills in the dates it needs. Cancelled and suspended only change by
+            hand.
           </Text>
           <Field label="Internal notes" hint="Only super admins see this.">
             <Input
@@ -249,6 +260,7 @@ export function BillingEditor({
               rows={3}
               maxLength={2000}
               value={form.notes}
+              className={mark('notes')}
               accessibilityLabel="Internal notes"
               placeholder="Renewal terms, contact history or payment notes"
               onChangeText={(v) => setForm(updateBillingField(form, 'notes', v))}

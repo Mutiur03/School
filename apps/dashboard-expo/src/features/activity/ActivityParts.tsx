@@ -90,18 +90,27 @@ export function EntryRow({
   first,
   platform,
   onPress,
+  me,
+  repeats,
+  open,
 }: {
   item: ActivityItem;
   first: boolean;
   platform: boolean;
   onPress: () => void;
+  /** The signed-in super admin, shown as "You". */
+  me?: number | string | null;
+  /** Stands for several entries: "3 times since 5:09 PM". Pressing shows them. */
+  repeats?: string;
+  open?: boolean;
 }) {
-  const who = whoOf(item);
-  const detail = detailOf(item);
+  const who = whoOf(item, me);
+  const detail = repeats || detailOf(item);
   return (
     <Pressable
       testID="activity-card"
       accessibilityRole="button"
+      accessibilityState={repeats ? { expanded: !!open } : undefined}
       onPress={onPress}
       className={cn(
         'flex-row gap-3 px-3.5 py-3 active:bg-slate-50',

@@ -36,6 +36,7 @@ import { useGuardedNavigate } from '@/navigation/LeaveGuard';
 import { useApi, useSession } from '@/session/ApiProvider';
 import { privateQueryKey } from '@/tenant/query-keys';
 import { useTenant } from '@/tenant/TenantProvider';
+import { usePullRefresh } from '@/hooks/usePullRefresh';
 import { fileProblem, passwordChanged } from './account';
 import { PasswordDialog, PhonePassword } from './PasswordForm';
 import { initials, teacherProfile, type TeacherProfile } from './profile';
@@ -544,6 +545,7 @@ function Profile({ t }: { t: TeacherProfile }) {
   const [password, setPassword] = useState(false);
   const [removing, setRemoving] = useState<TeacherFileKind | null>(null);
   const files = useFiles(t, setNotice);
+  const pull = usePullRefresh();
   const devices = useQuery({
     queryKey: privateQueryKey(resolution.tenantKey, 'auth-sessions'),
     queryFn: ({ signal }) => sessionsApi(client).list(signal),
@@ -565,7 +567,7 @@ function Profile({ t }: { t: TeacherProfile }) {
     </>
   );
   return (
-    <PageLayout title="My profile" hideHeader>
+    <PageLayout title="My profile" hideHeader {...pull}>
       <View className={laptop ? 'gap-6' : wide ? 'gap-5' : 'gap-4'}>
         {notice ? (
           <Note

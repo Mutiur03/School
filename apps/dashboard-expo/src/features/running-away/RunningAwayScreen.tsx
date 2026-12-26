@@ -131,13 +131,20 @@ export function RunningAwayScreen() {
     },
     onSuccess: async (res) => {
       setEdits({});
+      const left = res.conflicts.length;
       setNotice(
-        res.smsError
-          ? { tone: 'warn', text: `Saved, but SMS failed: ${res.smsError}` }
-          : {
-              tone: 'ok',
-              text: `Saved at ${clockTime(new Date())}.${credits > 0 ? ' Guardians of students who left are being texted.' : ''}`,
-            },
+        left
+          ? {
+              // Only "absent" can clash here, and absent students can't be ticked: theirs stays.
+              tone: 'warn',
+              text: `Saved, except ${left} ${left === 1 ? 'student' : 'students'} someone else marked absent meanwhile.${res.smsError ? ` SMS failed: ${res.smsError}` : ''}`,
+            }
+          : res.smsError
+            ? { tone: 'warn', text: `Saved, but SMS failed: ${res.smsError}` }
+            : {
+                tone: 'ok',
+                text: `Saved at ${clockTime(new Date())}.${credits > 0 ? ' Guardians of students who left are being texted.' : ''}`,
+              },
       );
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: key('records') }),

@@ -82,15 +82,42 @@ export function byDay(items: readonly ActivityItem[]): ActivityDay[] {
   return days;
 }
 
-/** The two lines of the Who column. */
-export function whoOf({ actor }: Pick<ActivityItem, 'actor'>): { name: string; role: string } {
+export interface ActivityGroup {
+  item: ActivityItem;
+  /** Older entries that say the same thing, right after it. */
+  more: ActivityItem[];
+}
+/** Joins neighbouring entries with the same person, school and words ("3 times since 5:09 PM"). */
+export function joinRepeats(items: readonly ActivityItem[]): ActivityGroup[] {
+  const sig = (i: ActivityItem) =>
+    JSON.stringify([i.actor, i.school?.id ?? null, i.area, i.action, i.title, i.detail]);
+  const out: ActivityGroup[] = [];
+  for (const item of items) {
+    const last = out.at(-1);
+    if (last && sig(last.item) === sig(item)) last.more.push(item);
+    else out.push({ item, more: [] });
+  }
+  return out;
+}
+export const repeatText = (g: ActivityGroup) =>
+  g.more.length ? `${g.more.length + 1} times since ${timeOf(g.more.at(-1)!.at)}` : '';
+
+/** The two lines of the Who column. `me`: the signed-in super admin, shown as "You". */
+export function whoOf(
+  { actor }: Pick<ActivityItem, 'actor'>,
+  me?: number | string | null,
+): { name: string; role: string } {
   switch (actor.role) {
     case 'public':
       return { name: 'Website visitor', role: 'Public form' };
     case 'unknown':
       return { name: 'Not signed in', role: 'Unknown person' };
     case 'super_admin':
-      return { name: actor.name ?? 'Platform team', role: 'Super Admin' };
+      return {
+        name:
+          me != null && String(me) === String(actor.id) ? 'You' : (actor.name ?? 'Platform team'),
+        role: 'Super Admin',
+      };
     default: {
       const role = { admin: 'Admin', teacher: 'Teacher', student: 'Student' }[actor.role];
       return { name: actor.name ?? `A deleted ${role.toLowerCase()}`, role };

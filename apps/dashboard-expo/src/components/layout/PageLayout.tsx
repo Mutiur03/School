@@ -7,7 +7,7 @@
 import { PageWidth } from '@/components/layout/PageWidth';
 import { QuietSelectContext } from '@/components/ui/select-parts';
 import { cn } from '@/lib/utils';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { RefreshControl, View } from 'react-native';
 import { FormChain } from '@/components/ui/form-chain';
 import { KeyboardAwareScrollView } from '@/components/ui/KeyboardAwareScrollView';
@@ -47,6 +47,10 @@ export function PageLayout({
   /** Set per step on a page with steps (a list, then one item): each keeps its own scroll place. */
   scrollKey?: string;
 }) {
+  // The scroll view is wrapped by its RefreshControl, so once there is one it stays (disabled
+  // while a form has edits): taking it away would remount the page and drop what was typed.
+  const [hasRefresh, setHasRefresh] = useState(!!onRefresh);
+  if (onRefresh && !hasRefresh) setHasRefresh(true);
   const page = (
     <KeyboardAwareScrollView
       remember={{ name: scrollKey, view: title }}
@@ -56,7 +60,9 @@ export function PageLayout({
         footer && !dockFooter && 'pb-28 sm:pb-28 lg:pb-28',
       )}
       refreshControl={
-        onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} /> : undefined
+        hasRefresh ? (
+          <RefreshControl enabled={!!onRefresh} refreshing={refreshing} onRefresh={onRefresh} />
+        ) : undefined
       }
     >
       <PageWidth className="gap-6">
@@ -88,9 +94,8 @@ export function PageLayout({
       </PageWidth>
     </KeyboardAwareScrollView>
   );
-  // `footer={null}` keeps the wrapper mounted, so showing the bar later does not remount the
-  // scroll view (and drop focus from the input being typed in).
-  if (footer === undefined) return page;
+  // Always wrapped, footer or not: a bar that shows up on the first edit must not remount the
+  // scroll view (it would drop the focus and what was typed).
   return (
     <View className="flex-1">
       {page}

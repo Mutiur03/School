@@ -25,6 +25,8 @@ input::placeholder, textarea::placeholder { color: #99a1af; opacity: 1; }
 .font-medium { font-family: ${fontFamilies.regular}, ${BANGLA_FONT}, sans-serif !important; font-weight: 500; }
 .font-semibold { font-family: ${fontFamilies.regular}, ${BANGLA_FONT}, sans-serif !important; font-weight: 600; }
 .font-bold { font-family: ${fontFamilies.regular}, ${BANGLA_FONT}, sans-serif !important; font-weight: 700; }
+/* Pulling a list inside a sheet past its top must not reload the page (Chrome on Android). */
+[aria-modal="true"] * { overscroll-behavior: contain; }
 `;
 
 if (typeof document !== 'undefined' && !document.getElementById('sd-input-css')) {

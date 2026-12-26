@@ -38,7 +38,6 @@ import {
 import { FormList, type FormCol, type FormRow, type ListState } from './forms/FormList';
 import {
   classText,
-  contactLine,
   listSummary,
   savedDay,
   savedTime,
@@ -86,7 +85,6 @@ const toDetail = (a: AdmissionForm): FormDetailData => ({
   saved: savedTime(a.submitted),
   place: classText(a.cls) || 'Admission form',
   phonePlace: placeOf(a),
-  contact: contactLine(a.fields),
   sections: admissionSections(a.fields),
 });
 

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useId } from 'react';
+import React, { useId, useState } from 'react';
 
 const CONTROL_TYPES = new Set(['input', 'select', 'textarea']);
 
@@ -20,6 +20,8 @@ const FieldRow: React.FC<{
   children: React.ReactNode;
 }> = ({ label, isRequired, instruction, error, tooltip, htmlFor, children }) => {
   const autoId = useId();
+  const helpId = useId();
+  const [helpOpen, setHelpOpen] = useState(false);
   const childArray = React.Children.toArray(children);
   const first = childArray[0];
   const firstIsControl = React.isValidElement(first) && isFormControl(first);
@@ -58,8 +60,13 @@ const FieldRow: React.FC<{
           {tooltip && (
             <button
               type="button"
-              className="group relative inline-flex cursor-pointer border-0 bg-transparent p-0 align-middle"
-              aria-label={typeof tooltip === 'string' ? tooltip : 'More information'}
+              onClick={() => setHelpOpen((open) => !open)}
+              className="group relative -m-2 inline-flex cursor-pointer border-0 bg-transparent p-2 align-middle"
+              aria-label={
+                typeof label === 'string' ? `Help: ${label.replace(/:\s*$/, '')}` : 'Help'
+              }
+              aria-expanded={helpOpen}
+              aria-controls={helpId}
             >
               <span
                 className="flex h-4 w-4 items-center justify-center rounded-full border border-blue-400 bg-blue-500 text-xs font-bold text-white transition-colors hover:bg-blue-700"
@@ -67,15 +74,23 @@ const FieldRow: React.FC<{
               >
                 ?
               </span>
-              <span
-                role="tooltip"
-                className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 w-max max-w-xs -translate-x-1/2 rounded bg-gray-800 px-2 py-1 text-sm text-white opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100"
-              >
-                {tooltip}
-              </span>
+              {!helpOpen && (
+                <span
+                  aria-hidden="true"
+                  className="invisible absolute bottom-full left-0 z-20 w-max max-w-xs rounded bg-gray-800 px-2 py-1 text-left text-sm text-white opacity-0 transition-opacity duration-200 group-hover:visible group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100"
+                >
+                  {tooltip}
+                </span>
+              )}
             </button>
           )}
         </span>
+        {/* Touch screens have no hover, so a tap shows the help here. */}
+        {tooltip && (
+          <p id={helpId} hidden={!helpOpen} className="mt-1 text-sm font-normal text-gray-600">
+            {tooltip}
+          </p>
+        )}
       </div>
       <div className="w-full min-w-0 flex-1">
         {enhancedChildren}

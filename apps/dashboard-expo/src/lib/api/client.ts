@@ -43,6 +43,8 @@ export interface ApiClientOptions {
   /** Extra headers on every request, e.g. the local-dev `x-tenant-host`. */
   defaultHeaders?: () => Record<string, string> | Promise<Record<string, string>>;
   auth?: AuthHooks;
+  /** Called as each GET starts; the function it returns gets the successful response's headers. */
+  trackRequest?: () => ((headers: Headers) => void) | undefined;
 }
 
 export interface RequestOptions {
@@ -277,7 +279,15 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     }
   }
 
-  const request = <T>(path: string, opts: RequestOptions = {}) => execute<T>(path, opts, false);
+  const request = <T>(path: string, opts: RequestOptions = {}) => {
+    const note = (opts.method ?? 'GET') === 'GET' ? options.trackRequest?.() : undefined;
+    if (!note) return execute<T>(path, opts, false);
+    const onHeaders = (headers: Headers) => {
+      opts.onHeaders?.(headers);
+      note(headers);
+    };
+    return execute<T>(path, { ...opts, onHeaders }, false);
+  };
 
   return {
     baseUrl,

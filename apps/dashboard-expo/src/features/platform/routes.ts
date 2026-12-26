@@ -1,6 +1,6 @@
 /**
- * Platform (super-admin) menu, mirrored from `superAdminRoutes` in
- * dashboard/src/components/Sidebar.tsx: Overview, Schools, Exam types, SMS. No icons here so
+ * Platform (super-admin) menu: the links of `superAdminRoutes` in
+ * dashboard/src/components/Sidebar.tsx plus the Expo-only pages. No icons here so
  * tests can import it; nav.ts adds them.
  */
 import type { NavLink } from '@/navigation/nav-items';

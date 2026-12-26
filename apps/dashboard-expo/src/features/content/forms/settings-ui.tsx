@@ -3,9 +3,9 @@
  * field, the status pill of a class, plain radio lines, the phone's list of sub-pages and the
  * save bar docked under the page.
  */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Controller, type Control, type FieldPath, type FieldValues } from 'react-hook-form';
-import { BackHandler, Platform, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { Field } from '@/components/ui/Field';
@@ -31,6 +31,7 @@ import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { formatBytes, isPdf, type PickedFile } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { NavbarSlot } from '@/navigation/navbar-slot';
+import { useStepBack } from '@/hooks/useStepBack';
 import { fileNameOf } from '../model';
 
 export const PDF_ONLY = 'application/pdf,.pdf';
@@ -465,14 +466,7 @@ export function StepHead({
   sub: string;
   onBack: () => void;
 }) {
-  useEffect(() => {
-    if (Platform.OS !== 'android') return;
-    const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      onBack();
-      return true;
-    });
-    return () => back.remove();
-  });
+  useStepBack(onBack);
   return (
     <NavbarSlot
       back={{ label: 'All settings', onPress: onBack }}

@@ -15,7 +15,7 @@ import { Text } from '@/components/ui/Text';
 import { LoadingRows, StateMessage } from '@/features/marks/parts';
 import { ExamGenProgress } from '@/features/results/MarksheetGenPanel';
 import { Segment } from '@/features/results/parts';
-import { PopOption, PopoverCard, usePopover } from '@/features/students/list/Popover';
+import { PopOption, PopoverCard, usePopover } from '@/components/ui/Popover';
 import { cn } from '@/lib/utils';
 import type { ExamRowV, ExamsV } from './ExamsScreen';
 import {

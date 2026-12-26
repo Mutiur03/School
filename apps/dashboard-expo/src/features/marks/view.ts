@@ -15,6 +15,7 @@ import {
   type Draft,
   type MarkColumn,
   type Saved,
+  type Conflict,
 } from './entry';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -193,12 +194,18 @@ export interface MarkRowView {
   status: string;
 }
 
+/** "75", "CQ 45, MCQ 20" or "no mark": one side of a student's conflicts. */
+export const conflictText = (cells: readonly Conflict[], side: 'theirs' | 'mine') =>
+  cells.map((c) => `${c.field === 'marks' ? '' : `${c.label} `}${c[side] || 'no mark'}`).join(', ');
+
 export function markRow(p: {
   subject: Subject;
   student: RosterStudent & { fourth_subject_id?: number | null };
   draft: Draft;
   saved: Saved;
   changed: ReadonlySet<number>;
+  /** This student's cells someone else changed meanwhile. */
+  conflicts?: readonly Conflict[];
 }): MarkRowView {
   const { subject, student, draft, saved } = p;
   const id = student.student_id;
@@ -225,11 +232,14 @@ export function markRow(p: {
       : empty
         ? 'empty'
         : 'saved';
+  const theirs = p.conflicts?.length ? conflictText(p.conflicts, 'theirs') : null;
   const line =
     tone === 'over'
       ? overMsg!
       : tone === 'changed'
-        ? 'Changed, not saved'
+        ? theirs
+          ? `Someone else saved ${theirs}`
+          : 'Changed, not saved'
         : tone === 'empty'
           ? 'Not entered'
           : tags || 'Saved';
@@ -241,7 +251,9 @@ export function markRow(p: {
     tone === 'over'
       ? overMsg!
       : tone === 'changed'
-        ? 'Changed'
+        ? theirs
+          ? `Saved as ${theirs}`
+          : 'Changed'
         : tone === 'empty'
           ? 'Not entered'
           : 'Saved';
@@ -357,6 +369,7 @@ export function skippedLines(
 
 export type SaveOutcome =
   | { kind: 'saved'; toast: string }
+  | { kind: 'conflict'; keep: number[] }
   | { kind: 'partial'; title: string; text: string; lines: ListLine[]; keep: number[] };
 
 export function saveOutcome(
@@ -365,10 +378,22 @@ export function saveOutcome(
   sent: number,
   students: readonly RosterStudent[],
 ): SaveOutcome {
+  if (!result.errors.length && result.conflicts.length) {
+    return { kind: 'conflict', keep: result.conflicts };
+  }
   if (!result.errors.length) {
     return { kind: 'saved', toast: `Saved ${subject.name} marks for ${plural(sent, 'student')}.` };
   }
   const { lines, ids } = skippedLines(result.errors, students);
+  for (const id of result.conflicts) {
+    const st = students.find((s) => s.student_id === id);
+    lines.push({
+      roll: st?.roll ?? null,
+      name: st?.name ?? 'Student',
+      text: 'Changed by someone else',
+    });
+    ids.push(id);
+  }
   const skipped = Math.max(ids.length, lines.length);
   const ok = Math.max(0, sent - skipped);
   return {

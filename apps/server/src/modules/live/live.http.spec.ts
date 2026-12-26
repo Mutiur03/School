@@ -1,12 +1,12 @@
 import jwt from 'jsonwebtoken';
 import type { Server } from 'node:http';
 import { WebSocket } from 'ws';
-import { closeApp, createApp } from '../../../bootstrap.js';
-import { env } from '../../../config/env.js';
-import { prisma } from '../../../config/prisma.js';
-import { redis } from '../../../config/redis.js';
-import { runWithRlsContext } from '../../../config/rlsContextStore.js';
-import { MARKSHEET_PROGRESS_CHANNEL } from './marksheet-progress.channel.js';
+import { closeApp, createApp } from '../../bootstrap.js';
+import { env } from '../../config/env.js';
+import { prisma } from '../../config/prisma.js';
+import { redis } from '../../config/redis.js';
+import { runWithRlsContext } from '../../config/rlsContextStore.js';
+import { MARKSHEET_PROGRESS_CHANNEL } from '../marksheets/progress/marksheet-progress.channel.js';
 
 // Socket contract for /api/live. The exam id does not exist, so the counts are
 // zeros and the spec needs no fixtures; it checks routing, auth, subscribe, push and unsubscribe.
@@ -102,5 +102,30 @@ describe('marksheet progress socket', () => {
     await redis.publish(MARKSHEET_PROGRESS_CHANNEL, JSON.stringify({ schoolId, examId: EXAM_ID }));
     await new Promise((r) => setTimeout(r, 600));
     expect(progress().length).toBe(2);
+  });
+});
+
+describe('table changes socket', () => {
+  const changesOf = (c: ReturnType<typeof connect>, event: string) =>
+    c.messages.filter((m) => m.event === event && m.data?.topic === 'changes');
+
+  it('tells a student which table changed after a committed write', async () => {
+    const student = jwt.sign(
+      { id: 1, role: 'student', sch: schoolId, typ: 'access' },
+      env.JWT_SECRET,
+    );
+    const c = connect(['live.v1', student]);
+    await c.opened;
+    c.ws.send(JSON.stringify({ event: 'subscribe', data: { topic: 'changes' } }));
+    await waitFor(() => changesOf(c, 'ready').length === 1);
+
+    const row = await asSuperAdmin(() =>
+      prisma.categories.create({ data: { category: `live-${Date.now()}`, school_id: schoolId } }),
+    );
+    try {
+      await waitFor(() => changesOf(c, 'changed').some((m) => 'categories' in m.data.changes));
+    } finally {
+      await asSuperAdmin(() => prisma.categories.delete({ where: { id: row.id } }));
+    }
   });
 });

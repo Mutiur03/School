@@ -77,7 +77,7 @@ describe('attendance api', () => {
       level: 9,
       section: 'A',
       year: 2026,
-      records: [{ studentId: 1, date: '2026-10-18', status: 'present' }],
+      records: [{ studentId: 1, date: '2026-10-18', status: 'present', base: null }],
     });
     assert.ok(calls[0]!.url.startsWith(`http://x${ATTENDANCE_PATHS.records}?`));
     assert.ok(calls[0]!.url.includes('month=9'));

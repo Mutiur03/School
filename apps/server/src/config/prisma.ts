@@ -1,5 +1,6 @@
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient, Prisma } from '@/generated/prisma/client.js';
+import { trackReads } from '@/config/liveReads.js';
 import { getRlsContext, runWithRlsContext } from '@/config/rlsContextStore.js';
 import logger from '@/utils/logger.js';
 import { recordSlowQueryBreadcrumb } from '@/config/sentry.js';
@@ -21,26 +22,33 @@ export const poolMax = (() => {
   return limit ? Number(limit) : 20;
 })();
 
-function createAdapter() {
+/** DATABASE_URL without the Prisma-only parameters, which node-postgres does not know. */
+export function pgConnectionString() {
   const raw = process.env.DATABASE_URL;
   if (!raw) {
     throw new Error('DATABASE_URL is not set');
   }
 
   const url = new URL(raw);
-  const connectTimeout = url.searchParams.get('connect_timeout');
   for (const key of PRISMA_URL_PARAMS) {
     url.searchParams.delete(key);
   }
+  return url.toString();
+}
 
-  return new PrismaPg({
-    connectionString: url.toString(),
+function createAdapter() {
+  const connectionString = pgConnectionString();
+  const connectTimeout = new URL(process.env.DATABASE_URL!).searchParams.get('connect_timeout');
+
+  const adapter = new PrismaPg({
+    connectionString,
     max: poolMax,
     // pg closes idle connections after 10s by default; the next request then pays a fresh
     // connect (hundreds of ms on Windows). Keep them for 5 min instead.
     idleTimeoutMillis: 300_000,
     connectionTimeoutMillis: connectTimeout ? Number(connectTimeout) * 1000 : 10_000,
   });
+  return trackReads(adapter);
 }
 
 type QueryLoggingPrismaClient = PrismaClient<'query' | 'warn' | 'error'>;

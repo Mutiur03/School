@@ -14,7 +14,7 @@ import { ChevronDown, FileSpreadsheet, Plus } from '@/components/ui/icons';
 import { ScrollView } from '@/components/ui/ScrollView';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Text } from '@/components/ui/Text';
-import { PopoverCard, usePopover } from '@/features/students/list/Popover';
+import { PopoverCard, usePopover } from '@/components/ui/Popover';
 import { ActionRow } from '@/features/students/list/StudentDetails';
 import { useMinWidth } from '@/hooks/useBreakpoint';
 import {

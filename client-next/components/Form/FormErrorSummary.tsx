@@ -8,6 +8,7 @@ function humanize(path: string) {
   return path
     .replace(/\./g, ' › ')
     .replace(/_/g, ' ')
+    .replace(/\bqouta\b/g, 'quota') // the DB column is misspelled
     .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 

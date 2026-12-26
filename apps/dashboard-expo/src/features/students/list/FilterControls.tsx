@@ -20,7 +20,7 @@ import {
   type StatusFilter,
 } from './model';
 import { Chip } from './parts';
-import { PopOption, PopoverCard, usePopover } from './Popover';
+import { PopOption, PopoverCard, usePopover } from '@/components/ui/Popover';
 
 export interface FilterChoices {
   /** Group and 4th subject only show when the list can hold Nine to Twelve. */

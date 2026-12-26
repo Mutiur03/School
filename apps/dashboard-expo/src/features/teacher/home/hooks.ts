@@ -39,6 +39,8 @@ export function useTeacherHome(today: string) {
     enabled: !!user,
     // Back from Attendance or Marks entry: the cards must show what was just saved.
     refetchOnMount: 'always',
+    // Read by the requests that start after an await (see lib/live).
+    meta: { reads: ['marks', 'students', 'student_enrollments', 'attendence'] },
     queryFn: async ({ signal }): Promise<TeacherHome> => {
       const year = Number(today.slice(0, 4));
       const mine = parseTeacherLevels(user).filter((l) => l.year === year);

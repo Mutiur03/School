@@ -13,7 +13,6 @@ const db: any = {
   sms_logs: { findMany: jest.fn<Fn>() },
 };
 const cache: any = {
-  get: jest.fn<Fn>(),
   set: jest.fn<Fn>(),
   del: jest.fn<Fn>(),
 };
@@ -54,7 +53,6 @@ const notice = (over: Record<string, unknown> = {}) => ({
 
 beforeEach(() => {
   jest.resetAllMocks();
-  cache.get.mockResolvedValue(null);
   cache.set.mockResolvedValue('OK');
   cache.del.mockResolvedValue(1);
   db.notices.update.mockImplementation(async ({ data }: any) => ({ ...notice(), ...data }));
@@ -86,7 +84,7 @@ describe('canSee', () => {
 });
 
 describe('getNotices', () => {
-  it('reads the school list once, filters per reader after the cache, then limits', async () => {
+  it('reads the school list once, filters per reader, then limits', async () => {
     db.notices.findMany.mockResolvedValue([
       notice({ id: 1, created_at: FUTURE }),
       notice({ id: 2, is_public: false, for_classes: [6] }),
@@ -103,22 +101,21 @@ describe('getNotices', () => {
     expect(db.student_enrollments.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({ where: { student_id: 5, school_id: 7 } }),
     );
-    expect(cache.set).toHaveBeenCalledWith('notices:7', expect.any(String), 'EX', 120);
   });
 
   it('anonymous readers get published public notices; no enrollment lookup', async () => {
-    cache.get.mockResolvedValue(
-      JSON.stringify([notice({ id: 1, created_at: FUTURE }), notice({ id: 2 })]),
-    );
+    db.notices.findMany.mockResolvedValue([
+      notice({ id: 1, created_at: FUTURE }),
+      notice({ id: 2 }),
+    ]);
     const out = await service.getNotices(undefined, 7, null);
     expect(out.map((n: any) => n.id)).toEqual([2]);
-    expect(db.notices.findMany).not.toHaveBeenCalled();
     expect(db.student_enrollments.findFirst).not.toHaveBeenCalled();
   });
 });
 
 describe('createNotice', () => {
-  it('stores message, PDF fields, audience and school; clears the cache', async () => {
+  it('stores message, PDF fields, audience and school', async () => {
     db.notices.create.mockImplementation(async ({ data }: any) => data);
     await service.createNotice(
       {
@@ -144,7 +141,6 @@ describe('createNotice', () => {
       school_id: 7,
       created_at: new Date('2026-12-28'),
     });
-    expect(cache.del).toHaveBeenCalledWith('notices:7');
   });
 
   it('a public notice drops any app audience; message-only needs no key', async () => {
@@ -281,7 +277,6 @@ describe('textGuardians', () => {
       }),
     });
     expect(out).toMatchObject({ successCount: 40, failedCount: 2 });
-    expect(cache.del).toHaveBeenCalledWith('notices:7');
   });
 
   it('refuses a second send while one is going out', async () => {

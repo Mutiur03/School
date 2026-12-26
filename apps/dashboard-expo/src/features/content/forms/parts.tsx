@@ -22,7 +22,7 @@ import { Pill } from '@/features/platform/kit';
 import { FallbackImage } from '@/features/platform/ui';
 import { fileUrl } from '@/features/student/components';
 import { ListSheet } from '@/features/students/list/ListSheet';
-import { PopoverCard, usePopover } from '@/features/students/list/Popover';
+import { PopoverCard, usePopover } from '@/components/ui/Popover';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { cn } from '@/lib/utils';
 import { rangeText } from './model';

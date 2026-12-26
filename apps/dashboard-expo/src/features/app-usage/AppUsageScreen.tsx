@@ -1,34 +1,20 @@
 /**
- * Platform App usage page, built to the approved mockup "School app usage page" (v2): three
- * questions, each with a one-line answer and its card(s).
+ * Platform App usage (mockup "Super admin panel redesign 2"): one row of filters, four numbers,
+ * people per day beside by school, the phones (role, version, busy hours), who can't open the
+ * app with the link to send them, who used it, then who comes back, new and unused phones.
  *
- *   How many people use it?   28-day bar chart (light bars: Fri and Sat), app vs website today,
- *                             people this week by school
- *   Who installed it?         phones by role, newest installs
- *   Which version are they on? up to date / update waiting / can't open the app, and the people
- *                             who can't open it with the download link to send them
- *
- * Phones (< 768): 2x2 number tiles, one column, a bottom sheet for a person. Tablets and laptops:
- * four tiles in a row; from 900px of content the cards pair up in two columns; a person opens in
- * a 460px dialog. Names show to super admins only (the endpoint is super-admin only).
+ * Laptops put cards side by side; phones and tablets stack them. A person opens in a dialog
+ * (a bottom sheet on phones). Names show to super admins only (the endpoint is super-admin only).
  */
-import { PageWidth } from '@/components/layout/PageWidth';
-import { useScrollMemory } from '@/navigation/page-memory';
+import { usePageState } from '@/navigation/page-memory';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import {
-  Platform,
-  Pressable,
-  RefreshControl,
-  ScrollView as RNScrollView,
-  Share,
-  View,
-  useWindowDimensions,
-  type LayoutChangeEvent,
-} from 'react-native';
+import { Platform, Pressable, Share, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AnimatedModal } from '@/components/ui/AnimatedModal';
+import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
+import { LoadingState } from '@/components/ui/states';
 import { Icon } from '@/components/ui/Icon';
 import { Input } from '@/components/ui/Input';
 import {
@@ -37,6 +23,7 @@ import {
   Ban,
   Check,
   Copy,
+  Download,
   Share2,
   XIcon,
   type LucideIcon,
@@ -45,7 +32,11 @@ import { ScrollView } from '@/components/ui/ScrollView';
 import { Text } from '@/components/ui/Text';
 import { useToast } from '@/components/ui/Toast';
 import { usePlatformKey } from '@/features/platform/ui';
-import { SegPick, useContentWidth } from '@/features/sms/look';
+import { SegPick } from '@/features/sms/look';
+import { FilterSelect, TableRow, type Col } from '@/features/finance/kit';
+import { Card as PlainCard, DOT, StateMessage } from '@/features/platform/kit';
+import { FilterRow, Head, Note, PlatformPage, Tiles } from '@/features/platform/look';
+import { useBreakpoint, useMinWidth } from '@/hooks/useBreakpoint';
 import {
   DEFAULT_FILTERS,
   type AppDayUser,
@@ -57,10 +48,10 @@ import {
   type AppUsageSummary,
 } from '@/lib/api/app-usage';
 import { cn } from '@/lib/utils';
-import { NavbarSlot } from '@/navigation/navbar-slot';
 import { usePlatformApi } from '@/session/ApiProvider';
 import { useTheme } from '@/theme/ThemeProvider';
 import {
+  axisOf,
   barLabel,
   chartBars,
   dayTitle,
@@ -82,8 +73,9 @@ import {
   type StatusRow,
 } from './model';
 
-type Section = 'use' | 'installs' | 'versions';
 const STAMP_TICK_MS = 30_000;
+const SCHOOL_DAY = '#2563eb';
+const OFF_DAY = '#93b4f5';
 /** Native has no clipboard package: the share sheet offers Copy, WhatsApp and Messages. */
 const CAN_COPY = Platform.OS === 'web';
 
@@ -106,10 +98,9 @@ function Card({
     <View
       testID={testID}
       className={cn(
-        'bg-card rounded-[18px]',
-        tone === 'red'
-          ? 'border-[1.5px] border-red-200 dark:border-red-900'
-          : 'border-border border',
+        // grow: cards side by side end on the same line.
+        'grow overflow-hidden rounded-[12px] border bg-white',
+        tone === 'red' ? 'border-red-200' : 'border-slate-200',
         wide ? 'p-5' : 'p-4',
         className,
       )}
@@ -119,12 +110,15 @@ function Card({
   );
 }
 
-function CardHead({ title, right, wide }: { title: string; right?: ReactNode; wide: boolean }) {
+function CardHead({ title, sub, right }: { title: string; sub?: string; right?: ReactNode }) {
   return (
-    <View className="flex-row items-baseline justify-between gap-3">
-      <Text weight="semibold" className={wide ? 'text-[16px]' : 'text-[15px]'}>
-        {title}
-      </Text>
+    <View className="flex-row items-start justify-between gap-3">
+      <View className="min-w-0 flex-1">
+        <Text weight="semibold" accessibilityRole="header" className="text-[16px] leading-6">
+          {title}
+        </Text>
+        {sub ? <Text className="text-[13px] leading-[18px] text-slate-500">{sub}</Text> : null}
+      </View>
       {right}
     </View>
   );
@@ -135,38 +129,6 @@ function Muted({ children, className }: { children: ReactNode; className?: strin
     <Text className={cn('text-[14px] text-slate-500 dark:text-slate-400', className)}>
       {children}
     </Text>
-  );
-}
-
-function Question({
-  id,
-  title,
-  answer,
-  wide,
-}: {
-  id: string;
-  title: string;
-  answer: string;
-  wide: boolean;
-}) {
-  return (
-    <View className="gap-1" testID={`app-usage-q-${id}`}>
-      <Text
-        weight="bold"
-        accessibilityRole="header"
-        className={wide ? 'text-[24px] leading-[30px]' : 'text-[22px] leading-[28px]'}
-      >
-        {title}
-      </Text>
-      <Text
-        className={cn(
-          'text-slate-600 dark:text-slate-300',
-          wide ? 'text-[17px] leading-[24px]' : 'text-[16px] leading-[23px]',
-        )}
-      >
-        {answer}
-      </Text>
-    </View>
   );
 }
 
@@ -304,7 +266,7 @@ function DarkButton({
       onPress={onPress}
       testID={testID}
       className={cn(
-        'bg-primary hover:bg-primary/90 active:bg-primary/90 flex-row items-center justify-center gap-2 rounded-[12px]',
+        'bg-primary hover:bg-primary/90 active:bg-primary/90 flex-row items-center justify-center gap-2 rounded-[10px]',
         className,
       )}
     >
@@ -343,192 +305,152 @@ function LinkButton({
 
 // ---------------------------------------------------------------- tiles
 
-function Tiles({
-  s,
-  phone,
-  big,
-  onJump,
-}: {
-  s: AppUsageSummary;
-  phone: boolean;
-  big: boolean;
-  onJump: (to: Section) => void;
-}) {
+function UsageTiles({ s }: { s: AppUsageSummary }) {
   const first = isFirstDay(s);
-  const tiles: { v: string; l: string; to: Section; red?: boolean; soon?: boolean }[] = [
-    { v: String(s.totals.phones), l: 'phones have the app', to: 'installs' },
-    { v: String(s.totals.peopleToday), l: 'people used it today', to: 'use' },
-    first
-      ? { v: 'Soon', l: 'new installs, counted from today', to: 'installs', soon: true }
-      : { v: String(s.totals.newThisMonth), l: 'new installs this month', to: 'installs' },
-    first
-      ? { v: 'Soon', l: "can't open the app, shown once they open it", to: 'versions', soon: true }
-      : {
-          v: String(s.totals.cantOpen),
-          l: "can't open the app",
-          to: 'versions',
-          red: s.totals.cantOpen > 0,
-        },
-  ];
+  const people = s.schools.reduce((n, x) => n + x.people, 0);
+  const cantOpen = s.totals.cantOpen;
   return (
-    <View className={cn('flex-row flex-wrap', phone ? 'gap-3' : 'gap-4')} testID="app-usage-tiles">
-      {tiles.map((t) => (
-        <Pressable
-          key={t.l}
-          accessibilityRole="link"
-          accessibilityLabel={`${t.v} ${t.l}`}
-          onPress={() => onJump(t.to)}
-          className={cn(
-            'rounded-[18px] border',
-            t.red
-              ? 'border-red-200 bg-red-50 dark:border-red-900 dark:bg-red-950/40'
-              : 'border-border bg-card',
-            phone ? 'gap-1 p-4' : big ? 'gap-1.5 p-5' : 'gap-1.5 p-4',
-          )}
-          // Two per row on phones, four on wider screens (gap 12 / 16).
-          style={{ flexBasis: phone ? '46%' : '22%', flexGrow: 1 }}
-        >
-          <Text
-            weight="bold"
-            tabular
-            className={cn(
-              'tracking-[-0.5px]',
-              phone
-                ? 'text-[34px] leading-[40px]'
-                : big
-                  ? 'text-[40px] leading-[46px]'
-                  : 'text-[32px] leading-[37px]',
-              t.soon ? 'text-slate-400' : t.red ? 'text-red-700 dark:text-red-400' : undefined,
-            )}
-          >
-            {t.v}
-          </Text>
-          <Text className="text-[15px] leading-5 text-slate-700 dark:text-slate-300">{t.l}</Text>
-        </Pressable>
-      ))}
-    </View>
+    <Tiles
+      testID="app-usage-tiles"
+      tiles={[
+        {
+          label: 'People this week',
+          value: s.retention.thisWeek.toLocaleString(),
+          sub: people ? `of ${people.toLocaleString()} people` : undefined,
+        },
+        {
+          label: 'Used it today',
+          value: s.totals.peopleToday.toLocaleString(),
+          sub: s.days.at(-1)?.off
+            ? 'Weekly off day'
+            : `${s.totals.appToday} on the app, ${s.totals.webToday} on the website`,
+        },
+        {
+          label: 'Phones with the app',
+          value: s.totals.phones.toLocaleString(),
+          sub: first
+            ? 'New ones are counted from today'
+            : `${s.totals.newThisMonth} new this month`,
+        },
+        {
+          label: "Can't open the app",
+          value: first ? 'Soon' : cantOpen.toLocaleString(),
+          sub: first
+            ? 'Shows once they open it'
+            : cantOpen
+              ? 'See who, and send them the link'
+              : 'Everyone can open it',
+          dot: cantOpen && !first ? DOT.red : undefined,
+        },
+      ]}
+    />
   );
 }
 
 // ---------------------------------------------------------------- section 1
 
+const Key = ({ color, label }: { color: string; label: string }) => (
+  <View className="flex-row items-center gap-1.5">
+    <View className="h-2.5 w-2.5 rounded-[3px]" style={{ backgroundColor: color }} />
+    <Text className="text-[13px] text-slate-500">{label}</Text>
+  </View>
+);
+
+/** People per day. Pressing a bar picks the day that "Who used it" lists. */
 function UseChart({
   s,
   wide,
-  onUser,
-  filters,
+  day,
+  onDay,
 }: {
   s: AppUsageSummary;
   wide: boolean;
-  onUser: (u: UserRef) => void;
-  filters: AppUsageFilters;
+  day: string;
+  onDay: (day: string) => void;
 }) {
-  const { bars, max } = useMemo(() => chartBars(s, wide ? 0 : 0.03), [s, wide]);
-  // A click pins a day; hovering previews another one without losing the pin.
-  const [pinned, setPinned] = useState<number | null>(null);
+  const { bars } = useMemo(() => chartBars(s), [s]);
+  const { top, ticks } = axisOf(Math.max(0, ...bars.map((b) => b.people ?? 0)));
   const [hover, setHover] = useState<number | null>(null);
-  const cur = hover ?? pinned ?? bars.length - 1;
+  const cur =
+    hover ??
+    Math.max(
+      0,
+      bars.findIndex((b) => b.day === day),
+    );
   const picked = bars[cur];
   const label = picked ? barLabel(picked, s.today) : null;
-  const total = s.totals.appToday + s.totals.webToday;
-  const platform = usePlatformApi();
-  const key = usePlatformKey();
-  const pickedDay = picked?.day ?? s.today;
-  const dayQ = useQuery({
-    queryKey: key('app-usage', 'day', pickedDay, filters),
-    queryFn: ({ signal }) => platform.appDay(pickedDay, filters, signal),
-    enabled: pickedDay !== s.today && !!picked?.people,
-    staleTime: 5 * 60_000,
-  });
-  const users: AppDayUser[] | undefined = pickedDay === s.today ? s.todayUsers : dayQ.data;
+  const labels = bars.filter((_, i) => i % Math.ceil(bars.length / 4) === 0);
   return (
-    <Card wide={wide} className={wide ? 'gap-3.5' : 'gap-3 pt-[18px]'} testID="app-usage-chart">
-      <CardHead title="People per day" wide={wide} right={<Muted>Last 4 weeks</Muted>} />
+    <Card wide={wide} className="gap-4" testID="app-usage-chart">
+      <CardHead title="People per day" sub={peopleAnswer(s)} />
       {label ? (
-        <Text
-          className={cn('text-slate-700 dark:text-slate-300', wide ? 'text-[15px]' : 'text-[14px]')}
-        >
-          <Text weight="semibold" className={wide ? 'text-[15px]' : 'text-[14px]'}>
+        <Text tabular className="text-[14px] leading-5 text-slate-700">
+          <Text weight="semibold" className="text-[14px]">
             {label.title}
           </Text>
           {` · ${label.value}`}
         </Text>
       ) : null}
-      <View
-        role="group"
-        aria-label="People per day, last 4 weeks. Choose a bar for its number."
-        className={cn(
-          'relative flex-row items-end',
-          wide ? 'h-[180px] gap-1' : 'h-[140px] gap-[3px]',
-        )}
-      >
-        <View pointerEvents="none" className="absolute inset-0 justify-between">
-          <Text className="text-[12px] text-slate-400">{max}</Text>
-          <Text className="text-[12px] text-slate-400">0</Text>
-        </View>
-        {bars.map((b, i) => {
-          const on = i === cur;
-          return (
-            <Pressable
-              key={b.day}
-              accessibilityRole="button"
-              accessibilityLabel={b.aria}
-              accessibilityState={{ selected: on }}
-              onPress={() => setPinned(i)}
-              onHoverIn={() => setHover(i)}
-              onHoverOut={() => setHover(null)}
-              className="h-full min-w-0 flex-1 justify-end"
-              testID={`app-usage-bar-${b.day}`}
+      <View>
+        <View className="mt-2" style={{ height: wide ? 230 : 160, marginLeft: 44 }}>
+          {ticks.map((t) => (
+            <View
+              key={t}
+              pointerEvents="none"
+              className="absolute left-0 right-0 border-t border-slate-200"
+              style={{ bottom: `${(t / top) * 100}%` }}
             >
-              <View
-                className={cn(
-                  'w-full',
-                  wide ? 'rounded-[5px]' : 'rounded-[4px]',
-                  on ? 'bg-blue-900' : 'bg-blue-600',
-                )}
-                style={{ height: `${b.h * 100}%` }}
-              />
-            </Pressable>
-          );
-        })}
+              <Text
+                tabular
+                className="absolute text-right text-[13px] leading-[18px] text-slate-500"
+                style={{ width: 36, left: -44, top: -10 }}
+              >
+                {t.toLocaleString()}
+              </Text>
+            </View>
+          ))}
+          <View
+            role="group"
+            aria-label="People per day. Choose a bar for its number."
+            className="absolute inset-0 flex-row items-end"
+            style={{ gap: bars.length > 31 ? 1 : wide ? 4 : 2 }}
+          >
+            {bars.map((b, i) => (
+              <Pressable
+                key={b.day}
+                accessibilityRole="button"
+                accessibilityLabel={b.aria}
+                accessibilityState={{ selected: b.day === day }}
+                onPress={() => onDay(b.day)}
+                onHoverIn={() => setHover(i)}
+                onHoverOut={() => setHover(null)}
+                className="h-full min-w-0 flex-1 justify-end"
+                testID={`app-usage-bar-${b.day}`}
+              >
+                <View
+                  className="w-full rounded-t-[4px]"
+                  style={{
+                    height: `${((b.people ?? 0) / top) * 100}%`,
+                    backgroundColor: i === cur ? '#1e3a8a' : b.off ? OFF_DAY : SCHOOL_DAY,
+                  }}
+                />
+              </Pressable>
+            ))}
+          </View>
+        </View>
+        <View className="mt-1.5 flex-row justify-between gap-2" style={{ marginLeft: 44 }}>
+          {labels.map((b) => (
+            <Text key={b.day} className="text-[13px] text-slate-500">
+              {shortDate(b.day)}
+            </Text>
+          ))}
+          <Text className="text-[13px] text-slate-500">Today</Text>
+        </View>
       </View>
-      <View className="flex-row justify-between gap-2">
-        <Text className="text-[13px] text-slate-500">{bars[0] ? shortDate(bars[0].day) : ''}</Text>
-        <Text className="text-[13px] text-slate-500">Today</Text>
+      <View className="flex-row flex-wrap gap-x-5 gap-y-1">
+        <Key color={SCHOOL_DAY} label="School day" />
+        <Key color={OFF_DAY} label="Friday and Saturday" />
       </View>
-      <View
-        className={cn(
-          'border-t border-slate-100 dark:border-slate-800',
-          wide ? 'flex-row items-center gap-3.5 pt-3.5' : 'gap-2 pt-3',
-        )}
-      >
-        <Track
-          share={total ? s.totals.appToday / total : 0}
-          track="bg-blue-100 dark:bg-blue-950"
-          className={wide ? 'w-40 shrink-0' : undefined}
-        />
-        <Text
-          className={cn(
-            'text-slate-700 dark:text-slate-300',
-            wide ? 'flex-1 text-[15px]' : 'text-[14px] leading-5',
-          )}
-        >
-          Today <Text weight="bold">{s.totals.appToday}</Text> used the phone app and{' '}
-          <Text weight="bold">{s.totals.webToday}</Text> used the website.
-        </Text>
-      </View>
-      {users?.length ? (
-        <DayUsers
-          users={users}
-          title={`Active ${label ? label.title.replace('Today, ', 'today, ') : ''}`}
-          onOpen={onUser}
-        />
-      ) : null}
-      {!users && dayQ.isLoading ? (
-        <Muted className="border-t border-slate-100 pt-3 dark:border-slate-800">
-          Loading names…
-        </Muted>
-      ) : null}
     </Card>
   );
 }
@@ -538,47 +460,136 @@ export interface UserRef {
   id: number;
 }
 
-/** Compact "who used it": app and website users side by side, equal weight, tap for sessions. */
-function DayUsers({
-  users,
-  title,
-  onOpen,
+const PEOPLE_COLS: readonly Col[] = [
+  { label: 'Name', w: 28 },
+  { label: 'Role', w: 14 },
+  { label: 'School', w: 28 },
+  { label: 'Used', w: 17 },
+  { label: 'Active time', w: 13, right: true },
+];
+const PEOPLE_PAGE = 10;
+
+/** Everyone active on the day picked in the chart, a page at a time; a name opens the person. */
+function WhoUsed({
+  s,
+  day,
+  filters,
+  table,
+  onUser,
 }: {
-  users: AppDayUser[];
-  title: string;
-  onOpen: (u: UserRef) => void;
+  s: AppUsageSummary;
+  day: string;
+  filters: AppUsageFilters;
+  table: boolean;
+  onUser: (u: UserRef) => void;
 }) {
+  const platform = usePlatformApi();
+  const key = usePlatformKey();
+  const dayQ = useQuery({
+    queryKey: key('app-usage', 'day', day, filters),
+    queryFn: ({ signal }) => platform.appDay(day, filters, signal),
+    enabled: day !== s.today,
+    staleTime: 5 * 60_000,
+  });
+  const users: AppDayUser[] | undefined = day === s.today ? s.todayUsers : dayQ.data;
+  const total = users?.length ?? 0;
+  const pages = Math.max(1, Math.ceil(total / PEOPLE_PAGE));
+  const [at, setAt] = useState({ day, page: 0 });
+  // Another day, or a shorter list after a refresh, never leaves an empty page.
+  const page = at.day === day ? Math.min(at.page, pages - 1) : 0;
+  const from = page * PEOPLE_PAGE;
+  const shown = users?.slice(from, from + PEOPLE_PAGE) ?? [];
+  const used = (u: AppDayUser) =>
+    [u.app ? 'App' : null, u.web ? 'Website' : null].filter(Boolean).join(' and ');
   return (
-    <View
-      className="gap-2.5 border-t border-slate-100 pt-3 dark:border-slate-800"
-      testID="app-usage-day-users"
-    >
-      <Text weight="semibold" className="text-[14px]">
-        {`${title} · ${users.length}`}
-      </Text>
-      <View className="flex-row flex-wrap gap-2">
-        {users.map((u) => (
-          <Pressable
-            key={`${u.userRole}:${u.userId}`}
-            accessibilityRole="button"
-            accessibilityLabel={`${u.name}, ${[u.app ? 'app' : null, u.web ? 'website' : null].filter(Boolean).join(' and ')}`}
-            onPress={() => onOpen({ role: u.userRole, id: u.userId })}
-            className="flex-row items-center gap-2 rounded-full border border-slate-200 py-1 pl-1 pr-3 dark:border-slate-700"
-          >
-            <Avatar name={u.name} tone="blue" size={26} />
-            <Text className="text-[13px]" numberOfLines={1}>
-              {u.name}
-            </Text>
-            {u.app ? <Text className="text-[11px] text-slate-500">App</Text> : null}
-            {u.web ? <Text className="text-[11px] text-slate-500">Web</Text> : null}
-            {u.minutes ? (
-              <Text weight="medium" className="text-[11px] text-slate-700 dark:text-slate-300">
-                {duration(u.minutes)}
-              </Text>
-            ) : null}
-          </Pressable>
-        ))}
+    <View className="rounded-[12px] border border-slate-200 bg-white" testID="app-usage-day-users">
+      <View
+        className={cn('gap-3 border-b border-slate-100', table ? 'flex-row px-5 py-3' : 'p-4')}
+        // The search results drop over the rows below.
+        style={{ zIndex: 1 }}
+      >
+        <View className={table ? 'min-w-0 flex-1' : undefined}>
+          <CardHead
+            title="Who used it"
+            sub={`${dayTitle(day, s.today)}. Pick another day in the chart.`}
+          />
+        </View>
+        <View className={table ? 'w-[300px]' : undefined}>
+          <SearchBox filters={filters} onUser={onUser} />
+        </View>
       </View>
+      {!users ? (
+        <Muted className="px-5 py-6">
+          {dayQ.isError ? "Couldn't load the names. Pick the day again." : 'Loading names…'}
+        </Muted>
+      ) : total === 0 ? (
+        <Muted className="px-5 py-6">No one used it that day.</Muted>
+      ) : (
+        <>
+          {table ? <Head cols={PEOPLE_COLS} /> : null}
+          {shown.map((u, i) => {
+            const open = () => onUser({ role: u.userRole, id: u.userId });
+            const id = `${u.userRole}:${u.userId}`;
+            return table ? (
+              <TableRow
+                key={id}
+                cols={PEOPLE_COLS}
+                height={52}
+                button
+                onPress={open}
+                cells={[
+                  <Text key="n" weight="semibold" className="text-[14px] leading-5">
+                    {u.name}
+                  </Text>,
+                  u.role,
+                  u.school,
+                  used(u),
+                  u.minutes ? duration(u.minutes) : '–',
+                ]}
+              />
+            ) : (
+              <Pressable
+                key={id}
+                accessibilityRole="button"
+                onPress={open}
+                className={cn(
+                  'min-h-14 flex-row items-center justify-between gap-3 px-4 py-2 active:bg-slate-50',
+                  i > 0 && 'border-t border-slate-100',
+                )}
+              >
+                <View className="min-w-0 flex-1">
+                  <Text weight="semibold" className="text-[15px] leading-5">
+                    {u.name}
+                  </Text>
+                  <Text className="text-[13px] leading-[18px] text-slate-500">
+                    {[u.role, u.school].filter(Boolean).join(' · ')}
+                  </Text>
+                </View>
+                <Text className="text-[13px] text-slate-500">
+                  {u.minutes ? duration(u.minutes) : used(u)}
+                </Text>
+              </Pressable>
+            );
+          })}
+          <View className="flex-row items-center gap-2 border-t border-slate-200 px-5 py-3">
+            <Text tabular className="min-w-0 flex-1 text-[14px] text-slate-500">
+              {`${from + 1} to ${from + shown.length} of ${total.toLocaleString()} ${total === 1 ? 'person' : 'people'}`}
+            </Text>
+            <Button
+              variant="outline"
+              label="Previous"
+              disabled={page === 0}
+              onPress={() => setAt({ day, page: page - 1 })}
+            />
+            <Button
+              variant="outline"
+              label="Next"
+              disabled={page >= pages - 1}
+              onPress={() => setAt({ day, page: page + 1 })}
+            />
+          </View>
+        </>
+      )}
     </View>
   );
 }
@@ -745,7 +756,7 @@ function WebUsers({
   return (
     <Card wide={wide} className="gap-1" testID="app-usage-web-users">
       <View className="pb-1.5">
-        <CardHead title="Website users" wide={wide} right={<Muted>last 7 days</Muted>} />
+        <CardHead title="Website users" sub="Last 7 days" />
       </View>
       {list.length === 0 ? (
         <Muted className="py-2">No one has used the website yet.</Muted>
@@ -778,24 +789,25 @@ function BySchool({ s, wide }: { s: AppUsageSummary; wide: boolean }) {
   return (
     <Card wide={wide} className="gap-1" testID="app-usage-schools">
       <View className="pb-1.5">
-        <CardHead title="By school" wide={wide} right={<Muted>people this week</Muted>} />
+        <CardHead title="By school" sub="People who used it this week" />
       </View>
       {s.schools.map((x) => (
         <View key={x.id} className="gap-1.5 py-2.5">
           <View className="flex-row items-baseline justify-between gap-2">
-            <Text weight="medium" className="shrink text-[15px]" numberOfLines={1}>
-              {x.name}
-            </Text>
-            <Text
-              weight="bold"
-              tabular
-              className={cn('text-[16px]', x.peopleThisWeek ? undefined : 'text-slate-400')}
-            >
-              {x.peopleThisWeek
-                ? x.people
-                  ? `${x.peopleThisWeek} of ${x.people} · ${Math.round((x.peopleThisWeek / x.people) * 100)}%`
-                  : x.peopleThisWeek
-                : 'No one yet'}
+            <Text className="min-w-0 flex-1 text-[14px] leading-5">{x.name}</Text>
+            <Text tabular className="shrink-0 text-[14px] text-slate-500">
+              {x.peopleThisWeek ? (
+                <>
+                  <Text weight="semibold" className="text-[14px]">
+                    {x.people
+                      ? `${Math.round((x.peopleThisWeek / x.people) * 100)}%`
+                      : x.peopleThisWeek}
+                  </Text>
+                  {x.people ? ` ${x.peopleThisWeek} of ${x.people.toLocaleString()}` : ''}
+                </>
+              ) : (
+                'No one yet'
+              )}
             </Text>
           </View>
           <Track share={x.people ? x.peopleThisWeek / x.people : x.peopleThisWeek ? 1 : 0} />
@@ -819,7 +831,7 @@ function Retention({
   const back = r.lastWeek ? Math.round((r.returning / r.lastWeek) * 100) : null;
   return (
     <Card wide={wide} className="gap-3" testID="app-usage-retention">
-      <CardHead title="Coming back" wide={wide} right={<Muted>last 7 days</Muted>} />
+      <CardHead title="Coming back" sub="Last 7 days" />
       <Text className="text-[15px] leading-[22px]">
         <Text weight="bold">{r.thisWeek}</Text>
         {` people this week, `}
@@ -873,10 +885,10 @@ function Hours({ s, wide }: { s: AppUsageSummary; wide: boolean }) {
   const [hov, setHov] = useState<{ d: number; h: number } | null>(null);
   const line = hov
     ? `${WEEKDAYS[hov.d]} ${hour12(hov.h)}: ${active(s.hours[hov.d]![hov.h]!)}`
-    : 'Hover a square for the number';
+    : 'Choose a square for its number';
   return (
     <Card wide={wide} className="gap-3" testID="app-usage-hours">
-      <CardHead title="Busy hours" wide={wide} right={<Muted>last 30 days</Muted>} />
+      <CardHead title="Busy hours" sub="Last 30 days. Darker means more people." />
       <Text className="text-[14px] text-slate-700 dark:text-slate-300">{line}</Text>
       <View className="gap-[3px]">
         {s.hours.map((row, d) => (
@@ -900,7 +912,11 @@ function Hours({ s, wide }: { s: AppUsageSummary; wide: boolean }) {
           {Array.from({ length: 24 }, (_, h) => (
             <View key={h} className="min-w-0 flex-1 items-center">
               {h % 6 === 0 ? (
-                <Text className="text-[10px] text-slate-500" numberOfLines={1}>
+                <Text
+                  className="text-center text-[11px] text-slate-500"
+                  // Wider than its square; the squares beside it have no label.
+                  style={{ width: 36, marginHorizontal: -18 }}
+                >
                   {hour12(h)}
                 </Text>
               ) : null}
@@ -935,7 +951,7 @@ function IdlePhones({
   const { total, list } = s.idlePhones;
   return (
     <Card wide={wide} className="gap-1" testID="app-usage-idle">
-      <CardHead title="Not used lately" wide={wide} right={<Muted>4 weeks or more</Muted>} />
+      <CardHead title="Not used lately" sub="Phones not used for 4 weeks or more" />
       {list.length === 0 ? (
         <Muted className="py-2">Every phone was used in the last 4 weeks.</Muted>
       ) : (
@@ -961,42 +977,20 @@ function IdlePhones({
 function Roles({ s, wide }: { s: AppUsageSummary; wide: boolean }) {
   const rows = [
     { l: 'Students', v: s.roles.student, c: 'bg-blue-600' },
-    { l: 'Teachers', v: s.roles.teacher, c: 'bg-blue-300' },
-    { l: 'Admins', v: s.roles.admin, c: 'bg-blue-100 dark:bg-blue-900' },
+    { l: 'Teachers', v: s.roles.teacher, c: 'bg-blue-900' },
+    { l: 'Admins', v: s.roles.admin, c: 'bg-slate-400' },
   ];
-  if (!wide) {
-    return (
-      <Card wide={false} className="flex-row gap-2" testID="app-usage-roles">
-        {rows.map((r, i) => (
-          <View
-            key={r.l}
-            className={cn(
-              'flex-1 gap-0.5',
-              i > 0 && 'border-l border-slate-100 pl-3 dark:border-slate-800',
-            )}
-          >
-            <Text weight="bold" tabular className="text-[24px] leading-[30px]">
-              {r.v}
-            </Text>
-            <Text className="text-[14px] text-slate-600 dark:text-slate-400">{r.l}</Text>
-          </View>
-        ))}
-      </Card>
-    );
-  }
   const all = rows.reduce((a, r) => a + r.v, 0) || 1;
   return (
-    <Card wide className="gap-4" testID="app-usage-roles">
-      <Text weight="semibold" className="text-[16px]">
-        Phones by role
-      </Text>
+    <Card wide={wide} className="gap-3" testID="app-usage-roles">
+      <CardHead title="Phones by role" sub={installAnswer(s)} />
       <SplitBar parts={rows.map((r) => ({ share: r.v / all, className: r.c }))} />
       {rows.map((r) => (
         <View key={r.l} className="flex-row items-center gap-3 py-1">
           <View className={cn('h-3 w-3 rounded-[4px]', r.c)} />
-          <Text className="flex-1 text-[16px]">{r.l}</Text>
-          <Text weight="bold" tabular className="text-[20px]">
-            {r.v}
+          <Text className="flex-1 text-[14px]">{r.l}</Text>
+          <Text weight="semibold" tabular className="text-[14px]">
+            {r.v.toLocaleString()}
           </Text>
         </View>
       ))}
@@ -1024,7 +1018,7 @@ function Newest({
       <View
         className={cn('flex-row items-center justify-between', wide ? 'pb-1 pt-2' : 'pb-1 pt-2')}
       >
-        <Text weight="semibold" className={wide ? 'text-[16px]' : 'text-[15px]'}>
+        <Text weight="semibold" accessibilityRole="header" className="text-[16px] leading-6">
           Newest installs
         </Text>
         {wide ? <LinkButton label={all} onPress={onAll} className="min-h-10 px-1" /> : null}
@@ -1087,7 +1081,8 @@ function Versions({ s, wide }: { s: AppUsageSummary; wide: boolean }) {
   const note = unknownNote(s);
   return (
     <Card wide={wide} className="gap-1.5" testID="app-usage-versions">
-      <View className={wide ? 'mb-2' : 'mb-1.5'}>
+      <CardHead title="App version" sub={versionAnswer(s)} />
+      <View className="my-1.5">
         <SplitBar
           parts={rows.map((r) => ({ share: r.share, className: STATUS_LOOK[r.key].bar }))}
         />
@@ -1106,21 +1101,21 @@ function Versions({ s, wide }: { s: AppUsageSummary; wide: boolean }) {
           >
             <View
               className={cn('shrink-0 items-center justify-center rounded-full', look.bg)}
-              style={{ width: wide ? 40 : 36, height: wide ? 40 : 36 }}
+              style={{ width: 32, height: 32 }}
             >
-              <Icon icon={look.icon} size={wide ? 20 : 18} rawColor={look.fg} />
+              <Icon icon={look.icon} size={16} rawColor={look.fg} />
             </View>
             <View className="min-w-0 flex-1 gap-0.5">
-              <Text weight="semibold" className="text-[16px]">
+              <Text weight="medium" className="text-[14px] leading-5">
                 {r.label}
               </Text>
-              <Muted className="leading-[19px]">{r.note}</Muted>
+              <Text className="text-[13px] leading-[18px] text-slate-500">{r.note}</Text>
             </View>
             <Text
-              weight="bold"
+              weight="semibold"
               tabular
               className={cn(
-                wide ? 'text-[24px]' : 'text-[22px]',
+                'text-[16px]',
                 r.n === 0
                   ? 'text-slate-400'
                   : r.key === 'cantOpen'
@@ -1501,9 +1496,9 @@ function PhoneList({
 }
 
 const RANGE_OPTIONS = [
-  { value: '7', label: '7 days' },
-  { value: '28', label: '4 weeks' },
-  { value: '90', label: '3 months' },
+  { value: 7, label: 'Last 7 days' },
+  { value: 28, label: 'Last 4 weeks' },
+  { value: 90, label: 'Last 3 months' },
 ] as const;
 const ROLE_OPTIONS = [
   { value: 'all', label: 'Everyone' },
@@ -1512,7 +1507,7 @@ const ROLE_OPTIONS = [
   { value: 'admin', label: 'Admins' },
 ] as const;
 const CLIENT_OPTIONS = [
-  { value: 'all', label: 'App + website' },
+  { value: 'all', label: 'App and website' },
   { value: 'native', label: 'App' },
   { value: 'web', label: 'Website' },
 ] as const;
@@ -1531,13 +1526,12 @@ function FilterBar({
   filters,
   schools,
   onChange,
-  onUser,
 }: {
   filters: AppUsageFilters;
   schools: { id: number; name: string }[];
   onChange: (f: AppUsageFilters) => void;
-  onUser: (u: UserRef) => void;
 }) {
+  const phone = useBreakpoint() === 'mobile';
   const platform = usePlatformApi();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
@@ -1560,64 +1554,59 @@ function FilterBar({
       setBusy(false);
     }
   };
+  const csv = (
+    <Button
+      variant="outline"
+      icon={Download}
+      label={busy ? 'Preparing…' : 'Download CSV'}
+      disabled={busy}
+      onPress={() => void download()}
+    />
+  );
   return (
-    <View className="gap-2.5" testID="app-usage-filters">
-      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-        <View className="flex-row items-center gap-2.5">
-          <SegPick
-            options={RANGE_OPTIONS}
-            value={String(filters.range) as '7' | '28' | '90'}
-            onChange={(v) => onChange({ ...filters, range: Number(v) as 7 | 28 | 90 })}
-            label="Time range"
-          />
-          <SegPick
-            options={[
-              { value: 'all', label: 'All schools' },
-              ...schools.map((x) => ({ value: String(x.id), label: x.name })),
-            ]}
-            value={filters.school ? String(filters.school) : 'all'}
-            onChange={(v) => onChange({ ...filters, school: v === 'all' ? undefined : Number(v) })}
-            label="School"
-          />
-          <SegPick
-            options={ROLE_OPTIONS}
-            value={filters.role ?? 'all'}
-            onChange={(v) =>
-              onChange({
-                ...filters,
-                role: v === 'all' ? undefined : (v as AppUsageFilters['role']),
-              })
-            }
-            label="Role"
-          />
-          <SegPick
-            options={CLIENT_OPTIONS}
-            value={filters.client ?? 'all'}
-            onChange={(v) =>
-              onChange({
-                ...filters,
-                client: v === 'all' ? undefined : (v as AppUsageFilters['client']),
-              })
-            }
-            label="Where they used it"
-          />
-        </View>
-      </ScrollView>
-      <View className="flex-row items-start gap-2.5">
-        <View className="min-w-0 flex-1">
-          <SearchBox filters={filters} onUser={onUser} />
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          disabled={busy}
-          onPress={() => void download()}
-          className="border-border bg-card hover:bg-accent min-h-11 items-center justify-center rounded-[12px] border px-4"
-        >
-          <Text weight="semibold" className="text-[14px]">
-            {busy ? 'Preparing…' : 'Download CSV'}
-          </Text>
-        </Pressable>
-      </View>
+    <View
+      testID="app-usage-filters"
+      className={phone ? undefined : 'flex-row flex-wrap items-center gap-2'}
+    >
+      <FilterRow>
+        <FilterSelect
+          label="Dates"
+          value={filters.range}
+          options={RANGE_OPTIONS}
+          onChange={(range) => onChange({ ...filters, range })}
+          className="w-[180px]"
+          testID="app-usage-range"
+        />
+        <FilterSelect
+          label="School"
+          value={filters.school ?? 0}
+          options={[
+            { value: 0, label: 'All' },
+            ...schools.map((x) => ({ value: x.id, label: x.name })),
+          ]}
+          onChange={(v) => onChange({ ...filters, school: v || undefined })}
+          className="w-[210px]"
+          testID="app-usage-school"
+        />
+        <FilterSelect
+          label="People"
+          value={filters.role ?? 'all'}
+          options={ROLE_OPTIONS}
+          onChange={(v) => onChange({ ...filters, role: v === 'all' ? undefined : v })}
+          className="w-[170px]"
+          testID="app-usage-role"
+        />
+        <FilterSelect
+          label="Used on"
+          value={filters.client ?? 'all'}
+          options={CLIENT_OPTIONS}
+          onChange={(v) => onChange({ ...filters, client: v === 'all' ? undefined : v })}
+          className="w-[220px]"
+          testID="app-usage-client"
+        />
+        {phone ? csv : null}
+      </FilterRow>
+      {phone ? null : <View className="flex-1 items-end">{csv}</View>}
     </View>
   );
 }
@@ -1654,7 +1643,10 @@ function SearchBox({
         maxLength={60}
       />
       {term.length >= 2 ? (
-        <View className="border-border bg-card rounded-[12px] border px-3.5 py-1">
+        <View
+          className="absolute left-0 right-0 top-12 rounded-[10px] border border-slate-200 bg-white px-3.5 py-1"
+          style={{ boxShadow: '0 8px 24px rgba(15, 23, 42, 0.12)' }}
+        >
           {q.isLoading ? (
             <Muted className="py-2">Searching…</Muted>
           ) : hits.length === 0 ? (
@@ -1683,98 +1675,31 @@ function SearchBox({
   );
 }
 
-// ---------------------------------------------------------------- loading and error
-
-function Loading({ phone }: { phone: boolean }) {
-  const block = 'rounded-[18px] bg-slate-200 dark:bg-slate-800';
-  return (
-    <View
-      aria-busy
-      accessibilityLabel="Loading app usage"
-      className={cn('gap-3', phone ? 'px-5 py-6' : 'p-8')}
-      testID="app-usage-loading"
-    >
-      <View className="h-4 w-3/5 rounded-[6px] bg-slate-200 dark:bg-slate-800" />
-      <View className={cn('flex-row flex-wrap', phone ? 'gap-3' : 'gap-4')}>
-        {[0, 1, 2, 3].map((i) => (
-          <View
-            key={i}
-            className={cn(block, 'h-[108px]')}
-            style={{ flexBasis: phone ? '46%' : '22%', flexGrow: 1 }}
-          />
-        ))}
-      </View>
-      <View className="mt-6 h-6 w-[70%] rounded-[6px] bg-slate-200 dark:bg-slate-800" />
-      <View className={cn(block, 'h-[260px]')} />
-    </View>
-  );
-}
-
-function Failed({ onRetry }: { onRetry: () => void }) {
-  return (
-    <View role="alert" className="items-center gap-3 px-8 pt-24" testID="app-usage-error">
-      <View className="h-14 w-14 items-center justify-center rounded-full bg-red-50 dark:bg-red-950">
-        <Icon icon={AlertCircle} size={26} rawColor="#b91c1c" />
-      </View>
-      <Text weight="semibold" className="text-center text-[20px]">
-        Couldn't load app usage
-      </Text>
-      <Text className="text-center text-[15px] leading-[22px] text-slate-600 dark:text-slate-300">
-        Check your connection, then try again.
-      </Text>
-      <DarkButton
-        label="Try again"
-        onPress={onRetry}
-        className="mt-2 min-h-12 px-6"
-        testID="app-usage-retry"
-      />
-    </View>
-  );
-}
-
 // ---------------------------------------------------------------- screen
 
 export function AppUsageScreen() {
   const platform = usePlatformApi();
   const key = usePlatformKey();
-  const { width: win } = useWindowDimensions();
-  const phone = win < 768;
-  const { width: cw, onLayout } = useContentWidth();
-  // Laptop layout (two columns, roomier tiles) once the page column has 900px inside its padding.
-  const two = !phone && cw - 64 >= 900;
-  const [filters, setFilters] = useState<AppUsageFilters>(DEFAULT_FILTERS);
+  const phone = useBreakpoint() === 'mobile';
+  const two = useMinWidth('lg');
+  const three = useMinWidth('xl');
+  const [filters, setFilters] = usePageState<AppUsageFilters>('filters', DEFAULT_FILTERS);
   const q = useQuery({
     queryKey: key('app-usage', filters),
     queryFn: ({ signal }) => platform.appUsage(filters, signal),
     staleTime: 60_000,
     placeholderData: keepPreviousData,
   });
-  const [tab, setTab] = useState<Section>('use');
   const s = q.data;
+  /** The bar that was pressed; today until then. */
+  const [picked, setPicked] = useState<string | null>(null);
+  const day = s?.days.some((d) => d.day === picked) ? picked! : (s?.today ?? '');
 
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), STAMP_TICK_MS);
     return () => clearInterval(t);
   }, []);
-  const stamp = s ? `All schools · ${updatedAgo(s.updatedAt, now)}` : 'All schools';
-
-  const scroll = useRef<RNScrollView | null>(null);
-  const memory = useScrollMemory('page', phone ? tab : '', scroll);
-  const tops = useRef<Record<Section, number>>({ use: 0, installs: 0, versions: 0 });
-  const at = (k: Section) => (e: LayoutChangeEvent) => {
-    tops.current[k] = e.nativeEvent.layout.y;
-  };
-  // Section tops are measured inside the padded content, so add the top padding back.
-  const padTop = phone ? 20 : two ? 32 : 24;
-  const jump = (k: Section) => {
-    if (phone) {
-      setTab(k);
-      scroll.current?.scrollTo({ y: 0, animated: true });
-      return;
-    }
-    scroll.current?.scrollTo({ y: Math.max(0, tops.current[k] + padTop - 8), animated: true });
-  };
 
   const [person, setPerson] = useState<AppUsagePerson | null>(null);
   const [userRef, setUserRef] = useState<UserRef | null>(null);
@@ -1787,177 +1712,97 @@ export function AppUsageScreen() {
     setList((l) => ({ ...l, open: false }));
     setPerson(p);
   };
-
-  const pad = phone
-    ? { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 32 }
-    : two
-      ? { paddingHorizontal: 32, paddingTop: 32, paddingBottom: 48 }
-      : { paddingHorizontal: 24, paddingTop: 24, paddingBottom: 40 };
-  const gap = phone ? 'gap-10' : 'gap-12';
-  const pair = two ? 'flex-row items-start gap-4' : 'gap-4';
+  const wide = !phone;
   const first = s ? isFirstDay(s) : false;
 
   return (
-    <View className="bg-background flex-1" onLayout={onLayout} testID="app-usage-screen">
-      {!phone ? <NavbarSlot note={stamp} /> : null}
-      {s ? (
-        <View
-          className="bg-background border-b border-slate-100 pb-3 dark:border-slate-800"
-          style={{ paddingHorizontal: phone ? 20 : two ? 32 : 24, paddingTop: phone ? 12 : 16 }}
-        >
-          <PageWidth className="gap-2.5">
+    <>
+      <PlatformPage
+        title="App usage"
+        sub={s ? updatedAgo(s.updatedAt, now).replace('u', 'U') : undefined}
+        onRefresh={() => void q.refetch()}
+        refreshing={q.isRefetching}
+      >
+        {!s ? (
+          q.isError ? (
+            <PlainCard testID="app-usage-error">
+              <StateMessage
+                icon={AlertCircle}
+                tone="red"
+                title="Couldn't load app usage"
+                text="Check your connection, then try again."
+                action={<Button label="Try again" onPress={() => void q.refetch()} />}
+              />
+            </PlainCard>
+          ) : (
+            <LoadingState label="Loading app usage…" />
+          )
+        ) : (
+          <>
             <FilterBar
               filters={filters}
               schools={s.schools.map((x) => ({ id: x.id, name: x.name }))}
               onChange={setFilters}
-              onUser={setUserRef}
             />
-            {phone ? (
-              <SegPick
-                options={[
-                  { value: 'use', label: 'Use' },
-                  { value: 'installs', label: 'Installs' },
-                  { value: 'versions', label: 'Versions' },
-                ]}
-                value={tab}
-                onChange={setTab}
-                label="Section"
-                fill
+            {first ? (
+              <Note
+                tone="blue"
+                icon={AlertCircle}
+                title="Counting started today"
+                text="Daily numbers and versions fill in as people open the new app."
               />
             ) : null}
-          </PageWidth>
-        </View>
-      ) : null}
-      {q.isLoading ? (
-        <Loading phone={phone} />
-      ) : q.isError || !s ? (
-        <Failed onRetry={() => void q.refetch()} />
-      ) : (
-        <RNScrollView
-          {...memory}
-          contentContainerStyle={pad}
-          refreshControl={
-            <RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} />
-          }
-        >
-          <PageWidth className={gap}>
-            <View className={phone ? 'gap-3.5' : 'gap-4'}>
-              {phone ? <Text className="text-[14px] text-slate-500">{stamp}</Text> : null}
-              {first ? (
-                <View
-                  role="status"
-                  className="rounded-[14px] bg-blue-50 px-4 py-3.5 dark:bg-blue-950/50"
-                >
-                  <Text className="text-[15px] leading-[22px] text-blue-900 dark:text-blue-200">
-                    Counting started today. Daily numbers and versions fill in as people open the
-                    new app.
-                  </Text>
-                </View>
-              ) : null}
-              <Tiles s={s} phone={phone} big={two} onJump={jump} />
-            </View>
-
-            <View
-              onLayout={at('use')}
-              style={phone && tab !== 'use' ? { display: 'none' } : undefined}
-              className={phone ? 'gap-3.5' : 'gap-4'}
-              testID="app-usage-use"
-            >
-              <Question
-                id="use"
-                title="How many people use it?"
-                answer={peopleAnswer(s)}
-                wide={!phone}
+            <UsageTiles s={s} />
+            <Row on={two}>
+              <Col2 on={two} flex={2}>
+                <UseChart s={s} wide={wide} day={day} onDay={setPicked} />
+              </Col2>
+              <Col2 on={two}>
+                <BySchool s={s} wide={wide} />
+              </Col2>
+            </Row>
+            {!first && s.totals.cantOpen > 0 ? (
+              <Blocked
+                s={s}
+                wide={wide}
+                onOpen={setPerson}
+                onAll={() => setList({ open: true, filter: 'cantOpen' })}
+                link={link}
               />
-              <View className={pair}>
-                <View className={two ? 'min-w-0' : undefined} style={two ? { flex: 3 } : undefined}>
-                  <UseChart s={s} wide={!phone} onUser={setUserRef} filters={filters} />
-                </View>
-                <View className={two ? 'min-w-0' : undefined} style={two ? { flex: 2 } : undefined}>
-                  <BySchool s={s} wide={!phone} />
-                </View>
-              </View>
-              <WebUsers s={s} wide={!phone} onUser={setUserRef} />
-              <View className={pair}>
-                <View className={two ? 'min-w-0 flex-1' : undefined}>
-                  <Retention s={s} wide={!phone} onUser={setUserRef} />
-                </View>
-                <View className={two ? 'min-w-0 flex-1' : undefined}>
-                  <Hours s={s} wide={!phone} />
-                </View>
-              </View>
-            </View>
-
-            <View
-              onLayout={at('installs')}
-              style={phone && tab !== 'installs' ? { display: 'none' } : undefined}
-              className={phone ? 'gap-3.5' : 'gap-4'}
-              testID="app-usage-installs"
-            >
-              <Question
-                id="installs"
-                title="Who installed it?"
-                answer={installAnswer(s)}
-                wide={!phone}
-              />
-              <View className={pair}>
-                <View className={two ? 'min-w-0 flex-1' : undefined}>
-                  <Roles s={s} wide={!phone} />
-                </View>
-                <View className={two ? 'min-w-0 flex-1' : undefined}>
-                  <Newest
-                    s={s}
-                    wide={!phone}
-                    onOpen={setPerson}
-                    onAll={() => setList({ open: true, filter: 'all' })}
-                  />
-                </View>
-              </View>
-              <IdlePhones s={s} wide={!phone} today={s.today} onOpen={setPerson} />
-            </View>
-
-            <View
-              onLayout={at('versions')}
-              style={phone && tab !== 'versions' ? { display: 'none' } : undefined}
-              className={phone ? 'gap-3.5' : 'gap-4'}
-              testID="app-usage-versions-section"
-            >
-              <Question
-                id="versions"
-                title="Which version are they on?"
-                answer={versionAnswer(s)}
-                wide={!phone}
-              />
-              <View className={pair}>
-                <View className={two ? 'min-w-0 flex-1' : undefined}>
-                  <Versions s={s} wide={!phone} />
-                </View>
-                {!first && s.totals.cantOpen > 0 ? (
-                  <View className={two ? 'min-w-0 flex-1' : undefined}>
-                    <Blocked
-                      s={s}
-                      wide={!phone}
-                      onOpen={setPerson}
-                      onAll={() => setList({ open: true, filter: 'cantOpen' })}
-                      link={link}
-                    />
-                  </View>
-                ) : null}
-              </View>
-            </View>
-
-            <Text
-              className={cn(
-                'text-slate-500',
-                phone ? 'text-[13px] leading-[19px]' : 'text-[14px] leading-5',
-              )}
-            >
-              Counts phones and tablets that signed in to the app. Names show only to super admins.
-              Phone numbers and IP addresses are never shown.
+            ) : null}
+            <Row on={three}>
+              <Col2 on={three}>
+                <Roles s={s} wide={wide} />
+              </Col2>
+              <Col2 on={three}>
+                <Versions s={s} wide={wide} />
+              </Col2>
+              <Col2 on={three} flex={1.2}>
+                <Hours s={s} wide={wide} />
+              </Col2>
+            </Row>
+            <WhoUsed s={s} day={day} filters={filters} table={two} onUser={setUserRef} />
+            <Row on={two}>
+              <Col2 on={two}>
+                <Retention s={s} wide={wide} onUser={setUserRef} />
+                <Newest
+                  s={s}
+                  wide={wide}
+                  onOpen={setPerson}
+                  onAll={() => setList({ open: true, filter: 'all' })}
+                />
+              </Col2>
+              <Col2 on={two}>
+                <WebUsers s={s} wide={wide} onUser={setUserRef} />
+                <IdlePhones s={s} wide={wide} today={s.today} onOpen={setPerson} />
+              </Col2>
+            </Row>
+            <Text className="text-[14px] leading-5 text-slate-500">
+              {`Counts phones and tablets that signed in to the app, ${updatedAgo(s.updatedAt, now)}. Names show only to super admins.`}
             </Text>
-          </PageWidth>
-        </RNScrollView>
-      )}
+          </>
+        )}
+      </PlatformPage>
       <PersonView
         p={person}
         today={s?.today ?? ''}
@@ -1970,10 +1815,20 @@ export function AppUsageScreen() {
         open={list.open}
         initial={list.filter}
         today={s?.today ?? ''}
-        wide={!phone}
+        wide={wide}
         onClose={() => setList((l) => ({ ...l, open: false }))}
         onOpen={openFromList}
       />
-    </View>
+    </>
   );
 }
+
+/** Cards side by side when `on`, stacked otherwise. */
+const Row = ({ on, children }: { on: boolean; children: ReactNode }) => (
+  <View className={cn('gap-5', on && 'flex-row items-stretch')}>{children}</View>
+);
+const Col2 = ({ on, flex = 1, children }: { on: boolean; flex?: number; children: ReactNode }) => (
+  <View className="min-w-0 gap-5" style={on ? { flex } : undefined}>
+    {children}
+  </View>
+);

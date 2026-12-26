@@ -1,7 +1,7 @@
 'use client';
 import React, { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
-import { useForm, useWatch, type FieldError, type Resolver } from 'react-hook-form';
+import { useForm, useWatch, type Resolver } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
   BANGLA_ONLY,
@@ -27,6 +27,7 @@ import { getFileUrl } from '@/lib/cdn';
 import { checkRegistrationPhoto, REG_PHOTO_SIZE_LABEL } from '@/lib/registrationPhoto';
 import { AdmissionFormRecord } from '@/queries/admission-form.queries';
 import Image from 'next/image';
+import FieldRow, { Instruction } from '@/components/Form/FieldRow';
 import FormErrorSummary, { scrollToFormErrorSummary } from '@/components/Form/FormErrorSummary';
 
 const padBirthPart = (value: string | number | null | undefined) => {
@@ -259,7 +260,7 @@ const admissionSchema = z
     list_type: z.string().min(1, 'List Type is required').max(50).default(''),
     admission_user_id: z.string().min(1, 'User ID is required').max(50).default(''),
     serial_no: z.string().min(1, 'Serial No is required').max(50).default(''),
-    qouta: z.string().min(1, 'Qouta is required').max(50).default(''),
+    qouta: z.string().min(1, 'Quota is required').max(50).default(''),
 
     photo_path: z.string().min(1, 'Photo is required').max(255).default(''),
     whatsapp_number: z.preprocess(
@@ -377,13 +378,6 @@ const admissionSchema = z
     }
   });
 type AdmissionFormData = z.infer<typeof admissionSchema>;
-const Instruction: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <p className="text-sm text-gray-900">{children}</p>
-);
-const Error: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className="text-sm text-red-600">{children}</div>
-);
-
 type Duplicate = {
   message: string;
   existingRecord?: {
@@ -417,45 +411,6 @@ const DuplicateWarning: React.FC<{ duplicates: Duplicate[] }> = ({ duplicates })
     </div>
   </div>
 );
-const FieldRow: React.FC<{
-  label: React.ReactNode;
-  isRequired: boolean;
-  instruction?: React.ReactNode;
-  error: FieldError | undefined;
-  tooltip?: string;
-  children: React.ReactNode;
-}> = ({ label, isRequired, instruction, error, tooltip, children }) => (
-  <div className="flex w-full flex-col items-start gap-1 py-2 lg:flex-row lg:gap-4">
-    <div className="mb-1 w-full shrink-0 select-none text-left text-sm font-medium lg:mb-0 lg:w-60">
-      <span className="flex items-center gap-1">
-        <span>
-          {label}
-          {isRequired && (
-            <span className="ml-1 text-red-600" aria-hidden="true">
-              *
-            </span>
-          )}
-        </span>
-        {tooltip && (
-          <span className="group relative inline-block cursor-pointer align-middle">
-            <div className="flex h-4 w-4 items-center justify-center rounded-full border border-blue-400 bg-blue-500 text-xs font-bold text-white transition-colors hover:bg-blue-700">
-              ?
-            </div>
-            <span className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 w-max max-w-xs -translate-x-1/2 rounded bg-gray-800 px-2 py-1 text-sm text-white opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus:opacity-100">
-              {tooltip}
-            </span>
-          </span>
-        )}
-      </span>
-    </div>
-    <div className="w-full min-w-0 flex-1">
-      {children}
-      {instruction && <Instruction>{instruction}</Instruction>}
-      {error && <Error>{error.message}</Error>}
-    </div>
-  </div>
-);
-
 function getUserIdListFromSettings(
   settings: AdmissionSettings | null | undefined,
   admission_class?: string | null,
@@ -1440,7 +1395,7 @@ function Form({ id, settings, initialAdmissionRecord }: FormProps) {
             label="Admit to Class:"
             isRequired={isRequired('admission_class')}
             error={errors.admission_class}
-            tooltip="Select the class from the admission settings"
+            tooltip="Select the class you are applying for"
           >
             <select
               {...register('admission_class', {
@@ -1463,7 +1418,7 @@ function Form({ id, settings, initialAdmissionRecord }: FormProps) {
             label="List Type:"
             isRequired={isRequired('list_type')}
             error={errors.list_type}
-            tooltip="Select list type from settings"
+            tooltip="Select the admission result list your name is on"
           >
             <select
               {...register('list_type')}
@@ -1481,7 +1436,7 @@ function Form({ id, settings, initialAdmissionRecord }: FormProps) {
             label="Serial Number (Not Rank):"
             isRequired={isRequired('serial_no')}
             error={errors.serial_no}
-            tooltip="Select serial number from settings"
+            tooltip="Select your serial number on the admission list, not your merit rank"
           >
             <select
               {...register('serial_no')}
@@ -1499,7 +1454,7 @@ function Form({ id, settings, initialAdmissionRecord }: FormProps) {
             label="User ID:"
             isRequired={isRequired('admission_user_id')}
             error={errors.admission_user_id}
-            tooltip="Select user id from settings"
+            tooltip="Enter the User ID from your admission application"
           >
             <input
               list="admission-userid-list"
@@ -1521,16 +1476,16 @@ function Form({ id, settings, initialAdmissionRecord }: FormProps) {
           </FieldRow>
 
           <FieldRow
-            label="Qouta:"
+            label="Quota:"
             isRequired={isRequired('qouta')}
             error={errors.qouta}
-            tooltip="Enter applicable quota (if any)"
+            tooltip="Select your admission quota. If no special quota applies, select সাধারণ (GEN)"
           >
             <select
               {...register('qouta')}
               className="block w-full rounded border px-3 py-2 text-sm transition focus:outline-none focus:ring-2 focus:ring-blue-200 sm:text-base"
             >
-              <option value="">Select Qouta</option>
+              <option value="">Select Quota</option>
               <option value="(GEN)">সাধারণ (GEN)</option>
               <option value="(DIS) ">বিশেষ চাহিদা সম্পন্ন ছাত্র (DIS) </option>
               <option value="(FF)">মুক্তিযোদ্ধার সন্তান (FF)</option>
@@ -1759,7 +1714,7 @@ function Form({ id, settings, initialAdmissionRecord }: FormProps) {
             label="Father's NID:"
             isRequired={isRequired('father_nid')}
             error={errors.father_nid}
-            tooltip="Enter father's National ID number (10-17 digits)"
+            tooltip="Enter father's National ID number (10, 13 or 17 digits)"
           >
             <input
               type="text"
@@ -1854,7 +1809,7 @@ function Form({ id, settings, initialAdmissionRecord }: FormProps) {
             label="Mother's NID:"
             isRequired={isRequired('mother_nid')}
             error={errors.mother_nid}
-            tooltip="Enter mother's National ID number (10-17 digits)"
+            tooltip="Enter mother's National ID number (10, 13 or 17 digits)"
           >
             <input
               type="text"
@@ -1897,7 +1852,7 @@ function Form({ id, settings, initialAdmissionRecord }: FormProps) {
             label="Blood Group:"
             isRequired={isRequired('blood_group')}
             error={errors.blood_group}
-            tooltip="Select your blood group if known. This isut helpful for medical emergencies"
+            tooltip="Optional. Select your blood group if you know it. It helps in a medical emergency"
           >
             <select
               id="blood_group"
@@ -1917,7 +1872,7 @@ function Form({ id, settings, initialAdmissionRecord }: FormProps) {
             label="Email:"
             isRequired={isRequired('email')}
             error={errors.email}
-            tooltip="Enter a valid email address for communication. This is recommended"
+            tooltip="Optional. Enter an email address you check regularly"
           >
             <input
               type="email"
@@ -1932,7 +1887,7 @@ function Form({ id, settings, initialAdmissionRecord }: FormProps) {
             label="Whatsapp Number:"
             isRequired={isRequired('whatsapp_number')}
             error={errors.whatsapp_number}
-            tooltip="Optional — enter WhatsApp mobile number in 11-digit format (e.g., 01XXXXXXXXX)"
+            tooltip="Optional. Enter a WhatsApp number in 11-digit format (e.g., 01XXXXXXXXX)"
           >
             <input
               {...register('whatsapp_number')}
@@ -2200,7 +2155,7 @@ function Form({ id, settings, initialAdmissionRecord }: FormProps) {
                   label="Guardian's NID:"
                   isRequired={true}
                   error={errors.guardian_nid}
-                  tooltip="Enter guardian's National ID number (10-17 digits)"
+                  tooltip="Enter guardian's National ID number (10, 13 or 17 digits)"
                 >
                   <input
                     {...register('guardian_nid')}
@@ -2241,7 +2196,7 @@ function Form({ id, settings, initialAdmissionRecord }: FormProps) {
                   label="Relationship with Guardian:"
                   isRequired={true}
                   error={errors.guardian_relation}
-                  tooltip="Select your relationship with the guardian from the dropdown"
+                  tooltip="Select who the guardian is to you (e.g., mother, uncle)"
                 >
                   <select
                     {...register('guardian_relation')}
@@ -2270,7 +2225,7 @@ function Form({ id, settings, initialAdmissionRecord }: FormProps) {
                 label="Guardian's Address:"
                 isRequired={false}
                 error={undefined}
-                tooltip="Check if guardian's address is same as permanent address, otherwise fill separately"
+                tooltip="Check this box if your guardian lives at your permanent address. Otherwise, fill in the address below"
               >
                 <label className="mb-2 inline-flex items-center gap-2">
                   <input
@@ -2399,7 +2354,7 @@ function Form({ id, settings, initialAdmissionRecord }: FormProps) {
               label="Registration Number:"
               isRequired={isRequired('registration_no')}
               error={errors.registration_no}
-              tooltip="Enter your Registration Number from the registration card"
+              tooltip="Enter the 10-digit Registration Number from your registration card"
             >
               <input
                 {...register('registration_no')}
@@ -2441,7 +2396,7 @@ function Form({ id, settings, initialAdmissionRecord }: FormProps) {
             label="Section:"
             isRequired={isRequired('section_in_prev_school')}
             error={errors.section_in_prev_school}
-            tooltip="Select which section you were in during previous school"
+            tooltip="Select your section at your previous school. If it had none, select No section"
           >
             <select
               {...register('section_in_prev_school')}
@@ -2461,7 +2416,7 @@ function Form({ id, settings, initialAdmissionRecord }: FormProps) {
             label="Roll:"
             isRequired={isRequired('roll_in_prev_school')}
             error={errors.roll_in_prev_school}
-            tooltip="Enter your roll number in previous school"
+            tooltip="Enter your roll number at your previous school"
           >
             <input
               {...register('roll_in_prev_school')}
@@ -2633,7 +2588,7 @@ function Form({ id, settings, initialAdmissionRecord }: FormProps) {
           <FieldRow
             label="Parent's Annual Income Range:"
             isRequired={isRequired('parent_income')}
-            tooltip="Select guardian's annual income range"
+            tooltip="Select your parents' yearly income range in taka"
             error={errors.parent_income}
           >
             <select

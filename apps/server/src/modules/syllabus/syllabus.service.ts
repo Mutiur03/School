@@ -1,7 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { prisma } from '@/config/prisma.js';
-import { redis } from '@/config/redis.js';
-import { env } from '@/config/env.js';
 import {
   assertTenantR2Key,
   deleteFromR2IfPresent,
@@ -9,13 +7,6 @@ import {
   presignTenantUpload,
   swapR2Key,
 } from '@/utils/r2Key.util.js';
-
-const cacheKey = (schoolId?: number, classNum?: string, year?: string) =>
-  `syllabus_${schoolId ?? 'global'}_${classNum ?? 'all'}_${year ?? 'all'}`;
-
-const invalidateCache = (schoolId?: number) => {
-  redis.del(cacheKey(schoolId)).catch(() => {});
-};
 
 @Injectable()
 export class SyllabusService {
@@ -25,7 +16,7 @@ export class SyllabusService {
 
   async createSyllabus(data: { key: string; class: number; year: number }, schoolId?: number) {
     assertTenantR2Key(data.key);
-    const syllabus = await prisma.syllabus.create({
+    return prisma.syllabus.create({
       data: {
         class: data.class,
         year: data.year,
@@ -33,28 +24,15 @@ export class SyllabusService {
         ...(schoolId ? { school_id: schoolId } : {}),
       },
     });
-
-    invalidateCache(schoolId);
-    return syllabus;
   }
 
   async listSyllabus(filters: { class?: string; year?: string }, schoolId?: number) {
-    const key = cacheKey(schoolId, filters.class, filters.year);
-    const cached = await redis.get(key).catch(() => null);
-
-    if (cached) {
-      return JSON.parse(cached);
-    }
-
     const where: Record<string, unknown> = {};
     if (filters.class) where.class = parseInt(filters.class, 10);
     if (filters.year) where.year = parseInt(filters.year, 10);
     if (schoolId) where.school_id = schoolId;
 
-    const syllabuses = await prisma.syllabus.findMany({ where });
-    await redis.set(key, JSON.stringify(syllabuses), 'EX', env.LONG_TERM_CACHE_TTL).catch(() => {});
-
-    return syllabuses;
+    return prisma.syllabus.findMany({ where });
   }
 
   async deleteSyllabus(id: number, schoolId?: number) {
@@ -68,7 +46,6 @@ export class SyllabusService {
 
     await deleteFromR2IfPresent(syllabus.public_id);
     await prisma.syllabus.delete({ where: { id } });
-    invalidateCache(schoolId);
   }
 
   async updateSyllabus(
@@ -95,7 +72,7 @@ export class SyllabusService {
       urls = pdfDocFields(data.key);
     }
 
-    const updated = await prisma.syllabus.update({
+    return prisma.syllabus.update({
       where: { id },
       data: {
         class: data.class,
@@ -104,8 +81,5 @@ export class SyllabusService {
         ...(schoolId ? { school_id: schoolId } : {}),
       },
     });
-
-    invalidateCache(schoolId);
-    return updated;
   }
 }

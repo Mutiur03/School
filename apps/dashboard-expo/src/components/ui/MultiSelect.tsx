@@ -3,7 +3,6 @@
  * `options` / `selected`): an input-styled trigger ("All …", one label, or "N selected") opening
  * a checklist in a popover card (bottom sheet on phones) with Clear. Applies on change. Pure JS.
  */
-import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { cn } from '@/lib/utils';
 import { tw } from '@/theme/tokens';
@@ -11,6 +10,7 @@ import { useControlTouch } from './control';
 import { Icon } from './Icon';
 import { Check } from './icons';
 import { multiLabel, toggleValue, type MultiOption } from './multi-select-model';
+import { usePopover } from './Popover';
 import { OptionSheet, SelectTrigger } from './select-parts';
 import { Text } from './Text';
 
@@ -36,25 +36,25 @@ export function MultiSelect<T extends string | number>({
   size?: 'default' | 'sm';
   testID?: string;
 }) {
-  const [open, setOpen] = useState(false);
+  const pop = usePopover();
   const touch = useControlTouch();
   const text = multiLabel(value, options, allLabel);
   return (
     <>
       <SelectTrigger
+        ref={pop.ref}
         testID={testID}
         label={label}
         text={value.length ? text : undefined}
         placeholder={text}
         size={size}
-        open={open}
+        open={pop.isOpen}
         disabled={disabled}
         className={className}
-        onPress={() => setOpen(true)}
+        onPress={pop.open}
       />
       <OptionSheet
-        open={open}
-        onClose={() => setOpen(false)}
+        pop={pop}
         title={label}
         options={options}
         empty="Nothing to filter by yet."
@@ -64,7 +64,7 @@ export function MultiSelect<T extends string | number>({
             <Pressable
               key={String(o.value)}
               accessibilityRole="checkbox"
-              accessibilityState={{ checked }}
+              aria-checked={checked}
               onPress={() => onChange(toggleValue(value, o.value, options))}
               className={row}
             >

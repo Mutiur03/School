@@ -9,11 +9,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 
-export class SubjectMarkDto {
-  @IsInt()
-  @Min(1)
-  subjectId!: number;
-
+export class MarkValuesDto {
   @IsOptional()
   @IsInt()
   @Min(0)
@@ -33,6 +29,18 @@ export class SubjectMarkDto {
   @IsInt()
   @Min(0)
   marks?: number | null;
+}
+
+export class SubjectMarkDto extends MarkValuesDto {
+  @IsInt()
+  @Min(1)
+  subjectId!: number;
+
+  /** The values the user started from. A part someone else changed since is not overwritten. */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => MarkValuesDto)
+  base?: MarkValuesDto | null;
 }
 
 export class StudentMarksDto {
@@ -74,7 +82,8 @@ export class SaveMarksDto {
  *           "cq_marks": 10,
  *           "mcq_marks": 10,
  *           "practical_marks": 10,
- *           "marks": 30
+ *           "marks": 30,
+ *           "base": { "cq_marks": 8, "mcq_marks": 10, "practical_marks": 10, "marks": 28 }
  *         }
  *       ]
  *     }

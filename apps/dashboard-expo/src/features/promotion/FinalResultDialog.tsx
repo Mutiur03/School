@@ -673,7 +673,7 @@ export function FinalResultDialog({
 
   if (phone)
     return (
-      <AnimatedModal visible={open} variant="sheet" onRequestClose={close}>
+      <AnimatedModal visible={open} variant="sheet" fullScreen onRequestClose={close}>
         <View
           testID="final-result-dialog"
           accessibilityViewIsModal

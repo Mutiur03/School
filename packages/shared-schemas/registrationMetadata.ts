@@ -20,7 +20,7 @@ export interface RegistrationMetadata {
 
 export const registrationMetadata: RegistrationMetadata = {
   section: {
-    tooltip: 'Select your assigned section (A or B)',
+    tooltip: 'Select your section',
   },
   roll: {
     tooltip: 'Select your class roll number. Must select section first.',
@@ -42,7 +42,7 @@ export const registrationMetadata: RegistrationMetadata = {
     instruction: 'ষষ্ঠ শ্রেণির রেজিস্ট্রেশন অনুযায়ী',
   },
   father_name_en: {
-    tooltip: "Enter father's name in English",
+    tooltip: "Enter father's name in English according to Class Six Registration",
     instruction: 'According to the Registration of Class Six',
   },
   father_nid: {
@@ -53,7 +53,7 @@ export const registrationMetadata: RegistrationMetadata = {
     instruction: 'ষষ্ঠ শ্রেণির রেজিস্ট্রেশন অনুযায়ী',
   },
   mother_name_en: {
-    tooltip: "Enter mother's name in English",
+    tooltip: "Enter mother's name in English according to Class Six Registration",
     instruction: 'According to the Registration of Class Six',
   },
   mother_nid: {

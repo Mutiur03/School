@@ -94,6 +94,7 @@ describe('marks client', () => {
               mcq_marks: null,
               practical_marks: null,
               marks: 40,
+              base: { cq_marks: null, mcq_marks: null, practical_marks: null, marks: null },
               // a stray field must never reach the forbidNonWhitelisted DTO
               ...({ school_id: 99, name: 'x' } as object),
             },
@@ -110,14 +111,21 @@ describe('marks client', () => {
         {
           studentId: 7,
           subjectMarks: [
-            { subjectId: 3, cq_marks: 40, mcq_marks: null, practical_marks: null, marks: 40 },
+            {
+              subjectId: 3,
+              cq_marks: 40,
+              mcq_marks: null,
+              practical_marks: null,
+              marks: 40,
+              base: { cq_marks: null, mcq_marks: null, practical_marks: null, marks: null },
+            },
           ],
         },
       ],
       examName: 'Half Yearly',
       year: 2026,
     });
-    assert.deepEqual(r, { count: 1, errors: [] });
+    assert.deepEqual(r, { count: 1, errors: [], conflicts: [] });
     noSchoolId(h.calls);
   });
 
@@ -130,7 +138,14 @@ describe('marks client', () => {
         {
           studentId: 1,
           subjectMarks: [
-            { subjectId: 2, cq_marks: null, mcq_marks: null, practical_marks: null, marks: null },
+            {
+              subjectId: 2,
+              cq_marks: null,
+              mcq_marks: null,
+              practical_marks: null,
+              marks: null,
+              base: { cq_marks: null, mcq_marks: null, practical_marks: null, marks: null },
+            },
           ],
         },
       ],
@@ -141,10 +156,16 @@ describe('marks client', () => {
 
   it('surfaces per-student errors returned with a 200', () => {
     assert.deepEqual(
-      parseSaveResult({ success: true, count: 2, errors: ['Student 4 not enrolled', 5] }),
+      parseSaveResult({
+        success: true,
+        count: 2,
+        errors: ['Student 4 not enrolled', 5],
+        conflicts: [{ studentId: 7, subjectId: 3 }],
+      }),
       {
         count: 2,
         errors: ['Student 4 not enrolled'],
+        conflicts: [7],
       },
     );
     assert.throws(() => parseSaveResult('nope'), ApiError);

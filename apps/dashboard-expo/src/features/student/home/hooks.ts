@@ -32,6 +32,8 @@ export function useStudentHome(today: string) {
     queryKey: key('home'),
     enabled: id !== undefined,
     refetchOnMount: 'always',
+    // Read by the result requests, which start after an await (see lib/live).
+    meta: { reads: ['marks', 'exams', 'subjects', 'student_enrollments'] },
     queryFn: async ({ signal }): Promise<StudentHome> => {
       const year = Number(today.slice(0, 4));
       const month = Number(today.slice(5, 7)) - 1;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { classText, contactLine, listSummary, rangeText, savedDay, savedTime } from './forms/model';
+import { classText, listSummary, rangeText, savedDay, savedTime } from './forms/model';
 import type { AdmissionResultRow, GalleryGroup, SyllabusRow } from '@/lib/api';
 import {
   addressOf,
@@ -179,7 +179,7 @@ describe('admission model', () => {
     assert.equal(row(3, 'Present'), 'Same');
     assert.equal(row(3, 'Section, roll'), 'B, 12 (2026)');
   });
-  it('list lines: counts, page range, saved time and the parent to call', () => {
+  it('list lines: counts, page range, saved time', () => {
     const total = (n: number) => `${n} forms for 2027`;
     assert.equal(
       listSummary({ approved: 205, pending: 9 }, false, 'form', total),
@@ -197,12 +197,6 @@ describe('admission model', () => {
     assert.equal(savedDay('', now), '–');
     assert.equal(classText('৬'), 'Class Six');
     assert.equal(classText('Hifz'), 'Hifz');
-    assert.equal(
-      contactLine({ mother_name_en: 'Rehana', mother_phone: '018', father_phone: '017' }),
-      'Rehana, mother: 018',
-    );
-    assert.equal(contactLine({ father_phone: '017' }), 'Father: 017');
-    assert.equal(contactLine({}), null);
   });
   it('admission classes come from the class list, in school order', () => {
     const school = [-2, 0, 6, 7, 8, 9, 10];

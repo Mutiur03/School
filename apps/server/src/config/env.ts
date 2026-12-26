@@ -26,8 +26,10 @@ const envSchema = z.object({
   REDIS_DB: z.coerce.number().int().min(0).default(0),
   RABBITMQ_URL: z.string().url().optional(),
 
-  SHORT_TERM_CACHE_TTL: z.coerce.number().int().positive().default(300),
   LONG_TERM_CACHE_TTL: z.coerce.number().int().positive().default(3600),
+
+  /** Kill switch for live updates (modules/live): "off" stops the listener and the X-Live-Reads header. */
+  LIVE_UPDATES: z.enum(['on', 'off']).default('on'),
 
   // SMS API
   BULK_SMS_API_KEY: z.string().optional(),

@@ -96,6 +96,8 @@ export interface ExamSheet {
 
 export interface SubjectMarkInput extends MarkValues {
   subjectId: number;
+  /** The values the user started from: the server won't overwrite a part changed since. */
+  base: MarkValues;
 }
 
 export interface SaveMarksInput {
@@ -109,6 +111,8 @@ export interface SaveMarksResult {
   count: number;
   /** Per-student problems the server skipped. */
   errors: string[];
+  /** Students left alone because someone else changed the same mark meanwhile. */
+  conflicts: number[];
 }
 
 export const MARKS_PATHS = {
@@ -204,16 +208,23 @@ export function parseSaveResult(v: unknown): SaveMarksResult {
     errors: Array.isArray(v.errors)
       ? v.errors.filter((e): e is string => typeof e === 'string')
       : [],
+    conflicts: Array.isArray(v.conflicts)
+      ? [...new Set(v.conflicts.filter(isObj).map((c) => num(c.studentId)))]
+      : [],
   };
 }
 
 /** Exactly the DTO keys (forbidNonWhitelisted): never a school id or extra fields. */
-const markBody = (m: SubjectMarkInput): SubjectMarkInput => ({
-  subjectId: m.subjectId,
+const valuesBody = (m: MarkValues): MarkValues => ({
   cq_marks: m.cq_marks,
   mcq_marks: m.mcq_marks,
   practical_marks: m.practical_marks,
   marks: m.marks,
+});
+const markBody = (m: SubjectMarkInput): SubjectMarkInput => ({
+  subjectId: m.subjectId,
+  ...valuesBody(m),
+  base: valuesBody(m.base),
 });
 
 export function createMarksApi(client: ApiClient) {

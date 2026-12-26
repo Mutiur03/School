@@ -8,6 +8,7 @@ type Fn = (args?: any) => Promise<any>;
 const t = {
   attendence: { findMany: jest.fn<Fn>(), updateMany: jest.fn<Fn>(), createMany: jest.fn<Fn>() },
   students: { count: jest.fn<Fn>() },
+  $executeRaw: jest.fn<Fn>(),
 };
 const prisma = t as unknown as PrismaClient;
 
@@ -110,6 +111,57 @@ describe('StudentAttendanceService.save', () => {
       data: { status: 'absent', send_msg: false },
     });
     expect(t.attendence.createMany).not.toHaveBeenCalled();
+  });
+
+  describe('marks with the status they started from', () => {
+    const date = '2026-03-05';
+    const savedNow = (status: string) => {
+      t.students.count.mockResolvedValue(1);
+      t.attendence.findMany.mockResolvedValue([{ id: 100, student_id: 10, date, status }]);
+    };
+    const saveOne = (status: 'present' | 'absent', base: 'present' | 'absent' | null) =>
+      service.save(1, { records: [{ studentId: 10, date, status, base }] });
+
+    it.each([
+      ['present', 'absent', 'run-awayed'],
+      ['present', null, 'absent'],
+    ] as const)('marked %s from %s, now %s: left alone and reported', async (mine, base, now) => {
+      savedNow(now);
+      expect(await saveOne(mine, base)).toEqual({
+        processed: 0,
+        present: 0,
+        absent: 0,
+        conflicts: [10],
+      });
+      expect(t.attendence.updateMany).not.toHaveBeenCalled();
+      expect(t.attendence.createMany).not.toHaveBeenCalled();
+    });
+
+    it('saves when nobody else changed it', async () => {
+      savedNow('absent');
+      expect(await saveOne('present', 'absent')).toEqual({ processed: 1, present: 1, absent: 0 });
+      expect(t.attendence.updateMany).toHaveBeenCalledWith({
+        where: { school_id: 1, id: { in: [100] } },
+        data: { status: 'present', send_msg: false },
+      });
+    });
+
+    it('a student not marked here keeps what someone else saved, without a new text', async () => {
+      savedNow('present');
+      expect(await saveOne('absent', 'absent')).toEqual({ processed: 1, present: 1, absent: 0 });
+      expect(t.attendence.updateMany).toHaveBeenCalledWith({
+        where: { school_id: 1, id: { in: [100] } },
+        data: { status: 'present' },
+      });
+    });
+
+    it('a student nobody marked is stored as sent', async () => {
+      t.students.count.mockResolvedValue(1);
+      await saveOne('absent', 'absent');
+      expect(t.attendence.createMany).toHaveBeenCalledWith({
+        data: [{ student_id: 10, date, status: 'absent', school_id: 1 }],
+      });
+    });
   });
 
   it('last write wins for a repeated student and day', async () => {

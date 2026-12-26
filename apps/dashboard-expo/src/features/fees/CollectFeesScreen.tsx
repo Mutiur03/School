@@ -87,6 +87,7 @@ import { formatMoney, formatTaka, sumPaisa, type Paisa } from '@/lib/money/money
 import { cn } from '@/lib/utils';
 import { NavbarSlot } from '@/navigation/navbar-slot';
 import { useApi } from '@/session/ApiProvider';
+import { useStepBack } from '@/hooks/useStepBack';
 
 /** From this window width the Collect panel sits beside the fees; below it is a bottom bar. */
 const PANEL_MIN = 1200;
@@ -319,6 +320,8 @@ export function CollectFeesScreen() {
         </View>
       </FootBar>
     );
+
+  useStepBack(phone && studentId !== null ? () => pick(null) : undefined);
 
   const className = st ? label(st.enrollment.class) : '';
   return (
@@ -1058,6 +1061,7 @@ function SavedPhone({
   onShare: () => void;
   onNext: () => void;
 }) {
+  useStepBack(onNext);
   return (
     <>
       <NavbarSlot

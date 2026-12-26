@@ -10,8 +10,8 @@
  * The profile is set by the platform team (read-only here). Only weekly off days is saved from
  * this page, with the same sheet as Holidays. Everything is read from existing endpoints.
  */
-import { useEffect, useState, type ReactNode } from 'react';
-import { BackHandler, Platform, Pressable, View } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { Pressable, View } from 'react-native';
 import { PageLayout } from '@/components/layout/PageLayout';
 import { Button } from '@/components/ui/Button';
 import { KeyboardAwareScrollView } from '@/components/ui/KeyboardAwareScrollView';
@@ -50,6 +50,8 @@ import type { PublicSchoolInfo } from '@/lib/api';
 import { useGuardedNavigate } from '@/navigation/LeaveGuard';
 import { useSession } from '@/session/ApiProvider';
 import { useTenant } from '@/tenant/TenantProvider';
+import { useStepBack } from '@/hooks/useStepBack';
+import { usePullRefresh } from '@/hooks/usePullRefresh';
 import {
   classesSummary,
   contactRows,
@@ -659,14 +661,8 @@ function PhoneSettings({ data, off }: { data: Data; off: OffDays }) {
   const { branding } = useTenant();
   const [view, setView] = useState<'main' | 'profile' | 'about'>('main');
 
-  useEffect(() => {
-    if (view === 'main' || Platform.OS !== 'android') return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      setView('main');
-      return true;
-    });
-    return () => sub.remove();
-  }, [view]);
+  useStepBack(view === 'main' ? undefined : () => setView('main'));
+  const pull = usePullRefresh();
 
   if (view === 'profile' && info.data)
     return <PhoneProfile info={info.data} onBack={() => setView('main')} />;
@@ -676,7 +672,7 @@ function PhoneSettings({ data, off }: { data: Data; off: OffDays }) {
   const name = info.data?.name ?? branding.displayName;
 
   return (
-    <PageLayout title="Settings">
+    <PageLayout title="Settings" {...pull}>
       <View className="gap-4" testID="settings-page">
         {failed ? (
           <LoadError onRetry={conn.check} />

@@ -153,7 +153,7 @@ const nextConfig: NextConfig = {
           ...securityHeaders,
           {
             key: 'Link',
-            value: '</bg.png>; rel=preload; as=image; fetchpriority=high',
+            value: '</bg_main_july.gif>; rel=preload; as=image; fetchpriority=high',
           },
         ],
       },
@@ -167,7 +167,7 @@ const nextConfig: NextConfig = {
         ],
       },
       {
-        source: '/bg.png',
+        source: '/bg_main_july.gif',
         headers: [
           {
             key: 'Cache-Control',

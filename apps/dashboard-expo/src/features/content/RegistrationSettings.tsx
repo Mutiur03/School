@@ -8,7 +8,7 @@
  */
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { View } from 'react-native';
 import { Button } from '@/components/ui/Button';
@@ -90,21 +90,28 @@ export function RegistrationSettings({
     queryFn: ({ signal }) => registration.settings(cfg, year, signal),
     enabled: ready,
   });
-  const { control, handleSubmit, reset, formState } = useForm<RegSettingsInput>({
+  const { control, handleSubmit, reset, getValues, formState } = useForm<RegSettingsInput>({
     resolver: zodResolver(regSettingsFormSchema),
     defaultValues: regFormValues(q.data, year, classSections),
     mode: 'onBlur',
   });
-  useEffect(() => {
-    if (q.data) reset(regFormValues(q.data, year, classSections));
-    setNotice(null);
-  }, [q.data, year, classSections, reset]);
   useEffect(() => setStep(null), [year]);
   const values = useWatch({ control }) as RegSettingsInput;
   const rows = values.sections;
   const noSections = rows.length === 1 && !rows[0]!.section;
   const source = values.classmates_source;
   const dirty = formState.isDirty || notice !== null;
+  const loadedYear = useRef<string | null>(null);
+  useEffect(() => {
+    // A live refetch must not wipe what is being typed; another year always loads.
+    if (dirty && loadedYear.current === year) return;
+    if (q.data) {
+      loadedYear.current = year;
+      reset(regFormValues(q.data, year, classSections));
+    }
+    setNotice(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when new settings arrive
+  }, [q.data, year, classSections, reset]);
   useLeaveGuard(dirty, {
     title: 'Leave without saving?',
     message: 'Your registration settings changes have not been saved.',
@@ -120,6 +127,7 @@ export function RegistrationSettings({
     success: () => (exists ? 'Settings saved.' : `${cfg.yearText(year)} settings created.`),
     failure: 'Couldn’t save the settings.',
     onSuccess: () => {
+      reset(getValues()); // saved: no longer dirty, so the refetched settings load
       setNotice(null);
       setStep(null);
     },

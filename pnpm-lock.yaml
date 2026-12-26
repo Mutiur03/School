@@ -595,6 +595,9 @@ importers:
       '@types/pdfkit':
         specifier: ^0.17.5
         version: 0.17.6
+      '@types/pg':
+        specifier: ^8.23.1
+        version: 8.23.1
       '@types/qrcode':
         specifier: ^1.5.6
         version: 1.5.6

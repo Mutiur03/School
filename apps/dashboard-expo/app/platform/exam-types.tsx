@@ -1,16 +1,15 @@
 /**
- * Exam types, ported from dashboard/src/pages/SuperAdmin/ExamTypes.tsx: the global catalog
- * (search, Year end / New schools flags, "N schools · N exam instances", Edit, Delete only when
- * unused), the schools list with assigned counts, and the three dialogs (type form, a school's
- * types, in use). Endpoints: GET/POST/PUT/DELETE /api/platform/exam-types, PUT /api/platform/schools/:id/exam-types.
+ * Exam types (mockup "Super admin panel redesign 2"): one list for every school in the order
+ * schools see it, then which types each school can create (?school= opens that school's choice).
+ * Endpoints: GET/POST/PUT/DELETE /api/platform/exam-types, PUT /api/platform/schools/:id/exam-types.
  *
  * Tenant-affecting writes are confirmed and single-flight: editing a type (renames it and may
  * cascade year-end to open exams in every school), deleting it, and changing a school's types.
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { PageLayout } from '@/components/layout/PageLayout';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Checkbox } from '@/components/ui/Checkbox';
@@ -19,6 +18,7 @@ import { Field, FieldRow } from '@/components/ui/Field';
 import { Icon } from '@/components/ui/Icon';
 import { ChevronRight, Lock, Pencil, Plus, Trash2 } from '@/components/ui/icons';
 import { Input } from '@/components/ui/Input';
+import { RowMenu } from '@/components/ui/RowMenu';
 import { SearchInput } from '@/components/ui/SearchInput';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { Text } from '@/components/ui/Text';
@@ -33,35 +33,56 @@ import {
   examTypePayload,
   filterByName,
   schoolTypesDiff,
-  typeCountBySchool,
   typeToForm,
   type ExamTypeForm,
 } from '@/features/platform/model';
+import { TableRow, type Col } from '@/features/finance/kit';
 import { Card, Logo, Pill } from '@/features/platform/kit';
+import { Head, LinkText, PlatformPage } from '@/features/platform/look';
 import { platformSchemas } from '@/features/platform/schemas';
 import { StudentSearch } from '@/features/students/list/SearchBox';
-import { useConfirmGate, usePlatformKey, usePlatformSchools } from '@/features/platform/ui';
+import {
+  useBackToSchool,
+  useConfirmGate,
+  usePlatformKey,
+  usePlatformSchools,
+} from '@/features/platform/ui';
 import { useMinWidth } from '@/hooks/useBreakpoint';
 import type { PlatformExamType, PlatformSchool } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { usePlatformApi } from '@/session/ApiProvider';
 
-function TypeFlags({ type }: { type: PlatformExamType }) {
-  if (!type.is_year_end && !type.assign_to_new_schools) return null;
-  return (
-    <View className="flex-row flex-wrap gap-1.5">
-      {type.is_year_end ? <Pill label="Year end" tone="blue" /> : null}
-      {type.assign_to_new_schools ? <Pill label="New schools" tone="grey" /> : null}
-    </View>
-  );
-}
+const TYPE_COLS: readonly Col[] = [
+  { label: 'Order', w: 8 },
+  { label: 'Exam type', w: 33 },
+  { label: 'Kind', w: 14 },
+  { label: 'Given to new schools', w: 16 },
+  { label: 'Used by', w: 19 },
+  { label: '', w: 10, right: true },
+];
+const SCHOOL_COLS: readonly Col[] = [
+  { label: 'School', w: 34 },
+  { label: 'Types they can create', w: 52 },
+  { label: '', w: 14, right: true },
+];
+
+const Chip = ({ label }: { label: string }) => (
+  <View className="rounded-full bg-slate-100 px-2.5 py-0.5">
+    <Text weight="medium" className="text-[13px] leading-5 text-slate-700">
+      {label}
+    </Text>
+  </View>
+);
 
 export default function PlatformExamTypesScreen() {
   const platform = usePlatformApi();
   const key = usePlatformKey();
   const queryClient = useQueryClient();
   const toast = useToast();
-  const wide = useMinWidth('lg');
+  const router = useRouter();
+  const back = useBackToSchool();
+  const params = useLocalSearchParams<{ school?: string }>();
+  const table = useMinWidth('lg');
   const { ask, dialog: confirmDialog, gate } = useConfirmGate();
   const createFlight = useSingleFlight();
 
@@ -97,7 +118,6 @@ export default function PlatformExamTypesScreen() {
     () => filterByName(types, schoolTypeQuery, (t) => [t.name]),
     [types, schoolTypeQuery],
   );
-  const counts = useMemo(() => typeCountBySchool(types), [types]);
   const loading = typesQ.isLoading || schoolsQ.isLoading;
   const loadError = typesQ.isError || schoolsQ.isError;
   const refresh = () => {
@@ -234,243 +254,245 @@ export default function PlatformExamTypesScreen() {
     );
   };
 
-  const phone = !useMinWidth('md');
-  const searchRow = (value: string, set: (v: string) => void, label: string) => (
-    <View className="border-b border-slate-100 px-5 py-4">
-      <View className={wide ? 'max-w-[420px]' : undefined}>
-        <StudentSearch
-          value={value}
-          onChange={set}
-          onClear={() => set('')}
-          label={label}
-          placeholder={label}
-          testID={label === 'Search exam types' ? 'type-search' : 'type-school-search'}
+  // From a school's page: open its choice once the lists are here.
+  const wanted = Number(params.school) || null;
+  const ready = !!typesQ.data && !!schoolsQ.data;
+  useEffect(() => {
+    if (!wanted || !ready) return;
+    const s = schools.find((x) => x.id === wanted);
+    if (s) openSchoolTypes(s);
+    router.setParams({ school: '' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per arrival
+  }, [wanted, ready]);
+
+  const typeRow = (t: PlatformExamType) => {
+    const canDelete = t.exam_count === 0;
+    const used = t.school_ids.length ? (
+      <View className="flex-row items-center">
+        <Text tabular className="text-[14px] leading-5 text-slate-700">
+          {plural(t.school_ids.length, 'school')} ·{' '}
+        </Text>
+        {t.exam_count > 0 ? (
+          <LinkText
+            label={plural(t.exam_count, 'exam')}
+            accessibilityLabel={`${plural(t.exam_count, 'exam')} using ${t.name}`}
+            onPress={() => setUsedBy(t)}
+          />
+        ) : (
+          <Text className="text-[14px] text-slate-700">0 exams</Text>
+        )}
+      </View>
+    ) : (
+      <Text className="text-[14px] text-slate-500">Not used</Text>
+    );
+    const actions = (
+      <View className="flex-row items-center justify-end gap-1">
+        <Button
+          variant="ghost"
+          size="icon"
+          icon={Pencil}
+          accessibilityLabel={`Edit ${t.name}`}
+          onPress={() => startEdit(t)}
+        />
+        <RowMenu
+          title={t.name}
+          buttonClassName="h-10 w-10 items-center justify-center rounded-[10px] hover:bg-slate-100"
+          items={[
+            {
+              icon: canDelete ? Trash2 : Lock,
+              label: canDelete ? 'Delete' : "In use, so it can't be deleted",
+              destructive: canDelete,
+              disabled: !canDelete || gate.busy,
+              onPress: () => deleteType(t),
+            },
+          ]}
         />
       </View>
+    );
+    const kind = t.is_year_end ? (
+      <Pill label="Year end" tone="blue" />
+    ) : (
+      <Text className="text-[14px] text-slate-500">Normal</Text>
+    );
+    return table ? (
+      <TableRow
+        key={t.id}
+        cols={TYPE_COLS}
+        height={60}
+        cells={[
+          String(t.sort_order),
+          <Text key="n" weight="semibold" className="text-[15px] leading-5">
+            {t.name}
+          </Text>,
+          <View key="k">{kind}</View>,
+          t.assign_to_new_schools ? 'Yes' : 'No',
+          <View key="u">{used}</View>,
+          <View key="a">{actions}</View>,
+        ]}
+      />
+    ) : (
+      <View
+        key={t.id}
+        className="min-h-16 flex-row items-center gap-3 border-t border-slate-100 py-2.5 pl-4 pr-2"
+      >
+        <Text tabular className="w-5 text-[14px] text-slate-500">
+          {t.sort_order}
+        </Text>
+        <View className="min-w-0 flex-1">
+          <Text weight="semibold" className="text-[15px] leading-5">
+            {t.name}
+          </Text>
+          <View className="flex-row flex-wrap items-center gap-x-2">
+            {t.is_year_end ? kind : null}
+            {used}
+          </View>
+          {t.assign_to_new_schools ? null : (
+            <Text className="text-[13px] leading-[18px] text-slate-500">
+              Not given to new schools
+            </Text>
+          )}
+        </View>
+        {actions}
+      </View>
+    );
+  };
+
+  const schoolRow = (s: PlatformSchool) => {
+    const names = types.filter((t) => t.school_ids.includes(s.id)).map((t) => t.name);
+    const chips = (
+      <View className="flex-row flex-wrap gap-1.5">
+        {!names.length ? (
+          <Text className="text-[14px] text-slate-500">None yet</Text>
+        ) : names.length === types.length && types.length > 1 ? (
+          <Chip label={`All ${types.length} types`} />
+        ) : (
+          names.map((n) => <Chip key={n} label={n} />)
+        )}
+      </View>
+    );
+    return table ? (
+      <TableRow
+        key={s.id}
+        testID={`type-school-${s.id}`}
+        cols={SCHOOL_COLS}
+        height={60}
+        cells={[
+          <View key="s" className="flex-row items-center gap-3">
+            <Logo logo={s.logo} name={s.name} size={36} />
+            <Text weight="semibold" className="min-w-0 flex-1 text-[15px] leading-5">
+              {s.name}
+            </Text>
+          </View>,
+          <View key="t">{chips}</View>,
+          <Button
+            key="c"
+            variant="outline"
+            label="Choose"
+            accessibilityLabel={`Choose types for ${s.name}`}
+            onPress={() => openSchoolTypes(s)}
+          />,
+        ]}
+      />
+    ) : (
+      <Pressable
+        key={s.id}
+        testID={`type-school-${s.id}`}
+        accessibilityRole="button"
+        accessibilityLabel={`Exam types for ${s.name}`}
+        onPress={() => openSchoolTypes(s)}
+        className="min-h-16 flex-row items-center gap-3 border-t border-slate-100 px-4 py-3 active:bg-slate-50"
+      >
+        <Logo logo={s.logo} name={s.name} size={36} />
+        <View className="min-w-0 flex-1 gap-1.5">
+          <Text weight="semibold" className="text-[15px] leading-5">
+            {s.name}
+          </Text>
+          {chips}
+        </View>
+        <Icon icon={ChevronRight} size={18} rawColor="#94a3b8" />
+      </Pressable>
+    );
+  };
+
+  const search = (value: string, set: (v: string) => void, label: string, testID: string) => (
+    <View className={table ? 'w-[260px]' : 'px-4 py-3'}>
+      <StudentSearch
+        value={value}
+        onChange={set}
+        onClear={() => set('')}
+        label={label}
+        placeholder={label}
+        testID={testID}
+      />
     </View>
   );
-
-  const typesCard = (
-    <Card
-      testID="platform-exam-types"
-      title="Catalogue"
-      sub={`${plural(types.length, 'type')} · the order schools see them in`}
-      flush
-    >
-      {searchRow(typeQuery, setTypeQuery, 'Search exam types')}
-      {loading ? (
-        <LoadingState label="Loading exam types…" />
-      ) : loadError ? (
-        <EmptyState message="Exam types could not be loaded." />
-      ) : visibleTypes.length === 0 ? (
-        <EmptyState
-          message={
-            types.length === 0
-              ? 'No exam types yet. Create the first type.'
-              : 'No type matches that search.'
-          }
-        />
-      ) : (
-        <View>
-          {!phone ? (
-            <View className="h-10 flex-row items-center bg-slate-50">
-              <HeadCell label="Order" width={80} />
-              <HeadCell label="Exam type" flex />
-              {wide ? <HeadCell label="Tags" width={240} /> : null}
-              <HeadCell label="Used by" width={wide ? 240 : 180} />
-              <View style={{ width: 112 }} />
-            </View>
-          ) : null}
-          {visibleTypes.map((t) => {
-            const canDelete = t.exam_count === 0;
-            const used = t.school_ids.length ? (
-              <View className="flex-row flex-wrap items-center">
-                <Text tabular className="text-[14px] text-slate-700">
-                  {plural(t.school_ids.length, 'school')} ·{' '}
-                </Text>
-                {t.exam_count > 0 ? (
-                  <Pressable accessibilityRole="button" onPress={() => setUsedBy(t)}>
-                    <Text tabular className="text-[14px] text-slate-900 underline">
-                      {plural(t.exam_count, 'exam')}
-                    </Text>
-                  </Pressable>
-                ) : (
-                  <Text className="text-[14px] text-slate-700">0 exams</Text>
-                )}
-              </View>
-            ) : (
-              <Text className="text-[14px] text-slate-500">Not used</Text>
-            );
-            const actions = (
-              <View className="flex-row justify-end gap-1">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  icon={Pencil}
-                  accessibilityLabel={`Edit ${t.name}`}
-                  onPress={() => startEdit(t)}
-                />
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  icon={canDelete ? Trash2 : Lock}
-                  accessibilityLabel={
-                    canDelete ? `Delete ${t.name}` : `${t.name} is in use, so it can't be deleted`
-                  }
-                  disabled={!canDelete || gate.busy}
-                  onPress={() => deleteType(t)}
-                />
-              </View>
-            );
-            return phone ? (
-              <View
-                key={t.id}
-                className="min-h-16 flex-row items-center gap-3 border-t border-slate-100 px-4 py-2.5"
-              >
-                <View className="h-7 w-7 items-center justify-center rounded-[8px] bg-slate-100">
-                  <Text weight="bold" tabular className="text-[13px] text-slate-600">
-                    {t.sort_order}
-                  </Text>
-                </View>
-                <View className="min-w-0 flex-1 gap-1">
-                  <Text weight="semibold" className="text-[15px]">
-                    {t.name}
-                  </Text>
-                  <TypeFlags type={t} />
-                  {used}
-                </View>
-                {actions}
-              </View>
-            ) : (
-              <View key={t.id} className="h-16 flex-row items-center border-t border-slate-100">
-                <View style={{ width: 80 }} className="px-4">
-                  <Text tabular className="text-[14px] text-slate-500">
-                    {t.sort_order}
-                  </Text>
-                </View>
-                <View style={{ flex: 1 }} className="min-w-0 px-4">
-                  <Text weight="semibold" numberOfLines={1} className="text-[15px]">
-                    {t.name}
-                  </Text>
-                  {!wide ? <TypeFlags type={t} /> : null}
-                </View>
-                {wide ? (
-                  <View style={{ width: 240 }} className="px-4">
-                    <TypeFlags type={t} />
-                  </View>
-                ) : null}
-                <View style={{ width: wide ? 240 : 180 }} className="px-4">
-                  {used}
-                </View>
-                <View style={{ width: 112 }} className="px-4">
-                  {actions}
-                </View>
-              </View>
-            );
-          })}
-        </View>
-      )}
-    </Card>
-  );
-
-  const schoolsCard = (
-    <Card
-      testID="platform-exam-type-schools"
-      title="Schools"
-      sub="Which types each school can create"
-      flush
-    >
-      {searchRow(schoolQuery, setSchoolQuery, 'Search schools')}
-      {loading ? (
-        <LoadingState label="Loading schools…" />
-      ) : loadError ? (
-        <EmptyState message="Schools could not be loaded." />
-      ) : visibleSchools.length === 0 ? (
-        <EmptyState
-          message={schools.length === 0 ? 'No schools yet.' : 'No school matches that search.'}
-        />
-      ) : (
-        <View>
-          {!phone ? (
-            <View className="h-10 flex-row items-center bg-slate-50">
-              <HeadCell label="School" flex />
-              {wide ? <HeadCell label="Types they can create" width={480} /> : null}
-              <View style={{ width: 152 }} />
-            </View>
-          ) : null}
-          {visibleSchools.map((s) => {
-            const names = types.filter((t) => t.school_ids.includes(s.id)).map((t) => t.name);
-            const line = names.length ? names.join(', ') : 'None yet';
-            return (
-              <Pressable
-                key={s.id}
-                testID={`type-school-${s.id}`}
-                // Wide rows hold the "Choose types" button, and a button can't hold another one.
-                accessible={phone}
-                tabIndex={phone ? 0 : -1}
-                accessibilityRole={phone ? 'button' : undefined}
-                accessibilityLabel={phone ? `Exam types for ${s.name}` : undefined}
-                onPress={() => openSchoolTypes(s)}
-                className="min-h-16 flex-row items-center gap-3 border-t border-slate-100 px-4 py-2.5 hover:bg-slate-50"
-              >
-                <Logo logo={s.logo} name={s.name} size={36} />
-                <View className="min-w-0 flex-1">
-                  <Text weight="semibold" numberOfLines={1} className="text-[15px]">
-                    {s.name}
-                  </Text>
-                  {!wide ? (
-                    <Text numberOfLines={1} className="text-[13px] text-slate-500">
-                      {`${plural(counts.get(s.id) ?? 0, 'type')}: ${line}`}
-                    </Text>
-                  ) : null}
-                </View>
-                {wide ? (
-                  <View style={{ width: 480 }} className="px-4">
-                    <Text numberOfLines={1} className="text-[14px] text-slate-700">
-                      {line}
-                    </Text>
-                  </View>
-                ) : null}
-                {phone ? (
-                  <Icon icon={ChevronRight} size={18} rawColor="#94a3b8" />
-                ) : (
-                  <View style={{ width: 120 }} className="items-end">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      label="Choose types"
-                      accessibilityLabel={`Choose types for ${s.name}`}
-                      onPress={() => openSchoolTypes(s)}
-                    />
-                  </View>
-                )}
-              </Pressable>
-            );
-          })}
-        </View>
-      )}
-    </Card>
-  );
+  const typeSearch = search(typeQuery, setTypeQuery, 'Search exam types', 'type-search');
+  const schoolSearch = search(schoolQuery, setSchoolQuery, 'Search schools', 'type-school-search');
 
   return (
-    <PageLayout
+    <PlatformPage
       title="Exam types"
-      description="One list for every school. Year end types decide pass, fail and promotion."
+      sub="One list for every school"
+      back={back}
+      lead="One list for every school. Year end types decide pass, fail and promotion."
+      action={
+        loading
+          ? undefined
+          : { icon: Plus, label: 'New exam type', onPress: startCreate, testID: 'exam-type-new' }
+      }
       onRefresh={refresh}
       refreshing={typesQ.isRefetching}
-      actions={
-        <Button icon={Plus} label="New exam type" disabled={loading} onPress={startCreate} />
-      }
     >
-      {loadError ? (
+      {loadError && !ready ? (
         <ErrorState
           title="Could not load exam data"
           message="Check your connection and try again."
           onRetry={refresh}
         />
-      ) : null}
-      {typesCard}
-      {schoolsCard}
+      ) : loading ? (
+        <LoadingState label="Loading exam types…" />
+      ) : (
+        <>
+          <Card
+            testID="platform-exam-types"
+            title="All types"
+            sub="In the order schools see them"
+            right={table ? typeSearch : undefined}
+            flush
+          >
+            {table ? <Head cols={TYPE_COLS} /> : typeSearch}
+            {visibleTypes.length ? (
+              visibleTypes.map(typeRow)
+            ) : (
+              <EmptyState
+                message={
+                  types.length === 0
+                    ? 'No exam types yet. Create the first type.'
+                    : 'No type matches that search.'
+                }
+              />
+            )}
+          </Card>
+          <Card
+            testID="platform-exam-type-schools"
+            title="Each school"
+            sub="Which types each school can create"
+            right={table ? schoolSearch : undefined}
+            flush
+          >
+            {table ? <Head cols={SCHOOL_COLS} /> : schoolSearch}
+            {visibleSchools.length ? (
+              visibleSchools.map(schoolRow)
+            ) : (
+              <EmptyState
+                message={
+                  schools.length === 0 ? 'No schools yet.' : 'No school matches that search.'
+                }
+              />
+            )}
+          </Card>
+        </>
+      )}
 
       <Dialog
         open={!!typeForm}
@@ -641,16 +663,6 @@ export default function PlatformExamTypesScreen() {
         </View>
       </Dialog>
       {confirmDialog}
-    </PageLayout>
-  );
-}
-
-function HeadCell({ label, width, flex }: { label: string; width?: number; flex?: boolean }) {
-  return (
-    <View style={flex ? { flex: 1 } : { width }} className="justify-center px-4">
-      <Text weight="semibold" className="text-[12px] uppercase tracking-[0.5px] text-slate-500">
-        {label}
-      </Text>
-    </View>
+    </PlatformPage>
   );
 }

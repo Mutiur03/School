@@ -52,6 +52,7 @@ import { cn } from '@/lib/utils';
 import { useLeaveGuard } from '@/navigation/LeaveGuard';
 import { NavbarSlot } from '@/navigation/navbar-slot';
 import { useApi } from '@/session/ApiProvider';
+import { useStepBack } from '@/hooks/useStepBack';
 
 /** From this window width the class list sits beside the amounts; below it, chips above. */
 const LIST_MIN = 1200;
@@ -138,6 +139,7 @@ export function FeeStructureScreen() {
   useEffect(() => setDraft(null), [cls, year]);
   /** Runs now, or after "Leave without saving?" when there are changes. */
   const go = (fn: () => void) => (dirty ? setLeaving(() => fn) : fn());
+  useStepBack(phone && picked !== null ? () => go(() => setPicked(null)) : undefined);
 
   const save = useAdminMutation<void>({
     mutationFn: () => fees.saveStructure({ year, cls: cls!, items }),

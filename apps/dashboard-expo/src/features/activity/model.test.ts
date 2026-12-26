@@ -10,9 +10,11 @@ import {
   deviceText,
   failedAdvice,
   failedText,
+  joinRepeats,
   NO_FILTERS,
   placeText,
   rangeText,
+  repeatText,
   timeOf,
   toQuery,
   triesText,
@@ -148,4 +150,29 @@ it('changeTabs: only the lists that have rows', () => {
   const tabs = changeTabs({ changed: [{ ...row, who: 'Ayesha' }], first: [], counts: [] });
   assert.equal(tabs.length, 1);
   assert.equal(tabs[0]!.people, true);
+});
+
+describe('repeated entries', () => {
+  it('joins neighbours that say the same thing, and keeps every entry', () => {
+    const list = [
+      item({ id: 3, at: '2026-12-24T09:41:00.000Z' }),
+      item({ id: 2, at: '2026-12-24T09:40:00.000Z' }),
+      item({ id: 1, at: '2026-12-24T09:39:00.000Z', detail: 'Class Ten' }),
+      item({ id: 0, at: '2026-12-24T09:38:00.000Z' }),
+    ];
+    const groups = joinRepeats(list);
+    assert.deepEqual(
+      groups.map((g) => [g.item.id, ...g.more.map((m) => m.id)]),
+      [[3, 2], [1], [0]],
+    );
+    assert.equal(repeatText(groups[0]!), '2 times since 3:40 PM');
+    assert.equal(repeatText(groups[1]!), '');
+  });
+
+  it('the signed-in super admin is "You"; the same id in another role is not', () => {
+    const boss = item({ actor: { role: 'super_admin', id: 4, name: 'Boss' } });
+    assert.equal(whoOf(boss, 4).name, 'You');
+    assert.equal(whoOf(boss, 5).name, 'Boss');
+    assert.equal(whoOf(item(), 4).name, 'Nasrin Akter');
+  });
 });

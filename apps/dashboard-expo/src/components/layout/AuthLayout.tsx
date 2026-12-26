@@ -15,6 +15,7 @@ import { KeyboardAwareScrollView } from '@/components/ui/KeyboardAwareScrollView
 import { Text } from '@/components/ui/Text';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { cn } from '@/lib/utils';
+import { EdgeSwipe } from './EdgeSwipe';
 
 export function SchoolMark({ logoUrl, size = 56 }: { logoUrl: string | null; size?: number }) {
   // A logo that fails to load (missing file, wrong CDN) shows the school icon, not an empty box.
@@ -125,7 +126,7 @@ export function AuthLayout({
 
   if (wide) {
     return (
-      <View className="flex-1 bg-slate-50">
+      <EdgeSwipe className="flex-1 bg-slate-50">
         <SplashReady />
         <KeyboardAwareScrollView
           contentContainerStyle={{
@@ -147,12 +148,12 @@ export function AuthLayout({
           </View>
           {footer ? <View className="items-center">{footer}</View> : null}
         </KeyboardAwareScrollView>
-      </View>
+      </EdgeSwipe>
     );
   }
 
   return (
-    <View className="bg-background flex-1">
+    <EdgeSwipe className="bg-background flex-1">
       <SplashReady />
       <KeyboardAwareScrollView
         contentContainerStyle={{
@@ -172,7 +173,7 @@ export function AuthLayout({
         </View>
         {footer ? <View className="items-center pb-3 pt-4">{footer}</View> : null}
       </KeyboardAwareScrollView>
-    </View>
+    </EdgeSwipe>
   );
 }
 

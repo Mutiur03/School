@@ -142,7 +142,10 @@ export function UserMenu({
 
   const name =
     session.status === 'authenticated'
-      ? (session.user?.name ?? session.user?.username ?? session.user?.email ?? 'Signed in')
+      ? (session.user?.name ??
+        session.user?.username ??
+        session.user?.email?.split('@')[0] ??
+        'Signed in')
       : 'Guest';
   const subtitle =
     session.status === 'authenticated'

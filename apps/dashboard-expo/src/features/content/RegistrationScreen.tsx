@@ -44,14 +44,7 @@ import {
   type PdfChoice,
 } from './forms/FormDetail';
 import { FormList, type FormCol, type FormRow, type ListState } from './forms/FormList';
-import {
-  contactLine,
-  listSummary,
-  savedDay,
-  savedTime,
-  statusParam,
-  type StatusFilter,
-} from './forms/model';
+import { listSummary, savedDay, savedTime, statusParam, type StatusFilter } from './forms/model';
 import { OpenPill, UnderlineTabs } from './forms/parts';
 import { datedName, regYearOptions } from './model';
 import { RegistrationSettings } from './RegistrationSettings';
@@ -98,7 +91,6 @@ const toDetail = (cfg: RegConfig, r: Registration): FormDetailData => ({
   saved: savedTime(r.submitted),
   place: joinParts(cfg.shortTitle, placeOf(r)) ?? cfg.shortTitle,
   phonePlace: placeOf(r),
-  contact: contactLine(r.fields),
   sections: registrationSections(cfg.variant, r.fields),
 });
 

@@ -39,15 +39,28 @@ const TAG = '__leaveGuard';
 
 export function installWebBackGuard(
   win: BackGuardWindow,
-  opts: { isActive: () => boolean; ask: (leave: () => void) => void; settleMs?: number },
+  opts: {
+    isActive: () => boolean;
+    ask: (leave: () => void, delta: number) => void;
+    settleMs?: number;
+  },
 ): () => void {
   const settleMs = opts.settleMs ?? 300;
-  const token = `lg-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   const base = win.history.state && typeof win.history.state === 'object' ? win.history.state : {};
+  const saved = base as Record<string, unknown>;
+  // Two guards on one page (unsaved edits, an open step) share the entry's tag.
+  const token =
+    typeof saved[TAG] === 'string'
+      ? saved[TAG]
+      : `lg-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  // The router's own id of this entry: it stays when a param change rewrites the state.
+  const id = saved.id;
   win.history.replaceState({ ...base, [TAG]: token }, '');
   const onGuardedEntry = () => {
     const s = win.history.state;
-    return !!s && typeof s === 'object' && (s as Record<string, unknown>)[TAG] === token;
+    if (!s || typeof s !== 'object') return false;
+    const entry = s as Record<string, unknown>;
+    return entry[TAG] === token || (id !== undefined && entry.id === id);
   };
 
   type Phase = 'idle' | 'restoring' | 'probing' | 'replaying';
@@ -93,7 +106,7 @@ export function installWebBackGuard(
       opts.ask(() => {
         phase = 'replaying';
         win.history.go(d);
-      });
+      }, d);
       return;
     }
     if (phase === 'restoring') {

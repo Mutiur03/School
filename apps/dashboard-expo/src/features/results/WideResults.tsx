@@ -33,7 +33,7 @@ import { ScrollView } from '@/components/ui/ScrollView';
 import { Text } from '@/components/ui/Text';
 import { MarksSearch, PickerButton, StateMessage } from '@/features/marks/parts';
 import { YearChips } from '@/features/marks/PhoneMarks';
-import { PopoverCard, usePopover } from '@/features/students/list/Popover';
+import { PopoverCard, usePopover } from '@/components/ui/Popover';
 import { cn } from '@/lib/utils';
 import type { ResultsV, StudentResultView } from './ClassResultsScreen';
 import {

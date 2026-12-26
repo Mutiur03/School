@@ -1,6 +1,7 @@
 /** Shared bits for the platform pages: confirm gate hook, school logo, SMS mode badge. */
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useReducer, useRef, useState, type ReactNode } from 'react';
+import { useLocalSearchParams } from 'expo-router';
+import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, Image, Platform, View, type ImageProps } from 'react-native';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Icon } from '@/components/ui/Icon';
@@ -8,12 +9,14 @@ import { Cloud, School, ServerCog } from '@/components/ui/icons';
 import { Text } from '@/components/ui/Text';
 import { appConfig } from '@/config/env';
 import { cn } from '@/lib/utils';
+import { useGuardedNavigate } from '@/navigation/LeaveGuard';
+import type { NavbarBack } from '@/navigation/navbar-slot';
 import { usePlatformApi } from '@/session/ApiProvider';
 import { resolveFileUrl } from '@/tenant/branding';
 import { privateQueryKey } from '@/tenant/query-keys';
 import { useTenant } from '@/tenant/TenantProvider';
 import { createConfirmGate, type ConfirmGate } from './confirm-gate';
-import { smsMode, type ConfirmCopy } from './model';
+import { needsList, smsMode, type ConfirmCopy } from './model';
 import type { SmsOverviewRow } from '@/lib/api';
 
 /** Query key under this platform session's private namespace (`_platform.<host>`). */
@@ -31,6 +34,59 @@ export function usePlatformSchools() {
     queryFn: ({ signal }) => platform.listSchools(signal),
     staleTime: 30_000,
   });
+}
+
+export function useSmsOverview() {
+  const platform = usePlatformApi();
+  const key = usePlatformKey();
+  return useQuery({
+    queryKey: key('sms-overview'),
+    queryFn: ({ signal }) => platform.smsOverview(signal),
+    staleTime: 30_000,
+  });
+}
+
+export function useTopupRequests(status: 'pending' | 'all' = 'pending') {
+  const platform = usePlatformApi();
+  const key = usePlatformKey();
+  return useQuery({
+    queryKey: key('sms-topups', status),
+    queryFn: ({ signal }) => platform.listTopupRequests(status, signal),
+    staleTime: 30_000,
+  });
+}
+
+/** Everything that needs the super admin: the Overview list, the menu badges, the filters. */
+export function usePlatformNeeds() {
+  const schoolsQ = usePlatformSchools();
+  const smsQ = useSmsOverview();
+  const requestsQ = useTopupRequests();
+  const schools = schoolsQ.data;
+  const sms = smsQ.data?.schools;
+  const requests = requestsQ.data;
+  const needs = useMemo(
+    () =>
+      needsList(
+        schools ?? [],
+        sms ?? [],
+        Date.now(),
+        (requests ?? []).filter((r) => r.status === 'pending'),
+      ),
+    [schools, sms, requests],
+  );
+  const needIds = useMemo(() => new Set(needs.map((n) => n.schoolId)), [needs]);
+  return {
+    schoolsQ,
+    smsQ,
+    needs,
+    needIds,
+    waiting: (requests ?? []).filter((r) => r.status === 'pending'),
+    refetch: () => {
+      void schoolsQ.refetch();
+      void smsQ.refetch();
+      void requestsQ.refetch();
+    },
+  };
 }
 
 export function useConfirmGate(): {
@@ -153,4 +209,13 @@ export function ModeBadge({ row }: { row: Pick<SmsOverviewRow, 'configured' | 's
       </Text>
     </View>
   );
+}
+
+/** Pages opened from a school (?from=): the phone's back arrow returns to that school. */
+export function useBackToSchool(): NavbarBack | undefined {
+  const { from } = useLocalSearchParams<{ from?: string }>();
+  const navigate = useGuardedNavigate();
+  return from
+    ? { label: 'Back to the school', onPress: () => navigate(`/platform/schools?school=${from}`) }
+    : undefined;
 }

@@ -7,6 +7,7 @@ import { WsAdapter } from '@nestjs/platform-ws';
 import { NodeAdapter, type NestNodeApplication } from '@nestjs/platform-node';
 import { AppModule } from './app.module.js';
 import { LegacyErrorFilter } from './common/legacy-error.filter.js';
+import { LiveReadsInterceptor } from './common/live-reads.interceptor.js';
 import { ResponseInterceptor } from './common/response.interceptor.js';
 import { securityHeaders } from './common/security-headers.js';
 import { SentryRouteInterceptor } from './common/sentry-route.interceptor.js';
@@ -36,7 +37,7 @@ const create = async () => {
     },
   );
 
-  // Live WebSocket routes (marksheet progress) share the node:http server.
+  // The live WebSocket (modules/live) shares the node:http server.
   nest.useWebSocketAdapter(new WsAdapter(nest));
   nest.use(securityHeaders); // before CORS, so refused requests carry them too
   nest.enableCors(corsOptions);
@@ -51,6 +52,7 @@ const create = async () => {
   nest.useGlobalInterceptors(
     new SentryRouteInterceptor(),
     new ResponseInterceptor(),
+    new LiveReadsInterceptor(),
     nest.get(ActivityInterceptor),
   );
   await nest.init();

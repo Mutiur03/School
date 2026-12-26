@@ -17,8 +17,6 @@ import {
 } from '@/utils/r2Key.util.js';
 import { BULK_RULE_ERRORS, SmsLogsService } from '../sms-logs/sms-logs.service.js';
 
-const noticesKey = (schoolId?: number) => `notices:${schoolId ?? 'none'}`;
-
 /** Who is reading the list: nobody (the website), or a signed-in admin, teacher or student. */
 export type NoticeViewer = { role: string; id: number } | null | undefined;
 
@@ -51,19 +49,6 @@ export function canSee(
 
 @Injectable()
 export class NoticeService {
-  /** Whole school list, cached; filtered per reader after the cache. */
-  private async allNotices(schoolId?: number) {
-    const key = noticesKey(schoolId);
-    const cached = await redis.get(key).catch(() => null);
-    if (cached) return JSON.parse(cached) as Audience[];
-    const notices = await prisma.notices.findMany({
-      where: { school_id: schoolId },
-      orderBy: { created_at: 'desc' },
-    });
-    redis.set(key, JSON.stringify(notices), 'EX', 120).catch(() => {});
-    return notices;
-  }
-
   /** A student's class: their latest enrollment. */
   private async studentClass(viewer: NoticeViewer, schoolId?: number) {
     if (viewer?.role !== 'student') return null;
@@ -77,7 +62,10 @@ export class NoticeService {
 
   async getNotices(limit?: number, schoolId?: number, viewer?: NoticeViewer) {
     const [notices, studentClass] = await Promise.all([
-      this.allNotices(schoolId),
+      prisma.notices.findMany({
+        where: { school_id: schoolId },
+        orderBy: { created_at: 'desc' },
+      }),
       this.studentClass(viewer, schoolId),
     ]);
     const now = new Date();
@@ -106,7 +94,6 @@ export class NoticeService {
       },
     });
 
-    await redis.del(noticesKey(schoolId)).catch(() => {});
     return notice;
   }
 
@@ -156,7 +143,6 @@ export class NoticeService {
     // PDF removed: delete the object once the row no longer points at it.
     if (data.key === null) await deleteFromR2IfPresent(existing.public_id);
 
-    await redis.del(noticesKey(schoolId)).catch(() => {});
     return updated;
   }
 
@@ -167,7 +153,6 @@ export class NoticeService {
     if (!existing) throw new NotFoundException('Notice not found');
 
     await prisma.notices.delete({ where: { id, school_id: existing.school_id } });
-    await redis.del(noticesKey(schoolId)).catch(() => {});
     await deleteFromR2IfPresent(existing.public_id);
   }
 
@@ -267,7 +252,6 @@ export class NoticeService {
         sms_sent_at: new Date(),
       },
     });
-    await redis.del(noticesKey(schoolId)).catch(() => {});
     return { notice, successCount: result.successCount, failedCount: result.failedCount };
   }
 }
