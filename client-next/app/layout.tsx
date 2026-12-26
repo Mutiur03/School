@@ -64,7 +64,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           type="font/woff2"
           crossOrigin="anonymous"
         />
-        <link rel="preload" href="/bg.png" as="image" fetchPriority="high" />
+        <link rel="preload" href="/bg_main_july.gif" as="image" fetchPriority="high" />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
