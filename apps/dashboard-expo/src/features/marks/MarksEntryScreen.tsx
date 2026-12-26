@@ -39,10 +39,12 @@ import { asNumber, asString, useRememberedFilters } from '@/tenant/useRemembered
 import { useTenantStorage } from '@/tenant/useTenantStorage';
 import {
   buildSubmission,
+  conflictCells,
   entrySubjects,
   savedMarks,
   scopeRoster,
   subjectConfigured,
+  type Bases,
   type Draft,
   type MarkColumn,
 } from './entry';
@@ -52,6 +54,7 @@ import { PhoneMarks } from './PhoneMarks';
 import {
   changedIds,
   chips,
+  conflictText,
   entryColumns,
   examRow,
   filterRows,
@@ -124,6 +127,7 @@ type Popup =
   | { kind: 'switch'; target: string; apply: () => void }
   | { kind: 'pub'; then: () => void }
   | { kind: 'cant'; lines: ListLine[] }
+  | { kind: 'conflict' }
   | { kind: 'partial'; title: string; text: string; lines: ListLine[] }
   | { kind: 'failed'; text: string };
 
@@ -219,6 +223,8 @@ export function MarksEntryScreen() {
   const [section, setSection] = useState('');
   const [subjectId, setSubjectId] = useState<number | null>(null);
   const [draft, setDraft] = useState<Draft>({});
+  // Only read for cells in the draft, and set again when a cell is typed anew: never cleared.
+  const [bases, setBases] = useState<Bases>({});
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<MarkFilter>('all');
   const [saving, setSaving] = useState(false);
@@ -357,12 +363,25 @@ export function MarksEntryScreen() {
     () => (subject ? changedIds(subject, students, draft, saved) : new Set<number>()),
     [subject, students, draft, saved],
   );
+  const conflicts = useMemo(
+    () => (subject ? conflictCells(subject, students, draft, bases, saved) : []),
+    [subject, students, draft, bases, saved],
+  );
   const allRows = useMemo(
     () =>
       subject
-        ? students.map((student) => markRow({ subject, student, draft, saved, changed }))
+        ? students.map((student) =>
+            markRow({
+              subject,
+              student,
+              draft,
+              saved,
+              changed,
+              conflicts: conflicts.filter((c) => c.studentId === student.student_id),
+            }),
+          )
         : [],
-    [subject, students, draft, saved, changed],
+    [subject, students, draft, saved, changed, conflicts],
   );
   const counts = listCounts(allRows);
   const rows = filterRows(allRows, filter, search);
@@ -422,12 +441,16 @@ export function MarksEntryScreen() {
 
   const save = (after?: () => void, confirmed = false) => {
     if (!subject || saving || !exam) return;
-    const sub = buildSubmission({ subject, students, draft, saved, examName, year });
+    const sub = buildSubmission({ subject, students, draft, bases, saved, examName, year });
     if (sub.invalid.length) {
       setPopup({ kind: 'cant', lines: overLines(allRows) });
       return;
     }
     if (!sub.payload) return;
+    if (conflicts.length) {
+      setPopup({ kind: 'conflict' });
+      return;
+    }
     if (resultsOut(exam) && !confirmed) {
       setPopup({ kind: 'pub', then: () => save(after, true) });
       return;
@@ -450,6 +473,11 @@ export function MarksEntryScreen() {
               : outcome.toast,
           );
           after?.();
+        } else if (outcome.kind === 'conflict') {
+          // The refetch above brought the other values, so the popup can show them.
+          setDraft((d) => keepDraft(d, outcome.keep));
+          setPopup({ kind: 'conflict' });
+          showToast('Some marks changed while you were saving. Check them, then save again.');
         } else {
           setDraft((d) => keepDraft(d, outcome.keep));
           setPopup({
@@ -679,6 +707,9 @@ export function MarksEntryScreen() {
     setCell: (id, col, text) => {
       const field = cols[col]?.field;
       if (!field) return;
+      if (draft[id]?.[field] === undefined) {
+        setBases((b) => ({ ...b, [id]: { ...b[id], [field]: saved[id]?.[field] ?? null } }));
+      }
       setDraft((d) => ({ ...d, [id]: { ...d[id], [field]: text } }));
     },
     unsaved,
@@ -733,8 +764,49 @@ export function MarksEntryScreen() {
     return p?.kind === kind ? (p as Extract<Popup, { kind: K }>) : null;
   };
 
+  // Conflicts are settled one student at a time; the next one shows when this one is.
+  const clash = conflicts.filter((c) => c.studentId === conflicts[0]?.studentId);
+  const clashStudents = new Set(conflicts.map((c) => c.studentId)).size;
+  const settle = (mine: boolean) => {
+    const id = clash[0]?.studentId;
+    if (id === undefined) return;
+    if (mine) {
+      const now = Object.fromEntries(clash.map((c) => [c.field, saved[id]?.[c.field] ?? null]));
+      setBases((b) => ({ ...b, [id]: { ...b[id], ...now } }));
+    } else {
+      setDraft((d) => {
+        const cells = { ...d[id] };
+        for (const c of clash) delete cells[c.field];
+        return { ...d, [id]: cells };
+      });
+    }
+    if (clashStudents === 1) setPopup(null);
+  };
+
   const popups = (
     <>
+      <MarksDialog
+        wide={!mobile}
+        open={popup?.kind === 'conflict' && clash.length > 0}
+        onClose={closePopup}
+        title={`${clash[0]?.name ?? 'This student'}’s mark was changed`}
+        text={`Someone else saved ${conflictText(clash, 'theirs')} while you were editing roll ${clash[0]?.roll ?? ''}. You typed ${conflictText(clash, 'mine')}.${clashStudents > 1 ? ` ${plural(clashStudents - 1, 'more student')} to check after this.` : ''} Nothing is overwritten until you press Save.`}
+        buttons={[
+          {
+            label: `Keep ${conflictText(clash, 'theirs')}`,
+            primary: true,
+            onPress: () => settle(false),
+            testID: 'marks-conflict-theirs',
+          },
+          {
+            label: `Use ${conflictText(clash, 'mine')}`,
+            onPress: () => settle(true),
+            testID: 'marks-conflict-mine',
+          },
+          { label: 'Decide later', onPress: closePopup },
+        ]}
+        testID="marks-conflict"
+      />
       <MarksDialog
         wide={!mobile}
         open={popup?.kind === 'switch'}

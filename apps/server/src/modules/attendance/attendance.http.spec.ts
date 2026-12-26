@@ -133,6 +133,16 @@ describeHttp('attendance (http)', () => {
         expect: 201,
         check: (b) => expect(b.data).toEqual({ processed: 1, present: 0, absent: 1 }),
       },
+      // a mark that started from "present" is refused: it is "absent" by now
+      {
+        method: 'post',
+        path: '/api/attendance',
+        as: 'adminA',
+        body: { records: [{ ...mark(a, 'run-awayed'), base: 'present' }] },
+        expect: 201,
+        check: (b) =>
+          expect(b.data).toEqual({ processed: 0, present: 0, absent: 0, conflicts: [a] }),
+      },
       {
         method: 'get',
         path: '/api/attendance',
@@ -145,6 +155,7 @@ describeHttp('attendance (http)', () => {
         method: 'get',
         path: `/api/attendance/stats?date=${today}&level=${CLASS}&section=A&year=${FIXTURE_YEAR}`,
         as: 'adminA',
+        // also shows the refused save above changed nothing
         expect: 200,
         check: (b) =>
           expect(b.data).toEqual({

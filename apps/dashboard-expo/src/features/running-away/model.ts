@@ -152,7 +152,10 @@ export function smsEstimate(
   return total;
 }
 
-/** Only the rows changed here, so a stale page can't overwrite other statuses. */
+/**
+ * Only the rows changed here, each with the status it started from (this page only switches between
+ * present and ran away), so a stale page can't overwrite other statuses.
+ */
 export function runAwayPayload(
   edits: RunAwayEdits,
   sel: { date: string; level: number; section: string; year: number },
@@ -164,6 +167,14 @@ export function runAwayPayload(
     level: sel.level,
     section: sel.section,
     year: sel.year,
-    records: ids.map((studentId) => ({ studentId, date: sel.date, status: edits[studentId]! })),
+    records: ids.map((studentId) => {
+      const status = edits[studentId]!;
+      return {
+        studentId,
+        date: sel.date,
+        status,
+        base: status === 'run-awayed' ? 'present' : 'run-awayed',
+      };
+    }),
   };
 }

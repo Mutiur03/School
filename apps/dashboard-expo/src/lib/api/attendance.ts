@@ -68,7 +68,13 @@ export interface ClassSelection {
 
 export interface SaveAttendancePayload extends ClassSelection {
   date: string;
-  records: { studentId: number; date: string; status: AttendanceStatus }[];
+  records: {
+    studentId: number;
+    date: string;
+    status: AttendanceStatus;
+    /** The saved status this mark started from; equal to `status` when it wasn't marked here. */
+    base: AttendanceStatus | null;
+  }[];
 }
 
 export interface SaveAttendanceResult {
@@ -76,6 +82,8 @@ export interface SaveAttendanceResult {
   present: number;
   absent: number;
   smsError: string | null;
+  /** Students left alone because someone else changed them meanwhile. */
+  conflicts: number[];
 }
 
 /** GET /api/attendance/today: classes and sections with students this year, done today or not. */
@@ -226,6 +234,7 @@ export function createAttendanceApi(client: ApiClient) {
         present: num(v.present),
         absent: num(v.absent),
         smsError: typeof v.smsError === 'string' && v.smsError ? v.smsError : null,
+        conflicts: Array.isArray(v.conflicts) ? v.conflicts.filter(Number.isInteger) : [],
       };
     },
   };

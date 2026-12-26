@@ -23,6 +23,12 @@ export const saveAttendanceSchema = z
           studentId: z.number().int().positive(),
           date: z.string().refine((v) => !Number.isNaN(Date.parse(v)), 'Invalid date'),
           status: attendanceStatusSchema,
+          /**
+           * The saved status this mark started from (null = none yet). When someone else changed it
+           * since, the mark is not saved. Equal to `status` = not marked here: whatever is saved
+           * stays, and `status` is only stored when nothing is.
+           */
+          base: attendanceStatusSchema.nullable().optional(),
         })
         .strict(),
     ),

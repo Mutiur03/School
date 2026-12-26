@@ -9,6 +9,8 @@
  * - The server checks "integer ≥ 0" only, not the upper limit, so a value above the limit is
  *   an error that blocks saving. (The web page silently caps it; here the cell turns red
  *   instead, so a mistyped 100 on a /50 part is never stored as 50.)
+ * - Each typed cell remembers the saved value it started from. When someone else saves another
+ *   value meanwhile, that is a conflict: the user picks one, neither is overwritten silently.
  * - Only changed students are sent; students outside the subject's group are not editable.
  */
 import type {
@@ -35,6 +37,8 @@ export type CellText = Partial<Record<MarkField, string>>;
 export type Draft = Record<number, CellText>;
 /** studentId → saved values for the selected subject (absent = no saved row). */
 export type Saved = Record<number, MarkValues>;
+/** studentId → the saved value each typed cell started from. */
+export type Bases = Record<number, Partial<MarkValues>>;
 
 export const EMPTY_MARK: MarkValues = {
   cq_marks: null,
@@ -195,6 +199,49 @@ export function changedStudents(
     .map((st) => st.student_id);
 }
 
+export interface Conflict {
+  studentId: number;
+  roll: number;
+  name: string;
+  field: MarkField;
+  label: string;
+  /** What someone else saved, and what is typed here ('' = no mark). */
+  theirs: string;
+  mine: string;
+}
+
+/** Typed cells whose saved value was changed by someone else since typing started. */
+export function conflictCells(
+  subject: Subject,
+  students: readonly RosterStudent[],
+  draft: Draft,
+  bases: Bases,
+  saved: Saved,
+): Conflict[] {
+  return students
+    .filter((st) => !groupMismatch(subject, st))
+    .flatMap((st) =>
+      markColumns(subject).flatMap((c) => {
+        const mine = draft[st.student_id]?.[c.field];
+        const base = bases[st.student_id]?.[c.field];
+        const now = saved[st.student_id]?.[c.field] ?? null;
+        if (c.max <= 0 || mine === undefined || base === undefined || base === now) return [];
+        if (checkCell(mine, c.max).value === now) return [];
+        return [
+          {
+            studentId: st.student_id,
+            roll: st.roll,
+            name: st.name,
+            field: c.field,
+            label: c.label,
+            theirs: show(now),
+            mine: mine.trim(),
+          },
+        ];
+      }),
+    );
+}
+
 export interface InvalidCell {
   studentId: number;
   name: string;
@@ -213,6 +260,7 @@ export function buildSubmission(p: {
   subject: Subject;
   students: readonly RosterStudent[];
   draft: Draft;
+  bases: Bases;
   saved: Saved;
   examName: string;
   year: number;
@@ -226,9 +274,14 @@ export function buildSubmission(p: {
     for (const [field, message] of Object.entries(r.errors)) {
       invalid.push({ studentId: st.student_id, name: st.name, field: field as MarkField, message });
     }
+    const base = { ...(p.saved[st.student_id] ?? EMPTY_MARK) };
+    for (const field of Object.keys(p.draft[st.student_id] ?? {}) as MarkField[]) {
+      const from = p.bases[st.student_id]?.[field];
+      if (from !== undefined) base[field] = from;
+    }
     out.push({
       studentId: st.student_id,
-      subjectMarks: [{ subjectId: p.subject.id, ...r.values }],
+      subjectMarks: [{ subjectId: p.subject.id, ...r.values, base }],
     });
   }
   if (!subjectConfigured(p.subject) || invalid.length || out.length === 0 || !p.examName) {

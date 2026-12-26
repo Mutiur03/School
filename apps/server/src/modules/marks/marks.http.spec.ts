@@ -216,6 +216,16 @@ test('marks lifecycle: roster → save → read → unchanged save → 4th subje
   const again = await call('PUT', '/api/marks', { auth: true, body });
   expect(again.body.data.count).toBe(0);
 
+  const stale = await call('PUT', '/api/marks', {
+    auth: true,
+    body: {
+      ...body,
+      students: [{ studentId, subjectMarks: [{ subjectId, marks: 90, base: { marks: 50 } }] }],
+    },
+  });
+  expect(stale.status).toBe(200);
+  expect(stale.body.data).toMatchObject({ count: 0, conflicts: [{ studentId, subjectId }] });
+
   body.students[0]!.subjectMarks[0]!.marks = 81;
   expect((await call('PUT', '/api/marks', { auth: true, body })).status).toBe(200);
   // Written after the answer went out: one entry per save that changed something.

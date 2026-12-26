@@ -20,7 +20,7 @@ import { useToast } from '@/components/ui/Toast';
 import { useLeaveGuard } from '@/navigation/LeaveGuard';
 import { openPdf } from '@/lib/files/open-pdf';
 import { pdfFileName } from '@/lib/files/pdf-name';
-import { ChevronLeft } from '@/components/ui/icons';
+import { AlertTriangle, ChevronLeft } from '@/components/ui/icons';
 import { Text } from '@/components/ui/Text';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import {
@@ -39,6 +39,7 @@ import {
   useWeeklyOffDays,
   WEEKDAY_NAMES,
 } from '@/features/school/weekly-off';
+import { MarksListPopup } from '@/features/marks/MarksPopups';
 import { useSchoolClasses } from '@/features/school-classes/useSchoolClasses';
 import { confirmDiscard } from './confirm';
 import { PhoneAttendance } from './phone/PhoneAttendance';
@@ -51,13 +52,21 @@ import {
   attendanceSmsEstimate,
   buildMaps,
   buildSavePayload,
+  cellKey,
   clockTime,
+  conflicted,
   draftKey,
   isoDate,
+  liveEdits,
   MONTHS,
+  NO_MARKS,
   parseDraft,
   serializeDraft,
+  settle,
+  STATUS_WORD,
+  withEdits,
   type LocalEdits,
+  type Marks,
 } from './model';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -85,7 +94,9 @@ export function AttendanceScreen() {
   const [year, setYear] = useState(now.getFullYear());
   const [level, setLevel] = useState<number | null>(null);
   const [section, setSection] = useState<string | null>(null);
-  const [edits, setEdits] = useState<LocalEdits>({});
+  const [marks, setMarks] = useState<Marks>(NO_MARKS);
+  // Asking about students someone else changed while they were being marked here.
+  const [asking, setAsking] = useState(false);
   const [notice, setNotice] = useState<AttendanceNotice | null>(null);
   // Open on the last class picked on this device (shared with Marks entry and the running away
   // check), in its most recent section here; the picker lists the recent classes.
@@ -128,11 +139,13 @@ export function AttendanceScreen() {
       // data (and a second Save can't resend it) while the refetch below is in flight.
       const sel0 = { year: payload.year, level: payload.level, section: payload.section };
       queryClient.setQueryData<AttendanceRecordRow[]>(key('records', sel0, m), (prev = []) => {
-        const byStudent = new Map(payload.records.map((r) => [r.studentId, r.status]));
+        const left = new Set(res.conflicts);
+        const stored = payload.records.filter((r) => !left.has(r.studentId));
+        const byStudent = new Map(stored.map((r) => [r.studentId, r.status]));
         const kept = prev.filter((r) => !(r.date === payload.date && byStudent.has(r.student_id)));
         return [
           ...kept,
-          ...payload.records.map((r) => ({
+          ...stored.map((r) => ({
             id: 0,
             student_id: r.studentId,
             date: payload.date,
@@ -158,14 +171,29 @@ export function AttendanceScreen() {
                 }
               : prev,
         );
-      setEdits({});
+      const clashes = res.conflicts.length;
+      if (clashes) {
+        // Keep those marks; the refetch below brings the other statuses to choose from.
+        const day = Number(payload.date.slice(-2));
+        const keep = new Set(res.conflicts.map((id) => cellKey(id, day)));
+        setMarks((m) => ({
+          ...m,
+          edits: Object.fromEntries(Object.entries(m.edits).filter(([k]) => keep.has(k))),
+        }));
+        setAsking(true);
+      } else setMarks(NO_MARKS);
       setNotice(
-        res.smsError
-          ? { tone: 'warn', text: `Attendance saved, but SMS failed: ${res.smsError}` }
-          : {
-              tone: 'ok',
-              text: `Saved at ${clockTime(new Date())}: ${res.present} present, ${res.absent} absent.${texts ? ' Texts to guardians are going out.' : ''}`,
-            },
+        clashes
+          ? {
+              tone: 'warn',
+              text: `Saved, except ${clashes} ${clashes === 1 ? 'student' : 'students'} someone else changed meanwhile.${res.smsError ? ` SMS failed: ${res.smsError}` : ''}`,
+            }
+          : res.smsError
+            ? { tone: 'warn', text: `Attendance saved, but SMS failed: ${res.smsError}` }
+            : {
+                tone: 'ok',
+                text: `Saved at ${clockTime(new Date())}: ${res.present} present, ${res.absent} absent.${texts ? ' Texts to guardians are going out.' : ''}`,
+              },
       );
     },
     onError: (e) => {
@@ -191,6 +219,12 @@ export function AttendanceScreen() {
   const { attendance: saved } = useMemo(
     () => buildMaps(recordsQ.data ?? [], year, month),
     [recordsQ.data, year, month],
+  );
+  const edits = useMemo(() => liveEdits(marks.edits, saved), [marks.edits, saved]);
+  const setEdits = (next: LocalEdits) => setMarks((m) => withEdits(m, next, saved));
+  const clashing = useMemo(
+    () => conflicted(students, marks, saved, todayDay),
+    [students, marks, saved, todayDay],
   );
   const unsaved = Object.keys(edits).length;
   const sentMap = useMemo(
@@ -242,9 +276,9 @@ export function AttendanceScreen() {
         if (!alive) return;
         draftFor.current = dKey;
         const restored = parseDraft(raw, students, saved, todayDay, todayIso);
-        const n = Object.keys(restored).length;
+        const n = Object.keys(restored.edits).length;
         if (!n) return;
-        setEdits((e) => (Object.keys(e).length ? e : restored));
+        setMarks((m) => (Object.keys(m.edits).length ? m : restored));
         setNotice({
           tone: 'warn',
           text: `${n} unsaved ${n === 1 ? 'mark' : 'marks'} from earlier ${n === 1 ? 'is' : 'are'} back. Save to send them.`,
@@ -262,12 +296,12 @@ export function AttendanceScreen() {
     // Batched: the device store is slow to write, and taps come quickly.
     const t = setTimeout(() => {
       const write = unsaved
-        ? storage.set(dKey, serializeDraft(edits, todayDay, todayIso))
+        ? storage.set(dKey, serializeDraft({ edits, bases: marks.bases }, todayDay, todayIso))
         : storage.remove(dKey);
       void write.catch(() => {});
     }, 600);
     return () => clearTimeout(t);
-  }, [edits, unsaved, dKey, storage, todayDay, todayIso]);
+  }, [edits, marks.bases, unsaved, dKey, storage, todayDay, todayIso]);
 
   const okToDiscard = async (what: string) => {
     if (unsaved === 0) return true;
@@ -275,7 +309,8 @@ export function AttendanceScreen() {
       `You have unsaved attendance. Changing the ${what} will discard it.`,
     );
     if (ok) {
-      setEdits({});
+      setMarks(NO_MARKS);
+      setAsking(false);
       // The class may change in the same update, so drop its device draft here too.
       if (dKey) void storage.remove(dKey).catch(() => {});
     }
@@ -323,11 +358,16 @@ export function AttendanceScreen() {
 
   const onSave = () => {
     if (!sel || !canSave || unsaved === 0 || saving.current) return; // double-submit guard
+    if (clashing.length) {
+      // Phones: after the review sheet has closed.
+      setTimeout(() => setAsking(true), mobile ? 320 : 0);
+      return;
+    }
     saving.current = true;
     setNotice(null);
     setRefreshing(true);
     save.mutate({
-      payload: buildSavePayload(students, edits, saved, { ...sel, month, day: todayDay }),
+      payload: buildSavePayload(students, marks, saved, { ...sel, month, day: todayDay }),
       month,
       texts: smsCost > 0,
     });
@@ -366,6 +406,46 @@ export function AttendanceScreen() {
     : '/attendance-double';
   const openRunningAway = () => router.push(runningAwayHref);
 
+  const settleAll = (mine: boolean) => {
+    const ids = clashing.map((s) => s.id);
+    setMarks((m) => settle(m, ids, mine, saved, todayDay));
+    setAsking(false);
+    setNotice(null);
+  };
+  const clashText = `Someone else changed ${clashing.length} ${clashing.length === 1 ? 'student' : 'students'} you marked`;
+  // Until something else needs saying, tell about a clash as soon as it shows up.
+  const shownNotice: AttendanceNotice | null =
+    notice ?? (clashing.length ? { tone: 'warn', text: `${clashText}. Save to compare.` } : null);
+  const clashPopup = (
+    <MarksListPopup
+      wide={!mobile}
+      open={asking && clashing.length > 0}
+      onClose={() => setAsking(false)}
+      tone="amber"
+      icon={AlertTriangle}
+      title={clashText}
+      text="Pick which to keep. To choose one by one, close this and tap the student. Nothing is overwritten until you save."
+      lines={clashing.map((s) => {
+        const k = cellKey(s.id, todayDay);
+        return {
+          roll: s.roll,
+          name: s.name,
+          text: `Saved as ${saved[k] ? STATUS_WORD[saved[k]] : 'not marked'}, you marked ${STATUS_WORD[edits[k]!]}`,
+        };
+      })}
+      buttons={[
+        { label: 'Use mine', onPress: () => settleAll(true), testID: 'att-clash-mine' },
+        {
+          label: 'Keep theirs',
+          primary: true,
+          onPress: () => settleAll(false),
+          testID: 'att-clash-theirs',
+        },
+      ]}
+      testID="att-clash"
+    />
+  );
+
   const monthSheet = (
     <MonthSheet
       students={students}
@@ -401,7 +481,7 @@ export function AttendanceScreen() {
           loading={loading}
           loadError={loadError}
           onRetryLoad={retryLoad}
-          notice={notice}
+          notice={shownNotice}
           saving={save.isPending}
           canSave={canSave}
           onSave={onSave}
@@ -417,6 +497,7 @@ export function AttendanceScreen() {
           refreshing={pulling}
           offDay={offDay}
         />
+        {clashPopup}
       </View>
     );
   }
@@ -438,7 +519,7 @@ export function AttendanceScreen() {
           loading={loading}
           loadError={loadError}
           onRetryLoad={retryLoad}
-          notice={notice}
+          notice={shownNotice}
           saving={save.isPending}
           canSave={canSave}
           onSave={onSave}
@@ -449,6 +530,7 @@ export function AttendanceScreen() {
           monthSheet={monthSheet}
           offDay={offDay}
         />
+        {clashPopup}
       </View>
     );
   }

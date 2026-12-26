@@ -156,8 +156,8 @@ describe('running away model', () => {
     assert.deepEqual(p, {
       ...sel,
       records: [
-        { studentId: 1, date: TODAY, status: 'run-awayed' },
-        { studentId: 3, date: TODAY, status: 'present' },
+        { studentId: 1, date: TODAY, status: 'run-awayed', base: 'present' },
+        { studentId: 3, date: TODAY, status: 'present', base: 'run-awayed' },
       ],
     });
     assert.equal('school_id' in p, false);

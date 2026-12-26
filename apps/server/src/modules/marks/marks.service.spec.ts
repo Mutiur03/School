@@ -6,9 +6,10 @@ type Fn = (...args: any[]) => Promise<any>;
 
 // No DB, no Redis, no PDF engine: rlsTransaction runs on the fake client, marksheet cache calls are spies.
 const executeRaw = jest.fn<Fn>().mockResolvedValue(0);
+const txMarks = { findMany: (...args: any[]) => db.marks.findMany(...args) };
 jest.unstable_mockModule('@/config/prisma.js', () => ({
   prisma: {},
-  rlsTransaction: (fn: (tx: unknown) => unknown) => fn({ $executeRaw: executeRaw }),
+  rlsTransaction: (fn: (tx: unknown) => unknown) => fn({ $executeRaw: executeRaw, marks: txMarks }),
 }));
 jest.unstable_mockModule('@/utils/logger.js', () => ({
   default: { info: jest.fn(), warn: jest.fn(), error: jest.fn() },
@@ -75,8 +76,21 @@ describe('saveMarks', () => {
     db.student_enrollments.findMany.mockResolvedValue([enrollment]);
     db.subjects.findMany.mockResolvedValue([{ id: 3, name: 'Math', marking_scheme }]);
   };
-  /** Values bound into the bulk INSERT (Prisma.join flattens the row tuples). */
-  const insertedValues = () => (executeRaw.mock.calls[0][1] as any).values;
+  // Call 0 is the per-exam lock, call 1 the bulk INSERT (Prisma.join flattens the row tuples).
+  const insertedValues = () => (executeRaw.mock.calls[1][1] as any).values;
+  const wrote = () => executeRaw.mock.calls.length > 1;
+  const savedNow = (values: object) =>
+    db.marks.findMany.mockResolvedValue([
+      {
+        enrollment_id: 50,
+        subject_id: 3,
+        cq_marks: null,
+        mcq_marks: null,
+        practical_marks: null,
+        marks: null,
+        ...values,
+      },
+    ]);
 
   it('404 when the exam is not in this school/year', async () => {
     await expect(service.saveMarks(S, dto([]), admin)).rejects.toBeInstanceOf(NotFoundException);
@@ -133,8 +147,64 @@ describe('saveMarks', () => {
     ]);
     const res = await service.saveMarks(S, dto([{ subjectId: 3, marks: 80 }]), admin);
     expect(res.count).toBe(0);
-    expect(executeRaw).not.toHaveBeenCalled();
+    expect(wrote()).toBe(false);
     expect(invalidate).not.toHaveBeenCalled();
+  });
+
+  it('someone else changed the mark since: left alone and reported', async () => {
+    seed();
+    savedNow({ marks: 75 });
+    const res = await service.saveMarks(
+      S,
+      dto([{ subjectId: 3, marks: 80, base: { marks: 60 } }]),
+      admin,
+    );
+    expect(res).toMatchObject({ count: 0, conflicts: [{ studentId: 100, subjectId: 3 }] });
+    expect(wrote()).toBe(false);
+  });
+
+  it('someone else entered a mark where there was none: also a conflict', async () => {
+    seed();
+    savedNow({ marks: 75 });
+    const res = await service.saveMarks(
+      S,
+      dto([{ subjectId: 3, marks: 80, base: { marks: null } }]),
+      admin,
+    );
+    expect(res.conflicts).toHaveLength(1);
+  });
+
+  it.each([
+    ['nobody else changed it', 60, 1],
+    ['someone else saved the same mark', 80, 0],
+  ])('no conflict when %s', async (_, now, count) => {
+    seed();
+    savedNow({ marks: now });
+    const res = await service.saveMarks(
+      S,
+      dto([{ subjectId: 3, marks: 80, base: { marks: 60 } }]),
+      admin,
+    );
+    expect(res).toMatchObject({ count, conflicts: undefined });
+  });
+
+  it('without a base the typed mark wins (older app versions)', async () => {
+    seed();
+    savedNow({ marks: 75 });
+    await service.saveMarks(S, dto([{ subjectId: 3, marks: 80 }]), admin);
+    expect(insertedValues()).toEqual([S, 50, 3, 9, null, null, null, 80]);
+  });
+
+  it('BREAKDOWN: different parts changed by two people are both kept', async () => {
+    seed('BREAKDOWN');
+    savedNow({ cq_marks: 45, mcq_marks: 20, marks: 65 });
+    const base = { cq_marks: 40, mcq_marks: 20, practical_marks: null, marks: 60 };
+    await service.saveMarks(
+      S,
+      dto([{ subjectId: 3, cq_marks: 40, mcq_marks: 25, marks: 65, base }]),
+      admin,
+    );
+    expect(insertedValues()).toEqual([S, 50, 3, 9, 45, 25, null, 70]);
   });
 
   it('invalidates whole classes when class-highest stats changed', async () => {

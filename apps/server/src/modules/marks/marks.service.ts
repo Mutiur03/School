@@ -40,7 +40,7 @@ type SheetRow = {
   papers?: SheetRow[];
 };
 const isBreakdownRow = (r: SheetRow) => r.marking_scheme === 'BREAKDOWN';
-import type { SaveMarksDto } from './dto/save-marks.dto.js';
+import type { MarkValuesDto, SaveMarksDto } from './dto/save-marks.dto.js';
 import type { BulkUpdateFourthSubjectDto } from './dto/fourth-subject.dto.js';
 
 type MarkValues = {
@@ -57,6 +57,34 @@ const markChanged = (existing: MarkValues | undefined, next: MarkValues) =>
   existing.mcq_marks !== next.mcq_marks ||
   existing.practical_marks !== next.practical_marks ||
   existing.marks !== next.marks;
+
+const PARTS = ['cq_marks', 'mcq_marks', 'practical_marks'] as const;
+
+/** BREAKDOWN subjects: total = cq + mcq + practical (null when all parts are empty). */
+const withTotal = (v: MarkValues): MarkValues => ({
+  ...v,
+  marks: PARTS.every((f) => v[f] === null) ? null : PARTS.reduce((sum, f) => sum + (v[f] ?? 0), 0),
+});
+
+/**
+ * What to store when the user started from `base` and typed `next` while `current` is saved now.
+ * Parts the user left alone keep the saved value; null = someone else changed a part they edited.
+ */
+const mergeMark = (
+  base: MarkValuesDto,
+  next: MarkValues,
+  current: MarkValues | undefined,
+  breakdown: boolean,
+): MarkValues | null => {
+  const out = { ...next };
+  for (const f of breakdown ? PARTS : ([...PARTS, 'marks'] as const)) {
+    const from = base[f] ?? null;
+    const now = current?.[f] ?? null;
+    if (next[f] === from) out[f] = now;
+    else if (now !== from && now !== next[f]) return null;
+  }
+  return breakdown ? withTotal(out) : out;
+};
 
 const markSnapshot = (row: MarkValues | undefined) => {
   if (!row) return null;
@@ -88,7 +116,10 @@ export class MarksService {
     private readonly renderer: MarksheetRenderer,
   ) {}
 
-  /** Bulk upsert of one exam's marks; only changed rows are written. */
+  /**
+   * Bulk upsert of one exam's marks; only changed rows are written. Marks sent with a `base` that
+   * someone else changed since are left alone and listed in `conflicts`.
+   */
   async saveMarks(schoolId: number, dto: SaveMarksDto, user: AuthUser) {
     const { students, examName, year } = dto;
     const exam = await this.prisma.exams.findFirst({
@@ -113,7 +144,7 @@ export class MarksService {
     const subjectById = new Map(subjects.map((s) => [s.id, s]));
 
     // Deduped by (enrollment, subject) so the single upsert never touches the same row twice.
-    const rowsByKey = new Map<string, MarkRow>();
+    const rowsByKey = new Map<string, MarkRow & { base?: MarkValuesDto | null }>();
     for (const student of students) {
       const enrollment = enrollmentByStudent.get(student.studentId);
       if (!enrollment) {
@@ -132,61 +163,70 @@ export class MarksService {
           errors.push(`Subject ${mark.subjectId} not found`);
           continue;
         }
-        const cq_marks = mark.cq_marks ?? null;
-        const mcq_marks = mark.mcq_marks ?? null;
-        const practical_marks = mark.practical_marks ?? null;
-        // BREAKDOWN subjects: total = cq + mcq + practical (null when all parts are empty).
-        const marks =
-          subject.marking_scheme === 'BREAKDOWN'
-            ? cq_marks === null && mcq_marks === null && practical_marks === null
-              ? null
-              : (cq_marks ?? 0) + (mcq_marks ?? 0) + (practical_marks ?? 0)
-            : (mark.marks ?? null);
+        const values: MarkValues = {
+          cq_marks: mark.cq_marks ?? null,
+          mcq_marks: mark.mcq_marks ?? null,
+          practical_marks: mark.practical_marks ?? null,
+          marks: mark.marks ?? null,
+        };
         rowsByKey.set(`${enrollment.id}_${mark.subjectId}`, {
           enrollment_id: enrollment.id,
           subject_id: mark.subjectId,
-          cq_marks,
-          mcq_marks,
-          practical_marks,
-          marks,
+          ...(subject.marking_scheme === 'BREAKDOWN' ? withTotal(values) : values),
+          base: mark.base,
         });
       }
     }
 
     const rows = [...rowsByKey.values()];
-    // Only touch rows whose values changed so updated_at (and marksheet input_hash) stay put.
     const existingByKey = new Map<string, MarkRow>();
+    const changedRows: MarkRow[] = [];
+    const conflicts: { studentId: number; subjectId: number }[] = [];
+    const classesWithStatsChange: number[] = [];
     if (rows.length > 0) {
-      const existing = await this.prisma.marks.findMany({
-        where: {
-          school_id: schoolId,
-          exam_id: exam.id,
-          enrollment_id: { in: [...new Set(rows.map((r) => r.enrollment_id))] },
-          subject_id: { in: [...new Set(rows.map((r) => r.subject_id))] },
-        },
-        select: {
-          enrollment_id: true,
-          subject_id: true,
-          cq_marks: true,
-          mcq_marks: true,
-          practical_marks: true,
-          marks: true,
-        },
-      });
-      for (const m of existing) existingByKey.set(`${m.enrollment_id}_${m.subject_id}`, m);
-    }
-    const changedRows = rows.filter((r) =>
-      markChanged(existingByKey.get(`${r.enrollment_id}_${r.subject_id}`), r),
-    );
-
-    if (changedRows.length > 0) {
       // Raw SQL bypasses the RLS extension, so it runs inside rlsTransaction (GUCs set on the connection).
-      const values = changedRows.map(
-        (r) =>
-          Prisma.sql`(${schoolId}, ${r.enrollment_id}, ${r.subject_id}, ${exam.id}, ${r.cq_marks}, ${r.mcq_marks}, ${r.practical_marks}, ${r.marks})`,
-      );
-      const classesWithStatsChange: number[] = [];
       await rlsTransaction(async (tx) => {
+        // One save per exam at a time, so nothing changes between the comparison and the write.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`marks:${exam.id}`}))`;
+        const existing = await tx.marks.findMany({
+          where: {
+            school_id: schoolId,
+            exam_id: exam.id,
+            enrollment_id: { in: [...new Set(rows.map((r) => r.enrollment_id))] },
+            subject_id: { in: [...new Set(rows.map((r) => r.subject_id))] },
+          },
+          select: {
+            enrollment_id: true,
+            subject_id: true,
+            cq_marks: true,
+            mcq_marks: true,
+            practical_marks: true,
+            marks: true,
+          },
+        });
+        for (const m of existing) existingByKey.set(`${m.enrollment_id}_${m.subject_id}`, m);
+
+        for (const { base, ...row } of rows) {
+          const current = existingByKey.get(`${row.enrollment_id}_${row.subject_id}`);
+          const breakdown = subjectById.get(row.subject_id)!.marking_scheme === 'BREAKDOWN';
+          // No base (app versions from before it was sent): the typed marks win.
+          const merged = base ? mergeMark(base, row, current, breakdown) : row;
+          if (!merged) {
+            conflicts.push({
+              studentId: enrollmentById.get(row.enrollment_id)!.student_id,
+              subjectId: row.subject_id,
+            });
+          } else if (markChanged(current, merged)) {
+            // Only touch rows whose values changed so updated_at (and marksheet input_hash) stay put.
+            changedRows.push({ ...row, ...merged });
+          }
+        }
+        if (changedRows.length === 0) return;
+
+        const values = changedRows.map(
+          (r) =>
+            Prisma.sql`(${schoolId}, ${r.enrollment_id}, ${r.subject_id}, ${exam.id}, ${r.cq_marks}, ${r.mcq_marks}, ${r.practical_marks}, ${r.marks})`,
+        );
         await tx.$executeRaw`
           INSERT INTO marks (school_id, enrollment_id, subject_id, exam_id, cq_marks, mcq_marks, practical_marks, marks)
           VALUES ${Prisma.join(values)}
@@ -205,7 +245,9 @@ export class MarksService {
           }
         }
       });
+    }
 
+    if (changedRows.length > 0) {
       // Open-exam caches regenerate on edits whether published or not (freeze is result_date only).
       const changedStudentIds = [
         ...new Set(changedRows.map((r) => enrollmentById.get(r.enrollment_id)!.student_id)),
@@ -238,6 +280,7 @@ export class MarksService {
     return {
       success: true,
       count: changedRows.length,
+      conflicts: conflicts.length > 0 ? conflicts : undefined,
       errors: errors.length > 0 ? errors : undefined,
     };
   }

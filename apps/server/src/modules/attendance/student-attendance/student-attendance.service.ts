@@ -73,7 +73,11 @@ export class StudentAttendanceService {
     return rows.map((r) => ({ ...r, status: r.status.trim() }));
   }
 
-  /** Upsert the marks; with `dto.sms` the guardians are texted afterwards (a failed SMS is reported, not thrown). */
+  /**
+   * Upsert the marks. A mark with a `base` that someone else changed since is left alone and its
+   * student listed in `conflicts`. With `dto.sms` the guardians are texted afterwards (a failed SMS
+   * is reported, not thrown).
+   */
   async save(schoolId: number, dto: SaveAttendanceData) {
     const saved = await this.upsertMarks(schoolId, dto.records);
     await this.noteChanges(schoolId, saved).catch((e) =>
@@ -100,6 +104,7 @@ export class StudentAttendanceService {
       processed: saved.processed.length,
       present: saved.present,
       absent: saved.absent,
+      ...(saved.conflicts.length ? { conflicts: saved.conflicts } : {}),
     };
     if (!dto.sms) return counts;
 
@@ -117,6 +122,7 @@ export class StudentAttendanceService {
     schoolId: number,
     { processed, existingByKey }: Awaited<ReturnType<StudentAttendanceService['upsertMarks']>>,
   ) {
+    if (!processed.length) return;
     const last = new Map(processed.map((p) => [`${p.studentId}|${p.date}`, p]));
     const rows = [...last.values()];
     const dates = new Set(rows.map((r) => r.date));
@@ -146,9 +152,10 @@ export class StudentAttendanceService {
   private async upsertMarks(schoolId: number, records: SaveAttendanceData['records']) {
     return rlsTransaction(
       async (tx) => {
-        const prepared = records.map(({ studentId, date, status }) => ({
+        const prepared = records.map(({ studentId, date, status, base }) => ({
           studentId,
-          status,
+          status: status as string,
+          base,
           date: schoolDay(date),
         }));
 
@@ -160,6 +167,12 @@ export class StudentAttendanceService {
         });
         if (owned !== studentIds.length)
           throw new BadRequestException('Unknown student in records');
+
+        // One save per school day at a time: nothing changes between the comparison and the write,
+        // and two first saves can't both insert a row for the same student.
+        for (const date of [...dates].sort()) {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`attendance:${schoolId}:${date}`}))`;
+        }
 
         // One query for every existing row instead of a findFirst per record.
         const existing = await tx.attendence.findMany({
@@ -175,12 +188,20 @@ export class StudentAttendanceService {
         const toCreate = new Map<string, { student_id: number; date: string; status: string }>();
         const seen = new Set<string>();
         const processed: { studentId: number; date: string; status: string }[] = [];
+        const conflicts: number[] = [];
         let absent = 0;
         let present = 0;
 
-        for (const { studentId, status, date } of prepared) {
+        for (const { studentId, status: sent, base, date } of prepared) {
           const key = `${studentId}|${date}`;
           const row = existingByKey.get(key);
+          const now = row?.status.trim();
+          // No base (app versions from before it was sent): the sent mark wins.
+          if (base !== undefined && base !== sent && now && now !== base && now !== sent) {
+            conflicts.push(studentId);
+            continue;
+          }
+          const status = base === sent && row ? row.status : sent;
 
           // Last write for a repeated student+date wins.
           if (seen.has(key)) {
@@ -218,7 +239,7 @@ export class StudentAttendanceService {
             data: [...toCreate.values()].map((r) => ({ ...r, school_id: schoolId })),
           });
         }
-        return { processed, present, absent, existingByKey };
+        return { processed, present, absent, conflicts, existingByKey };
       },
       { timeout: 15000 },
     );

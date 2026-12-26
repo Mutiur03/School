@@ -80,6 +80,13 @@ describe('saveAttendanceSchema (POST /attendance)', () => {
 
   it('accepts marks alone, or marks with an sms block (section trimmed)', () => {
     expect(zod.transform({ records: [record] })).toEqual({ records: [record] });
+    const withBase = {
+      records: [
+        { ...record, base: null },
+        { ...record, base: 'absent' },
+      ],
+    };
+    expect(zod.transform(withBase)).toEqual(withBase);
     expect(zod.transform({ records: [], sms })).toEqual({
       records: [],
       sms: { ...sms, section: 'A' },
@@ -90,6 +97,7 @@ describe('saveAttendanceSchema (POST /attendance)', () => {
     [{}],
     [{ records: 'x' }],
     [{ records: [{ ...record, status: 'late' }] }],
+    [{ records: [{ ...record, base: 'late' }] }],
     [{ records: [{ ...record, studentId: '1' }] }],
     [{ records: [{ ...record, date: 'not a date' }] }],
     [{ records: [{ ...record, school_id: 2 }] }],

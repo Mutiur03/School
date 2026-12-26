@@ -15,6 +15,11 @@ import {
   parseDraft,
   parseStoredClass,
   clockTime,
+  conflicted,
+  liveEdits,
+  NO_MARKS,
+  settle,
+  withEdits,
   presentShare,
   reviewSmsLine,
   reviewSummary,
@@ -73,19 +78,60 @@ describe('attendance model', () => {
     assert.deepEqual(setAll(students, {}, saved, 18, true), { '2-18': 'present' });
   });
   it('saves every student, unmarked as absent, keeping run-awayed', () => {
-    const p = buildSavePayload(students, { '2-18': 'present' }, saved, {
+    const p = buildSavePayload(students, withEdits(NO_MARKS, { '2-18': 'present' }, saved), saved, {
       year: 2026,
       month: 9,
       day: 18,
       level: 9,
       section: 'A',
     });
+    // Only student 2 was marked here (from nothing); base = status leaves the others as saved.
+    assert.deepEqual(
+      p.records.map((r) => r.base),
+      ['present', null, 'run-awayed', 'absent'],
+    );
     assert.equal(p.date, '2026-10-18');
     assert.deepEqual(
       p.records.map((r) => r.status),
       ['present', 'present', 'run-awayed', 'absent'],
     );
     assert.ok(!('school_id' in p));
+  });
+});
+
+describe('someone else saves the same class meanwhile', () => {
+  // Marked here: 1 absent (was present), 2 present (nothing saved).
+  const mine = withEdits(NO_MARKS, { '1-18': 'absent', '2-18': 'present' }, saved);
+
+  it('is a conflict only where the saved status moved to something else', () => {
+    const ids = (now: typeof saved) => conflicted(students, mine, now, 18).map((s) => s.id);
+    assert.deepEqual(ids(saved), []);
+    assert.deepEqual(ids({ ...saved, '2-18': 'absent' }), [2]);
+    assert.deepEqual(ids({ ...saved, '2-18': 'present' }), []);
+    // Ran away always stays.
+    assert.deepEqual(ids({ ...saved, '2-18': 'run-awayed' }), []);
+    assert.deepEqual(liveEdits(mine.edits, { ...saved, '2-18': 'run-awayed' }), {
+      '1-18': 'absent',
+    });
+  });
+
+  it('marking another student keeps the conflict', () => {
+    const now = { ...saved, '2-18': 'absent' as const };
+    const next = withEdits(mine, { ...mine.edits, '4-18': 'present' }, now);
+    assert.deepEqual(
+      conflicted(students, next, now, 18).map((s) => s.id),
+      [2],
+    );
+  });
+
+  it('settles either way', () => {
+    const now = { ...saved, '2-18': 'absent' as const };
+    const theirs = settle(mine, [2], false, now, 18);
+    assert.deepEqual(theirs.edits, { '1-18': 'absent' });
+    const kept = settle(mine, [2], true, now, 18);
+    assert.deepEqual(kept.edits, mine.edits);
+    assert.equal(kept.bases['2-18'], 'absent');
+    assert.deepEqual(conflicted(students, kept, now, 18), []);
   });
 });
 
@@ -204,21 +250,29 @@ describe('attendance phone flow', () => {
   it('restores a draft, dropping bad, stale and locked marks', () => {
     const iso = '2026-10-18';
     assert.equal(draftKey(9, 'A'), 'attendance-draft-9A');
-    assert.deepEqual(parseDraft('not json', students, saved, day, iso), {});
-    assert.deepEqual(parseDraft('[1]', students, saved, day, iso), {});
+    assert.deepEqual(parseDraft('not json', students, saved, day, iso), NO_MARKS);
+    assert.deepEqual(parseDraft('[1]', students, saved, day, iso), NO_MARKS);
     const draft = { date: iso, p: [1, 3, 4, 9], a: [2, 'x'] };
     // 1 equals saved, 3 is run-awayed (locked), 4 is inactive, 9 is unknown: all dropped.
     assert.deepEqual(parseDraft(JSON.stringify(draft), students, saved, day, iso), {
-      '2-18': 'absent',
+      edits: { '2-18': 'absent' },
+      bases: { '2-18': null },
     });
     // A draft from another day is ignored.
     assert.deepEqual(
       parseDraft(JSON.stringify({ ...draft, date: '2026-10-17' }), students, saved, day, iso),
-      {},
+      NO_MARKS,
     );
     // Round trip; marks of other days are left out.
     const edits = { '2-18': 'absent', '5-18': 'present', '2-17': 'present' } as const;
-    assert.equal(serializeDraft(edits, day, iso), '{"date":"2026-10-18","p":[5],"a":[2]}');
+    assert.equal(
+      serializeDraft({ edits, bases: {} }, day, iso),
+      '{"date":"2026-10-18","p":[5],"a":[2]}',
+    );
+    // The status a mark started from survives, so a later save still sees the conflict.
+    const marks = withEdits(NO_MARKS, { '1-18': 'absent' }, saved);
+    const raw = serializeDraft(marks, day, iso);
+    assert.deepEqual(parseDraft(raw, students, saved, day, iso), marks);
   });
 });
 
