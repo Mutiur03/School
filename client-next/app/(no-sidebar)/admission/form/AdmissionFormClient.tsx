@@ -1478,7 +1478,7 @@ function Form({ id, settings, initialAdmissionRecord }: FormProps) {
             </select>
           </FieldRow>
           <FieldRow
-            label="Serial No:"
+            label="Serial Number (Not Rank):"
             isRequired={isRequired('serial_no')}
             error={errors.serial_no}
             tooltip="Select serial number from settings"
