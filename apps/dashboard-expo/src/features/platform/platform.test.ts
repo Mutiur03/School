@@ -419,9 +419,27 @@ describe('redesigned overview and schools list', () => {
       { id: 4, name: 'D school', subscription: sub('trialing', iso(2027, 2, 1)) },
     ];
     const sms = [
-      { school_id: 3, configured: false, self_hosted: false, estimated_sms: null },
-      { school_id: 4, configured: true, self_hosted: false, estimated_sms: 150 },
-      { school_id: 1, configured: true, self_hosted: true, estimated_sms: 10 },
+      {
+        school_id: 3,
+        configured: false,
+        self_hosted: false,
+        estimated_sms: null,
+        balance_message: null,
+      },
+      {
+        school_id: 4,
+        configured: true,
+        self_hosted: false,
+        estimated_sms: 150,
+        balance_message: null,
+      },
+      {
+        school_id: 1,
+        configured: true,
+        self_hosted: true,
+        estimated_sms: 10,
+        balance_message: null,
+      },
     ];
     const out = needsList(schools, sms, now);
     assert.deepEqual(
