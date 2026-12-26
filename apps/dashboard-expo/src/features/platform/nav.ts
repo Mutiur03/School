@@ -1,8 +1,7 @@
-/** Platform shell menu: sidebar on wide screens; four bottom tabs on phones, with every other page under More. */
+/** Platform shell menu: sidebar on wide screens; on phones four bottom tabs, and the full menu in the drawer. */
 import {
   Building2,
   ClipboardList,
-  Ellipsis,
   History,
   Home,
   Layers,
@@ -16,8 +15,8 @@ import { PLATFORM_LINKS as L } from './routes';
 const TABS: MobileTab[] = [
   { id: L.overview.id, label: 'Overview', icon: Home, href: L.overview.href },
   { id: L.schools.id, label: 'Schools', icon: Building2, href: L.schools.href },
+  { id: L.classes.id, label: 'Classes', icon: Layers, href: L.classes.href },
   { id: L.sms.id, label: 'SMS', icon: MessageSquare, href: L.sms.href },
-  { id: L.more.id, label: 'More', icon: Ellipsis, href: L.more.href },
 ];
 
 const ENTRIES: NavEntry[] = [
@@ -36,5 +35,5 @@ export const PLATFORM_NAV: NavConfig = {
   entries: ENTRIES,
   tabs: TABS,
   search: false,
-  platform: { sub: 'All schools', moreHref: L.more.href },
+  platform: { sub: 'All schools' },
 };

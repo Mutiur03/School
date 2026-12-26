@@ -249,7 +249,7 @@ export default function PlatformOverviewScreen() {
               className={cn('min-w-0 gap-5', !laptop && !phone && 'flex-row items-start')}
             >
               <View style={!laptop && !phone ? { flex: 1 } : undefined}>{smsCard}</View>
-              {/* Phones: under More. */}
+              {/* Phones: in the account menu. */}
               {phone ? null : (
                 <View style={laptop ? undefined : { flex: 1 }}>
                   <CodeCard />

@@ -51,11 +51,4 @@ export const PLATFORM_LINKS = {
     webPath: null,
     href: '/platform/activity',
   },
-  // Phones only: the pages that are not tabs, the sign-in code and Log out.
-  more: {
-    id: 'platform-more',
-    label: 'More',
-    webPath: null,
-    href: '/platform/more',
-  },
 } as const satisfies Record<string, NavLink>;

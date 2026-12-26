@@ -8,6 +8,7 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { PageLayout } from '@/components/layout/PageLayout';
 import { usePagePad } from '@/components/layout/PageWidth';
 import { Button } from '@/components/ui/Button';
+import { Fab } from '@/components/ui/Fab';
 import { Icon, type LucideIcon } from '@/components/ui/Icon';
 import { Text } from '@/components/ui/Text';
 import { TableHead, type Col } from '@/features/finance/kit';
@@ -38,7 +39,7 @@ export function PlatformPage({
   lead?: ReactNode;
   /** Wider screens: on the right of the lead line. `action` is added there as the main button. */
   actions?: ReactNode;
-  /** The page's main button: in the lead line, or a + in the bar on phones. */
+  /** The page's main button: in the lead line, or floating at the bottom right on phones. */
   action?: NavbarAction;
   /** Phones: an extra icon in the bar. */
   more?: NavbarAction;
@@ -53,13 +54,12 @@ export function PlatformPage({
 }) {
   const phone = useBreakpoint() === 'mobile';
   return (
-    <>
+    <View className="flex-1">
       <NavbarSlot
         title={crumb || back ? title : undefined}
         sub={phone ? sub : undefined}
         crumb={phone ? undefined : crumb}
         back={phone ? back : undefined}
-        action={phone ? action : undefined}
         more={phone ? more : undefined}
       />
       <PageLayout title={title} hideHeader {...page}>
@@ -86,8 +86,13 @@ export function PlatformPage({
           </View>
         ) : null}
         {children}
+        {/* Room under the last row, so the floating button never covers it. */}
+        {phone && action ? <View className="h-14" /> : null}
       </PageLayout>
-    </>
+      {phone && action ? (
+        <Fab label={action.label} onPress={action.onPress} testID={action.testID} />
+      ) : null}
+    </View>
   );
 }
 

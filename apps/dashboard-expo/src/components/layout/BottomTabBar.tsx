@@ -100,11 +100,9 @@ export function BottomTabBar() {
   const navigate = useGuardedNavigate();
   const insets = useSafeAreaInsets();
   const [barWidth, setBarWidth] = useState(0);
-  const { tabs, homeHref, platform } = useNav();
-  // -1 when the route is not a tab (the page was opened from the drawer). The super admin has a
-  // More tab in place of the drawer, which holds every other page.
-  const found = tabs.findIndex((t) => isActive(pathname, t.href, t.href === homeHref));
-  const activeIndex = found < 0 && platform ? tabs.length - 1 : found;
+  const { tabs, homeHref } = useNav();
+  // -1 when the route is not a tab (the page was opened from the drawer).
+  const activeIndex = tabs.findIndex((t) => isActive(pathname, t.href, t.href === homeHref));
   // A page docks its own bar here for now (Marks entry's save bar).
   const { hideTabs } = useNavbarSlot();
   if (hideTabs) return null;

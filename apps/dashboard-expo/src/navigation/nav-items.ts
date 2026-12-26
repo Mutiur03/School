@@ -124,8 +124,7 @@ export type BuiltHref =
   | '/platform/sessions'
   | '/platform/sms'
   | '/platform/app-usage'
-  | '/platform/activity'
-  | '/platform/more';
+  | '/platform/activity';
 export type NavHref = BuiltHref | `/soon/${string}`;
 
 export interface NavLink {

@@ -54,44 +54,30 @@ import { usePathname } from 'expo-router';
 import { Pressable, View } from 'react-native';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
-import { ChevronLeft, Ellipsis, Menu, Plus } from '@/components/ui/icons';
+import { ChevronLeft, Ellipsis, Menu } from '@/components/ui/icons';
 import { Text } from '@/components/ui/Text';
 import { useNav } from '@/navigation/nav-context';
-import { useGuardedNavigate } from '@/navigation/LeaveGuard';
 import { useNavbarSlot, type NavbarBack } from '@/navigation/navbar-slot';
-import {
-  crumbForPath,
-  isActive,
-  offMenuTitle,
-  titleForPath,
-  type NavHref,
-} from '@/navigation/nav-items';
-import { cn } from '@/lib/utils';
+import { crumbForPath, offMenuTitle, titleForPath } from '@/navigation/nav-items';
 import { useTenant } from '@/tenant/TenantProvider';
 import { NotificationBell } from '@/features/notifications/NotificationBell';
 import { UserMenu } from './UserMenu';
 
 /**
- * Super admin phone bar: the page's title once with a line under it, a back arrow on pages that
- * are not tabs, and on the right the page's own button (New school, ⋯) or the account.
+ * Super admin phone bar: the menu button (a back arrow on a page inside another one), the page's
+ * title once with a line under it, and on the right the page's own button (⋯) or the account.
  */
-function PlatformNavbar({ moreHref }: { moreHref: NavHref }) {
-  const { title, entries, homeHref, tabs } = useNav();
+function PlatformNavbar({ menuOpen, onOpenMenu }: { menuOpen: boolean; onOpenMenu: () => void }) {
+  const { title, entries, homeHref } = useNav();
   const pathname = usePathname();
-  const navigate = useGuardedNavigate();
   const slot = useNavbarSlot();
-  const isTab = tabs.some((t) => isActive(pathname, t.href, t.href === homeHref));
-  const back =
-    slot.back ?? (isTab ? undefined : { label: 'Back', onPress: () => navigate(moreHref) });
+  const { back } = slot;
   const pageTitle =
     slot.title ?? titleForPath(pathname, entries, homeHref) ?? offMenuTitle(pathname) ?? title;
   return (
     <View
       testID="navbar"
-      className={cn(
-        'border-border bg-sidebar z-[3] h-[60px] flex-row items-center gap-1 border-b pr-2.5',
-        back ? 'pl-1.5' : 'pl-4',
-      )}
+      className="border-border bg-sidebar z-[3] h-[60px] flex-row items-center gap-1 border-b pl-1.5 pr-2.5"
     >
       {back ? (
         <Pressable
@@ -103,7 +89,18 @@ function PlatformNavbar({ moreHref }: { moreHref: NavHref }) {
         >
           <Icon icon={ChevronLeft} size={22} />
         </Pressable>
-      ) : null}
+      ) : (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Open menu"
+          aria-expanded={menuOpen}
+          testID="navbar-menu"
+          onPress={onOpenMenu}
+          className="active:bg-sidebar-accent h-11 w-11 items-center justify-center rounded-lg"
+        >
+          <Icon icon={Menu} size={22} />
+        </Pressable>
+      )}
       <View className="min-w-0 flex-1" testID="navbar-title">
         <Text
           weight="semibold"
@@ -130,19 +127,7 @@ function PlatformNavbar({ moreHref }: { moreHref: NavHref }) {
           <Icon icon={slot.more.icon ?? Ellipsis} size={20} />
         </Pressable>
       ) : null}
-      {slot.action ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={slot.action.label}
-          testID={slot.action.testID}
-          onPress={slot.action.onPress}
-          className="bg-primary h-11 w-11 items-center justify-center rounded-[10px] active:opacity-80"
-        >
-          <Icon icon={slot.action.icon ?? Plus} size={20} color="primaryForeground" />
-        </Pressable>
-      ) : slot.more ? null : (
-        <UserMenu placement="sheet" trigger="avatar" />
-      )}
+      {slot.more ? null : <UserMenu placement="sheet" trigger="avatar" />}
     </View>
   );
 }
@@ -293,7 +278,9 @@ export function Navbar({
   showName?: boolean;
 }) {
   const { platform } = useNav();
-  if (compact && platform) return <PlatformNavbar moreHref={platform.moreHref} />;
-  if (compact) return <CompactNavbar menuOpen={menuOpen} onOpenMenu={onOpenMenu ?? (() => {})} />;
+  if (compact) {
+    const Bar = platform ? PlatformNavbar : CompactNavbar;
+    return <Bar menuOpen={menuOpen} onOpenMenu={onOpenMenu ?? (() => {})} />;
+  }
   return <WideNavbar showName={showName} />;
 }
