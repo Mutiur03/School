@@ -78,7 +78,7 @@ export function Class6ExtraFields({
           label="Section:"
           isRequired={isRequired('section_in_prev_school')}
           error={errors.section_in_prev_school}
-          tooltip="Select which section you were in during previous school"
+          tooltip="Select your section at your previous school. If it had none, select No section"
         >
           <select
             {...register('section_in_prev_school')}
@@ -98,7 +98,7 @@ export function Class6ExtraFields({
           label="Roll:"
           isRequired={isRequired('roll_in_prev_school')}
           error={errors.roll_in_prev_school}
-          tooltip="Enter your roll number in previous school"
+          tooltip="Enter your roll number at your previous school"
         >
           <input
             {...register('roll_in_prev_school')}
@@ -130,7 +130,7 @@ export function Class6ExtraFields({
           label="বাসার নিকটবর্তী ষষ্ঠ শ্রেণিতে অধ্যয়নরত ছাত্রের তথ্য:"
           isRequired={isRequired('nearby_student_info')}
           error={errors.nearby_student_info}
-          tooltip="Select a classmate name from the list"
+          tooltip="Select a Class Six student who lives near your home"
         >
           <select
             {...register('nearby_student_info')}
