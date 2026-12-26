@@ -88,9 +88,8 @@ export function PageLayout({
       </PageWidth>
     </KeyboardAwareScrollView>
   );
-  // `footer={null}` keeps the wrapper mounted, so showing the bar later does not remount the
-  // scroll view (and drop focus from the input being typed in).
-  if (footer === undefined) return page;
+  // Always wrapped, footer or not: a bar that shows up on the first edit must not remount the
+  // scroll view (it would drop the focus and what was typed).
   return (
     <View className="flex-1">
       {page}
