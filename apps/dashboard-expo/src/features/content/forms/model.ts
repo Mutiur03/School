@@ -64,16 +64,3 @@ export const rangeText = (page: number, limit: number, total: number) =>
   total === 0
     ? '0 of 0'
     : `${((page - 1) * limit + 1).toLocaleString()} to ${Math.min(page * limit, total).toLocaleString()} of ${total.toLocaleString()}`;
-
-/** The parent to call about a form: "Rehana Begum, mother: 01811000004". */
-export function contactLine(f: Record<string, string>): string | null {
-  for (const who of ['mother', 'father'] as const) {
-    const phone = f[`${who}_phone`];
-    if (!phone) continue;
-    const name = f[`${who}_name_en`] || f[`${who}_name_bn`];
-    return name
-      ? `${name}, ${who}: ${phone}`
-      : `${who === 'mother' ? 'Mother' : 'Father'}: ${phone}`;
-  }
-  return null;
-}
